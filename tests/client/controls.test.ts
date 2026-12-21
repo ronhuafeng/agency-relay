@@ -5,8 +5,7 @@ import { renderToString } from "react-dom/server";
 import { createRoot, type Root } from "react-dom/client";
 import { MemberKeyForm, CreditPolicyForm, AddAccountView } from "../../src/console/ui/forms";
 import { Button } from "../../src/console/ui/components/button";
-import { DashLink, VisibleRowFilter } from "../../src/console/ui/chrome";
-import { initializeVisibleRowFilters } from "../../src/console/client/filters";
+import { DashLink } from "../../src/console/ui/chrome";
 import type { UsageReportControl } from "../../src/console/ui/models";
 import { UsageReport } from "../../src/console/ui/usage-report";
 import { element } from "../support/browser-dom";
@@ -80,26 +79,5 @@ describe("typed console controls", () => {
     document.body.innerHTML = renderToString(createElement(UsageReport, {control: {...usage, records: []}}));
     expect(element(".empty", HTMLElement).textContent).toBe(usage.emptyLabel);
     expect(document.querySelector("a[download],input,details")).toBe(null);
-  });
-  it("renders a disabled local filter before its runtime can handle input", () => {
-    const table = createElement("table", null, createElement("tbody", null,
-      createElement("tr", null, createElement("td", null, "Codex")),
-      createElement("tr", null, createElement("td", null, "Grok"))));
-    document.body.innerHTML = renderToString(createElement(VisibleRowFilter, {label:"服务",placeholder:"过滤服务",countLabel:"2 条",rowCount:2,children:table}));
-    const input = element("input", HTMLInputElement);
-    expect(input.disabled).toBe(true);
-    expect(input.closest("[hidden]")).toBeNull();
-    initializeVisibleRowFilters(document);
-    expect(input.disabled).toBe(false);
-    input.value = "Grok"; input.dispatchEvent(new Event("input"));
-    expect([...document.querySelectorAll("tbody tr")].filter(row=>!(row as HTMLElement).hidden).map(row=>row.textContent)).toEqual(["Grok"]);
-  });
-  it.each(["table", "list"])("filters only the rendered %s and exposes its empty state", (kind) => {
-    const rows = kind === "table" ? '<div data-visible-row-filter-table><table><tbody><tr><td>Codex</td></tr><tr><td>Grok</td></tr></tbody></table></div>' : '<ul data-filter-list><li>Codex</li><li>Grok</li></ul>';
-    document.body.innerHTML = `<div data-visible-row-filter="true"><input data-visible-row-filter-input><span data-visible-row-filter-count></span>${rows}<p data-visible-row-filter-empty hidden>没有匹配的行</p></div>`;
-    initializeVisibleRowFilters(document); const input = element("input", HTMLInputElement); input.value = "GROK"; input.dispatchEvent(new Event("input"));
-    expect(element("[data-visible-row-filter-count]", HTMLElement).textContent).toBe("显示 1 / 2 条");
-    input.value = "missing"; input.dispatchEvent(new Event("input")); expect(element("[data-visible-row-filter-empty]", HTMLElement).hidden).toBe(false);
-    initializeVisibleRowFilters(document); expect(element("[data-visible-row-filter-count]", HTMLElement).textContent).toBe("显示 0 / 2 条");
   });
 });

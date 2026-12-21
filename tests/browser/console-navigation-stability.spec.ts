@@ -1,7 +1,7 @@
 import { test, expect, REVIEW_WIDTHS, expectAccountRole } from "./fixtures";
 
 test("one search finds accounts, connections and request records without selecting an inventory", async ({page})=>{
-  await page.goto("/admin?view=credit-policy");
+  await page.goto("/admin?view=timeline");
   await page.getByRole("button",{name:"快速查找"}).click();
   const form=page.getByRole("search",{name:"跨类型查找"});
   await form.getByRole("searchbox").fill("member");
@@ -26,19 +26,19 @@ for (const width of REVIEW_WIDTHS) test(`ordinary navigation loads a fresh serve
   await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "people"; });
 
   const originalUrl = page.url();
-  const held = worker.hold({ method: "GET", path: "/admin", view: "credit-policy" });
+  const held = worker.hold({ method: "GET", path: "/admin", view: "timeline" });
   const request = page.waitForRequest(request => request.isNavigationRequest()
-    && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get("view") === "credit-policy");
+    && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get("view") === "timeline");
   try {
-    await page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "额度政策", exact: true }).click({noWaitAfter: true});
+    await page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "时间线", exact: true }).click({noWaitAfter: true});
     await held.entered;
     expect((await request).method()).toBe("GET");
     // The fixture has not sent response headers. DOM locator operations wait
     // for native navigation, so observe the uncommitted destination directly.
     expect(page.url()).toBe(originalUrl);
   } finally { held.release(); }
-  await page.waitForURL(/view=credit-policy/, {waitUntil: "load"});
-  await expect(page.locator('main[data-dashboard-view="credit-policy"]')).toBeVisible();
+  await page.waitForURL(/view=timeline/, {waitUntil: "load"});
+  await expect(page.locator('main[data-dashboard-view="timeline"]')).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
   if (width < 1000) {
     await expect(page.locator("#console-navigation-toggle")).not.toBeChecked();
@@ -48,11 +48,11 @@ for (const width of REVIEW_WIDTHS) test(`ordinary navigation loads a fresh serve
     await page.locator("label[for=console-navigation-toggle]").click();
     await expect(page.locator("#console-navigation-items")).toBeVisible();
   }
-  await expect(page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "额度政策", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.locator("label[for=console-navigation-toggle] strong")).toHaveText("额度政策");
+  await expect(page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "时间线", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("label[for=console-navigation-toggle] strong")).toHaveText("时间线");
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
 
-  await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "credits"; });
+  await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "timeline"; });
   await page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "成员与服务", exact: true }).click();
   await page.waitForURL(/view=people/, {waitUntil: "load"});
   await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");

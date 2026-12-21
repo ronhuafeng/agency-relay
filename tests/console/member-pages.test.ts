@@ -6,7 +6,8 @@ import { commitServiceOwner } from "../../src/auth/service-delegation";
 import { readMemberRequests } from "../../src/console/member-requests";
 import { handleRequest } from "../../src/router";
 import { makeFixture } from "../router/fixture";
-import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
+import { CODEX_OAUTH } from "../../src/auth/oauth";
+import { seedCredential, seedCreditUsage, seedKey, seedPersonalConnection, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const at = "2026-06-24T12:00:00.000Z";
@@ -71,6 +72,16 @@ describe("member console pages", () => {
     expect(doc.querySelector('[data-surface="codex"]')?.getAttribute("data-service-reason")).toBe("binding-unavailable");
     // A member never learns which shared connection serves them, nor another person's key.
     for (const hidden of ["Team connection label", "team-codex", "Their laptop", "display_theirs"]) expect(html).not.toContain(hidden);
+  });
+
+  it("never offers a personal subscription as the way past a spent allowance, which every connection draws on", async () => {
+    const { db, open } = fixture();
+    seedCredential(db, { id: "personal-codex", kind: "personal", label: "ChatGPT · own", at });
+    seedPersonalConnection(db, { credential_id: "personal-codex", owner_user_id: "member", client_id: CODEX_OAUTH.clientId });
+    seedCreditUsage(db, { user_id: "member", surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 100 });
+    const row = (await open("/admin?area=me&view=home")).doc.querySelector('[data-surface="codex"]')!;
+    expect(row.getAttribute("data-service-reason")).toBe("exhausted");
+    expect([...row.querySelectorAll("a")].map(link => link.getAttribute("href"))).not.toContain("/admin?area=me&view=credentials");
   });
 
   it("reads requests of the owner only, in SQL, including cursor, record and charge", async () => {

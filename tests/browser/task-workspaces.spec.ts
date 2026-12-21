@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { openNativeConfirmation, test, expect } from './fixtures';
 
 test('a narrow connection list opens each exact connection as its own page and returns to the list', async ({page,worker}) => {
@@ -43,42 +44,32 @@ test('an unknown creation outcome recovers the current collection without reopen
   expect(worker.requests.filter(request=>request.method==='POST'&&request.path===action)).toHaveLength(1);
 });
 
-test('local client drafts survive exact selection while held secrets and selected-key evidence stay separate',async({page,worker})=>{
+const CONFIGURE='/admin?view=people&person=member&key=member-key&task=configure-client';
+/** The key page's configuration task opens on the selected key; this switches it to a key the administrator already holds. */
+async function holdExistingKey(page: Page) {
+  await page.locator('[data-setup-selected-key="member-key"]').getByRole('button',{name:'已有密钥',exact:true}).click();
+  await expect(page.locator('[data-configuration-mode="held"]')).toBeVisible();
+}
+
+test('client drafts survive mode switches while held secrets and selected-key evidence stay with their key',async({page,worker})=>{
   worker.seedCredentialTasks();
-  await page.goto('/admin?view=setup');
+  await page.goto(CONFIGURE);
+  const selectedMode=page.getByRole('group',{name:'配置方式'}).getByRole('button',{name:/^(所选密钥|更换密钥)$/});
+  await expect(page.getByRole('tab',{selected:true})).toHaveText('Codex CLI');
+  await expect(page.locator('[data-client-verification="codex"]')).toBeVisible();
+  await holdExistingKey(page);
   await page.getByRole('tab',{name:'xAI API',exact:true}).click();
   const form=page.locator('[data-local-config-sync]');
   await form.getByLabel('已有密钥',{exact:true}).fill('cfwd_invalid');
-  await page.locator('#setup-list>summary').click();
-  await page.locator('[data-setup-key-id="member-key"] a').click();
-  await expect(page.getByRole('tab',{name:'Codex CLI',exact:true})).toHaveAttribute('aria-selected','true');
-  await expect(page.getByRole('tab',{name:'xAI API',exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'已有密钥',exact:true}).click();
-  await expect(page.getByRole('tab',{name:'xAI API',exact:true})).toHaveAttribute('aria-selected','true');
   await expect(page.getByRole('heading',{name:'xai-api.env',exact:true})).toBeVisible();
   await expect(form.locator('select[name="client"]')).toHaveValue('xai');
-  await expect(form.getByLabel('已有密钥',{exact:true})).toHaveValue('');
+  // A held key's files never show the selected key's task evidence.
   await expect(page.locator('[data-client-verification]')).toHaveCount(0);
-  await page.getByRole('button',{name:'更换密钥',exact:true}).click();
+  await selectedMode.click();
   await expect(page.getByRole('tab',{selected:true})).toHaveText('Codex CLI');
+  await expect(page.getByRole('tab',{name:'xAI API',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'已有密钥',exact:true}).click();
   await expect(page.getByRole('tab',{selected:true})).toHaveText('xAI API');
-  await expect(form.locator('select[name="client"]')).toHaveValue('xai');
-  await page.getByRole('link',{name:'收起密钥配置',exact:true}).click();
-  // The outgoing key also shows xAI as selected. Check the restored form only
-  // after the replacement task has taken over and its tabs are interactive.
-  await expect(page.locator('[data-setup-detail]')).toHaveAttribute('data-setup-detail','');
-  await expect(form.locator('select[name="client"]')).toHaveValue('xai');
-  const restoredClient=page.getByRole('tab',{name:'xAI API',exact:true});
-  await expect(restoredClient).toBeEnabled();
-  await expect(restoredClient).toHaveAttribute('aria-selected','true');
-  await expect(form.getByLabel('已有密钥',{exact:true})).toHaveValue('');
-  await page.locator('[data-setup-key-id="task-move"] a').click();
-  await expect(page.getByRole('tab',{selected:true})).toHaveCount(0);
-  await page.getByRole('tab',{name:'Grok Build',exact:true}).click();
-  await expect(page.getByRole('tab',{name:'Grok Build',exact:true})).toHaveAttribute('aria-selected','true');
-  await page.getByRole('button',{name:'已有密钥',exact:true}).click();
-  await expect(page.getByRole('tab',{name:'xAI API',exact:true})).toHaveAttribute('aria-selected','true');
   await expect(form.locator('select[name="client"]')).toHaveValue('xai');
   await form.getByRole('button',{name:'放弃修改',exact:true}).focus();
   await page.keyboard.press('Enter');
@@ -86,13 +77,23 @@ test('local client drafts survive exact selection while held secrets and selecte
   await expect(form.locator('select[name="client"]')).toHaveValue('');
   await expect(page.getByRole('tab',{selected:true})).toHaveCount(0);
   await expect(form.getByRole('button',{name:'生成配置文件',exact:true})).toBeDisabled();
+  // Another key's task is its own document: no selected client, no held secret and no client choice carried over.
+  await form.getByLabel('已有密钥',{exact:true}).fill('cfwd_invalid');
+  await page.getByRole('tab',{name:'xAI API',exact:true}).click();
+  await page.goto('/admin?view=people&person=member&key=task-move&task=configure-client');
+  await expect(page.locator('[data-setup-selected-key="task-move"]')).toBeVisible();
+  await expect(page.getByRole('tab',{selected:true})).toHaveCount(0);
+  await page.locator('[data-setup-selected-key="task-move"]').getByRole('button',{name:'已有密钥',exact:true}).click();
+  await expect(form.getByLabel('已有密钥',{exact:true})).toHaveValue('');
+  await expect(form.locator('select[name="client"]')).toHaveValue('');
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });
 
 test('discard focuses the restored client even when a frame precedes the React commit',async({page,worker})=>{
   await page.setViewportSize({width:390,height:900});
   await page.emulateMedia({colorScheme:'dark'});
-  await page.goto('/admin?view=setup');
+  await page.goto(CONFIGURE);
+  await holdExistingKey(page);
   await page.getByRole('tab',{name:'xAI API',exact:true}).click();
   const form=page.locator('[data-local-config-sync]');
   await form.getByRole('button',{name:'放弃修改',exact:true}).focus();
@@ -144,8 +145,10 @@ for(const script of [true,false]) test.describe(`pending OAuth task with script=
   });
 });
 
-test('reloading held-key setup does not inherit the selected key client',async({page,worker})=>{
- await page.goto('/admin?view=setup&person=member&key=member-key&task=sync-configuration');
+test('the held-key form does not inherit the selected key client',async({page,worker})=>{
+ await page.goto(CONFIGURE);
+ await expect(page.getByRole('tab',{selected:true})).toHaveText('Codex CLI');
+ await holdExistingKey(page);
  await expect(page.getByRole('tab',{selected:true})).toHaveCount(0);
  await expect(page.locator('[data-local-config-sync] select[name="client"]')).toHaveValue('');
  await expect(page.getByRole('button',{name:'生成配置文件',exact:true})).toBeDisabled();

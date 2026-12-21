@@ -17,10 +17,11 @@ import { formatNumber, formatRecentInstant } from "./format";
 import type { AdminQuery } from "./admin-location";
 
 /**
- * The operation catalog page: every operation Agency Relay accepts, grouped by capability or by
- * upstream source, with each operation's latest record through the chosen connection. The page is
- * one component for the administrator and the member; the loader decides the scope and writes
- * every address, so the component holds no policy.
+ * The operation catalog page. The administrator reads every operation Agency Relay accepts, grouped
+ * by capability or by upstream source, with each operation's latest record through the chosen
+ * connection. A member reads one service their live keys reach at a time: what each operation lets
+ * them do now and their own latest record. The loaders decide the scope and write every address, so
+ * the components hold no policy.
  */
 
 export type CatalogBy = "capability" | "source";
@@ -116,7 +117,7 @@ export interface CatalogSelection {
 }
 
 export interface CatalogPageModel {
-  scope: "admin" | "member";
+  scope: "admin";
   by: CatalogBy;
   q: string;
   state: RecordState | null;
@@ -156,10 +157,31 @@ export interface CatalogLinks {
   actions: CatalogPageModel["actions"];
 }
 
-export interface CatalogViewer {
-  role: "admin";
-  principal: Pick<ConsolePrincipal, "id" | "role">;
+/** What a member's live keys can do with one service's operations now, and why not when they cannot. */
+export interface CatalogAccess {
+  /** The member home's service reason code, or `personal-required` for an operation only a personal subscription serves. */
+  code: string;
+  tone: Tone; label: string; cause: string | null;
 }
+
+/** One service a member's live keys reach, with the access facts of the member's home. */
+export interface MemberCatalogService {
+  id: CatalogSurface;
+  /** Operations that charge credit. */
+  charged: CatalogAccess;
+  /** Operations that charge nothing. */
+  free: CatalogAccess;
+  /** A live key reaches the service through a team connection, never named to the member. */
+  team: boolean;
+  /** The member's own subscriptions a live key uses, by the names the member sees. */
+  personal: readonly string[];
+  personalReauth: boolean;
+}
+
+export type CatalogViewer =
+  | { role: "admin"; principal: Pick<ConsolePrincipal, "id" | "role"> }
+  /** A member's own space or a delegated service account's: `ownerId` owns the keys and records. */
+  | { role: "member"; ownerId: string; services: readonly MemberCatalogService[] };
 
 const EVIDENCE: Record<CapabilityEvidence, string> = { tested: "已实测", untested: "未实测", exploring: "探索中" };
 const PROTOCOL: Record<NonNullable<CatalogOperation["protocol"]>, string> = { http: "HTTP", websocket: "WebSocket", mcp: "MCP" };
@@ -201,11 +223,11 @@ function mergeRecords(operation: CatalogOperation, records: ReadonlyMap<string, 
  * speaks for an operation only when it came after that operation's own latest request; an
  * operation never requested has no record of its own.
  */
-function recordOf(operation: CatalogOperation, record: OperationRecord | null, denial: ServiceDenial | undefined, now: Date): RecordView {
+function recordOf(operation: CatalogOperation, record: OperationRecord | null, denial: ServiceDenial | undefined, now: Date, reason = true): RecordView {
   if (!operation.connected || !record) return NO_RECORD;
   const ok = record.lastOk, error = record.lastError?.at ?? null;
   const last = ok && (!error || ok >= error) ? ok : error!;
-  if (denial && denial.at > last) return { state: "denied", tone: "warn", label: `被拒 ${when(denial.at, now)} · ${denialReason(denial.reason)}`, at: denial.at };
+  if (denial && denial.at > last) return { state: "denied", tone: "warn", label: `被拒 ${when(denial.at, now)}${reason ? ` · ${denialReason(denial.reason)}` : ""}`, at: denial.at };
   if (error && last === error) return { state: "failed", tone: "bad", label: `最近失败 ${when(error, now)}`, at: error };
   return operation.protocol === "websocket"
     ? { state: "ok", tone: "no", label: `HTTP 已接受 ${when(ok!, now)}`, at: ok }
@@ -270,7 +292,7 @@ async function readConnections(env: Env): Promise<SharedConnection[]> {
     FROM credentials WHERE kind = 'shared' AND status <> 'revoked' ORDER BY capability_source, label, id`).all<SharedConnection>()).results;
 }
 
-export async function loadCatalogPage(env: Env, viewer: CatalogViewer, query: AdminQuery, now: Date, links: CatalogLinks): Promise<CatalogPageModel> {
+export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, { role: "admin" }>, query: AdminQuery, now: Date, links: CatalogLinks): Promise<CatalogPageModel> {
   const by: CatalogBy = query.by === "source" ? "source" : "capability";
   const q = query.q?.trim() ?? "";
   const state = (query.state ?? null) as RecordState | null;
@@ -293,7 +315,7 @@ export async function loadCatalogPage(env: Env, viewer: CatalogViewer, query: Ad
     readServiceDenials(env, scope, now),
     chosen ? readConnectionTest(env, chosen.id) : null,
     policySnapshot(env.DB, true),
-    by === "source" && viewer.role === "admin" ? readUpstreamSources(env, now) : null,
+    by === "source" ? readUpstreamSources(env, now) : null,
     chosen ? probeConnections(env, viewer.principal as ConsolePrincipal, now) : []
   ]);
   const denialBy = new Map(denials.map(denial => [denial.surfaceGrant, denial]));
@@ -429,6 +451,12 @@ export async function loadCatalogPage(env: Env, viewer: CatalogViewer, query: Ad
   };
 }
 
+function successMeaning(operation: CatalogOperation): string {
+  const plan = executionPlanById(operation.planIds[0]!)!;
+  return operation.protocol === "websocket" ? "WebSocket 握手已完成；不代表客户端任务完成"
+    : plan.terminalAt === "body" ? "响应体已送达客户端；不代表客户端任务完成" : "响应头已送达客户端；不代表客户端任务完成";
+}
+
 /** The selected operation's facts and its records in the page's scope; undefined when no connected operation has the id. */
 function selectionOf(id: string, connection: string | null, records: ReadonlyMap<string, OperationRecord>, denials: ReadonlyMap<string, ServiceDenial>,
   policy: Policy, now: Date, links: CatalogLinks, here: (changes?: CatalogPageFields) => string): CatalogSelection | undefined {
@@ -447,7 +475,7 @@ function selectionOf(id: string, connection: string | null, records: ReadonlyMap
     ["需要的授权", `密钥含 ${service} 服务${operation.surface === "xai" ? "，以及这条连接的 xAI 权限" : ""}`],
     ["连接类型", operation.personalOnly ? "仅限个人 ChatGPT 连接" : plan.credentialSlot === "chatgpt" ? "ChatGPT 连接，共享或个人" : "Grok 连接"],
     ["计额度", operation.chargesCredit ? "每次放行 1 credit" : "不计额度"],
-    ["成功的含义", websocket ? "WebSocket 握手已完成；不代表客户端任务完成" : plan.terminalAt === "body" ? "响应体已送达客户端；不代表客户端任务完成" : "响应头已送达客户端；不代表客户端任务完成"],
+    ["成功的含义", successMeaning(operation)],
     ["能力实测", `${EVIDENCE[operation.evidence ?? "untested"]}${note ? `：${note}` : ""}`]
   ];
   const record = mergeRecords(operation, records);
@@ -464,5 +492,180 @@ function selectionOf(id: string, connection: string | null, records: ReadonlyMap
     facts, references: operation.references.map(reference => reference.text),
     scope: `${connection ? `经${connection}` : "全部连接"} · 近 30 天`, records: lines,
     timelineHref: links.timeline(`operation:${operation.id}`), requestsHref: links.requests(plan.id), closeHref: here({ op: null })
+  };
+}
+
+export interface MemberCatalogRow {
+  id: string;
+  name: string;
+  path: string;
+  protocol: string;
+  credit: 0 | 1;
+  personalOnly: boolean;
+  /** What the member's live keys can do with it now. */
+  now: { code: string; tone: Tone; label: string };
+  record: RecordView;
+  /** A second line under the record: the earlier result behind a refusal, or the operation's cost. */
+  note: string | null;
+  href: string;
+  selected: boolean;
+}
+
+export interface MemberCatalogSelection {
+  id: string;
+  name: string;
+  routes: string[];
+  now: { code: string; tone: Tone; label: string };
+  facts: Array<[string, string]>;
+  /** The one step that changes what the member can do with this operation, if any. */
+  action: { label: string; href: string } | null;
+  /** The request a client sends to the relay; the key stays in the client's environment. */
+  example: { lines: string[]; note: string };
+  requestsHref: string;
+  closeHref: string;
+}
+
+export interface MemberCatalogPageModel {
+  scope: "member";
+  q: string;
+  /** The service listed, or null while no live key reaches any. */
+  surface: CatalogSurface | null;
+  /** The address named a service the live keys do not reach; the first one they reach is listed. */
+  surfaceMissing: boolean;
+  services: Array<{ id: CatalogSurface; label: string; operations: number; href: string; current: boolean }>;
+  /** The filter form: its action and the fields it keeps. */
+  search: { action: string; fields: Record<string, string> };
+  groups: Array<{ id: string; name: string; operations: MemberCatalogRow[] }>;
+  totals: { service: string; operations: number; personalOnly: number; listed: number };
+  /** Operations that need a personal subscription are listed too. */
+  showAll: boolean;
+  /** Lists or hides the operations that need a personal subscription; null when the keys reach them anyway. */
+  showHref: string | null;
+  selection: MemberCatalogSelection | null;
+  selectionMissing: boolean;
+  keysHref: string;
+}
+
+export interface MemberCatalogQuery { surface: string | null; q: string; show: "all" | null; op: string | null }
+
+/** The addresses of one member space's catalog and the pages it links to. */
+export interface MemberCatalogLinks {
+  page: (fields: { surface: string | null; q: string | null; show: string | null; op: string | null }) => string;
+  /** The filter form's action and the fields that name the page. */
+  form: { action: string; fields: Record<string, string> };
+  requests: (operationId: string) => string;
+  /** Personal subscriptions, or null in a delegated service account's space. */
+  credentials: string | null;
+  keys: string;
+}
+
+const NEEDS_PERSONAL = "需要个人订阅";
+const pick = ({ code, tone, label }: CatalogAccess) => ({ code, tone, label });
+
+/** What the member's keys can do with one operation now. */
+function accessOf(operation: CatalogOperation, service: MemberCatalogService, links: MemberCatalogLinks): CatalogAccess & { action: MemberCatalogSelection["action"] } {
+  const usual = operation.chargesCredit ? service.charged : service.free;
+  if (operation.personalOnly) {
+    if (!service.personal.length) return {
+      code: "personal-required", tone: "no", label: NEEDS_PERSONAL,
+      cause: links.credentials ? "这个操作只经你自己的 ChatGPT 订阅提供；你的密钥现在经团队连接使用 Codex" : "这个操作只经个人 ChatGPT 订阅提供；服务账号不能连接个人订阅",
+      action: links.credentials ? { label: "连接个人订阅", href: links.credentials } : null
+    };
+    if (service.personalReauth) return { code: "personal-reauth", tone: "warn", label: "个人订阅需重新授权", cause: "你的个人订阅需要重新授权", action: links.credentials ? { label: "重新授权", href: links.credentials } : null };
+  }
+  return { ...usual, action: usual.code === "personal-reauth" && links.credentials ? { label: "重新授权", href: links.credentials } : null };
+}
+
+/** The connection the member's key uses: a team connection only by its service, their own subscription by its name. */
+function viaOf(operation: CatalogOperation, service: MemberCatalogService): string {
+  const team = service.team && !operation.personalOnly ? [`团队 ${serviceName(`surface:${operation.surface}`)}（共享）`] : [];
+  const personal = operation.surface === "codex" ? [...service.personal] : [];
+  return [...team, ...personal].join("、") || "没有可用的连接";
+}
+
+function exampleOf(operation: CatalogOperation): MemberCatalogSelection["example"] {
+  const [route] = operation.routes;
+  const service = serviceName(`surface:${operation.surface}`);
+  const lines = [
+    route ? routeText(operation, route) : "",
+    `Host: ${PROVIDER_RELAY_PROFILES[operation.surface].hostname}`,
+    "Authorization: Bearer $RELAY_KEY",
+    ...(operation.protocol === "websocket" ? ["Connection: Upgrade", "Upgrade: websocket"] : route && route.method !== "GET" && route.method !== "DELETE" ? ["Content-Type: application/json"] : [])
+  ];
+  const aliases = operation.routes.flatMap(entry => entry.aliases);
+  const key = operation.personalOnly ? "用一把经你个人订阅的 Codex 密钥。" : `用任意一把含 ${service} 服务的密钥。`;
+  return { lines, note: `${aliases.length ? `${aliases.join("、")} 与上面的路径等价。` : ""}${key}` };
+}
+
+/** A member's catalog: one reachable service's operations, what the member can do with each now and their own latest records. */
+export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogViewer, { role: "member" }>, query: MemberCatalogQuery, now: Date, links: MemberCatalogLinks): Promise<MemberCatalogPageModel> {
+  const q = query.q.trim();
+  const requested = query.surface === null ? null : viewer.services.find(service => service.id === query.surface) ?? null;
+  const service = requested ?? viewer.services[0] ?? null;
+  const surface = service?.id ?? null;
+  const showAll = query.show === "all";
+  const fields = { surface: requested ? surface : null, q: q || null, show: showAll ? "all" : null, op: query.op };
+  const here = (changes: Partial<typeof fields> = {}) => links.page({ ...fields, ...changes });
+  const scope: RecordScope = { userIds: [viewer.ownerId] };
+  const [records, denials] = service ? await Promise.all([readOperationRecords(env, scope, now), readServiceDenials(env, scope, now)]) : [new Map<string, OperationRecord>(), []];
+  const denial = denials.find(entry => entry.surfaceGrant === `surface:${surface}`);
+
+  const ofService = CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === surface);
+  const personalOnly = ofService.filter(operation => operation.personalOnly === true).length;
+  // A member whose keys reach no personal subscription sees what they can call, unless they ask for everything.
+  const hides = Boolean(service && !service.personal.length && personalOnly);
+  const capabilityName = new Map(CATALOG.flatMap(group => group.capabilities.map(entry => [entry.id, entry.name] as const)));
+  const needle = q.normalize("NFKC").toLocaleLowerCase();
+  const rows = new Map<string, MemberCatalogRow>();
+  for (const operation of ofService) {
+    if (hides && !showAll && operation.personalOnly) continue;
+    if (needle && !rowFilterMatches(filterText(operation, capabilityName.get(operation.capabilityId) ?? ""), operation.routes.map(route => route.path), needle)) continue;
+    const merged = mergeRecords(operation, records);
+    const record = recordOf(operation, merged, denial, now, false);
+    const earlier = record.state === "denied" && merged ? recordOf(operation, merged, undefined, now) : null;
+    rows.set(operation.id, {
+      id: operation.id, name: operation.name, path: operationPath(operation),
+      protocol: PROTOCOL[operation.protocol!], credit: operation.chargesCredit ? 1 : 0, personalOnly: operation.personalOnly === true,
+      now: pick(accessOf(operation, service!, links)), record,
+      note: earlier ? earlier.label : !operation.chargesCredit ? "不计额度" : merged ? `近 30 天 ${formatNumber(merged.total)} 次` : null,
+      href: here({ op: operation.id }), selected: operation.id === query.op
+    });
+  }
+  const groups = CATALOG.flatMap(group => {
+    const operations = group.capabilities.flatMap(entry => entry.operations.flatMap(operation => rows.get(operation.id) ?? []));
+    return operations.length ? [{ id: group.id, name: group.name, operations }] : [];
+  });
+
+  // The selection is an operation of the listed service; another service's operation is not this page's.
+  const chosen = query.op && service ? ofService.find(operation => operation.id === query.op) ?? null : null;
+  let selection: MemberCatalogSelection | null = null;
+  if (chosen && service) {
+    const access = accessOf(chosen, service, links);
+    selection = {
+      id: chosen.id, name: chosen.name, routes: chosen.routes.map(route => routeText(chosen, route)),
+      now: pick(access),
+      facts: [
+        ...(access.cause ? [["原因", access.cause] as [string, string]] : []),
+        ["经", chosen.personalOnly && !service.personal.length ? "个人 ChatGPT 订阅" : viaOf(chosen, service)],
+        ["计额度", chosen.chargesCredit ? "每次放行 1 credit" : "不计额度"],
+        ["成功的含义", successMeaning(chosen)]
+      ],
+      action: access.action, example: exampleOf(chosen),
+      requestsHref: links.requests(chosen.id), closeHref: here({ op: null })
+    };
+  }
+  return {
+    scope: "member", q, surface, surfaceMissing: query.surface !== null && requested === null,
+    services: viewer.services.map(entry => ({
+      id: entry.id, label: serviceName(`surface:${entry.id}`),
+      operations: CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === entry.id).length,
+      href: links.page({ surface: entry.id, q: null, show: null, op: null }), current: entry.id === surface
+    })),
+    search: { action: links.form.action, fields: { ...links.form.fields, ...(fields.surface ? { surface: fields.surface } : {}), ...(fields.show ? { show: fields.show } : {}) } },
+    groups,
+    totals: { service: surface ? serviceName(`surface:${surface}`) : "", operations: ofService.length, personalOnly, listed: rows.size },
+    showAll, showHref: hides ? here({ show: showAll ? null : "all", op: null }) : null,
+    selection, selectionMissing: query.op !== null && selection === null,
+    keysHref: links.keys
   };
 }

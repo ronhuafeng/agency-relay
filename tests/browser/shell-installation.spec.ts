@@ -10,7 +10,7 @@ for (const identity of ['member', 'admin'] as const) {
     test.use({ identity });
     test('role home, stable navigation, narrow controls and exact re-entry', async ({ page, browserName }, testInfo) => {
       await page.goto('/');
-      await expect(page.locator(identity === 'member' ? '[data-member-view="home"]' : '[data-dashboard-view="overview"]')).toBeVisible();
+      await expect(page.locator(identity === 'member' ? '[data-member-view="home"]' : '[data-dashboard-view="inbox"]')).toBeVisible();
       await expectAccountRole(page,identity === 'member' ? '成员' : '管理员');
       const accountTrigger=page.getByRole('button', {name:'账号菜单',exact:true});
       await expect(accountTrigger).toBeFocused();
@@ -81,10 +81,11 @@ for (const identity of ['member', 'admin'] as const) {
 test.describe('native organization navigation without JavaScript', () => {
   test.use({ identity: 'admin', script: false, viewport: { width: 390, height: 460 } });
   test('a short screen can open and close the list and reach its last destination', async ({ page }) => {
-    await page.goto('/admin?view=overview');
+    await page.goto('/admin?view=inbox');
     const navigation = page.getByRole('navigation', { name: '控制台页面' });
     const toggle = navigation.getByRole('checkbox', { name: '显示导航' });
-    const records = navigation.getByRole('link', { name: '管理记录', exact: true });
+    // The usage report is the last destination in the list.
+    const records = navigation.getByRole('link', { name: '用量报告', exact: true });
     const label = navigation.locator('label[for=console-navigation-toggle]');
     await expect(records).toBeHidden();
     await toggle.focus();
@@ -93,8 +94,8 @@ test.describe('native organization navigation without JavaScript', () => {
     await page.keyboard.press('Space');
     await expect(records).toBeHidden();
     await expect(toggle).toBeFocused();
-    await label.getByText('组织概览', {exact:true}).click();
-    await expect(navigation.locator('[data-dashboard-link]').first()).toHaveAccessibleName('组织概览');
+    await label.getByText('待处理', {exact:true}).click();
+    await expect(navigation.locator('[data-dashboard-link]').first()).toHaveAccessibleName(/^待处理/);
     await label.locator('svg').click();
     await expect(records).toBeHidden();
     await label.click();
@@ -112,7 +113,7 @@ test.describe('native organization navigation without JavaScript', () => {
         expect(gapFromBrand).toBeLessThan(gapToAccount);
       }
       if (width>=1000) {
-        await expect(navigation.locator('[aria-current=page]')).toHaveAccessibleName('组织概览');
+        await expect(navigation.locator('[aria-current=page]')).toHaveAccessibleName(/^待处理/);
         // A wide screen lists every destination without opening the list.
         expect(await navigation.locator('[data-dashboard-link]:visible').count()).toBe(await navigation.locator('[data-dashboard-link]').count());
       }
@@ -151,7 +152,7 @@ test.describe('native organization navigation without JavaScript', () => {
     }
 
     await records.click();
-    await expect(page.locator('main[data-dashboard-view="control-audit"]')).toBeVisible();
+    await expect(page.locator('main[data-dashboard-view="usage"]')).toBeVisible();
     await expect(toggle).not.toBeChecked();
     await navigation.locator('label[for=console-navigation-toggle]').click();
     await expect(records).toHaveAttribute('aria-current', 'page');

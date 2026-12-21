@@ -34,7 +34,8 @@ const READS = {
   inventory: (sql: string) => /\bFROM api_keys AS k JOIN users AS u\b/.test(sql),
   "organization-quota": (sql: string) => /\bFROM organization_surface_credit_defaults\s+ORDER BY surface_grant\b/.test(sql),
   completion: (sql: string) => sql.includes("completion_bucket"),
-  "request-history": (sql: string) => /\brequest_audit\b/.test(sql)
+  "request-history": (sql: string) => /\brequest_audit\b/.test(sql),
+  "request-totals": (sql: string) => /\bAS admitted\b[\s\S]*\bFROM request_audit_daily\b/.test(sql)
 } satisfies Record<string, (sql: string) => boolean>;
 export type ReadFailure = keyof typeof READS;
 

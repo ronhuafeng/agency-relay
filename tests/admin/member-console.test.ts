@@ -299,32 +299,33 @@ describe("role-aware console", () => {
     expect(exported.usage.rows).toHaveLength(100);
   });
 
-  it("lets an administrator open quotas and the control-plane audit without treating activity as audit", async () => {
+  it("lets an administrator open the organization default allowance and a timeline that does not count requests as changes", async () => {
     const fixture = makeFixture();
-    const quotas = await admin(fixture, "https://admin.example.test/admin?view=credit-policy", { method: "GET" });
+    const quotas = await admin(fixture, "https://admin.example.test/admin?view=people&tab=defaults", { method: "GET" });
     expect(quotas.status).toBe(200);
-    const quotasHtml = await quotas.text();
-    expect(quotasHtml).toContain('data-view-role="credit-policy"');
-    const quotaDoc = new JSDOM(quotasHtml).window.document;
-    const amount = quotaDoc.querySelector('[data-quota-default="codex"] input[name="codex"]');
+    const quotaDoc = new JSDOM(await quotas.text()).window.document;
+    const amount = quotaDoc.querySelector('form[action="/admin/ui/credit-defaults"] [data-quota-default="codex"] input[name="codex"]');
     expect(amount?.getAttribute("min")).toBe("0");
     expect(amount?.hasAttribute("required")).toBe(true);
-    expect(quotaDoc.querySelector('.organization-policy-form')?.getAttribute("data-confirmation-details")).toBeTruthy();
-    const audit = await admin(fixture, "https://admin.example.test/admin?view=control-audit", { method: "GET" });
-    expect(audit.status).toBe(200);
-    const auditHtml = await audit.text();
-    expect(auditHtml).toContain('data-view-role="control-audit"');
-    const auditDoc = new JSDOM(auditHtml).window.document;
-    const nav = auditDoc.querySelector('[role="navigation"][aria-label="控制台页面"]');
-    expect(nav?.querySelector('a[href*="view=control-audit"]')?.textContent).toBe("管理记录");
+    expect(quotaDoc.querySelector('form[action="/admin/ui/credit-defaults"]')?.getAttribute("data-confirmation-details")).toBeTruthy();
+    // A retained request is activity on the timeline, never a recorded change.
+    fixture.db.seedAudits({ id: "activity-only", user_id: "activity-member", plan_id: "codex.responses", status: "ok", created_at: new Date(fixture.deps.now().getTime() - 3_600_000).toISOString() });
+    const timeline = async (search: string) => {
+      const response = await admin(fixture, `https://admin.example.test/admin?view=timeline${search}`, { method: "GET" });
+      expect(response.status).toBe(200);
+      return new JSDOM(await response.text()).window.document;
+    };
+    const changes = await timeline("&kind_filter=change");
+    const nav = changes.querySelector('[role="navigation"][aria-label="控制台页面"]');
+    expect(nav?.querySelector('a[href*="view=timeline"]')?.textContent).toBe("时间线");
     expect(nav?.querySelector('a[href*="view=requests"]')?.textContent).toBe("请求记录");
-    expect(auditDoc.querySelector('table[aria-label="管理操作记录"] [data-empty="none"]')).not.toBeNull();
-    expect(auditDoc.querySelectorAll('table[aria-label="管理操作记录"] .control-record')).toHaveLength(0);
+    expect(changes.querySelectorAll('section[aria-label="记录"] .timeline-row')).toHaveLength(0);
+    expect(changes.querySelector('section[aria-label="记录"] [data-empty]')).not.toBeNull();
+    expect((await timeline("&kind_filter=requests")).querySelectorAll('section[aria-label="记录"] .timeline-row').length).toBeGreaterThan(0);
     const accounts = await admin(fixture, "https://admin.example.test/admin?view=credentials", { method: "GET" });
-    const accountsHtml = await accounts.text();
-    expect(accountsHtml).toContain("data-default-boundary=\"true\"");
-    const defaults = new JSDOM(accountsHtml).window.document.querySelector("[data-default-boundary]");
-    expect(defaults?.getAttribute("aria-label")).toBe("新密钥默认连接");
-    expect(defaults?.querySelectorAll('form[action^="/admin/ui/credential-defaults/"]')).toHaveLength(3);
+    // New-key defaults stay one section of the connections page, one form per service.
+    const defaults = new JSDOM(await accounts.text()).window.document.querySelector("#issuance-defaults [data-issuance-defaults]");
+    expect([...defaults?.querySelectorAll('form[action^="/admin/ui/credential-defaults/"]') ?? []].map(form => form.getAttribute("action")))
+      .toEqual(["/admin/ui/credential-defaults/codex", "/admin/ui/credential-defaults/grok", "/admin/ui/credential-defaults/xai"]);
   });
 });

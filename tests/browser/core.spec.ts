@@ -150,7 +150,7 @@ for (const width of REVIEW_WIDTHS) {
 test('native navigation supersedes a pending document and serves distinct unavailable and login responses', async ({ page, worker }) => {
   await page.goto('/admin?view=people');
   await ready(page);
-  const quotas = page.getByRole('navigation', {name:'控制台页面'}).getByRole('link', {name:'额度政策',exact:true});
+  const quotas = page.getByRole('navigation', {name:'控制台页面'}).getByRole('link', {name:'时间线',exact:true});
   await expect(quotas).toBeInViewport();
   const quotaTarget = await quotas.boundingBox();
   expect(quotaTarget).not.toBeNull();
@@ -166,17 +166,17 @@ test('native navigation supersedes a pending document and serves distinct unavai
     // Native navigation leaves the old document interactive before headers.
     // A locator click waits for that request; real mouse input must not.
     const nextRead = page.waitForRequest(request => request.isNavigationRequest()
-      && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get('view') === 'credit-policy');
+      && request.frame() === page.mainFrame() && new URL(request.url()).searchParams.get('view') === 'timeline');
     await Promise.all([
       page.waitForEvent('load'),
       page.mouse.click(quotaTarget!.x + quotaTarget!.width / 2, quotaTarget!.y + quotaTarget!.height / 2)
     ]);
     expect((await nextRead).method()).toBe('GET');
-    await page.waitForURL(/view=credit-policy/, {waitUntil:'load'});
+    await page.waitForURL(/view=timeline/, {waitUntil:'load'});
     await expect.poll(() => firstRequest.failure()).not.toBeNull();
   } finally { slow.release(); }
-  await expect(page).toHaveURL(/view=credit-policy/);
-  await expect(page.locator('[data-view-role="credit-policy"]')).toBeVisible();
+  await expect(page).toHaveURL(/view=timeline/);
+  await expect(page.locator('main[data-dashboard-view="timeline"]')).toBeVisible();
 
   worker.failRead('usage');
   const unavailableResponse = page.waitForResponse(response => response.request().isNavigationRequest()
@@ -185,7 +185,7 @@ test('native navigation supersedes a pending document and serves distinct unavai
   expect((await unavailableResponse).status()).toBe(503);
   await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
   await expect(page.locator('[data-dashboard-unavailable]').getByRole('link', { name: '重试' })).toBeVisible();
-  await expect(page.locator('[data-view-role="credit-policy"],[data-trend-plan]')).toHaveCount(0);
+  await expect(page.locator('main[data-dashboard-view="timeline"],[data-trend-plan]')).toHaveCount(0);
   expect(worker.readFailures('usage')).toBeGreaterThan(0);
   worker.restoreRead('usage');
   worker.expireSessions();
@@ -218,7 +218,7 @@ test('pending admin write, Back and stop waiting never replay the committed oper
 });
 
 test('pending or unknown native Back can be dismissed or accepted without replaying the committed write', async ({page, worker}) => {
-  await page.goto('/admin?view=credit-policy');
+  await page.goto('/admin?view=timeline');
   await ready(page);
   const previous = page.url();
   await page.goto('/admin?view=people&person=other');
@@ -277,14 +277,14 @@ test('pending or unknown native Back can be dismissed or accepted without replay
       await expect(page.getByRole('link', {name:'查看当前状态'})).toBeVisible();
     }
     await test.step('accept native Back', () => backWithConfirmation('accept'));
-    await test.step('accepted Back reaches previous document', () => page.waitForURL(/view=credit-policy/, {waitUntil:'load', timeout:5000}));
+    await test.step('accepted Back reaches previous document', () => page.waitForURL(/view=timeline/, {waitUntil:'load', timeout:5000}));
     await expect.poll(() => page.evaluate(() => (window as unknown as {pageShowObserved?:boolean}).pageShowObserved === true)).toBe(true);
     if (await page.evaluate(() => (window as unknown as {restoredFromCache?:boolean}).restoredFromCache === true)) {
       await expect(page.locator('[data-console-recovery]')).toBeVisible();
       await expect(page.locator('[data-slot="sidebar-wrapper"],[data-ui-props]')).toHaveCount(0);
       const url = new URL(previous);
       await expect(page.getByRole('link', {name:'查看当前页面',exact:true})).toHaveAttribute('href',url.pathname + url.search);
-    } else await expect(page.locator('[data-view-role="credit-policy"]')).toBeVisible();
+    } else await expect(page.locator('main[data-dashboard-view="timeline"]')).toBeVisible();
   } finally { held.release(); }
   await test.step('Forward reads current authority without replay', async () => {
     await page.goForward({waitUntil:'load', timeout:5000});
@@ -387,9 +387,9 @@ test.describe('native HTML without JavaScript', () => {
     await expect(page.getByRole('switch', { name: /启用账号/ })).toHaveAttribute('aria-checked', 'false');
     await expect(page.locator('[data-mutation-flash]')).toBeVisible();
     expect(worker.status('other')).toBe('disabled');
-    await page.getByRole('navigation',{name:'控制台页面'}).getByRole('link',{name:'组织概览',exact:true}).click();
-    await expect(page).toHaveURL(/\/admin\?view=overview/);
-    await expect(page.locator('main[data-dashboard-view=overview]')).toBeVisible();
+    await page.getByRole('navigation',{name:'控制台页面'}).getByRole('link',{name:/^待处理/}).click();
+    await expect(page).toHaveURL(/\/admin\?view=inbox/);
+    await expect(page.locator('main[data-dashboard-view=inbox]')).toBeVisible();
     expect(worker.status('other')).toBe('disabled');
     expect(worker.requests.some((request) => request.path === consoleClientPath())).toBe(false);
   });
@@ -413,8 +413,10 @@ test.describe('native administrator issuance recovery',()=>{
     expect(await page.locator('[data-one-time-key]').count()).toBe(0);
     expect(worker.requests.filter(r=>r.method!=='GET').length).toBe(writes);
   });
-  for(const view of ['people','setup']) for(const invalid of ['2026-06-01T12:00','2028-01-01T12:00']) test(`rejected ${view} expiry ${invalid} remains a correctable task`,async({page,worker})=>{
-    await page.goto(`/admin?view=${view}&person=member&key=member-key`);
+  // The key page's client configuration task owns the administrator's replacement form.
+  const REPLACE_TASK='/admin?view=people&person=member&key=member-key&task=configure-client';
+  for(const invalid of ['2026-06-01T12:00','2028-01-01T12:00']) test(`rejected replacement expiry ${invalid} remains a correctable task`,async({page,worker})=>{
+    await page.goto(REPLACE_TASK);
     const form=page.locator('form[action="/admin/ui/keys/member-key/replace"]');
     await form.getByLabel('到期时间（UTC，可选）').fill(invalid);
     await openNativeConfirmation(form);
@@ -433,8 +435,8 @@ test.describe('native administrator issuance recovery',()=>{
     await expect.poll(()=>page.locator('[data-one-time-key]').isVisible()).toBe(true);
     expect(worker.countKeys()).toBe(2);
   });
-  for(const view of ['people','setup']) test(`replacement from ${view} applies the selected expiry and returns to metadata`,async({page,worker})=>{
-    await page.goto(`/admin?view=${view}&person=member&key=member-key`);
+  test('replacement applies the selected expiry and returns to metadata',async({page,worker})=>{
+    await page.goto(REPLACE_TASK);
     const form=page.locator('form[action="/admin/ui/keys/member-key/replace"]');
     await form.getByLabel('到期时间（UTC，可选）').fill('2026-07-24T12:00');
     await openNativeConfirmation(form);

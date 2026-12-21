@@ -14,7 +14,7 @@ import { SelectView } from "./forms";
 import { DashLink, TaskLink } from "./chrome";
 import { Icon } from "./icon";
 import { SetupWorkbenchIsland } from "./islands";
-import { configurationTargets } from "./task-help";
+import { configurationTargets, type ConfigurationHelpProps } from "./task-help";
 import { adminHref, credentialHref } from "./href";
 import { StateWord } from "./timeline-list";
 import { accountName, ObjectTimeline, PeopleCrumb } from "./people-parts";
@@ -172,3 +172,10 @@ export function KeyPage({model}: {readonly model: AdminDashboardPeopleModel}) {
   </>;
 }
 
+
+/** The member's sync task: write a client's files locally, with recovery links when a key cannot serve. */
+export function SyncTask({recoveryHref,newKeyHref,client,available}: ConfigurationHelpProps & {newKeyHref?:(client:ProductAccessId)=>string;available?:string[];client?:ProductAccessId}) {
+  const newKey = newKeyHref && Object.fromEntries((Object.keys(PRODUCT_ACCESS) as ProductAccessId[]).map(id => [id, newKeyHref(id)])) as Record<ProductAccessId, string>;
+  const localFiles = configurationTargets(Object.values(PRODUCT_ACCESS).map(access => access.grant));
+  return <SetupWorkbenchIsland control={{id:"setup-workbench",initialClient:client,existing:!!available,localFiles:localFiles.filter(file=>!available||available.includes(file.client)),recovery:recoveryHref&&newKey?{requests:recoveryHref("requests"),usage:recoveryHref("usage"),newKey}:undefined}}/>;
+}

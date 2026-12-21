@@ -13,7 +13,7 @@ const RANGES = [["1d", "1 天"], ["7d", "7 天"], ["30d", "30 天"]] as const;
 function AttentionList({ attention, now }: { readonly attention: Attention; readonly now: Date }) {
   const items = attention.items.map(item => ({ ...item, copy: attentionCopy(item, now) })).sort(attentionOrder);
   if (!items.length) return <p className="attention-none">现在没有需要处理的事。</p>;
-  return <ul className="attention-list">{items.map(item => <li key={item.id}>
+  return <ul className="attention-list">{items.map(item => <li key={item.id} data-attention={item.id}>
     <div className="attention-body">
       <p className="eyebrow" data-tone={item.copy.tone}><Icon name={item.copy.tone === "bad" ? "close" : "attention"} /><span className="sr-only">{item.copy.tone === "bad" ? "需要处理：" : "需要留意："}</span>{item.copy.object}</p>
       <h3>{item.copy.title}</h3>
@@ -77,7 +77,7 @@ export function InboxPage({ inbox, range, now }: { readonly inbox: InboxModel; r
               <a className="text-link" href={adminHref("requests", { audit_from: from, audit_to: to, audit_result: "error" })} data-dashboard-link="">{requests.failed ? `这 ${formatNumber(requests.failed)} 次失败` : "失败记录"}<Icon name="arrow" /></a></div>
             <div><span className="caption">被拒（未放行）</span><strong>{requests.denied ? `至少 ${formatNumber(requests.denied)}` : "0"}</strong>
               <a className="text-link" href={adminHref("timeline", { kind_filter: "denials", window: range.trend.key })} data-dashboard-link="">按原因查看<Icon name="arrow" /></a></div>
-          </div> : <p className="sheet-pad" role="alert">请求统计暂时无法读取。<a href={adminHref("inbox", { range: range.trend.key })}>重试</a></p>}
+          </div> : <p className="sheet-pad" role="alert" data-read-state="unavailable">请求统计暂时无法读取。<a href={adminHref("inbox", { range: range.trend.key })}>重试</a></p>}
         </section>
         <section className="sheet" aria-labelledby="inbox-changes">
           <div className="sheet-head">

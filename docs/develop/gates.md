@@ -78,7 +78,7 @@ passing browser suite does not establish design approval.
 
 Rendering tests prove data projection and route guards, not human usability or a deployed Access policy. Add real-browser evidence where interaction, origin/cookie behavior, navigation, one-time secret handling and session expiry are the changed boundary. Use controlled identities and synthetic secrets; never a production credential in a fixture.
 
-Relevant user journeys include eligible first login, own-key creation, setup, replacement/revoke, disabled-member rejection, admin member and credit-policy management and account retirement recovery. Test role-appropriate UI without shipping hidden privileged payloads. Physical-device installation/OAuth-return evidence is required only for claims about those platform behaviors; a manifest alone is insufficient.
+Relevant user journeys include eligible first login, own-key creation, client configuration, replacement/revoke, disabled-member rejection, admin member and organization-default allowance management and account retirement recovery. Test role-appropriate UI without shipping hidden privileged payloads. Physical-device installation/OAuth-return evidence is required only for claims about those platform behaviors; a manifest alone is insufficient.
 
 Do not use live provider operations to test a locally decidable CSRF or role rule.
 

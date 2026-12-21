@@ -4,7 +4,7 @@ import { createConsoleSession } from "../../src/auth/console-session";
 import { resolveConsolePrincipal } from "../../src/auth/principal";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
-import { handleRequest, handleScheduled } from "../../src/router";
+import { handleRequest } from "../../src/router";
 import { authenticateEndUser } from "../../src/auth/authenticate";
 import { readAssignedServiceImpact } from "../../src/console/service-owner-impact";
 import { makeFixture } from "../router/fixture";
@@ -327,15 +327,15 @@ it("looks up each charged Codex attempt for an exact service key and keeps missi
       await f.f.ctx.flush();
       return response.status;
     }
-    // A failed correlation insert must roll back the debit and the charge fact
-    // before contacting the provider. A clean retry can then be charged once.
-    f.db.sqlite.exec("CREATE TRIGGER missing_lookup BEFORE INSERT ON credit_admission_lookups BEGIN SELECT RAISE(ABORT,'synthetic lookup failure'); END");
+    // A failed charge-fact insert must roll back the debit before contacting the
+    // provider. A clean retry can then be charged once.
+    f.db.sqlite.exec("CREATE TRIGGER missing_charge BEFORE INSERT ON credit_admissions BEGIN SELECT RAISE(ABORT,'synthetic charge failure'); END");
     const outgoing = f.f.fetchCalls.length;
     expect(await callProvider()).toBe(500);
     expect(f.f.fetchCalls.length).toBe(outgoing);
     expect(f.db.sqlite.prepare("SELECT consumed_credits FROM user_surface_credit_usage WHERE user_id=?").get(f.service.id)).toBeUndefined();
     expect(f.db.sqlite.prepare("SELECT attempt_id FROM credit_admissions WHERE key_id=?").get(key.key.id)).toBeUndefined();
-    f.db.sqlite.exec("DROP TRIGGER missing_lookup");
+    f.db.sqlite.exec("DROP TRIGGER missing_charge");
     expect(await callProvider()).toBe(200);
     // Fail the terminal write independently after a successful credit admission.
     f.db.sqlite.exec("CREATE TRIGGER missing_outcome BEFORE INSERT ON request_audit BEGIN SELECT RAISE(ABORT,'synthetic missing outcome'); END");
@@ -358,28 +358,5 @@ it("looks up each charged Codex attempt for an exact service key and keeps missi
     for (const prefix of ["/me", f.prefix]) {
       expect((await f.call(prefix + "/keys/" + key.key.id + "/receipts", {method: "POST", html: true, body: {client_request_id: clientId}})).status).toBe(404);
     }
-  } finally { f.db.close(); }
-});
-
-it("expires only the seven-day admission lookup index, never the charge", async () => {
-  const f = await fixture();
-  try {
-    const key = (await f.create()).key;
-    const insert = f.db.sqlite.prepare(`INSERT INTO credit_admissions
-      (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at)
-      VALUES (?,?,?,'surface:codex',?,'codex.responses',1,?)`);
-    const index = f.db.sqlite.prepare("INSERT INTO credit_admission_lookups VALUES (?,?,?)");
-    const boundary = f.now.getTime() - 7 * 86400000;
-    for (const [id, when] of [["too-old", boundary - 1], ["on-boundary", boundary]] as const) {
-      const time = new Date(when).toISOString();
-      insert.run(id, f.service.id, key.id, time.slice(0, 7) + "-01", time);
-      index.run(id, "0".repeat(64), time);
-    }
-    handleScheduled({cron: "0 4 * * *", scheduledTime: f.now.getTime()} as ScheduledController, f.f.env, f.f.ctx, f.f.deps);
-    await f.f.ctx.flush();
-    expect(f.db.sqlite.prepare("SELECT attempt_id FROM credit_admission_lookups WHERE attempt_id IN ('too-old','on-boundary')").all())
-      .toEqual([{attempt_id: "on-boundary"}]);
-    expect(f.db.sqlite.prepare("SELECT credit_charge FROM credit_admissions WHERE attempt_id='too-old'").get())
-      .toEqual({credit_charge: 1});
   } finally { f.db.close(); }
 });

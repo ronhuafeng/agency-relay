@@ -316,9 +316,8 @@ with current connection problems, separate from historical request evidence.
 
 Narrow screens place the brand and account menu in one compact navigation line. There is no global refresh
 button, page-name breadcrumb, selected-object echo or routine update timestamp.
-Browser refresh provides an explicit fresh read. A diagnostic panel that loads only when
-opened (per-operation verification) may offer its own reread, because it takes no part in
-the page's quiet reads. A compact transient status may show a pending
+Browser refresh provides an explicit fresh read. A
+compact transient status may show a pending
 operation, unavailable update or deferred new data only while that state is useful.
 It does not intercept the control that replaces that operation.
 Place page actions beside their inventory, chart or exact task. Keep the page's
@@ -360,23 +359,23 @@ Exact geometry, sizes and per-page states are owned by the page source and the
 [browser layout specs](tests/browser/); this table keeps each page's question, its order
 of content and the decisions a reader could not infer.
 
+Every object page reads in the same order: **state → actions → impact → timeline**. The
+timeline section shows the object's latest entries and ends in one link to its full timeline.
+
 | Page | Question it answers | Composition and non-obvious decisions |
 | --- | --- | --- |
-| Organization overview | Is anything broken now, and is traffic healthy? | Connections that need action first; setup steps only while no connection is active and accepting requests; the daily request trend with recent failures beside it; the connection list; one usage row with the range's recorded tokens and a link to Usage. No shortcut or count cards and no second usage chart: each fact has its page. A failed usage read is an alert with a retry, never zero. |
-| Members and services | Who has access, and what does this account hold? | The retained, paginated list beside the selected account from an 880px container; beside a detail the list shows only identity and state. The account header links to 用量报告, 请求记录 and 管理记录 for that account; an in-page jump list reaches its sections. Exact keys outside the current page still open, and a missing key never selects a substitute. |
-| Credentials | Which upstream connections serve requests, and what blocks one? | Lead with display name, provider and admission state; distinguish duplicate names with a short identifier. Health stays distinct from request admission. Disconnect is grouped with its dependencies, migration and recovery. The list's first row returns to the defaults for new keys. Pending authorization stays one task. |
-| Client configuration | How does this client reach Relay with this key? | Exact key selection above one workbench with a public code preview. Held-key local generation is the initial mode because it creates no secret; replacement is a separately confirmed action. |
-| Request activity | What happened to these requests? | Filters with the applied range stated, then the completion interval (one Responses plan, successful measured rows, at most 48 UTC hours), then the record table whose path column takes the remaining width. Detail opens in-page; its outcome block appears only for failed or unrecognized records. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
-| Usage | Who used what, and how completely was it measured? | UTC range selector, search and export above the chart; totals and coverage once; details grouped by connection, user or model. Partial measurement is stated once per report; rows carry only their own coverage numbers. |
-| Routes | What does Relay accept for this upstream, and is it working? | One tab per upstream. A header line names the origin, the service when there is only one, and how requests leave. Rows name the operation family above its path and show a recorded result only when there is one. With scripts on a wide container, an inspector beside the list replaces per-row detail popovers; without them each row keeps its native popover. Exact hash links work without scripts. |
-| Per-operation verification | Does each operation work through this connection? | One toolbar (connection, filter, reread) above a state filter whose counts follow the text filter. Operations group by upstream, then family; family coverage counts every operation in it. Verification stays behind its confirmation; an unimplemented entry sends nothing. |
-| Management records | Who changed what, and when? | Operation/object, actor, time and result table. Scoped to one account it links to that account's 请求记录. |
-| Organization allowance | What does each service allow per account per month? | Each service input shows how many accounts use the organization default and how many have a personal allowance. The three values save together under one confirmation. xAI permission is granted per connection in People. |
-| My workspace | Can I work now, and what needs me? | Services in lanes: needs action, recently used, unused, ready to connect, unavailable. Metric labels appear once beside the first lane on wide layouts and per row on narrow ones. Unavailable services show only their reason, with one shared line about whom to contact. Verification and capability comparison sit together under 服务能力. |
-| My allowance | How much can I still use this month? | One table of remaining, cap and used credits per service. Finite zero, exhausted, unlimited, disabled and unavailable stay distinct. |
-| My keys | Which keys exist and what can each do? | Creation above the inventory, bulk revocation below. The row toggle is the only open/close control; the expanded detail adds only what the row lacks (creation time, recent results, bindings) and one group of key actions. An unconfirmed write blocks further writes until a fresh read. |
-| My tools | Which tools and client grants do I have? | The tool is the unit of selection; one full-row link pairs name and status with the next action. Clients and their revocation sit inside the tool behind a confirmation. |
-| My client setup | How do I configure a client? | Choose a client, then use a saved key locally or open the scoped creation form with that client selected. Direct setup works without inventory. |
+| 待处理 (default) | What needs me now? | One sentence per item: object, condition, cause and since when, how many keys or accounts are affected, one action. An item disappears with its condition; there is no dismiss or snooze. With nothing to do the page says so in one sentence. Below it one line of request totals for the range (requests, failures, refusals), each linking to its records, and the latest changes. No trend chart, shortcut or count cards: each fact has its page. |
+| 成员与服务 | Who can use what? | Two tabs: 账号 (the paginated list with today's requests and refusals per account) and 组织默认额度 (each service's default with how many accounts inherit it; the values save together under one confirmation). An account page: state and identity → actions → allowance, keys, xAI connection permissions, tool eligibility, managed services → timeline. A key page: state → replace, revoke, rebind, configure a client → the connection each service uses → timeline. Configuring a client is a task on the key page; held-key local generation is the initial mode because it creates no secret. A missing key never selects a substitute. |
+| 上游连接 | Is each connection serving, and whom does it affect? | The list leads with name, provider and admission state; duplicate names carry a short identifier. A connection page: authorization and admission state, expiry, daily usage and its connection test → reconnect, refresh, test, pause or resume, daily usage, default, migrate, disconnect → the keys and accounts bound to it, the services it is default for, the accounts with xAI permission → timeline. Health stays distinct from admission; pending authorization stays one task. |
+| 接口目录 | Can this operation be used? | One page for administrators and members with different scope. Capability group → operation rows with path, protocol, whether it is charged, current access and the latest record through the selected connection; only connected operations by default. Grouping by upstream source shows each origin's egress (proxy or direct), both tests, switch and restore. The selected operation opens beside the list with aliases, authorization, references and links to its timeline and records. Members see a shared connection only as its service, and only the services their own live keys reach. |
+| 工具服务 | Which tools run, for whom? | The tool is the unit of selection. Installation, members and Feishu tools change under the current revision; its timeline follows. |
+| 时间线 | What happened to this object in this window? | Changes, connection tests, refusals and request failures merged and grouped by day, newest first; filter by kind and window, scope to one subject. Each row names actor, object and result in words; one entry opens beside the list. Members see only their own subjects, and a shared connection only as the service it affected. |
+| 请求记录 | What happened to these requests? | Filters (key, connection, result, range) with the applied range stated, the result mix and refusals, then the completion interval (one Responses plan, successful measured rows, at most 48 UTC hours), then the record table. Detail opens in-page and states whether the request was charged. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
+| 用量报告 | Who used what, and how completely was it measured? | UTC range selector, search and export above the chart; totals and coverage once; details grouped by connection, user or model. Partial measurement is stated once per report; rows carry only their own coverage numbers. |
+| 首页 (member) | Can I work now, and what needs me? | The member's own attention items with their start, then one row per service: state, cause, allowance and one next step. A shared connection is never named. |
+| 接口 (member) | What can my keys call now? | The 接口目录 in member scope: a tab per service the member's live keys reach, operations only a personal subscription serves hidden until asked, the member's own latest record per operation and a call example. |
+| 记录 (member) | Why did my request fail, and what did I use? | Tabs 时间线, 我的请求 (list and detail, including whether a request was charged) and 用量与额度 (usage beside this month's remaining credits). |
+| 设置 (member) | Which keys, subscriptions and tools do I hold? | Tabs 密钥与客户端 (creation above the inventory; the row toggle is the only open/close control; configuring a client writes its files locally), 个人订阅 and 工具. A delegated service account has only 密钥与客户端. |
 
 On narrow containers, stack the retained collection and task in reading order.
 Selection focuses the task; close restores the collection's safe context when
@@ -538,7 +537,7 @@ Allowance:
 | Concept | Term | Audience | Avoid |
 | --- | --- | --- | --- |
 | Monthly credit allowance | `额度` (unit `credits`) | all | `配额` |
-| Policy mode | `额度政策`: `限额` / `不限` / `停用` | admin | `策略` |
+| Policy mode | `限额` / `不限` / `停用` | admin | `策略` |
 | Organization default | `组织默认额度` | all | |
 | Personal override | `个人额度` | all | `账号额度`, `自定义额度` |
 | Allowance admission switch | `请求准入` | admin | On member pages: `可用` / `已停用` |
@@ -564,7 +563,7 @@ Navigation:
 
 | Space | Destinations |
 | --- | --- |
-| Organization rail | `组织概览`; `成员与服务`, `客户端配置`; `上游连接`, `工具服务`, `服务路由`; `用量报告`, `额度政策`; `请求记录`, `管理记录` |
+| Organization rail | `待处理`; `成员与服务`; `上游连接`, `接口目录`, `工具服务`; `时间线`, `请求记录`, `用量报告` |
 | Personal space | `首页`; `接口`; `记录` (`时间线`, `我的请求`, `用量与额度`); `设置` (`密钥与客户端`, `个人订阅`, `工具`) |
 | Delegated service space | the personal destinations; `设置` holds only `密钥与客户端` |
 
@@ -574,9 +573,9 @@ State families never share a word, because each answers a different question:
 
 | Family | States | Question |
 | --- | --- | --- |
-| Route recorded result | `最近失败` / `HTTP 已接受` / `最近记录成功` / `尚无记录` | What did real traffic last show on this route? |
+| Latest record | `最近成功` / `最近失败` / `HTTP 已接受` / `被拒` / `尚无记录` | What did real traffic through this connection last show for this operation? |
 | Capability evidence | `已实测` / `未实测` / `探索中` | Has a test account ever completed this task? |
-| Per-operation verification | `未验证` / `验证中` / `已验证` / `验证未通过` / `需要条件` / `尚未接入` | Does this operation work through this connection now? |
+| Connection test | `通过` / `未通过` / `需要条件` | Did the latest test through this connection reach the upstream? |
 
 Business verbs still mean exactly what the [product contract](docs/product/experience.md#setup-and-safe-verbs)
 defines. If concise wording would hide a new secret, a changed binding or shared
@@ -624,4 +623,4 @@ Functional checks follow [verification gates](docs/develop/gates.md). Human revi
 must assess hierarchy, density, control choice and visual coherence in addition
 to correct task completion.
 
-The member workspace and administrator key form share one capability comparison. Show known capabilities and gaps, including experimental routes. Distinguish provider authority, personal-only access and verification status. Keep methods and public paths expandable. Never infer task success from route registration.
+Administrators and members read one operations catalog with different scope. Show known capabilities and gaps, including experimental operations. Distinguish provider authority, personal-only access, capability evidence and the latest record. Never infer task success from route registration.

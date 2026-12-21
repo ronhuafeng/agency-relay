@@ -143,15 +143,15 @@ export function MemberRequestsPage({ model, location, now }: { readonly model: M
   const href = (changes: Partial<Pick<MemberLocation, "result" | "day" | "record" | "before" | "request">>) => scope.location("requests", {
     key: location.key, result: changes.result === undefined ? location.result : changes.result,
     day: changes.day === undefined ? location.day : changes.day, request: changes.request === undefined ? location.request : changes.request,
-    before: changes.before === undefined ? location.before : changes.before, record: changes.record ?? null
+    before: changes.before === undefined ? location.before : changes.before, record: changes.record ?? null, op: location.op
   });
   const detail = model.detail;
-  const filtered = location.key || location.result || location.day || location.request;
+  const filtered = location.key || location.result || location.day || location.request || location.op;
   return <>
     <MemberPageHead section="records" view="requests" intro={scope.service ? SERVICE_INTRO : INTRO} />
     <div className="page-grid">
       <div className="timeline-filters span-12">
-        <KeyFilter keys={model.keys} selected={location.key} view="requests" hidden={{ result: location.result, day: location.day, request: location.request }} />
+        <KeyFilter keys={model.keys} selected={location.key} view="requests" hidden={{ result: location.result, day: location.day, request: location.request, op: location.op }} />
         <nav className="chip-group" aria-label="结果">
           <a href={href({ result: null, before: null })} aria-current={location.result === null ? "true" : undefined}>全部</a>
           {(["ok", "error"] as const).map(result => <a key={result} href={href({ result, before: null })} aria-current={location.result === result ? "true" : undefined}>{RESULT_LABEL[result]}</a>)}
@@ -164,8 +164,8 @@ export function MemberRequestsPage({ model, location, now }: { readonly model: M
           <div className="member-key-filter-row"><Input id="member-request-id" name="request" type="search" defaultValue={location.request ?? ""} placeholder="客户端的请求编号或记录 ID" maxLength={128} autoComplete="off" /><Button type="submit" variant="outline">查找</Button></div>
         </form>
       </div>
-      {location.day || location.request ? <p className="span-12 member-filter-note">
-        {location.day ? <>只看 {location.day} UTC 的请求。</> : null}{location.request ? <>只看请求编号 <code>{location.request}</code>。</> : null}
+      {location.day || location.request || model.operation ? <p className="span-12 member-filter-note" data-request-filter={location.op ?? undefined}>
+        {model.operation ? <>只看「{model.operation}」的请求。</> : null}{location.day ? <>只看 {location.day} UTC 的请求。</> : null}{location.request ? <>只看请求编号 <code>{location.request}</code>。</> : null}
         <a className="text-link" href={scope.location("requests", { key: location.key, result: location.result })}>清除</a></p> : null}
       <section className={`sheet ${detail ? "span-8" : "span-12"}`} aria-labelledby="member-requests">
         <div className="sheet-head"><h2 id="member-requests">{scope.service ? "请求" : "我的请求"}</h2><span className="caption">最近 30 天 · 每页 25 条</span></div>

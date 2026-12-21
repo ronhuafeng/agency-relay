@@ -6,7 +6,7 @@ import { isSafePublicId, isUtcDay } from "./public-id";
 import { isRuntimeMemberSection, type RuntimeMemberSection } from "./runtime-location";
 import { parseUsageSearch, parseUsageTrendRange, type UsageTrendRange } from "../usage/usage-query";
 
-/** The client surfaces a key page can preselect; complete over PRODUCT_ACCESS by type. */
+/** The services a key page can preselect and the catalog can list; complete over PRODUCT_ACCESS by type. */
 const CLIENTS = { codex: true, grok: true, xai: true } as const satisfies Record<ProductAccessId, true>;
 /** The record kinds a member's timeline filters by, and its windows. */
 export const MEMBER_TIMELINE_KINDS = ["requests", "denials", "change"] as const;
@@ -34,6 +34,12 @@ export interface MemberLocation {
   record: string | null;
   /** The request list continues after this record. */
   before: string | null;
+  /** The service whose operations the catalog lists. */
+  surface: ProductAccessId | null;
+  /** The catalog also lists operations the member's keys cannot reach without a personal subscription. */
+  show: "all" | null;
+  /** The selected catalog operation, or the operation the request list is narrowed to. */
+  op: string | null;
   installation: string | null;
   section: RuntimeMemberSection;
   consent: string | null;
@@ -75,6 +81,10 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
   if (request !== null && !isSafePublicId(request)) return "invalid";
   if (record !== null && !isSafePublicId(record)) return "invalid";
   if (before !== null && !isSafePublicId(before)) return "invalid";
+  const surface = value("surface"), show = value("show"), op = value("op");
+  if (surface !== null && !Object.hasOwn(CLIENTS, surface)) return "invalid";
+  if (show !== null && show !== "all") return "invalid";
+  if (op !== null && !/^[a-z0-9][a-z0-9_.-]{0,95}$/.test(op)) return "invalid";
   const installation = value("installation"), section = value("section"), consent = value("consent");
   if (installation !== null && !/^[a-z][a-z0-9-]{0,63}$/.test(installation)) return "missing";
   if (section !== null && (installation === null || !isRuntimeMemberSection(section))) return "missing";
@@ -83,12 +93,16 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
   if (view === "usage") {
     try { trend = parseUsageTrendRange(url, now); search = parseUsageSearch(url); } catch { return "range"; }
   }
+  if (view === "catalog") {
+    try { search = parseUsageSearch(url); } catch { return "invalid"; }
+  }
   return location(view, {key, client: client as ProductAccessId | null, connection, kind: kind as MemberTimelineKind | null,
     window: (window ?? "7d") as MemberTimelineWindow, entry, result: result as "ok" | "error" | null, day, request, record, before,
+    surface: surface as ProductAccessId | null, show: show as "all" | null, op,
     installation, section: section === null ? "configuration" : section as RuntimeMemberSection, consent, trend, search});
 }
 
 function location(view: MemberView, facts: Partial<Omit<MemberLocation, "view">> = {}): MemberLocation {
   return {view, key: null, client: null, connection: null, kind: null, window: "7d", entry: null, result: null, day: null, request: null,
-    record: null, before: null, installation: null, section: "configuration", consent: null, trend: null, search: "", ...facts};
+    record: null, before: null, surface: null, show: null, op: null, installation: null, section: "configuration", consent: null, trend: null, search: "", ...facts};
 }

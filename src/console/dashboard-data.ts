@@ -1,11 +1,8 @@
-import {effectiveEgress, policySnapshot} from "../egress/settings";
 import { personLabel } from "./format";
 import type { UsageTrendsModel } from "./ui/usage-trends";
 
-import { readMemberAccess, type MemberKeyFact } from "./member-access";
 import type { ConsoleRead } from "./read-recovery";
 import { type AdminLocation, type DashboardRange, type DashboardViewKey, type RangedDashboardView } from "./admin-location";
-import { readControlAudit, type ControlAuditRow } from "./control-audit";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
 import { readRequestHistory, type RequestHistoryModel } from "./request-history";
 import { parseRequestHistoryQuery } from "./request-history-query";
@@ -13,21 +10,14 @@ import { readRequestFilterChoices, readRequestSummary, type RequestFilterChoices
 import type { Actor } from "../auth/actor";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
-import { queryUsageCoverage, queryUsageDaily, queryDailyRequestObservations, type DailyRequestObservation, queryRequestAttemptState, queryRouteRecentOutcomes, queryMediaUsageSummary, queryUsageSummary, type KeyClientVerificationRow, type RequestAttemptStateRow } from "../usage/queries";
+import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
 import { getUser } from "../auth/access-store";
 import { listCredentials } from "../auth/credentials";
-import { capabilitySourceLabel, type CapabilitySource } from "../auth/credential-policy";
-import type { MediaUsageSummaryRow, UsageDailyResult, UsageSummaryRow } from "../usage/types";
-import { UPSTREAMS } from "../plans/upstreams";
-import { listExecutionPlans } from "../plans/execution-plans";
-import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "./capabilities";
-import { productLabel } from "./client-setup";
-import { planOkEvidence } from "./plan-labels";
-import type { RouteRow } from "./ui/pages/routes";
+import { type CapabilitySource } from "../auth/credential-policy";
+import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
 import { loadConnectionDetail, loadConnectionList, type ConnectionDetailFacts, type ConnectionListFacts } from "./connections-data";
 import { projectCredential, type AuthManagementProjection } from "./auth-management";
-import { dashboardCreditImpact, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardKeyOwners, dashboardCredentialKeys, type DashboardPage, type DashboardKey } from "./inventory";
-import { listOrganizationCreditDefaults } from "../auth/credits";
+import { dashboardPeoplePage, dashboardCredentialKeys } from "./inventory";
 import { isSafePublicId } from "./public-id";
 import { listCredentialDefaults, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
 
@@ -39,16 +29,8 @@ import { loadCatalogPage, type CatalogPageModel } from "./catalog-data";
 import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, parseSubject, type TimelinePageModel } from "./timeline-data";
 import type { TimelineDay } from "./timeline-rows";
 import { loadPeople, type PeopleModel } from "./people-data";
-import { references } from "../verification/references";
-
-/** Each plan's operation family, named once by the upstream reference list. */
-const FAMILY = new Map(references.map(([id, label]) => [id, label]));
 
 const LEDGER_QUERY_LIMIT = 251;
-/** The client label of the surface a grant names. */
-function grantLabel(grant: string): string {
-  return productLabel(grant) ?? "未记录授权";
-}
 const LEDGER_DISPLAY_LIMIT = 250;
 export type DashboardMutationFlash =
   | {kind:"runtime_changed";return_url:string;message:string}
@@ -143,15 +125,6 @@ export interface AdminDashboardTimelineModel extends AdminDashboardPageModelBase
   timeline: TimelinePageModel;
 }
 
-export interface AdminDashboardOverviewModel extends AdminDashboardPageModelBase {
-  view: "overview";
-  range: DashboardRange;
-  attempts: RequestAttemptStateRow[];
-  requestTrend: { range: UsageTrendsModel["range"]; rows: DailyRequestObservation[] | null };
-  credentials: Array<{ key: string; label: string; capability_source: CapabilitySource; projection: AuthManagementProjection }>;
-  usage: UsageDailyResult | null;
-}
-
 export interface AdminDashboardUsageModel extends AdminDashboardPageModelBase {
   view: "usage";
   range: DashboardRange;
@@ -163,12 +136,6 @@ export interface AdminDashboardUsageModel extends AdminDashboardPageModelBase {
   rowsTruncated: boolean;
   mediaRowsTruncated: boolean;
 }
-
-export interface AdminDashboardRoutesModel extends AdminDashboardPageModelBase {
-  view: "routes";
-  routes: RouteRow[];
-}
-
 
 export interface AdminDashboardCredentialsModel extends AdminDashboardPageModelBase {
   view: "credentials";
@@ -189,20 +156,6 @@ export interface AdminDashboardPeopleModel extends AdminDashboardPageModelBase, 
   view: "people";
 }
 
-export interface AdminDashboardSetupModel extends AdminDashboardPageModelBase {
-  view: "setup";
-  selectedPersonId: string | null;
-  selectedKeyId: string | null;
-  selectedKey: DashboardKey | null;
-  users: Awaited<ReturnType<typeof dashboardKeyOwners>>;
-  keys: DashboardKey[];
-  keyPage: DashboardPage<DashboardKey>;
-  verifications: KeyClientVerificationRow[] | null;
-  replacement: MemberKeyFact["replacement"] | null;
-  preflight: MemberKeyFact["preflight"] | null;
-  canCreate: boolean;
-}
-
 export interface AdminDashboardRequestsModel extends AdminDashboardPageModelBase {
   view: "requests";
   history: RequestHistoryModel;
@@ -211,34 +164,16 @@ export interface AdminDashboardRequestsModel extends AdminDashboardPageModelBase
   choices: RequestFilterChoices;
 }
 
-export interface AdminDashboardCreditsModel extends AdminDashboardPageModelBase {
-  view: "credit-policy";
-  impact: Awaited<ReturnType<typeof dashboardCreditImpact>> | null;
-  defaults: Array<{ surface_grant: string; monthly_allowance: number; shared_provider_authority?: string }>;
-}
-
-export interface AdminDashboardControlAuditModel extends AdminDashboardPageModelBase {
-  view: "control-audit";
-  person: string | null;
-  rows: ControlAuditRow[];
-  truncated: boolean;
-}
-
 export type AdminDashboardPageModel =
   | (AdminDashboardPageModelBase & RuntimeAdminModel & {view:"runtime"; tool: ToolObjectModel | null})
   | (AdminDashboardPageModelBase & {view:"search"; results:Awaited<ReturnType<typeof findObjects>>})
   | AdminDashboardInboxModel
   | AdminDashboardCatalogModel
   | AdminDashboardTimelineModel
-  | AdminDashboardOverviewModel
   | AdminDashboardUsageModel
-  | AdminDashboardRoutesModel
   | AdminDashboardCredentialsModel
   | AdminDashboardPeopleModel
-  | AdminDashboardSetupModel
-  | AdminDashboardRequestsModel
-  | AdminDashboardCreditsModel
-  | AdminDashboardControlAuditModel;
+  | AdminDashboardRequestsModel;
 
 
 /** A tool service's impact and its latest changes, beside the service's own state and actions. */
@@ -262,7 +197,7 @@ async function readToolObject(env: Env, id: string, now: Date): Promise<ToolObje
 export async function loadDashboard(input: AdminDashboardInput, base: DashboardLoadModel, location: AdminLocation, trace?: ConsoleRead): Promise<AdminDashboardPageModel> {
   const view = base.view;
   const {query} = location;
-  const requestedPerson = query.person ?? null, requestedKey = query.key ?? null, requestedCredential = query.credential ?? null, task = query.task ?? null;
+  const requestedPerson = query.person ?? null, requestedCredential = query.credential ?? null, task = query.task ?? null;
   let model: AdminDashboardPageModel;
   switch (view) {
     case "search": {
@@ -299,29 +234,6 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       model={...base,view,...runtime,tool};
       break;
     }
-    case "overview": {
-    const trendRange = base.range.trend;
-    const [attempts, credentials, usage, requestRows] = await Promise.all([
-      queryRequestAttemptState(input.env, trendRange),
-      listCredentials(input.env),
-      queryUsageDaily(input.env, { mode: "range", from: trendRange.from, to: trendRange.to, limit: LEDGER_QUERY_LIMIT }).catch(() => null),
-      queryDailyRequestObservations(input.env, trendRange).catch(() => null)
-    ]);
-    model = {
-      ...base,
-      view,
-      requestTrend: {range: trendRange, rows: requestRows},
-      attempts,
-      usage,
-      credentials: credentials.map((credential) => ({
-        key: `${credential.capability_source}:${credential.id}`,
-        label: credential.label,
-        capability_source: credential.capability_source,
-        projection: projectCredential({ credential, nowMs: base.nowMs })
-      }))
-    };
-    break;
-    }
     case "usage": {
     const parsed = base.range.query;
     const usageQuery = { mode: parsed.mode, byCredential: parsed.byCredential, ...parsed.filters, limit: LEDGER_QUERY_LIMIT };
@@ -343,39 +255,6 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       rowsTruncated: usage.rows.length > LEDGER_DISPLAY_LIMIT,
       mediaRowsTruncated: mediaUsage.rows.length > LEDGER_DISPLAY_LIMIT
     };
-    break;
-    }
-    case "routes": {
-    const policy=await policySnapshot(input.env.DB);
-    const plans = listExecutionPlans();
-    const outcomes = new Map((await queryRouteRecentOutcomes(input.env, plans.map(plan => plan.id))).map(row => [row.plan_id, row]));
-    const evidence = capabilityEvidenceByPlan(projectSurfaceCapabilityView(plans));
-    const routes = plans.map((plan): RouteRow => {
-      const attempt = outcomes.get(plan.id);
-      const upstream = UPSTREAMS[plan.upstream.id];
-      const planEvidence = evidence.get(plan.id);
-      return {
-        id: plan.id,
-        family: FAMILY.get(plan.id) ?? plan.id,
-        okEvidence: planOkEvidence(plan.id),
-        grant: plan.surfaceGrant,
-        hostname: plan.hostname,
-        method: plan.method,
-        transport: plan.upgrade === "websocket" ? "websocket" : "http",
-        path: plan.path,
-        aliases: [...(plan.aliases ?? [])],
-        personalOnly: plan.personalOnly === true,
-        ...(planEvidence ? { evidence: planEvidence } : {}),
-        upstream: upstream.id,
-        upstreamPath: plan.upstream.path,
-        egress: effectiveEgress(policy, upstream.origin, plan.upgrade === "websocket"),
-        grantLabel: grantLabel(plan.surfaceGrant),
-        slotLabel: capabilitySourceLabel(plan.credentialSlot),
-        last_success_at: attempt?.last_success_at ?? null,
-        last_failure_at: attempt?.last_failure_at ?? null
-      };
-    });
-    model = { ...base, view, routes };
     break;
     }
     case "credentials": {
@@ -423,23 +302,6 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       model = {...base, view, ...await loadPeople(input, query, trace)};
       break;
     }
-    case "setup": {
-    const [keyPage, selectedKey] = await Promise.all([
-      dashboardKeyPage(input.env, { search: query.q ?? "", page: Number(query.page ?? 1), activeOnly: true }),
-      requestedPerson !== null && requestedKey !== null ? dashboardPersonKey(input.env, requestedPerson, requestedKey) : null
-    ]);
-    const [users, access] = await Promise.all([
-      dashboardKeyOwners(input.env, [...new Set([...keyPage.rows.map(key => key.user_id), ...(selectedKey ? [selectedKey.user_id] : [])])]),
-      selectedKey ? readMemberAccess(input.env, selectedKey.user_id, input.now, false, (read, error) => trace?.degraded(read, error)) : null
-    ]);
-    const fact = access?.keys.known ? access.keys.value.find(entry => entry.key.id === selectedKey?.id) : null;
-    const ownerManaged = selectedKey?.personal_codex_bound === 1;
-    model = { ...base, view, users, keys: keyPage.rows, keyPage, verifications: fact?.tasks.known ? fact.tasks.value : null,
-      replacement: ownerManaged ? { allowed: false, reason: "binding" } : fact?.replacement ?? null,
-      preflight: ownerManaged ? fact?.preflight.filter(check => check.surface !== "codex") ?? null : fact?.preflight ?? null,
-      canCreate: access?.canCreate ?? false, selectedKey, selectedKeyId: requestedKey, selectedPersonId: requestedPerson };
-    break;
-    }
     case "requests": {
     // Use the same validated address as the document and its history entry.
     // Native GET forms can send empty fields and a different query order.
@@ -453,15 +315,6 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       readRequestFilterChoices(input.env, historyQuery)
     ]);
     model = { ...base, view, history, completion, summary, choices };
-    break;
-    }
-    case "credit-policy": {
-    const [defaults, impact] = await Promise.all([listOrganizationCreditDefaults(input.env), dashboardCreditImpact(input.env).catch(() => null)]);
-    model = { ...base, view, defaults, impact };
-    break;
-    }
-    case "control-audit": {
-    model = { ...base, view, person: requestedPerson, ...await readControlAudit(input.env, requestedPerson) };
     break;
     }
   }

@@ -1,0 +1,100 @@
+import { JSDOM } from "jsdom";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { adminDashboardResponse } from "../../src/console/dashboard";
+import { createTestD1 } from "../support/sqlite-d1";
+import { seedUser } from "../support/rows";
+
+// The inbox's request totals over a range of whole UTC days: the default page and an explicit
+// range read the same days, each total leads to exactly the records it counts, an unreadable
+// aggregate never reads as zero, and a later read clock alone is not a change.
+
+const NOW = new Date("2026-06-24T12:00:00.000Z");
+const IDENTITY = { actorKind: "console", email: "admin@example.test", userId: "admin", role: "admin", requestId: null } as const;
+
+function setup() {
+  const db = createTestD1();
+  onTestFinished(() => db.close());
+  const env = { DB: db.binding, EGRESS_PROXY: { fetch: async () => new Response(null) }, EGRESS_PROXY_SECRET: "s" } as unknown as Env;
+  seedUser(db, { id: "admin", email: "admin@example.test", role: "admin" });
+  seedUser(db, { id: "member", email: "member@example.test" });
+  const request = db.sqlite.prepare("INSERT INTO request_audit (id, plan_id, user_id, status, created_at) VALUES (?, 'codex.responses', 'member', ?, ?)");
+  // The seven UTC days ending today are 06-18..06-24; both edges are inside, their neighbours outside.
+  for (const [id, status, at] of [
+    ["before", "error", "2026-06-17T23:59:59.999Z"], ["first-day", "ok", "2026-06-18T00:00:00.000Z"],
+    ["uncertain", "historical", "2026-06-24T00:00:00.000Z"], ["final", "error", "2026-06-24T23:59:59.999Z"],
+    ["next-day", "error", "2026-06-25T00:00:00.000Z"]
+  ]) request.run(id, status, at);
+  return { db, env };
+}
+
+async function read(env: Env, search: string, now = NOW) {
+  const response = await adminDashboardResponse({ env, url: new URL(`https://admin.example.test/admin${search}`), identity: IDENTITY, now,
+    requestId: "req_inbox_requests", loadCodexAccount: async () => { throw new Error("The inbox never reads a Codex account"); } });
+  return { status: response.status, document: new JSDOM(await response.text()).window.document };
+}
+
+async function open(env: Env, search: string, now = NOW) {
+  const page = await read(env, search, now);
+  expect(page.status).toBe(200);
+  return page.document;
+}
+
+const requests = (document: Document) => document.querySelector("section[aria-labelledby=inbox-requests]")!;
+const totals = (document: Document) => [...requests(document).querySelectorAll(".metric-row strong")].map(node => node.textContent);
+const revision = (document: Document) => document.querySelector("main")?.getAttribute("data-console-revision");
+
+describe("inbox request totals", () => {
+  it("reads the same inclusive UTC seven days by default as an explicit 7d range", async () => {
+    const { env } = setup();
+    const implicit = await open(env, "");
+    const explicit = await open(env, "?view=inbox&range=7d");
+    // first-day, uncertain and final are inside; final alone is an explicit failure.
+    expect(totals(implicit)).toEqual(["3", "1", "0"]);
+    expect(totals(explicit)).toEqual(totals(implicit));
+    expect(requests(implicit).querySelector('.segmented a[aria-current="true"]')?.getAttribute("href")).toBe("/admin?view=inbox&range=7d");
+  });
+
+  it("leads each total to exactly the records it counts", async () => {
+    const { env } = setup();
+    const links = [...requests(await open(env, "?view=inbox&range=7d")).querySelectorAll<HTMLAnchorElement>('.metric-row a[href*="view=requests"]')];
+    const listed = async (href: string) => [...(await open(env, href.slice("/admin".length))).querySelectorAll("[data-request-record]")]
+      .map(row => row.getAttribute("data-request-record")).sort();
+    const all = links.find(link => !link.href.includes("audit_result"))!.getAttribute("href")!;
+    const failed = links.find(link => link.href.includes("audit_result=error"))!.getAttribute("href")!;
+    expect(Object.fromEntries(new URL(failed, "https://console.invalid").searchParams)).toEqual({ view: "requests", audit_from: "2026-06-18", audit_to: "2026-06-24", audit_result: "error" });
+    expect(await listed(all)).toEqual(["final", "first-day", "uncertain"]);
+    expect(await listed(failed)).toEqual(["final"]);
+  });
+
+  it("states the totals as unreadable, never zero, while the rest of the inbox stays readable", async () => {
+    const { db, env } = setup();
+    const failure = db.failReads("request_audit_daily");
+    const document = await open(env, "?view=inbox&range=7d");
+    expect(failure.fired).toBeGreaterThan(0);
+    expect(requests(document).querySelector("[role=alert][data-read-state=unavailable]")).not.toBeNull();
+    expect(requests(document).querySelector(".metric-row")).toBeNull();
+    expect(document.querySelector('section[aria-label="待处理"]')).not.toBeNull();
+  });
+
+  it("changes the quiet-read revision for a new request, not for a later read clock on the same UTC day", async () => {
+    const { db, env } = setup();
+    const first = revision(await open(env, "?view=inbox&range=7d"));
+    expect(first).toMatch(/^[a-f0-9]{64}$/);
+    expect(revision(await open(env, "?view=inbox&range=7d", new Date("2026-06-24T12:02:00.000Z")))).toBe(first);
+    db.sqlite.prepare("INSERT INTO request_audit (id, plan_id, user_id, status, created_at) VALUES ('later', 'codex.responses', 'member', 'ok', '2026-06-24T12:03:00.000Z')").run();
+    const changed = await open(env, "?view=inbox&range=7d", new Date("2026-06-24T12:04:00.000Z"));
+    expect(revision(changed)).not.toBe(first);
+    expect(totals(changed)).toEqual(["4", "1", "0"]);
+  });
+
+  it.each(["view=inbox&range=today", "view=inbox&range=all", "view=inbox&range=7d&range=30d", "view=inbox&range=7d&day=2026-06-24", "view=overview&range=7d"])(
+    "rejects %s before reading the totals", async query => {
+      const { db, env } = setup();
+      const failure = db.failReads("request_audit_daily");
+      const page = await read(env, `?${query}`);
+      expect(page.status).toBe(400);
+      expect(failure.fired).toBe(0);
+      expect(page.document.querySelector("[data-error-code]")?.getAttribute("data-error-code")).toBe("invalid_query");
+      expect(page.document.querySelector('a[href="/admin"]')).not.toBeNull();
+    });
+});

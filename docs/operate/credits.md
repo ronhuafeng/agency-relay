@@ -89,9 +89,9 @@ not satisfy the reconciliation contract.
 
 Admission facts are kept while a reader needs them: the current credit period,
 the [request-audit retention](usage.md#retention-and-safe-operations) window for
-a retained request's detail, and the seven-day key lookup. The scheduled cleanup
-deletes older facts, oldest first in bounded batches, so a large backlog drains
-over several daily runs; their lookup entries go with them. Counters of past
+a retained request's detail. The scheduled cleanup deletes older facts, oldest
+first in bounded batches, so a large backlog drains over several daily runs.
+Counters of past
 periods are deleted by the same cleanup. A terminal confirmation therefore
 lasts as long as its admission fact, not beyond it.
 
@@ -104,22 +104,15 @@ outcome, including provider rejection or transport error, not just success.
 
 ### Member request lookup
 
-From the exact personal or delegated service key, open **最近计次请求** to
-see the last seven days of charged admissions in reverse time order, 20 per
-page. This includes admissions without a terminal confirmation. A saved error,
-HTTP acceptance, and a completed client task have different meanings. Audit
-retention may remove outcome details while the admission fact remains.
-
-For Codex Responses, the exact key owner can search with the UUID supplied in
-`X-Client-Request-Id`. Each attempt keeps its own charge. The optional search
-entry commits with the admission and contains an owner- and key-scoped HMAC.
-The search form posts the UUID. Its result URL carries the scoped digest.
-The query enforces the seven-day window even between cleanup runs. Scheduled
-cleanup deletes expired lookup entries and keeps durable charge facts. Other
-plans and admissions predating the index remain available by key and time.
-Administrators can use the displayed Relay record ID to find a retained outcome
-in Requests. An empty search cannot establish that a provider action is safe
-to repeat.
+A member's **我的请求** (under 记录) lists the retained requests of their own keys
+in reverse time order, filterable by key, result, UTC day or operation, and
+searchable by request ID or Relay record ID. Each request states whether it was
+charged and, when it was, its frozen charge. A saved error, HTTP acceptance and
+a completed client task have different meanings. Audit retention may remove
+outcome details while the admission fact remains. Each attempt keeps its own
+charge. Administrators can use the displayed Relay record ID to find a retained
+outcome in 请求记录. An empty search cannot establish that a provider action is
+safe to repeat.
 
 ### Live acceptance
 
@@ -145,7 +138,7 @@ bill.
 
 ## Operator and member interfaces
 
-Normal administration uses a Feishu-authenticated active admin on 额度政策 (`credit-policy`) and 成员与服务 (`people`). Members see only their own state through `GET /me/credits`. `/me` is personal for admins too.
+Normal administration uses a Feishu-authenticated active admin on 成员与服务 (`people`): the 组织默认额度 tab (`tab=defaults`) for organization defaults and an account page for a personal allowance. Members see only their own state through `GET /me/credits`. `/me` is personal for admins too.
 
 Operator paths:
 

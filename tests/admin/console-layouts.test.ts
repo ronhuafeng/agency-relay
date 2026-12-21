@@ -1,15 +1,11 @@
-import { createElement } from 'react';
 import { CODEX_OAUTH } from "../../src/auth/oauth";
-import { renderToStaticMarkup } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { createTestD1 } from '../support/sqlite-d1';
 import { makeFixture } from '../router/fixture';
 import { createConsoleSession } from '../../src/auth/console-session';
 import { handleRequest } from '../../src/router';
-import { CONSOLE_RETURN_SECTIONS, consoleLoginHref, consoleReturnTarget } from '../../src/console/return-target';
-import { HomePage, type HomeModel } from '../../src/console/ui/pages/home';
-import { parseUsageTrendRange } from '../../src/usage/usage-query';
+import { consoleLoginHref, consoleReturnTarget } from '../../src/console/return-target';
 import { seedCreditUsage, seedCredential, seedKey, seedPersonalConnection, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 
 const at = '2026-06-24T12:00:00.000Z';
@@ -69,7 +65,7 @@ describe('task-oriented console layouts',()=>{
     f.db.sqlite.exec("UPDATE api_keys SET revoked_at='2026-06-24T11:00:00.000Z'");
     const none=await row();
     expect(none.textContent).not.toContain('最近');
-    expect(none.querySelector('a[href="/admin?area=me&view=keys&client=codex#member-key-form"]')?.textContent).toBe('签发密钥');
+    expect(none.querySelector('a[href="/admin?area=me&view=keys&client=codex#member-key-form"]')?.textContent).toBe('创建密钥');
   });
   it('limits organization request drill-down to unfiltered reports in the same date range',async()=>{
     const {open}=fixture();
@@ -88,7 +84,7 @@ describe('task-oriented console layouts',()=>{
     ['/admin?view=people&person=member&q=member','admin'],
     ['/admin?area=me&view=keys','member'],
     ['/admin?view=requests&audit_user=member&audit_result=error','admin'],
-    ['/admin?view=routes','admin'],
+    ['/admin?view=people&person=member&task=configure-client&key=first','admin'],
     ['/admin?view=credentials&credential=chatgpt%3Alayout-account','admin'],
     ['/admin?view=people&task=add-service','admin']
   ])('retains rendered task-section links through exact login recovery: %s',async(path,identity)=>{
@@ -100,19 +96,14 @@ describe('task-oriented console layouts',()=>{
     if (path.startsWith("/admin?view=requests")) fragments.push("#request-history");
     if (path.startsWith("/admin?view=credentials")) fragments.push("#connection-management", "#credential-detail");
     if (path.endsWith("task=add-service")) fragments.push("#add-service");
-    if (path.startsWith("/admin?view=people&person=")) fragments.push("#credits", "#keys", "#xai-access", "#identity");
+    if (path.endsWith("task=configure-client&key=first")) fragments.push("#key-detail", "#sync-configuration");
+    else if (path.startsWith("/admin?view=people&person=")) fragments.push("#credits", "#keys", "#xai-access", "#identity");
     expect(fragments.length).toBeGreaterThan(0);
     for(const fragment of fragments) {
       expect(doc.querySelector(fragment)).not.toBeNull();
       const target=path+fragment;
       expect(consoleReturnTarget(target)).toBe(target);
       expect(new URL(consoleLoginHref(target),'https://console.invalid').searchParams.get('return')).toBe(target);
-    }
-    if(path==='/admin?view=routes') {
-      // The bounded recovery entries cover exactly the live catalog's upstream headings.
-      const fragments=links.map(link=>link.getAttribute('href'));
-      expect(CONSOLE_RETURN_SECTIONS.filter(section=>section.startsWith('#route-upstream-'))).toEqual(fragments);
-      expect(consoleReturnTarget(`${path}#route-upstream-unknown`)).toBeNull();
     }
   });
   it('preserves the selected person, key actions, policy facts and exact filtered parent',async()=>{
@@ -154,8 +145,8 @@ describe('task-oriented console layouts',()=>{
     expect(form.querySelector<HTMLInputElement>('input[name="key_return"]')?.value).toBe('/admin?area=me&view=keys');
     expect(doc.querySelectorAll('[data-key-id]')).toHaveLength(2);
     const header=doc.querySelector('[data-member-key-collection] header')!;
-    expect(header.querySelector('[data-member-create-toggle]')?.getAttribute('aria-label')).toBe('签发密钥');
-    expect(header.querySelector('[data-member-create-toggle]')?.textContent?.trim()).toBe('签发密钥');
+    expect(header.querySelector('[data-member-create-toggle]')?.getAttribute('aria-label')).toBe('创建密钥');
+    expect(header.querySelector('[data-member-create-toggle]')?.textContent?.trim()).toBe('创建密钥');
     expect(doc.querySelector('thead [data-member-create-toggle],thead button[popovertarget]')).toBeNull();
     expect(header.querySelector('button[popovertarget="key-bulk-actions"]')).toBeNull();
     expect(doc.querySelector('.member-bulk-actions button[popovertarget="key-bulk-actions"]')?.getAttribute('aria-label')).toBe('撤销我的全部密钥');
@@ -223,14 +214,16 @@ describe('task-oriented console layouts',()=>{
       }
     }
   });
-  it('finds a setup key by its current name through the real SQL inventory',async()=>{
-    const doc=await fixture().open('/admin?view=setup&q=Workstation%20second');
-    const choices=[...doc.querySelectorAll('[data-setup-key-id]')];
-    expect(choices.map(node=>node.getAttribute('data-setup-key-id'))).toEqual(['second']);
-    expect(choices[0]?.textContent).toContain('Workstation second');
+  it('finds an account key by its current name through the real SQL inventory',async()=>{
+    const f=fixture();
+    f.db.sqlite.exec("UPDATE api_keys SET name='Renamed second' WHERE id='second'");
+    const found=async(q:string)=>[...(await f.open('/admin?view=people&person=member&key_q='+q)).querySelectorAll('#keys [data-key-id]')];
+    // The former name no longer matches; the current one finds exactly that key.
+    expect(await found('Workstation%20second')).toHaveLength(0);
+    const choices=await found('Renamed%20second');
+    expect(choices.map(node=>node.getAttribute('data-key-id'))).toEqual(['second']);
     const target=new URL(choices[0]!.querySelector('a')!.getAttribute('href')!,'https://console.invalid');
-    expect(target.searchParams.get('person')).toBe('member');
-    expect(target.searchParams.get('key')).toBe('second');
+    expect(Object.fromEntries(target.searchParams)).toEqual({view:'people',person:'member',key:'second'});
   });
   it('visibly distinguishes same-name old and replacement keys by their safe prefixes',async()=>{
     const f=fixture();
@@ -294,7 +287,7 @@ describe('task-oriented console layouts',()=>{
     f.db.sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,granted,revision,updated_at) VALUES ('member','team',1,1,?)").run(at);
     f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('first','surface:xai','team',?,?)").run(at,at);
     f.db.sqlite.prepare("UPDATE xai_connection_access SET granted=0,revision=2 WHERE user_id='member' AND credential_id='team'").run();
-    const doc=await f.open('/admin?view=setup&person=member&key=first');
+    const doc=await f.open('/admin?view=people&person=member&task=configure-client&key=first');
     const checks=doc.querySelector('[aria-label="换发前核对"]')!;
     const fact=(name:string)=>checks.querySelector<HTMLElement>(`[data-preflight="${name}"]`)?.dataset.preflightState?.split(' ');
     expect(fact('xai-access')).toEqual(['denied']);
@@ -303,7 +296,7 @@ describe('task-oriented console layouts',()=>{
     expect(doc.querySelector('[data-issuance-blocker]')?.getAttribute('data-issuance-blocker')).toBe('permission');
     expect(doc.querySelector('[data-action=create-setup-package]')).toBeNull();
     f.db.sqlite.exec("ALTER TABLE xai_connection_access RENAME TO unavailable_connection_access");
-    const unknown=await f.open('/admin?view=setup&person=member&key=first');
+    const unknown=await f.open('/admin?view=people&person=member&task=configure-client&key=first');
     expect(unknown.querySelector<HTMLElement>('[aria-label="换发前核对"] [data-preflight="xai-access"]')?.dataset.preflightState).toBe('unknown');
   });
   it('counts active inheritors independently for each service and preserves unknown impact',async()=>{
@@ -312,56 +305,16 @@ describe('task-oriented console layouts',()=>{
     setAllowance(f.db,'disabled',{user_id:'admin',surface_grant:'surface:codex',at});
     setAllowance(f.db,'unlimited',{user_id:'member',surface_grant:'surface:grok',at});
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id='other'").run();
-    const doc=await f.open('/admin?view=credit-policy');
-    const fact=(service:string)=>{const strong=doc.querySelector<HTMLElement>(`[data-quota-default="${service}"] .organization-policy-impact [data-inherited]`);return [strong?.dataset.inherited,strong?.dataset.overridden];};
+    const doc=await f.open('/admin?view=people&tab=defaults');
+    const fact=(service:string)=>{const strong=doc.querySelector<HTMLElement>(`form[action="/admin/ui/credit-defaults"] [data-quota-default="${service}"] [data-inherited]`);return [strong?.dataset.inherited,strong?.dataset.overridden];};
     expect(fact('codex')).toEqual(['0','2']);expect(fact('grok')).toEqual(['1','1']);expect(fact('xai')).toEqual(['2','0']);
     f.db.sqlite.exec("ALTER TABLE user_surface_credit_policies RENAME TO unavailable_policies");
-    const partial=await f.open('/admin?view=credit-policy');
-    expect(partial.querySelector('.organization-policy-workspace [role=alert][data-read-state=unavailable]')).not.toBeNull();
-    expect(partial.querySelector('.organization-policy-form input[name=codex]')).not.toBeNull();
-  });
-  it('links Home failures to the observed plan, UTC date and failure result',()=>{
-    const model:HomeModel={canonicalUrl:'/admin',requestTrend:{range:parseUsageTrendRange(new URL('https://console.invalid/?range=7d'),new Date(at)),rows:[]},credentials:[],usage:{responses:[],media:[]},attempts:[{plan_id:'codex.responses',request_count:4,ok_count:1,error_count:3,last_success_at:'2026-06-23T09:00:00.000Z',last_failure_at:at,avg_latency_ms:null,upstream_status_sample:null}]};
-    const doc=new JSDOM(renderToStaticMarkup(createElement(HomePage,{model}))).window.document;
-    const link=doc.querySelector('[data-attention="client-failure"] a')!;
-    const url=new URL(link.getAttribute('href')!,'https://console.invalid');
-    expect(url.pathname).toBe('/admin');expect(url.searchParams.get('audit_plan')).toBe('codex.responses');expect(url.searchParams.get('audit_result')).toBe('error');
-    expect(url.searchParams.get('audit_from')).toBe('2026-06-18');expect(url.searchParams.get('audit_to')).toBe('2026-06-24');expect(url.hash).toBe('#request-history');
-    const sparse=renderToStaticMarkup(createElement(HomePage,{model:{...model, requestTrend:{...model.requestTrend,rows:[{day:'2026-06-24',observed:5000,failed:1}]}}}));
-    expect(new JSDOM(sparse).window.document.querySelector('[data-request-day="2026-06-24"] .daily-errors')?.textContent).toBe('1 次失败 <0.1%');
-    expect(new JSDOM(renderToStaticMarkup(createElement(HomePage,{model:{...model,attempts:[]}}))).window.document.querySelector('[data-attention-queue]')).toBeNull();
-  });
-  it('opens the UTC day observations and explicit failures that produced each rate',async()=>{
-    const f=fixture(); const insert=f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at) VALUES (?,'codex.responses','member','first',?,?)");
-    for(const [id,status,when] of [
-      ['before','error','2026-06-17T23:59:59.999Z'],['first-day','ok','2026-06-18T00:00:00.000Z'],
-      ['uncertain','historical','2026-06-24T00:00:00.000Z'],['final','error','2026-06-24T23:59:59.999Z'],
-      ['next-day','error','2026-06-25T00:00:00.000Z']]) insert.run(id,status,when);
-    const doc=await f.open('/admin?view=overview&range=7d');
-    const trend=doc.querySelector('[data-panel=daily-requests]')!;
-    expect([...trend.querySelectorAll('.incident-summary>*')].map(item=>item.textContent)).toEqual(['保留记录 3','明确失败 1','失败率 33.3%']);
-    const failures=await f.open(trend.querySelector('.incident-summary a[href*="audit_result=error"]')!.getAttribute('href')!);
-    expect([...failures.querySelectorAll('[data-request-record]')].map(row=>row.getAttribute('data-request-record'))).toEqual(['final']);
-    expect(trend.querySelectorAll('[data-request-day]')).toHaveLength(7);
-    expect(trend.querySelector('[data-request-day="2026-06-18"] .daily-errors')?.textContent).toBe('0 次失败 0%');
-    expect(trend.querySelector('[data-request-day="2026-06-19"] .daily-errors')).toBeNull();
-    const day=trend.querySelector('[data-request-day="2026-06-24"]')!;
-    expect(day.querySelector('.daily-errors')?.textContent).toBe('1 次失败 50%');
-    for(const [selector,ids] of [['.daily-day',['final','uncertain']],['.daily-errors',['final']]] as const){
-      const list=await f.open(day.querySelector(selector)!.getAttribute('href')!);
-      expect([...list.querySelectorAll('[data-request-record]')].map(row=>row.getAttribute('data-request-record'))).toEqual(ids);
-    }
-  });
-  it('keeps failures and usage evidence visible when retained observations cannot be read',async()=>{
-    const f=fixture(sql=>{
-      if(/\bAS observed\b/.test(sql)) throw new Error("daily aggregate unavailable");
-    });
-    f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at) VALUES ('known-failure','codex.responses','member','first','error',?)").run(at);
-    const doc=await f.open('/admin?view=overview&range=7d');
-    expect(doc.querySelector('[data-panel=daily-requests] [role=alert][data-read-state=unavailable]')).not.toBeNull();
-    expect(doc.querySelector('[data-attention="client-failure"] a')?.textContent).toContain('查看这 1 次失败');
-    expect(doc.querySelector('[data-request-day]')).toBeNull();
-    expect(doc.querySelector('[data-home-usage=available]')).not.toBeNull();
+    const partial=await f.open('/admin?view=people&tab=defaults');
+    const form=partial.querySelector('form[action="/admin/ui/credit-defaults"]')!;
+    expect(form.querySelector('[role=alert][data-read-state=unavailable]')).not.toBeNull();
+    // Unknown reach is not zero reach, and the defaults themselves stay editable.
+    expect(form.querySelector('[data-inherited]')).toBeNull();
+    expect(form.querySelector('input[name=codex]')).not.toBeNull();
   });
   it('uses one server request filter and retains exact record details without independent summaries',async()=>{
     const f=fixture(); f.db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at) VALUES ('request-one','correlation','codex.responses','member','first','error',NULL,?)`).run(at);
@@ -432,7 +385,7 @@ it('recovers a failed document read without including identity or changing the J
   const cookie=await createConsoleSession(f.env,{id:'admin',email:'admin@example.com',sessionEpoch:0},new Date(at));
   // The first read of the document is its session.
   const failure=f.db.failReads('console_sessions');
-  const read=(accept:string)=>handleRequest(new Request('https://admin.example.test/admin?view=routes',{headers:{Cookie:'__Host-agency-console='+cookie,Accept:accept}}),f.env,f.ctx,{...f.deps,now:()=>new Date(at)});
+  const read=(accept:string)=>handleRequest(new Request('https://admin.example.test/admin?view=catalog',{headers:{Cookie:'__Host-agency-console='+cookie,Accept:accept}}),f.env,f.ctx,{...f.deps,now:()=>new Date(at)});
   const document=await read('text/html');
   expect(failure.fired).toBeGreaterThan(0);
   expect(document.status).toBe(503);
@@ -440,7 +393,7 @@ it('recovers a failed document read without including identity or changing the J
   expect(html).not.toContain(failure.message);
   expect(html).not.toContain('admin@example.com');
   expect(html).toContain(document.headers.get('x-request-id'));
-  expect(new JSDOM(html).window.document.querySelector('main a')?.getAttribute('href')).toBe('/admin?view=routes');
+  expect(new JSDOM(html).window.document.querySelector('main a')?.getAttribute('href')).toBe('/admin?view=catalog');
   const api=await read('application/json');
   expect(api.status).toBe(500);
   expect(api.headers.get('content-type')).toContain('application/json');

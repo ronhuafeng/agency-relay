@@ -31,22 +31,21 @@ Each request uses the key's stored binding in `api_key_surface_credentials`; a m
 
 ## Capability discovery
 
-Open **逐项验证 API** in the member workspace or **出口测试与接口验证** under 服务路由. Search by method, path, alias or status. Expanding the panel reads stored metadata only. The comparison table gives historical examples. Only a scoped operation result describes an attempt with the selected connection.
+Open **接口目录** (administrators) or **接口** (members). Search by operation name, path or alias, and filter by the latest record. Rows list only connected operations unless all are asked for; a missing plan stays listed as not connected. Each row reads stored facts only: whether it is charged, its capability evidence and the latest record through the selected connection. A member sees only the services their own live keys reach, and a shared connection only as its service.
 
-The [reference inventory](../../src/verification/references.ts) includes upstream and local protocol references, including App Server and external services. They require their own runtime and authorization. A reference cannot admit a request. Missing plans remain searchable as 尚未接入. HTTP, WebSocket and MCP operations are distinct. 已接入 describes routing. 未验证, 验证中, 已验证, 验证未通过 and 需要条件 describe task evidence. Old generations, revisions and egresses are historical. Operations sharing a name form a group, and the group states how many of its operations are 已验证: a successful MCP initialization leaves the group's other methods 未验证.
+The [reference inventory](../../src/verification/references.ts) includes upstream and local protocol references, including App Server and external services. They require their own runtime and authorization. A reference cannot admit a request. HTTP, WebSocket and MCP operations are distinct.
 
-For a new check, select a connection bound to one of your active keys. Members can use personal connections. Administrators may also select their own shared bindings. The console uses the existing admission and credential authorities and needs no plaintext key. It offers fixed zero-charge catalog reads only. A missing grant, resource, account prerequisite or safe scenario is a reason to stop. Writes and paid work require separate arrangements. No tool call is inferred from MCP initialization.
+A **connection test** is the explicit probe: an administrator tests a shared connection through one of their own active keys bound to it, using the existing admission and credential authorities and no plaintext key. It sends fixed zero-charge catalog reads only and reports 通过, 未通过 or 需要条件; a missing grant, resource or account prerequisite is a reason to stop, never a failure of the connection. Writes and paid work require separate arrangements. An origin's egress is tested and switched on its upstream source row.
 
-
-Members can open **比较客户端能力** in their workspace. Administrators see the same catalog when issuing a key. Expand an interface count to see exact methods and paths. The catalog describes credential families, including partial implementations and candidates for testing. A key's actual grants, credit allowance, upstream plan and model still apply.
+The catalog describes credential families, including partial implementations and candidates for testing. A key's actual grants, credit allowance, upstream plan and model still apply.
 
 - **已实测** applies to the named task on a test connection. It does not certify every model, account or adjacent operation. See the [API examples](../../tests/live/README.md#codex-api-examples) for reproducible checks.
-- **未验证** indicates a registered transport without sufficient business-result evidence.
+- **未实测** indicates a registered transport without sufficient business-result evidence.
 - **探索中** identifies a candidate interface without confirmed subscription support, including attempts the upstream rejected.
-- **仅限个人连接** requires a member-owned ChatGPT connection. A dash means no integration for that service. It makes no claim about the provider's other products.
+- **仅限个人连接** requires a member-owned ChatGPT connection. It makes no claim about the provider's other products.
 - Grok and explicitly delegated xAI share a credential family with different grants. An xAI operation does not confer equivalent access through Grok.
 
-Keep public routes tied to explicit plans and display their verification and authority separately.
+Keep public routes tied to explicit plans and display their evidence and authority separately.
 
 ## Codex
 

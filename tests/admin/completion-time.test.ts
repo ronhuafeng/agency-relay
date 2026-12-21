@@ -154,7 +154,7 @@ describe("request completion-time interval", () => {
   it("does not query for another page, a non-Responses plan, or a filter the interval cannot honor", async () => {
     const f = setup();
     f.seed("one");
-    const pages = ["/admin?view=overview", "/admin?view=usage", "/admin?view=routes", "/admin?view=requests", "/admin?view=requests&audit_plan=codex.models", "/admin?view=requests&audit_plan=codex.responses&audit_result=error", "/admin?view=requests&audit_plan=codex.responses&audit_result=unknown", "/admin?view=requests&audit_plan=codex.responses&audit_request=request-shared"];
+    const pages = ["/admin?view=inbox", "/admin?view=usage", "/admin?view=catalog", "/admin?view=requests", "/admin?view=requests&audit_plan=codex.models", "/admin?view=requests&audit_plan=codex.responses&audit_result=error", "/admin?view=requests&audit_plan=codex.responses&audit_result=unknown", "/admin?view=requests&audit_plan=codex.responses&audit_request=request-shared"];
     const states: Array<string | null> = [];
     for (const path of pages) {
       const response = await f.open(path);

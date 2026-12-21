@@ -116,10 +116,6 @@ test.describe('200 percent CSS magnification',()=>{
       const workspace=page.locator(view==='keys'?'#member-client-setup':'[data-selected-key]');
       expect(await workspace.evaluate(element=>element.getBoundingClientRect().right<=innerWidth)).toBe(true);
       await page.evaluate(()=>{document.documentElement.style.zoom='2';});
-      if(view.startsWith('setup')) {
-        await expect(workspace.locator('[data-local-config-sync]')).toBeVisible();
-        await expect(workspace.getByRole('button',{name:'安装与排错',exact:true})).toHaveCount(1);
-      }
       await inspect(page,info,`zoom-member-${view}`,'member',2);
     }
     const revoke=page.locator('[data-key-detail="member-key"]').getByRole('button',{name:'撤销密钥',exact:true});await revoke.focus();await page.keyboard.press('Enter');
