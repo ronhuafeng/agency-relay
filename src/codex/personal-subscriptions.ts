@@ -46,6 +46,25 @@ export async function readActivePersonalConnections(env:Env, principal:ConsolePr
   return rows.results ?? [];
 }
 
+/** The owner's Responses requests on each of their personal connections, per key. A request is
+ * recorded under the key that authenticated it, and keys are never reassigned or deleted, so the
+ * owner's keyed requests are seeks per owned key and their unkeyed requests one seek of the unkeyed
+ * range, both on idx_request_audit_key_plan_status_created. CROSS JOIN fixes the outer table and the
+ * unary + keeps the planner off the indexes that walk every request of the route or of the user,
+ * with or without table statistics. */
+const personalUsageSql = `WITH requested AS (
+    SELECT r.credential_id, r.key_id, r.total_tokens FROM api_keys k CROSS JOIN request_audit r
+      WHERE k.user_id=?1 AND r.key_id=k.id AND r.plan_id='codex.responses' AND +r.user_id=?1
+    UNION ALL
+    SELECT r.credential_id, r.key_id, r.total_tokens FROM request_audit r
+      WHERE r.key_id IS NULL AND r.plan_id='codex.responses' AND +r.user_id=?1
+  )
+  SELECT q.credential_id AS connection,q.key_id AS keyId,k.name AS keyName,count(*) AS requests,
+    count(q.total_tokens) AS measured,sum(q.total_tokens) AS totalTokens
+  FROM requested q CROSS JOIN personal_codex_connections c ON c.credential_id=q.credential_id AND c.owner_user_id=?1
+  LEFT JOIN api_keys k ON k.id=q.key_id AND k.user_id=?1
+  GROUP BY q.credential_id,q.key_id,k.name ORDER BY q.key_id`;
+
 export async function readPersonalSubscriptions(env:Env, principal:ConsolePrincipal, now=new Date()) {
   // All projections observe one D1 snapshot, never another owner's key or usage.
   const [connections,keys,usage]=await env.DB.batch([
@@ -53,12 +72,7 @@ export async function readPersonalSubscriptions(env:Env, principal:ConsolePrinci
     env.DB.prepare(`SELECT b.credential_id AS connection, k.id,k.name,k.key_prefix FROM api_key_surface_credentials b
       JOIN api_keys k ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.credential_id=b.credential_id AND k.user_id=c.owner_user_id
       WHERE c.owner_user_id=? AND k.status='active' AND k.expires_at>? ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now)),
-    env.DB.prepare(`SELECT r.credential_id AS connection,r.key_id AS keyId,k.name AS keyName,count(*) AS requests,
-      count(r.total_tokens) AS measured,sum(r.total_tokens) AS totalTokens FROM request_audit r
-      JOIN personal_codex_connections c ON c.credential_id=r.credential_id AND c.owner_user_id=r.user_id
-      LEFT JOIN api_keys k ON k.id=r.key_id AND k.user_id=r.user_id
-      WHERE c.owner_user_id=? AND r.plan_id='codex.responses'
-      GROUP BY r.credential_id,r.key_id,k.name ORDER BY r.key_id`).bind(principal.id)
+    env.DB.prepare(personalUsageSql).bind(principal.id)
   ]);
   return {connections:(connections!.results as unknown as Omit<PersonalConnectionView,"activeKeys"|"usage">[]).map(c=>({...c,
     activeKeys:(keys!.results as unknown as ({connection:string}&PersonalConnectionView["activeKeys"][number])[]).filter(k=>k.connection===c.id).map(({connection:_,...key})=>key),
