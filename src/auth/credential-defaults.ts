@@ -3,7 +3,7 @@ import { nowIso } from "../crypto";
 import { ADMINISTRATIVE_TERMINAL_SQL, CREDENTIAL_CONNECTED_SQL, sharedCredentialSql, credentialUsableAs, surfaceSource, usableCredentialSql } from "./credential-policy";
 import type { CapabilitySource } from "./credential-policy";
 import { d1ChangeCount } from "../records";
-import { changeStatement, credentialDefaultPolicy, type ChangeGate, type Subject } from "./changes";
+import { changeRecorded, changeStatement, credentialDefaultPolicy, type ChangeGate, type Subject } from "./changes";
 import type { Actor } from "./actor";
 import { readTokenResult } from "./token-result";
 import { tokenAuthority } from "./token-authority-stub";
@@ -391,7 +391,7 @@ async function audited(
     env.DB.prepare(input.statement(currentAdminSql())).bind(...input.bindings, ...currentAdminBindings(env, actor)),
     auditStatement(env, actor, input, at, {whenChanged: "any"})
   ]);
-  const committed = d1ChangeCount(results[1]) === 1;
+  const committed = changeRecorded(results[1]);
   if (!committed) await assertCurrentAdmin(env, actor);
   return committed;
 }

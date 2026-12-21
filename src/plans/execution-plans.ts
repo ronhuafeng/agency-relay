@@ -124,8 +124,6 @@ export interface ExecutionPlan {
    * closes; a failed binding fails the response. Grok only: xAI API authority is shared-team.
    */
   bindsOutputFiles?: true;
-  /** Records an admission receipt the caller can look up by its client request id. */
-  admissionReceipt?: true;
   /** The one upstream operation this plan performs. */
   upstream: UpstreamTarget;
   /** Other ingress paths on the same host that clients call and that are rewritten onto this plan's canonical path. */
@@ -257,7 +255,6 @@ type OperationFacts = Partial<Pick<ExecutionPlan,
   | "ownedResource"
   | "createdResource"
   | "bindsOutputFiles"
-  | "admissionReceipt"
   | "aliases"
 >>;
 
@@ -417,7 +414,7 @@ function codexPlans(): ExecutionPlan[] {
       { upstreamClientIdentity: "codex_cli", creditCharge: 0, aliases: ["/v1/models"] }),
     operation("responses", "POST /backend-api/codex/responses", CHATGPT, {
       upstreamClientIdentity: "codex_cli", usageObserver: "responses", terminalAt: "body",
-      realTask: true, admissionReceipt: true, aliases: ["/v1/responses"]
+      realTask: true, aliases: ["/v1/responses"]
     }),
     operation("responses_websocket", "WS /backend-api/codex/responses", CHATGPT, { aliases: ["/v1/responses"] }),
     operation("audio_transcriptions", "POST /backend-api/transcribe", CHATGPT,

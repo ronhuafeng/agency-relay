@@ -1,8 +1,7 @@
-import { changeStatement } from "./changes";
+import { changeRecorded, changeStatement } from "./changes";
 import type { Actor } from "./actor";
 import { nowIso } from "../crypto";
 import { HttpError, userNotFound } from "../errors";
-import { d1ChangeCount } from "../records";
 import { usableCredentialSql } from "./credential-policy";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "./actor";
 
@@ -62,7 +61,7 @@ export async function setXaiAccess(env: Env, actor: Actor, input: {
     subjects: [["user", input.user_id], ["credential", input.credential_id]],
     meta: {credential_id: input.credential_id, previous_granted: input.expected_granted, granted: input.granted, revision: input.expected_revision + 1}
   }, at, {whenChanged: 1})]);
-  if (d1ChangeCount(result[1]) !== 1) {
+  if (!changeRecorded(result[1])) {
     await assertCurrentAdmin(env, actor);
     throw conflict();
   }

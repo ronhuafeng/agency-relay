@@ -1,10 +1,11 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { unstable_splitSqlQuery } from "wrangler";
 import { createTestD1 } from "../support/sqlite-d1";
 import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
 
-// The ledger migration copies what the previous version recorded and keeps copying what that
-// version records until cutover. Expected values are written out by hand from the seeded rows.
+// The ledger migration copies what the previous version recorded. Expected values are written out
+// by hand from the seeded rows.
 
 function migrations(): string[] {
   return readdirSync(new URL("../../migrations", import.meta.url)).filter(name => /^\d{4}_.+\.sql$/.test(name)).sort();
@@ -114,23 +115,29 @@ describe("ledger migration", () => {
     ]);
   });
 
-  it("copies what the previous version writes after the migration and before cutover", () => {
+  it("leaves the previous version's writes counted as its own rows until a re-run of the copies picks them up", async () => {
     const db = beforeLedgers();
     db.sqlite.exec(read("0011_ledgers.sql"));
 
-    legacyChange(db, { id: "oma_window", action: "key.create", target_type: "api_key", target_id: "key_a" });
-    db.sqlite.prepare(`INSERT INTO egress_changes (actor, upstream, origin, previous, selection, effective, changed)
-      VALUES ('usr_admin', 'grok', 'https://grok.example', 'direct', 'proxy', 'proxy', 1781000000000)`).run();
+    // The previous version checks that its audit insert wrote exactly one row; D1 would also count
+    // rows a trigger wrote, so the migration leaves the old tables without one.
+    const written = await db.binding.prepare(`INSERT INTO operator_mutation_audit
+      (id, at, actor_kind, actor_email, actor_user_id, actor_role, action, target_type, target_id, result, request_id, meta)
+      VALUES ('oma_window', '2026-06-03T00:00:00.000Z', 'console', NULL, 'usr_admin', 'admin', 'key.create', 'api_key', 'key_a', 'ok', NULL, NULL)`).run();
+    expect(written.meta.changes).toBe(1);
     db.sqlite.prepare(`INSERT INTO verification_audit
-      (id, actor, operation, upstream, connection, generation, revision, egress, colo, started)
-      VALUES ('ver_window', 'usr_admin', 'L1', 'grok', 'none', '0', 'r1', 'proxy', 'SJC', 1781000000000)`).run();
-    db.sqlite.prepare("UPDATE verification_audit SET finished = 1781000000250, status = 503, outcome = 'transport' WHERE id = 'ver_window'").run();
+      (id, actor, operation, upstream, connection, generation, revision, egress, colo, started, finished, status, outcome)
+      VALUES ('ver_window', 'usr_admin', 'L1', 'grok', 'none', '0', 'r1', 'proxy', 'SJC', 1781000000000, 1781000000250, 503, 'transport')`).run();
+    expect(subjects(db, "oma_window")).toEqual([]);
 
+    // The next migration re-runs the copies; each skips what is already there.
+    for (const statement of unstable_splitSqlQuery(read("0011_ledgers.sql")).filter(sql => /^INSERT OR IGNORE INTO (control_changes|probes)/.test(sql))) {
+      db.sqlite.exec(statement);
+    }
     expect(subjects(db, "oma_window")).toEqual(["api_key:key_a", "user:usr_owner"]);
-    expect(db.sqlite.prepare("SELECT selection, seq FROM egress_selections WHERE upstream = 'grok'").get()).toEqual({ selection: "proxy", seq: 1 });
-    expect(subjects(db, "egr_1")).toEqual(["upstream:grok"]);
     expect(db.sqlite.prepare("SELECT finished, status, outcome FROM probes WHERE id = 'ver_window'").get())
       .toEqual({ finished: "2026-06-09T10:13:20.250Z", status: 503, outcome: "transport" });
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS n FROM control_changes").get()).toEqual({ n: 1 });
   });
 
   it("refuses a change that names an object outside the closed set, so its batch fails", () => {

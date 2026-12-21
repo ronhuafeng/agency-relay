@@ -3,7 +3,7 @@ import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-cod
 import { nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
 import { getUser } from "./access-store";
-import { changeStatement, creditDefaultPolicy, type Subject } from "./changes";
+import { changeRecorded, changeStatement, creditDefaultPolicy, type Subject } from "./changes";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
 import { HttpError, userNotFound } from "../errors";
 import { ISSUABLE_SURFACE_GRANTS, PROVIDER_RELAY_PROFILES, type ExecutionPlan } from "../plans/execution-plans";
@@ -306,7 +306,7 @@ export async function commitOrganizationCreditDefaults(
       meta: {surface_grant: row.surface_grant, previous_monthly_allowance: row.expected_monthly_allowance, monthly_allowance: row.monthly_allowance}
     }, at, {whenChanged: index === 0 ? input.length : 1}))
   ]);
-  if (d1ChangeCount(results[0]) !== input.length || results.slice(1).some(result => d1ChangeCount(result) !== 1)) {
+  if (d1ChangeCount(results[0]) !== input.length || results.slice(1).some(result => !changeRecorded(result))) {
     await assertCurrentAdmin(env, actor);
     throw new HttpError(409, "Organization defaults changed. Read current defaults before saving.", "invalid_request_error", "credit_defaults_changed");
   }
@@ -349,7 +349,6 @@ export async function consumeSurfaceCredits(
     attempt_id: string;
     key_id: string;
     credential_id: string;
-    lookup_hash?: string | null;
     personal_credential_generation?: number;
   },
   now = new Date()
@@ -390,10 +389,6 @@ export async function consumeSurfaceCredits(
   }
   const periodStart = monthlyPeriodStart(now);
   const timestamp = nowIso(now);
-  const lookup = input.lookup_hash ? [env.DB.prepare(
-    `INSERT INTO credit_admission_lookups (attempt_id, lookup_hash, admitted_at)
-     SELECT ?, ?, ? WHERE changes() = 1`
-  ).bind(input.attempt_id, input.lookup_hash, timestamp)] : [];
   const [admission, receipt] = await env.DB.batch([env.DB.prepare(
     `INSERT INTO user_surface_credit_usage
        (user_id, surface_grant, period_start, consumed_credits)
@@ -421,7 +416,7 @@ export async function consumeSurfaceCredits(
        (attempt_id, user_id, key_id, surface_grant, period_start, plan_id, credit_charge, admitted_at)
      SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`
   ).bind(input.attempt_id, input.user_id, input.key_id,
-    input.surface_grant, periodStart, input.plan_id, input.credit_charge, timestamp), ...lookup]);
+    input.surface_grant, periodStart, input.plan_id, input.credit_charge, timestamp)]);
   if (d1ChangeCount(admission) === 1 && d1ChangeCount(receipt) === 1) return;
   const resolved = await readState();
   if (resolved.mode !== "limited" || (resolved.monthly_allowance ?? 0) <= 0) throw surfaceDisabled();
@@ -435,7 +430,7 @@ const PRUNE_STATEMENTS = 30;
 /**
  * Deletes admission records older than `cutoff`, the earliest instant any reader still needs.
  * Admissions are deleted oldest first in bounded statements (rowid follows insertion), so one
- * run never holds a long write; a backlog drains over several runs. Lookups cascade.
+ * run never holds a long write; a backlog drains over several runs.
  */
 export async function pruneCreditAdmissions(env: Env, cutoff: string, now: Date): Promise<number> {
   if (cutoff > `${monthlyPeriodStart(now)}T00:00:00.000Z`) throw new Error("Credit history cutoff is inside the current period");
@@ -494,7 +489,7 @@ async function commitCreditMutation(
       action: input.action, subjects: input.subjects, meta: input.meta
     }, at, { whenChanged: 1 })
   ]);
-  const changed = d1ChangeCount(results[results.length - 1]) === 1;
+  const changed = changeRecorded(results[results.length - 1]);
   if (!changed) await assertCurrentAdmin(env, actor);
   if (!changed && input.action === "credit_policy.set") throw new HttpError(409, "The policy change was rejected. Review current authority and try again.", "invalid_request_error", "credit_policy_rejected");
   return changed;

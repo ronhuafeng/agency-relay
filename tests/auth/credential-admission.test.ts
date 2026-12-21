@@ -150,7 +150,8 @@ describe("ChatGPT credential admission", () => {
       headers: { Authorization: `Bearer ${tokens.get(key)}` }
     }), f.env, { waitUntil: work => { waits.push(work); } }, {
       now: () => NOW,
-      fetch: upstream
+      fetch: upstream,
+      sleep: async () => undefined
     });
     try {
       await commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW);
@@ -202,7 +203,7 @@ describe("ChatGPT credential admission", () => {
         f.db.sqlite.prepare('UPDATE api_keys SET key_prefix=?,key_hash=? WHERE id=?')
           .run(keyPrefix(token), await hmacSha256Hex(f.env.API_KEY_HASH_PEPPER,token), id);
         const result = await handleRequest(new Request('https://api.trustedtunnel.app/v1/models',{headers:{Authorization:'Bearer '+token}}),
-          f.env,{waitUntil:work=>{waits.push(work);}},{now:()=>NOW,fetch:upstream});
+          f.env,{waitUntil:work=>{waits.push(work);}},{now:()=>NOW,fetch:upstream,sleep:async()=>undefined});
         expect(result.status).toBe(200);
         await result.arrayBuffer();
       }
@@ -247,7 +248,8 @@ describe("ChatGPT credential admission", () => {
       headers: { Authorization: `Bearer ${token}` }
     }), f.env, { waitUntil: work => { waits.push(work); } }, {
       now: () => NOW,
-      fetch: upstream
+      fetch: upstream,
+      sleep: async () => undefined
     });
     const admitted = request();
     let primaryFailure: unknown;
@@ -460,7 +462,7 @@ describe("ChatGPT daily subscription usage", () => {
       const response = await handleRequest(new Request(`https://api.trustedtunnel.app${path}`, {
         headers: { Authorization: `Bearer ${keys.get(key)}`, "Content-Type": "application/json" },
         ...(path.endsWith("/responses") ? { method: "POST", body: "{}" } : {})
-      }), env, { waitUntil: work => { waits.push(work); } }, { now: () => clock, fetch: upstream });
+      }), env, { waitUntil: work => { waits.push(work); } }, { now: () => clock, fetch: upstream, sleep: async () => undefined });
       const content = await response.json() as { error?: { code?: string } };
       await Promise.all(waits.splice(0));
       return { status: response.status, code: content?.error?.code, reset: response.headers.get("X-Agency-Daily-Usage-Reset-At") };

@@ -1,5 +1,4 @@
-import { d1ChangeCount } from "../records";
-import { changeStatement, type Subject } from "./changes";
+import { changeRecorded, changeStatement, type Subject } from "./changes";
 import { nowIso } from "../crypto";
 import { HttpError, serviceNotFound } from "../errors";
 import type { ConsolePrincipal } from "./principal";
@@ -66,7 +65,7 @@ export async function commitServiceOwner(env: Env, actor: Actor, id: string,
       meta: {previous_owner_user_id: previous.owner_user_id, owner_user_id: input.owner_user_id, previous_revision: input.expected_revision, revision: input.expected_revision + 1, credentials_unchanged: true}
     }, at, {whenChanged: 1})
   ]);
-  if (d1ChangeCount(results[1]) !== 1) {
+  if (!changeRecorded(results[1])) {
     await assertCurrentAdmin(env, actor);
     throw ownerUnchanged();
   }

@@ -2,11 +2,12 @@
 -- request_audit (unchanged), admission_denials (new), control_changes (every state change, with
 -- the objects it touches) and probes (connection and egress tests, ISO times).
 --
--- This migration only adds. A migration is applied before the release that uses it, so the
--- previous Worker version runs against this schema until cutover: it keeps writing
--- operator_mutation_audit, egress_changes and verification_audit. The legacy_* triggers copy each
--- of those writes into the new tables, so nothing written in that window is lost. A later
--- migration drops the old tables, the triggers and the view once the new version is live.
+-- This migration only adds, and copies what the old tables hold. It is applied before the release
+-- that uses it, so the previous Worker version keeps writing operator_mutation_audit,
+-- egress_changes and verification_audit until cutover. No trigger copies those writes: D1 counts
+-- a trigger's rows in the statement's own row count, which the previous version checks. The next
+-- migration re-runs the copies below (each ignores rows already copied), then drops the old tables
+-- and the legacy_changes view.
 
 -- control_changes: every state change, by a person, the operator bearer or the system.
 -- `subjects` is the writer's explicit list of every object the change touches, as a JSON array
@@ -51,50 +52,45 @@ END;
 
 -- The objects of a recorded operator change: its target and every id its details name, plus the
 -- owner of a named key or personal connection. A target type outside the closed set names no
--- object; the change itself is kept.
+-- object; the change itself is kept. The candidates are one JSON array rather than a compound
+-- SELECT, because D1 caps a compound SELECT far below the nine candidates.
 CREATE VIEW legacy_changes AS
 SELECT a.id, a.at, a.actor_kind, a.actor_email, a.actor_user_id, a.actor_role, a.action, a.result, a.request_id, a.meta,
   (SELECT json_group_array(json_array(t, i)) FROM (
-    SELECT DISTINCT t, i FROM (
-      SELECT CASE
+    SELECT DISTINCT json_extract(value, '$[0]') AS t, json_extract(value, '$[1]') AS i
+    FROM json_each(json_array(
+      json_array(
+        CASE
           WHEN a.target_type = 'user' THEN 'user'
           WHEN a.target_type = 'api_key' THEN 'api_key'
           WHEN a.target_type = 'credential' AND a.action = 'credential_default.set' THEN 'policy'
           WHEN a.target_type IN ('credential', 'personal_codex_connection') THEN 'credential'
           WHEN a.target_type = 'runtime_installation' THEN 'tool'
           WHEN a.target_type = 'surface_credit' AND a.action = 'credit_default.set' THEN 'policy'
-        END AS t,
+        END,
         CASE
           WHEN a.target_type = 'credential' AND a.action = 'credential_default.set' THEN 'credential_default:' || a.target_id
           WHEN a.target_type = 'surface_credit' AND a.action = 'credit_default.set' THEN 'credit_default:' || a.target_id
           ELSE a.target_id
-        END AS i
-      UNION ALL SELECT 'credential', json_extract(a.m, '$.credential_id')
-      UNION ALL SELECT 'credential', json_extract(a.m, '$.replacement_credential_id')
-      UNION ALL SELECT 'api_key', json_extract(a.m, '$.api_key_id')
-      UNION ALL SELECT 'user', json_extract(a.m, '$.user_id')
-      UNION ALL SELECT 'user', json_extract(a.m, '$.owner_user_id')
-      UNION ALL SELECT 'user', json_extract(a.m, '$.previous_owner_user_id')
-      UNION ALL SELECT 'user', k.user_id FROM api_keys k
-        WHERE k.id = CASE WHEN a.target_type = 'api_key' THEN a.target_id ELSE json_extract(a.m, '$.api_key_id') END
-      UNION ALL SELECT 'user', p.owner_user_id FROM personal_codex_connections p
-        WHERE a.target_type = 'personal_codex_connection' AND p.credential_id = a.target_id
-    ) WHERE t IS NOT NULL AND typeof(i) = 'text'
-  )) AS subjects
+        END),
+      json_array('credential', json_extract(a.m, '$.credential_id')),
+      json_array('credential', json_extract(a.m, '$.replacement_credential_id')),
+      json_array('api_key', json_extract(a.m, '$.api_key_id')),
+      json_array('user', json_extract(a.m, '$.user_id')),
+      json_array('user', json_extract(a.m, '$.owner_user_id')),
+      json_array('user', json_extract(a.m, '$.previous_owner_user_id')),
+      json_array('user', (SELECT k.user_id FROM api_keys k
+        WHERE k.id = CASE WHEN a.target_type = 'api_key' THEN a.target_id ELSE json_extract(a.m, '$.api_key_id') END)),
+      json_array('user', (SELECT p.owner_user_id FROM personal_codex_connections p
+        WHERE a.target_type = 'personal_codex_connection' AND p.credential_id = a.target_id))
+    ))
+  ) WHERE t IS NOT NULL AND typeof(i) = 'text') AS subjects
 FROM (SELECT *, CASE WHEN json_valid(meta) THEN meta ELSE '{}' END AS m FROM operator_mutation_audit) a;
 
 INSERT OR IGNORE INTO control_changes
   (id, at, actor_kind, actor_email, actor_user_id, actor_role, action, result, request_id, meta, subjects)
 SELECT id, at, actor_kind, actor_email, actor_user_id, actor_role, action, result, request_id, meta, subjects
 FROM legacy_changes;
-
-CREATE TRIGGER legacy_change_copy AFTER INSERT ON operator_mutation_audit
-BEGIN
-  INSERT OR IGNORE INTO control_changes
-    (id, at, actor_kind, actor_email, actor_user_id, actor_role, action, result, request_id, meta, subjects)
-  SELECT id, at, actor_kind, actor_email, actor_user_id, actor_role, action, result, request_id, meta, subjects
-  FROM legacy_changes WHERE id = NEW.id;
-END;
 
 -- egress_selections: the administrator's current egress per upstream. No row means the upstream
 -- table default; `seq` orders changes for optimistic concurrency. Each change is an event in
@@ -120,20 +116,6 @@ SELECT 'egr_' || seq,
   json_object('origin', origin, 'previous', previous, 'selection', selection, 'effective', effective),
   json_array(json_array('upstream', upstream))
 FROM egress_changes;
-
-CREATE TRIGGER legacy_egress_copy AFTER INSERT ON egress_changes
-BEGIN
-  INSERT OR REPLACE INTO egress_selections (upstream, origin, selection, seq, updated_at)
-  VALUES (NEW.upstream, NEW.origin, NEW.selection, NEW.seq,
-    strftime('%Y-%m-%dT%H:%M:%S', NEW.changed / 1000, 'unixepoch') || '.' || printf('%03d', NEW.changed % 1000) || 'Z');
-  INSERT OR IGNORE INTO control_changes
-    (id, at, actor_kind, actor_email, actor_user_id, actor_role, action, result, request_id, meta, subjects)
-  VALUES ('egr_' || NEW.seq,
-    strftime('%Y-%m-%dT%H:%M:%S', NEW.changed / 1000, 'unixepoch') || '.' || printf('%03d', NEW.changed % 1000) || 'Z',
-    'console', NULL, NEW.actor, NULL, CASE WHEN NEW.selection IS NULL THEN 'egress.restore' ELSE 'egress.set' END, 'ok', NULL,
-    json_object('origin', NEW.origin, 'previous', NEW.previous, 'selection', NEW.selection, 'effective', NEW.effective),
-    json_array(json_array('upstream', NEW.upstream)));
-END;
 
 -- probes: connection and egress tests. Admission and completion share a row; a lost worker
 -- leaves a bounded lease. Kept 30 days by the daily retention cleanup.
@@ -165,26 +147,6 @@ SELECT id, actor, operation, upstream, connection, generation, revision, egress,
     strftime('%Y-%m-%dT%H:%M:%S', finished / 1000, 'unixepoch') || '.' || printf('%03d', finished % 1000) || 'Z' END,
   status, outcome
 FROM verification_audit;
-
-CREATE TRIGGER legacy_probe_copy AFTER INSERT ON verification_audit
-BEGIN
-  INSERT OR IGNORE INTO probes
-    (id, actor, operation, upstream, connection, generation, revision, egress, colo, started, finished, status, outcome)
-  VALUES (NEW.id, NEW.actor, NEW.operation, NEW.upstream, NEW.connection, NEW.generation, NEW.revision, NEW.egress, NEW.colo,
-    strftime('%Y-%m-%dT%H:%M:%S', NEW.started / 1000, 'unixepoch') || '.' || printf('%03d', NEW.started % 1000) || 'Z',
-    CASE WHEN NEW.finished IS NOT NULL THEN
-      strftime('%Y-%m-%dT%H:%M:%S', NEW.finished / 1000, 'unixepoch') || '.' || printf('%03d', NEW.finished % 1000) || 'Z' END,
-    NEW.status, NEW.outcome);
-END;
-
-CREATE TRIGGER legacy_probe_finish AFTER UPDATE OF finished, status, outcome ON verification_audit
-BEGIN
-  UPDATE probes SET
-    finished = CASE WHEN NEW.finished IS NOT NULL THEN
-      strftime('%Y-%m-%dT%H:%M:%S', NEW.finished / 1000, 'unixepoch') || '.' || printf('%03d', NEW.finished % 1000) || 'Z' END,
-    status = NEW.status, outcome = NEW.outcome
-  WHERE id = NEW.id;
-END;
 
 -- admission_denials: how often an identified key was refused before dispatch, per UTC day, key,
 -- service (its surface grant), connection and reason (the error code the client received).

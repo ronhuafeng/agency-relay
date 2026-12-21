@@ -1,6 +1,6 @@
 import { sharedCredentialSql } from "./credential-policy";
 import { d1ChangeCount } from "../records";
-import { changeStatement } from "./changes";
+import { changeRecorded, changeStatement } from "./changes";
 import type { Actor } from "./actor";
 import { nowIso } from "../crypto";
 import { HttpError, credentialNotFound } from "../errors";
@@ -34,7 +34,7 @@ export async function commitCredentialAdmission(
       WHERE id = ? AND ${sharedCredentialSql("chatgpt")} AND ${currentAdminSql()}`)
       .bind(credentialId, ...authority)
   ]);
-  if (d1ChangeCount(results[0]) !== 1 || d1ChangeCount(results[1]) !== 1) {
+  if (d1ChangeCount(results[0]) !== 1 || !changeRecorded(results[1])) {
     await assertCurrentAdmin(env, actor);
     throw credentialNotFound();
   }

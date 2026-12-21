@@ -2,7 +2,6 @@
  * Thin request entry: hostname → auth → Execution Plan → codex/grok execute or admin.
  * Admin, Codex execution and Grok execution live in separate modules (no plugin registry).
  */
-import { receiptCutoff } from "./usage/admission-receipts";
 import { monthlyPeriodStart, pruneCreditAdmissions, pruneCreditUsage } from "./auth/credits";
 import { authenticateEndUser } from "./auth/authenticate";
 import { recordDenial } from "./usage/denials";
@@ -216,10 +215,9 @@ async function runRetentionCleanup(
   const retentionDays = requestAuditRetentionDays(env.REQUEST_AUDIT_RETENTION_DAYS);
   const now = deps.now();
   const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
-  const receipts = receiptCutoff(now);
-  // An admission is read for the current credit period, a retained request's detail and
-  // the key receipt window; anything older than all three has no reader.
-  const creditCutoff = [cutoff, receipts, `${monthlyPeriodStart(now)}T00:00:00.000Z`].sort()[0]!;
+  // An admission is read for the current credit period and a retained request's detail;
+  // anything older than both has no reader.
+  const creditCutoff = [cutoff, `${monthlyPeriodStart(now)}T00:00:00.000Z`].sort()[0]!;
   // Sequential: the steps share one database, and each reports its own result.
   const steps: Record<string, CleanupStep> = {
     request_audit: await cleanupStep(() => cleanupRequestAudit(env, cutoff)),
@@ -229,8 +227,6 @@ async function runRetentionCleanup(
     probes: await cleanupStep(async () => d1ChangeCount(
       await env.DB.prepare("DELETE FROM probes WHERE started < ?").bind(cutoff).run())),
     video_jobs: await cleanupStep(() => cleanupVideoJobs(env, cutoff)),
-    credit_admission_lookups: await cleanupStep(async () => d1ChangeCount(
-      await env.DB.prepare("DELETE FROM credit_admission_lookups WHERE admitted_at < ?").bind(receipts).run())),
     credit_usage: await cleanupStep(() => pruneCreditUsage(env, now)),
     credit_admissions: await cleanupStep(() => pruneCreditAdmissions(env, creditCutoff, now))
   };
