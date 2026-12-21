@@ -1,10 +1,21 @@
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
-import { bodyFormat, PREFIX_BYTES } from "../codex/response-prefix-diagnostic";
 import { copyBytes } from "./byte-stream";
 import { headerMediaType, isRecord, nonNegativeIntegerOrNull } from "../records";
 import { SseDecoder, SseDecoderError, type SseEvent } from "./sse-decoder";
 import type { CapturedProviderUsage, CapturedResponseUsage } from "../usage/types";
+
+/** The decoded bytes a body classification may read: the observer and the wire diagnostic share it. */
+export const PREFIX_BYTES = 4096;
+
+/** What a body prefix looks like. Never sets headers or routes; only observation and diagnostics read it. */
+export function bodyFormat(prefix: string): "sse" | "json" | "html" | "other" | "unknown" {
+  if (!prefix) return "unknown";
+  if (/^(?::|(?:data|event|id|retry):)/.test(prefix)) return "sse";
+  if (prefix.startsWith("{") || prefix.startsWith("[")) return "json";
+  if (/^<(?:!doctype\s+html\b|!--|(?:html|head|body|title|meta)\b)/i.test(prefix)) return "html";
+  return "other";
+}
 
 type ObservationErrorCode =
   | "client_request_aborted"
@@ -15,14 +26,12 @@ type ObservationErrorCode =
   | "response_observation_read_failed"
   | "response_observation_skipped"
   | "response_observation_unsupported_encoding"
-  | "request_accounting_failed"
   | "upstream_transport_failed";
 
 type ObservationStage =
   | "response_body"
   | "response_decompression"
   | "response_parse"
-  | "request_accounting"
   | "upstream_fetch";
 
 type ObservedContentEncoding =
