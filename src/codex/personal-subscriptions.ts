@@ -171,13 +171,14 @@ export async function disconnectPersonal(
 
   // Withdraw the selected local generation before clearing it. ChatGPT owns
   // remote revocation, so a provider failure never blocks local recovery.
+  // The vault id alone records the disconnect: the credential row keeps only
+  // whether the grant needs reauthorization.
   const at = nowIso(now);
   const result = await env.DB.batch([
     env.DB.prepare(`UPDATE personal_codex_connections
       SET vault_id=NULL, credential_generation=credential_generation+1
       WHERE credential_id=? AND owner_user_id=? AND credential_generation=? AND vault_id=? AND ${liveSession}`)
       .bind(id, principal.id, target.credential_generation, target.vault_id, ...session),
-    env.DB.prepare("UPDATE credentials SET status='revoked',updated_at=? WHERE id=? AND changes()=1").bind(at, id),
     auditPersonalConnection(env, principal, "personal_codex.disconnect", id, requestId, at)
   ]).catch(()=>undefined);
   if (!result) {

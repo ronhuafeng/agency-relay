@@ -7,6 +7,9 @@
 --   from those rows. The counter keeps only consumed_credits, the cap it guards.
 -- operator_mutation_audit: a key issuance records the key's surface grants under
 --   `surface_grants`, the name the schema uses; earlier rows called them `scopes`.
+-- credentials (personal): a connection is disconnected exactly when its vault_id is NULL;
+--   the credential row's status says only whether the grant needs reauthorization.
+--   Rows a disconnect marked `revoked` take the status a disconnect now leaves.
 -- Organization defaults and service owners are written only by statements that already
 --   require a usable shared credential or an organization human; the weaker trigger copies
 --   of those rules go.
@@ -116,3 +119,7 @@ DROP TRIGGER personal_codex_no_default_insert;
 DROP TRIGGER personal_codex_no_default_update;
 DROP TRIGGER service_account_owner_insert;
 DROP TRIGGER service_account_owner_update;
+
+UPDATE credentials SET status = 'active'
+WHERE kind = 'personal' AND status = 'revoked'
+  AND id IN (SELECT credential_id FROM personal_codex_connections WHERE vault_id IS NULL);
