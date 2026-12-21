@@ -7,6 +7,9 @@
 --   from those rows. The counter keeps only consumed_credits, the cap it guards.
 -- operator_mutation_audit: a key issuance records the key's surface grants under
 --   `surface_grants`, the name the schema uses; earlier rows called them `scopes`.
+-- Organization defaults and service owners are written only by statements that already
+--   require a usable shared credential or an organization human; the weaker trigger copies
+--   of those rules go.
 
 -- A CHECK needs a new api_keys table. Dropping the old one would delete the bindings that
 -- reference it by cascade, so they are set aside and put back unchanged. The rules on
@@ -106,3 +109,10 @@ UPDATE operator_mutation_audit
 SET meta = json_set(json_remove(meta, '$.scopes'), '$.surface_grants', json_extract(meta, '$.scopes'))
 WHERE action IN ('key.create', 'key.replace.create') AND json_valid(meta)
   AND json_type(meta, '$.scopes') IS NOT NULL;
+
+DROP TRIGGER organization_defaults_selectable_insert;
+DROP TRIGGER organization_defaults_selectable_update;
+DROP TRIGGER personal_codex_no_default_insert;
+DROP TRIGGER personal_codex_no_default_update;
+DROP TRIGGER service_account_owner_insert;
+DROP TRIGGER service_account_owner_update;
