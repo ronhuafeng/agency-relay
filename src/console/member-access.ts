@@ -148,6 +148,8 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     const liveSecrets = relatives.filter(other => keyIsLive(other, now.getTime())).length;
     let reason: MemberKeyFact["replacement"]["reason"] = null;
     if (key.status !== "active") reason = "revoked";
+    // A key's surfaces are its bindings: with none there is nothing a replacement could copy.
+    else if (conditions.length === 0) reason = "binding";
     else if (keySurfaces.some(surface => serviceFacts.find(fact => fact.id === surface)?.entitlement === "unknown")) reason = "unknown";
     else if (keySurfaces.some(surface => serviceFacts.find(fact => fact.id === surface)?.entitlement !== "eligible")) reason = "policy";
     else if (conditions.some(condition => condition.selectable === null) || key.family_id === null) reason = "unknown";

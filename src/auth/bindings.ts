@@ -150,7 +150,7 @@ export async function insertBoundApiKey(
       ...authority.values,
       input.copy_bindings_from_api_key_id ?? null, input.copy_bindings_from_api_key_id ?? null, row.user_id,
       ...(personal !== undefined ? [personal, personalOwner, client] : sharedCodex !== undefined ? [sharedCodex] : []),
-      ...(copySource ? [grants, copySource, personalOwner, client] : []),
+      ...(copySource ? copiedBindingsValues(copySource, grants, personalOwner) : []),
       JSON.stringify(snapshot), row.user_id, row.user_id, row.family_id, row.family_id,
       grants, row.user_id
     );
@@ -220,9 +220,17 @@ export function assertCompleteCredentialSelections(
 const GROK_SERVED_SURFACES_SQL = Object.values(PROVIDER_RELAY_PROFILES)
   .filter(profile => profile.credentialSlot === "grok").map(profile => `'${profile.surfaceGrant}'`).join(",");
 
-/** Every requested surface must have its current, compatible usable sticky binding. */
+/** A replacement copies its source's surface set exactly: the source still holds every
+ * requested surface, each through a current, compatible and usable binding, and no
+ * other. A key's surfaces are its binding rows, so a source whose bindings changed
+ * after the read is rejected rather than issuing a different key. */
 function copiedBindingsUsableSql(): string {
-  return `NOT EXISTS (
+  return `json_array_length(?) > 0
+  AND NOT EXISTS (
+    SELECT 1 FROM api_key_surface_credentials AS held
+    WHERE held.api_key_id = ? AND held.surface_grant NOT IN (SELECT value FROM json_each(?))
+  )
+  AND NOT EXISTS (
     SELECT 1 FROM json_each(?) AS required_surface
     WHERE NOT EXISTS (
       SELECT 1 FROM api_key_surface_credentials AS binding
@@ -248,10 +256,16 @@ function interactiveOwner(actor: Actor, ownerId: string): string | null {
 
 export async function assertCopiedBindingsUsable(env: Env, sourceId: string, scopes: readonly string[], actor: Actor, ownerId: string): Promise<void> {
   const result = await env.DB.prepare(`SELECT ${copiedBindingsUsableSql()} AS allowed`)
-    .bind(JSON.stringify(scopes), sourceId, interactiveOwner(actor, ownerId), CODEX_OAUTH.clientId).first<{allowed: number}>();
-  if (result?.allowed !== 1) {
-    throw new HttpError(409, "The source key needs complete, compatible and usable credential bindings.", "invalid_request_error", "replacement_bindings_unavailable");
-  }
+    .bind(...copiedBindingsValues(sourceId, JSON.stringify(scopes), interactiveOwner(actor, ownerId))).first<{allowed: number}>();
+  if (result?.allowed !== 1) throw replacementBindingsUnavailable();
+}
+
+function copiedBindingsValues(sourceId: string, grants: string, owner: string | null): unknown[] {
+  return [grants, sourceId, grants, grants, sourceId, owner, CODEX_OAUTH.clientId];
+}
+
+export function replacementBindingsUnavailable(): HttpError {
+  return new HttpError(409, "The source key needs complete, compatible and usable credential bindings.", "invalid_request_error", "replacement_bindings_unavailable");
 }
 
 /** An owner holds at most this many key families with a live secret. */

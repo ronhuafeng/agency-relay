@@ -4,6 +4,7 @@ import {
   insertBoundApiKey,
   getApiKeySurfaceCredential,
   assertCopiedBindingsUsable,
+  replacementBindingsUnavailable,
   type SurfaceCredentialSelection
 } from "./bindings";
 import { XAI_SURFACE, hasXaiAccess, xaiAccessDenied } from "./xai-access";
@@ -280,11 +281,12 @@ export async function commitReplacement(
   issuanceId?: string,
   submissionFingerprint?: string
 ): Promise<IssuedApiKey> {
-  const grants = assertIssuableSurfaceGrants(existing.scopes);
+  // A key's surfaces are its binding rows; a source without any has nothing to copy.
+  if (existing.scopes.length === 0) throw replacementBindingsUnavailable();
   return commitIssuedKey(env, actor, {
     user_id: existing.user_id,
     name: existing.name ?? null,
-    scopes: grants,
+    scopes: existing.scopes,
     expires_at: resolveKeyExpiry(expiresAt, now),
     family_id: existing.family_id,
     copy_bindings_from_api_key_id: existing.id,
