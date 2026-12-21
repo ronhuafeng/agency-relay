@@ -36,7 +36,7 @@ export function QuotasPage({ defaults, impact }: { readonly defaults: readonly Q
         <h2>组织默认额度</h2>
         <DashLink className="action-link" href={adminHref("people")}>调整单个账号额度</DashLink>
       </header>
-      {impact===null && <p role="alert">账号额度来源暂时无法读取。</p>}
+      {impact===null && <p role="alert" data-read-state="unavailable">账号额度来源暂时无法读取。</p>}
       <form className="organization-policy-form" data-approval-heading="本次保存的三项月额度" autoComplete="off" data-dashboard-draft="credit-defaults" method="post" action="/admin/ui/credit-defaults" {...confirmationAttributes(warning)}><Card className="organization-policy-board">
       <input type="hidden" name="confirm" value="1"/>
       <header className="organization-policy-scope"><span>每人每月</span><span>按 UTC 自然月重置</span><InfoPopover id="organization-quota-rules" label="额度规则" iconOnly><p>按服务统计启用账号。同一账号可使用多项服务。组织默认只影响继承它的账号，不是组织共用预算。修改上限不会清零已用量。</p><p>0 credits 仍允许不计额度的操作，不等于停用服务。</p></InfoPopover></header>

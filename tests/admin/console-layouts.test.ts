@@ -313,7 +313,7 @@ describe('task-oriented console layouts',()=>{
     expect(fact('codex')).toEqual(['0','2']);expect(fact('grok')).toEqual(['1','1']);expect(fact('xai')).toEqual(['2','0']);
     f.db.sqlite.exec("ALTER TABLE user_surface_credit_policies RENAME TO unavailable_policies");
     const partial=await f.open('/admin?view=credit-policy');
-    expect(partial.querySelector('.organization-policy-workspace [role=alert]')?.textContent).toContain('暂时无法读取');
+    expect(partial.querySelector('.organization-policy-workspace [role=alert][data-read-state=unavailable]')).not.toBeNull();
     expect(partial.querySelector('.organization-policy-form input[name=codex]')).not.toBeNull();
   });
   it('links Home failures to the observed plan, UTC date and failure result',()=>{
@@ -354,7 +354,7 @@ describe('task-oriented console layouts',()=>{
     });
     f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at) VALUES ('known-failure','codex.responses','member','first','error',?)").run(at);
     const doc=await f.open('/admin?view=overview&range=7d');
-    expect(doc.querySelector('[data-panel=daily-requests] [role=alert]')?.textContent).toContain('暂时无法读取');
+    expect(doc.querySelector('[data-panel=daily-requests] [role=alert][data-read-state=unavailable]')).not.toBeNull();
     expect(doc.querySelector('[data-attention="client-failure"] a')?.textContent).toContain('查看这 1 次失败');
     expect(doc.querySelector('[data-request-day]')).toBeNull();
     expect(doc.querySelector('[data-home-summary]')).not.toBeNull();

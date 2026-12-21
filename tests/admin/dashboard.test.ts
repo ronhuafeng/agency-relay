@@ -597,8 +597,10 @@ describe("Dashboard", () => {
     });
     const html = await response.text();
     const attention = new JSDOM(html).window.document.querySelector('[data-panel="historical-failures"]')!;
-    expect(attention.textContent).toContain("Codex3 次失败");
-    expect(attention.textContent).not.toContain("Grok1 次失败");
+    const failures = [...attention.querySelectorAll<HTMLElement>('[data-attention="client-failure"]')]
+      .map(row => [new URL(row.querySelector("a")!.getAttribute("href")!, "https://admin.example.test").searchParams.get("audit_plan"), row.dataset.failureCount]);
+    expect(failures).toContainEqual(["codex.responses", "3"]);
+    expect(failures.map(([plan]) => plan)).not.toContain("grok.responses");
     const attentionLink = attention.querySelector('a')!;
     const failureUrl = new URL(attentionLink.getAttribute('href')!, 'https://console.invalid');
     expect(failureUrl.searchParams.get('audit_plan')).toBe('codex.responses');

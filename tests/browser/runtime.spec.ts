@@ -131,7 +131,7 @@ test.describe("Feishu tool selection",()=>{
     const attempts=()=>worker.requests.filter(request=>request.method==="POST"&&request.path==="/admin/ui/runtime-installations/lark-doc").length;
     const beforeReading=attempts();
     expect(await read.evaluate((node:HTMLAnchorElement)=>node.href)).toBe(ORIGIN+target);
-    await expect(page.getByText(/结果尚未确认/).first()).toBeVisible();
+    await expect(page.locator('[data-dashboard-notice][data-state="error"]')).toContainText("结果尚未确认");
     await expect(section.locator('button[type="submit"]:not([disabled])')).toHaveCount(0);
     await read.click();
     await expect(add).toBeChecked();
@@ -296,7 +296,7 @@ test("retirement ends setup and preserves the member's own consent and transport
   await authenticate(context,worker,"admin");
   await page.goto("/admin?view=runtime&installation=google-stitch");
   await confirm(page,page.locator("form").filter({has:page.getByRole("button",{name:"永久退役服务"})}),"永久退役服务");
-  await expect(page.getByText(/服务已退役。此服务的路径仍保留/)).toBeVisible();
+  await expect(page.locator('[data-runtime-blocker="retired"]')).toBeVisible();
   await authenticate(context,worker,"member");
   await page.goto(target);
   await expect(page.getByRole("status").filter({hasText:"永久退役"})).toBeVisible();
@@ -310,7 +310,7 @@ test("retirement ends setup and preserves the member's own consent and transport
   await expect(consents.getByRole("button",{name:"撤销授权"})).toBeVisible();
   await page.getByRole("link",{name:"诊断",exact:true}).click();
   const history=page.getByRole("region",{name:"最近传输"});
-  await expect(history).toContainText("上游 HTTP 200");
+  await expect(history.locator("[data-upstream-status]")).toHaveAttribute("data-upstream-status", "200");
   expect(await history.locator("[data-stale-authority]").count()).toBeGreaterThan(0);
   await expect(history.getByText(/尚未配置，请联系管理员/)).toHaveCount(0);
   await page.getByRole("link",{name:"客户端授权",exact:true}).click();
@@ -535,13 +535,13 @@ test("uncertain credential write clears input and recovers without repeating sup
   // The server's public terminal page disposed the private runtime. Its link
   // starts a new GET; unlike retained unknown forms it needs no beforeunload dialog.
   await page.getByRole("link",{name:"查看当前页面",exact:true}).click();
-  await expect(page.getByText("凭据写入结果未确认。不要重新提交凭据。当前无法调用服务。",{exact:true})).toBeVisible();
+  await expect(page.locator('[data-runtime-recovery="writing"] [role="alert"]')).toBeVisible();
   expect(await page.locator('input[name="material"]').count()).toBe(0);
   const state=await f.db.prepare("SELECT phase,state FROM runtime_installations WHERE id='google-stitch'").first();
   expect(state).toEqual({phase:"writing",state:"enabled"});
   const recover=page.locator('form:has(input[name="action"][value="recover"])');
   await confirm(page,recover,"放弃未确认凭据并停用");
-  await expect(page.getByText("工具服务已更新。",{exact:true})).toBeVisible();
+  await expect(page.locator('[data-mutation-flash="runtime_changed"]')).toBeVisible();
   const final=await f.db.prepare("SELECT phase,state,credential_ref IS NULL AS empty FROM runtime_installations WHERE id='google-stitch'").first();
   expect(final).toEqual({phase:"ready",state:"disabled",empty:1});
   expect(worker.requests.filter(r=>r.method==="POST"&&r.path==="/admin/ui/runtime-installations/google-stitch").length).toBe(2);

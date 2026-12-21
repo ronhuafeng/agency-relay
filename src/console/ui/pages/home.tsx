@@ -37,6 +37,7 @@ interface AttentionItem {
   readonly href: string;
   readonly action: string;
   readonly credentialKey?: string;
+  readonly failures?: number;
 }
 
 function credentialAttention(credential: HomeCredential): AttentionItem {
@@ -63,11 +64,12 @@ function historicalFailures(model: HomeModel): AttentionItem[] {
     detail: `${formatNumber(row.error_count)} 次失败 / ${formatNumber(row.request_count)} 条记录 · 最近 ${formatOperatorInstantOrDash(row.last_failure_at)}`,
     href: adminHref("requests", { audit_plan: row.plan_id, audit_result: "error", audit_from: model.requestTrend.range.from, audit_to: model.requestTrend.range.to }, "request-history"),
     action: `查看这 ${formatNumber(row.error_count)} 次失败`,
+    failures: row.error_count,
   }));
 }
 
 function AttentionRow({ item }: { readonly item: AttentionItem }) {
-  return <li data-attention={item.kind} data-tone={item.tone} data-attention-credential={item.credentialKey}><div><strong>{item.title}</strong><span data-credential-status={item.credentialKey ? "" : undefined}>{item.detail}</span></div><DashLink className="action-link" href={item.href}>{item.action}<Icon name="arrow"/></DashLink></li>;
+  return <li data-attention={item.kind} data-tone={item.tone} data-attention-credential={item.credentialKey} data-failure-count={item.failures}><div><strong>{item.title}</strong><span data-credential-status={item.credentialKey ? "" : undefined}>{item.detail}</span></div><DashLink className="action-link" href={item.href}>{item.action}<Icon name="arrow"/></DashLink></li>;
 }
 
 function CredentialCards({ credentials }: { readonly credentials: readonly HomeCredential[] }) {
@@ -92,7 +94,7 @@ function DailyRequests({ trend: {range, rows}, base }: {trend: HomeModel["reques
   const ranges = <nav className="ranges" aria-label="UTC 时间范围">{([1, 7, 30] as const).map(size =>
     <DashLink key={size} href={inventoryUrl(base, {range:`${size}d`})} aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</DashLink>)}</nav>;
   return <Panel title="请求记录趋势" panel="daily-requests" className="daily-observations" action={ranges}>
-    {rows === null ? <p role="alert">请求趋势暂时无法读取。<DashLink href={base}>重试</DashLink></p> : <>
+    {rows === null ? <p role="alert" data-read-state="unavailable">请求趋势暂时无法读取。<DashLink href={base}>重试</DashLink></p> : <>
       <p className="caption">{range.from} 至 {range.to} UTC</p>
       <div className="incident-summary">
         <DashLink href={adminHref("requests",{audit_from:range.from,audit_to:range.to},"request-history")}>
