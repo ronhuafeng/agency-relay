@@ -172,7 +172,7 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .person-title { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-related); }
 .person-title h2 { overflow-wrap:anywhere; }
 .person-detail .person-detail-head h2 { font-size:var(--size-subheading); line-height:var(--typography-section-title-line-height); }
-.person-detail>.workspace-section { background:var(--color-card); border:0; border-bottom:1px solid var(--color-line-soft); padding:var(--space-content); border-radius:0; }
+.person-detail>.workspace-section { border:0; border-bottom:1px solid var(--color-line-soft); padding:var(--space-content); border-radius:0; }
 .person-detail .workspace-section>h2,.person-detail .person-access-head>h2 { font-size:var(--typography-body-font-size); line-height:var(--typography-section-title-line-height); }
 .person-access-head { display:flex; align-items:center; gap:var(--space-compact) var(--space-content); flex-wrap:wrap; justify-content:space-between; }
 .person-detail>.workspace-section:last-child { border-bottom:0; }
@@ -794,7 +794,7 @@ table.member-quota-table [data-slot=progress] { height:6px; margin-top:var(--spa
 }
 
 .person-keys-table .key-link { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; min-height:44px; padding:0; background:transparent; border:0; box-shadow:none; }
-.person-detail-head { flex-wrap:wrap; padding:var(--space-content); border:0; border-bottom:1px solid var(--color-line-soft); background:var(--color-card); justify-content:space-between; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:var(--space-compact); }
+.person-detail-head { flex-wrap:wrap; padding:var(--space-content); border:0; border-bottom:1px solid var(--color-line-soft); justify-content:space-between; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:var(--space-compact); }
 .person-detail-head .person-title { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-micro); }
 .person-detail-head .person-title>[data-slot=badge] { order:-1; }
 .person-detail-head .person-status-form { align-self:start; }

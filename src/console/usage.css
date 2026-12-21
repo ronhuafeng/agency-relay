@@ -1,4 +1,5 @@
-.usage-report { margin:0; box-shadow:none; background:var(--color-card); border:1px solid var(--color-border); padding:0; border-radius:var(--rounded-control); gap:0; }
+/* The report owns the ledger's one frame and clips header and row fills to its corners. */
+.usage-report { margin:0; box-shadow:none; background:var(--color-card); border:1px solid var(--color-border); padding:0; border-radius:var(--rounded-control); gap:0; overflow:clip; }
 .usage-report .visible-row-filter-bar { flex-direction:row; align-items:center; padding:var(--space-compact) var(--space-content); margin:0; border-bottom:1px solid var(--color-line-soft); }
 .usage-report>.caption { overflow-wrap:anywhere; margin:0; padding:var(--space-compact); }
 .usage-report>.usage-report-tools { padding:var(--space-related) var(--space-content); margin:0; }
@@ -58,9 +59,6 @@
   .usage-chart-context { justify-content:space-between; }
 }
 
-@container console-main (min-width:600.02px) {
-  .usage-report .usage-detail-table { background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-container); }
-}
 .usage-filter-context { overflow-wrap:anywhere; margin:0; padding:0 0 var(--space-related); border:0; font:var(--typography-caption); color:var(--color-muted-foreground); }
 .usage-empty-panel { display:grid; gap:var(--space-content); padding:var(--space-page); background:var(--color-card); border:1px solid var(--color-line-soft); border-radius:var(--rounded-control); }
 .usage-toolbar { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; display:flex; align-items:center; flex-wrap:nowrap; gap:var(--space-related); padding:0; font-size:var(--typography-body-font-size); font-weight:var(--weight-medium); }
@@ -134,7 +132,7 @@
   .table-wrap.usage-detail-table table,.usage-detail-table table,.usage-detail-table tbody { display:block; min-width:0; width:100%; }
   .usage-toolbar { flex-wrap:wrap; }
   .usage-detail-table thead,.usage-detail-table thead tr { display:block; width:1px; height:1px; overflow:hidden; }
-  .usage-detail-table .usage-record { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"identity measure" "count failure" "cost cost"; column-gap:var(--space-related); row-gap:0; align-items:start; margin:0 0 var(--space-related); padding:var(--space-compact); border:1px solid var(--color-border); border-radius:var(--rounded-control); background:var(--color-card); }
+  .usage-detail-table .usage-record { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"identity measure" "count failure" "cost cost"; column-gap:var(--space-related); row-gap:0; align-items:start; margin:0; padding:var(--space-compact); }
   .usage-detail-table .usage-record td { min-width:0; padding:0; border:0; text-align:left; }
   .usage-detail-table .usage-record-identity { grid-area:identity; align-self:center; }
   .usage-detail-table .usage-record-identity strong { font-size:var(--typography-body-font-size); font-weight:var(--typography-section-title-font-weight); }
@@ -218,6 +216,8 @@ html:has(.usage-page) {
 }
 .usage-group[open] summary::before { transform:rotate(45deg); }
 .usage-group summary:hover { background:var(--color-accent); }
+/* Full-width rows draw their focus ring inside the clipped report frame. */
+.usage-group summary:focus-visible { outline-offset:calc(-1 * var(--space-micro)); }
 .usage-group summary span {
   margin-inline-start:auto;
   text-align:end;
