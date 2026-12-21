@@ -16,7 +16,7 @@ export interface ConsolePrincipal {
 interface StoredUser {
   id: string;
   email: string | null;
-  role: string;
+  role: "admin" | "user";
   status: string;
   account_kind: "human" | "service";
   admin_protected: number;
@@ -48,11 +48,10 @@ export async function resolveConsolePrincipal(
   if (!canonical) {
     throw adminAuthRequired();
   }
+  // A mailbox names at most one user, always a person (users.email UNIQUE and the
+  // account-kind CHECK), so the only race is two first logins: the loser re-reads.
   const existing = await findLoginUser(env, canonical);
   if (existing) return activePrincipal(existing);
-  if (await countCanonical(env, canonical) > 0) {
-    throw ambiguousIdentity();
-  }
   try {
     await provisionLoginUser(env, canonical, now, requestId);
   } catch (error) {
@@ -60,7 +59,6 @@ export async function resolveConsolePrincipal(
   }
   const created = await findLoginUser(env, canonical);
   if (created) return activePrincipal(created);
-  if (await countCanonical(env, canonical) > 0) throw ambiguousIdentity();
   throw publicInternalError();
 }
 
@@ -329,25 +327,17 @@ async function rejectLifecycle(
   throw new HttpError(409, "The account change was rejected.", "invalid_request_error", "lifecycle_rejected");
 }
 
-function activePrincipal(user: StoredUser): ConsolePrincipal {
-  if (user.account_kind !== "human") throw ambiguousIdentity();
+function activePrincipal(user: LoginUser): ConsolePrincipal {
   if (user.status !== "active") {
     throw userInactive();
   }
-  if (user.role !== "admin" && user.role !== "user") {
-    throw adminAuthRequired();
-  }
   return {
     id: user.id,
-    email: user.email ?? "",
+    email: user.email,
     role: user.role,
     status: "active",
     sessionEpoch: user.console_session_epoch
   };
-}
-
-function ambiguousIdentity(): HttpError {
-  return new HttpError(403, "This email cannot be matched to one account.", "authentication_error", "ambiguous_identity");
 }
 
 async function requireTarget(env: Env, userId: string): Promise<StoredUser> {
@@ -358,23 +348,19 @@ async function requireTarget(env: Env, userId: string): Promise<StoredUser> {
 
 const STORED_USER_COLUMNS = "id, email, role, status, account_kind, admin_protected, console_session_epoch, created_at, updated_at";
 
-async function findLoginUser(env: Env, email: string): Promise<StoredUser | null> {
+/** A person's row: the schema gives every human a mailbox. */
+type LoginUser = StoredUser & { email: string; account_kind: "human" };
+
+async function findLoginUser(env: Env, email: string): Promise<LoginUser | null> {
   return env.DB.prepare(
     `SELECT ${STORED_USER_COLUMNS} FROM users WHERE email = ? AND account_kind = 'human'`
-  ).bind(email).first<StoredUser>();
+  ).bind(email).first<LoginUser>();
 }
 
 async function loadUser(env: Env, id: string): Promise<StoredUser | null> {
   return env.DB.prepare(
     `SELECT ${STORED_USER_COLUMNS} FROM users WHERE id = ?`
   ).bind(id).first<StoredUser>();
-}
-
-async function countCanonical(env: Env, email: string): Promise<number> {
-  const row = await env.DB.prepare(
-    "SELECT COUNT(*) AS count FROM users WHERE email = ?"
-  ).bind(email).first<{ count: number }>();
-  return Number(row?.count ?? 0);
 }
 
 /** Active organization administrators. The committing SQL requires the same mailbox,
