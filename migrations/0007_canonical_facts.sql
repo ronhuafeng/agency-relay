@@ -10,6 +10,8 @@
 -- credentials (personal): a connection is disconnected exactly when its vault_id is NULL;
 --   the credential row's status says only whether the grant needs reauthorization.
 --   Rows a disconnect marked `revoked` take the status a disconnect now leaves.
+-- request_audit: a provider rejection is recorded as status `error` with its upstream
+--   status and no error code; rows that named it `upstream_rejected` lose that code.
 -- Organization defaults and service owners are written only by statements that already
 --   require a usable shared credential or an organization human; the weaker trigger copies
 --   of those rules go.
@@ -123,3 +125,5 @@ DROP TRIGGER service_account_owner_update;
 UPDATE credentials SET status = 'active'
 WHERE kind = 'personal' AND status = 'revoked'
   AND id IN (SELECT credential_id FROM personal_codex_connections WHERE vault_id IS NULL);
+
+UPDATE request_audit SET error_code = NULL WHERE error_code = 'upstream_rejected';
