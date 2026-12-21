@@ -955,8 +955,8 @@ describe("Dashboard", () => {
     expect(catalog.querySelectorAll('td:nth-child(2) [data-route-evidence]').length).toBeGreaterThan(0);
 
     const xai = catalog.querySelector('[data-route-upstream="xai"]')!;
-    expect(xai.querySelector('[data-route-scope="xai/api"]')?.getAttribute('data-route-authority')).toBe('team-shared');
-    expect(xai.querySelector('[data-route-scope="xai/grok"]')?.getAttribute('data-route-authority')).toBe('owner-checked');
+    expect(xai.querySelector('[data-route-scope="surface:xai"]')?.getAttribute('data-route-authority')).toBe('team-shared');
+    expect(xai.querySelector('[data-route-scope="surface:grok"]')?.getAttribute('data-route-authority')).toBe('owner-checked');
     expect(catalog.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('本页：过滤路由');
     expect(catalog.querySelector('[data-visible-row-filter-scope="page"]')).not.toBeNull();
     expect(catalog.textContent).toContain('/v1/batches/{batch_id}');

@@ -3,9 +3,9 @@ import type { UpstreamTarget } from "./upstreams";
  * One immutable Execution Plan per accepted ingress.
  * Exact lookup only — no registry, shadow selector, or candidate list.
  * Product surfaces: Codex (ChatGPT), Grok, and admin-authorized xAI API.
- * Route selection is hostname+method+path only. Shared host, grant, protocol label,
- * executor, credential slot, cost basis, path-segment grammar and default terminal
- * point have one Provider profile declaration.
+ * Route selection is hostname+method+path only. Shared host, grant, executor,
+ * credential slot, cost basis, path-segment grammar and default terminal point have
+ * one Provider profile declaration.
  */
 export const CODEX_API_HOSTNAME = "api.trustedtunnel.app";
 export const XAI_API_HOSTNAME = "xai.trustedtunnel.app";
@@ -31,12 +31,6 @@ export type ExecutionMode =
   | "file_owner"
   | "video_start"
   | "video_poll";
-
-/**
- * Provider wire dialect: a label for console copy only. No behaviour branches on it; every
- * behavioural difference between plans is a declared plan fact.
- */
-export type IngressProtocol = "openai/codex" | "xai/grok" | "xai/api";
 
 /** The executor module that runs a plan: Codex, or the Grok executor that also serves xAI. */
 export type PlanExecutor = "codex" | "grok";
@@ -95,7 +89,6 @@ export interface ExecutionPlan {
   /** Generated from `path` when it has `{name}` segments; without it the request path equals `path`. */
   pattern?: RegExp;
   upgrade?: "websocket";
-  protocol: IngressProtocol;
   executor: PlanExecutor;
   credentialSlot: CredentialSlotId;
   mode: ExecutionMode;
@@ -147,7 +140,6 @@ export interface ProviderRelayProfile {
   readonly id: "codex" | "grok" | "xai";
   readonly hostname: string;
   readonly surfaceGrant: `surface:${string}`;
-  readonly protocol: IngressProtocol;
   readonly executor: PlanExecutor;
   readonly credentialSlot: CredentialSlotId;
   /**
@@ -181,7 +173,6 @@ export const PROVIDER_RELAY_PROFILES = {
     id: "codex",
     hostname: CODEX_API_HOSTNAME,
     surfaceGrant: "surface:codex",
-    protocol: "openai/codex",
     executor: "codex",
     credentialSlot: "chatgpt",
     costBasis: "openai_standard",
@@ -192,7 +183,6 @@ export const PROVIDER_RELAY_PROFILES = {
     id: "grok",
     hostname: "grok.trustedtunnel.app",
     surfaceGrant: "surface:grok",
-    protocol: "xai/grok",
     executor: "grok",
     credentialSlot: "grok",
     costBasis: "provider_reported",
@@ -209,7 +199,6 @@ export const PROVIDER_RELAY_PROFILES = {
     id: "xai",
     hostname: XAI_API_HOSTNAME,
     surfaceGrant: "surface:xai",
-    protocol: "xai/api",
     executor: "grok",
     credentialSlot: "grok",
     costBasis: "provider_reported",
@@ -268,9 +257,9 @@ type OperationFacts = Partial<Pick<ExecutionPlan,
   | "aliases"
 >>;
 
-/** One operation of a surface, before its profile binds host, grant, protocol, executor, slot and cost basis. */
+/** One operation of a surface, before its profile binds host, grant, executor, slot and cost basis. */
 interface PlanOperation extends Omit<ExecutionPlan,
-  "id" | "hostname" | "surfaceGrant" | "protocol" | "executor" | "credentialSlot" | "costBasis" | "upstream" | "pattern"
+  "id" | "hostname" | "surfaceGrant" | "executor" | "credentialSlot" | "costBasis" | "upstream" | "pattern"
   | "terminalAt"> {
   name: string;
   terminalAt?: AttemptTerminal;
@@ -307,7 +296,6 @@ function bindProfile(profile: ProviderRelayProfile, { name, ...operation }: Plan
     upstream: { ...operation.upstream, path: operation.upstream.path ?? operation.path },
     hostname: profile.hostname,
     surfaceGrant: profile.surfaceGrant,
-    protocol: profile.protocol,
     executor: profile.executor,
     credentialSlot: profile.credentialSlot,
     costBasis: profile.costBasis === "openai_standard" && operation.usageObserver !== "responses" ? "none" : profile.costBasis
