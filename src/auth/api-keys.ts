@@ -107,6 +107,18 @@ export async function listMemberKeys(env: Env, userId: string, now = new Date())
   return (result.results ?? []).map(row => publicApiKey(withKeyGrants(row), now, row.owner_status));
 }
 
+/**
+ * The one preflight before a new key's default connections are probed: an owner who could
+ * not hold the key is told so without a TokenAuthority read. It is advisory; the commit's
+ * conditional insert decides, and explains its own rejection.
+ */
+export async function assertIssuanceAdmissible(env: Env, userId: string, grants: readonly string[], now: Date): Promise<void> {
+  const user = await getUser(env, userId);
+  if (!user) throw userNotFound();
+  if (user.status !== "active") throw userInactive();
+  await assertIssuanceEntitlement(env, userId, grants, now);
+}
+
 export async function issueMemberKey(
   env: Env,
   actor: Actor,
@@ -124,14 +136,17 @@ export async function issueMemberKey(
   if (personal != null && (actor.actorKind !== "console" || actor.userId !== userId || actor.delegatedServiceId !== undefined)) {
     throw personalCodexUnavailable();
   }
+  const name = normalizeKeyName(input.name);
+  const expiresAt = resolveKeyExpiry(input.expires_at, now);
+  await assertIssuanceAdmissible(env, userId, grants, now);
   const defaults = personal == null ? grants : grants.filter(surface => surface !== "surface:codex");
   const selections = defaults.length ? await selectIssuanceDefaults(env, defaults, defaultCredentialProbe(env), userId) : [];
   if (personal != null) selections.push({ surface_grant: "surface:codex", credential_id: personal });
   return commitIssuedKey(env, actor, {
     user_id: userId,
-    name: normalizeKeyName(input.name),
+    name,
     grants,
-    expires_at: resolveKeyExpiry(input.expires_at, now),
+    expires_at: expiresAt,
     selections,
     personal_codex_id: personal ?? undefined,
     action: "key.create",
@@ -237,11 +252,7 @@ export async function commitIssuedKey(
   },
   now = new Date()
 ): Promise<IssuedApiKey> {
-  const user = await getUser(env, input.user_id);
-  if (!user) throw userNotFound();
-  if (user.status !== "active") throw userInactive();
-  const grants = assertIssuableSurfaceGrants(input.grants);
-  await assertIssuanceEntitlement(env, input.user_id, grants, now);
+  const grants = input.grants;
   if (input.copy_bindings_from_api_key_id) {
     await assertCopiedBindingsUsable(env, input.copy_bindings_from_api_key_id, grants, actor, input.user_id);
     if (grants.includes(XAI_SURFACE)) {
