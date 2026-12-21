@@ -13,6 +13,7 @@ import { SetupFileTargetView, SetupTemplate, type SetupFileTarget } from "./setu
 import { ConfigurationInstructions } from "./configuration-instructions";
 import { useEnhanced } from "./use-enhanced";
 import type { ProductAccessId } from "../client-setup";
+import { SECTION } from "../sections";
 
 interface SetupVerification {
   readonly client: string;
@@ -141,7 +142,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
       <Button asChild variant="outline"><a href={`${control.recovery.newKey[activeFile.client as ProductAccessId]}#member-key-form`}>为 {activeFile.clientLabel} 创建密钥</a></Button>
     </div> : null}
   </>;
-  return <Card className="setup-config-card setup-workbench" id="sync-configuration" tabIndex={-1} data-task-help="configuration" data-setup-selected-key={key?.id} data-sync-configuration={!key || mode === "held" ? "local-only" : undefined} data-configuration-mode={mode}>
+  return <Card className="setup-config-card setup-workbench" id={SECTION.syncConfiguration} tabIndex={-1} data-task-help="configuration" data-setup-selected-key={key?.id} data-sync-configuration={!key || mode === "held" ? "local-only" : undefined} data-configuration-mode={mode}>
     {key ? <header className="setup-workbench-key"><div><strong>{key.owner}</strong><span>{key.name} · <code>{key.prefix}</code></span></div><div className="task-head-actions"><Badge className="key-state" data-key-state={key.state}>{key.status}</Badge><TaskClose href={key.closeHref} label="收起密钥配置"/></div></header> : null}
     <Tabs ref={clientTabs} activationMode="manual" value={client} onValueChange={chooseClient} className="setup-workbench-clients">
       <div className="setup-workbench-controls">

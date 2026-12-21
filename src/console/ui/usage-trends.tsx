@@ -7,6 +7,7 @@ import type { UsageTrendRange } from "../../usage/usage-query";
 import type { ReactNode } from "react";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from "./components/empty";
 import { Icon } from "./icon";
+import { SECTION } from "../sections";
 export interface UsageTrendsModel {
   range: UsageTrendRange;
   daily: UsageDailyResult;
@@ -133,7 +134,7 @@ export function UsageTrends({model, emptyAction, className = "", visibleSummary 
   const labels: Record<string, string> = {"codex.responses": "Codex · Responses", "codex.responses_compact": "Codex · Compact"};
   const distinctSeries = series.map(item => series.filter(other => other.title === item.title).length > 1 ? {...item, title: labels[item.plan] ?? `${item.title} · ${item.plan}`} : item);
   const single=visibleSummary && range.key==="1d" && distinctSeries.length===1 ? distinctSeries[0] : undefined;
-  return <section id="usage-trends" tabIndex={-1} className={`usage-trends view-stack ${className}`} aria-label="按日用量趋势" data-usage-range-label={`${range.from} 至 ${range.to} UTC`} data-usage-search={model.search ?? ""}>
+  return <section id={SECTION.usageTrends} tabIndex={-1} className={`usage-trends view-stack ${className}`} aria-label="按日用量趋势" data-usage-range-label={`${range.from} 至 ${range.to} UTC`} data-usage-search={model.search ?? ""}>
     <h2 className="sr-only">{model.scopeLabel}</h2>{model.filterLabel && !visibleSummary ? <p className="usage-filter-context">{model.filterLabel}</p> : null}
     {visibleSummary && <CoverageNotice model={model}/>}
     {distinctSeries.length ? <>

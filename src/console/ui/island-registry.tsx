@@ -13,6 +13,7 @@ import type { SetupWorkbenchControl } from "./setup-workbench";
 import type { RequestFiltersControl } from "./request-filters";
 import type { UsageComparisonControl } from "./usage-comparison";
 import type { RouteRow } from "./pages/routes";
+import { SECTION } from "../sections";
 
 /** The props each island's server renders and its client hydrates from the same build. */
 export interface IslandProps {
@@ -55,7 +56,7 @@ const DEFINITIONS = {
   "setup-workbench": {root: control => `${control.id}-root`, view: "lazy"},
   "add-account": {root: () => "add-account-root", view: control => <AddAccountView control={control}/>},
   "access-choice": {root: choice => `access-choice-${choice.id}-root`, view: choice => <AccessChoiceView choice={choice}/>},
-  "member-key-form": {root: () => "member-key-form", view: model => <MemberKeyForm model={model}/>},
+  "member-key-form": {root: () => SECTION.memberKeyForm, view: model => <MemberKeyForm model={model}/>},
   "copy-secret": {root: () => "copy-secret-root", view: control => <CopySecretView control={control}/>},
   "disclosure": {root: control => `${control.id}-root`, view: control => <DisclosureView control={control}/>}
 } as const satisfies {readonly [K in IslandKind]: IslandDefinition<K>};

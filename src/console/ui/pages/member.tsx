@@ -28,6 +28,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 import { Icon } from "../icon";
 import { consoleErrorMessage } from "../messages";
+import { SECTION } from "../../sections";
 
 const label = (surface: string) => productLabel(surface) ?? surface;
 const scopeNames = (scopes: readonly string[]) => scopes.map(scope => scope.split(":")[1] ?? scope);
@@ -281,7 +282,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
   const conditions = model.surfaces.filter(fact => !fact.selectable).map(fact => `${label(fact.id)}：${fact.entitlement === "unknown" || fact.default === "unknown" ? "创建条件无法读取" : fact.default === "not-granted" ? "新密钥的连接未获授权，请联系管理员" : fact.entitlement === "disabled" ? "服务未开放" : fact.entitlement === "zero" ? "额度为 0" : "默认连接需管理员处理"}`).join("；");
   const createRow = <TableRow id="member-key-create-row" className="member-key-expanded-row" data-member-create-row data-first-key={model.keys.known && model.keys.value.length===0 && canCreate && !selectedId ? "true" : undefined}><TableCell colSpan={6}><MemberKeyFormIsland model={{action:memberKeyAction("create",scope.prefix),returnHref:memberHref("keys"),submissionId:generateId("submit"),surfaces,codexConnection,expiry:expiryControl(now,"member-key-expiry"),canCreate,lead:[choice,scope.service?.status === "disabled" ? "服务账号已停用。" : "",capacity,conditions].filter(Boolean).join(" ") || null}}/></TableCell></TableRow>;
   return <><div className="member-key-workspace" data-selected-key={String(Boolean(selectedId))}>
-    <section className="member-key-inventory" id="member-key-inventory" tabIndex={-1} aria-label="密钥列表" data-member-key-collection={memberHref("keys")}>
+    <section className="member-key-inventory" id={SECTION.memberKeyInventory} tabIndex={-1} aria-label="密钥列表" data-member-key-collection={memberHref("keys")}>
       <header className="page-head"><h1>{scope.label("密钥")}</h1>
         <div className="member-key-header-actions">
           <Button asChild><a href="#member-key-form" data-member-create-toggle aria-controls="member-key-create-row" aria-expanded="true" aria-label="创建密钥"><Icon name="plus"/>创建密钥</a></Button>

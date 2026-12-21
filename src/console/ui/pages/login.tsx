@@ -2,6 +2,7 @@ import { memberHref } from "../../member-href";
 import { ConsoleBrand } from "../console-chrome";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
+import { SECTION } from "../../sections";
 
 const features = [
   { icon: "setup", title: "开始使用", description: "选择客户端，接入模型服务或团队工具。" },
@@ -39,7 +40,7 @@ export function LoginEntry({ action = "/login" }: { readonly action?: string }) 
       <ConsoleBrand />
       <a className="login-features-link" href="#features">工作台功能<Icon name="expand" /></a>
     </header>
-    <main id="content" className="login-main" tabIndex={-1}>
+    <main id={SECTION.content} className="login-main" tabIndex={-1}>
       <section className="login-hero" aria-labelledby="login-heading">
         <div className="login-copy">
           <div className="login-clients" ><Icon name="setup"/>组织成员登录</div>

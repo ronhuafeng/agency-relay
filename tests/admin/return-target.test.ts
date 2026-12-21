@@ -97,7 +97,7 @@ it.each([
   // Secret-like values, control characters, repeated fields and unknown fragments.
   '/admin?view=people&q=cfwd_secret', '/admin?view=people&q=sk-secret', '/admin?view=people&q=Bearer%20secret',
   '/admin?view=people&person=other&q=https%3A%2F%2Fevil.invalid', '/admin?view=people&q=%00', '/admin?view=people&q=%EF%BF%BD',
-  '/admin?view=people&view=people', '/admin?view=people&person=other#unknown-section', '/admin?view=people&person=other#%69dentity',
+  '/admin?view=people&view=people', '/admin?view=people&person=other#unknown-section', '/admin?view=people#top', '/admin?view=people&person=other#%69dentity',
   // A field name never reaches an object lookup.
   '/admin?view=__proto__', '/admin?area=me&view=__proto__', '/admin?view=people&__proto__=1',
   // Members use their own area; the organization view names are not personal aliases.

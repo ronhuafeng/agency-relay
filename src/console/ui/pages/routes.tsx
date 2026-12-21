@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/tabs";
 import { useEnhanced } from "../use-enhanced";
 import { initializeVisibleRowFilters } from "../../client/filters";
-import { routeUpstreamAnchor } from "../../return-target";
+import { routeUpstreamAnchor } from "../../sections";
 
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../../../plans/upstreams";
 import type { CapabilityEvidence } from "../../capabilities";

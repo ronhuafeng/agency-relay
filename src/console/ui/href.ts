@@ -1,18 +1,19 @@
 import type { RuntimeSection } from "../runtime-location";
+import type { ConsoleSection } from "../sections";
 import { adminLocationSearch, ADMIN_FIELDS, isRangedView, type AdminField, type AdminQuery, type DashboardViewField, type DashboardViewKey } from "../admin-location";
 
 /** Organization console addresses, written by the page grammar (admin-location.ts) that
  * reads them back. Callers pass raw values; React and escapeHtml encode the href. */
 
 /** An organization console page with the given fields; absent ones are omitted. */
-export function adminHref<V extends DashboardViewKey>(view: V, fields: { readonly [F in DashboardViewField<V>]?: AdminQuery[F] | null } = {}, anchor = ""): string {
+export function adminHref<V extends DashboardViewKey>(view: V, fields: { readonly [F in DashboardViewField<V>]?: AdminQuery[F] | null } = {}, anchor: ConsoleSection | "" = ""): string {
   const query: Partial<Record<AdminField, string>> = {};
   for (const [field, value] of Object.entries(fields) as [AdminField, string | null | undefined][]) if (value !== null && value !== undefined) query[field] = value;
   return `/admin${adminLocationSearch(view, query)}${anchor ? `#${anchor}` : ""}`;
 }
 
 /** The current page (a location the console wrote) with some fields changed; null removes one. */
-export function inventoryUrl(base: string, changes: { readonly [F in AdminField]?: string | null } = {}, anchor = ""): string {
+export function inventoryUrl(base: string, changes: { readonly [F in AdminField]?: string | null } = {}, anchor: ConsoleSection | "" = ""): string {
   const url = new URL(base, "https://dashboard.invalid");
   const query: Partial<Record<AdminField, string>> = {};
   for (const field of ADMIN_FIELDS) {
@@ -29,7 +30,7 @@ export function credentialDashboardUrl(currentUrl: string, credential: string): 
 }
 
 /** One credential's detail in the credential workspace. */
-export function credentialHref(source: string, credentialId: string, anchor = ""): string {
+export function credentialHref(source: string, credentialId: string, anchor: ConsoleSection | "" = ""): string {
   return adminHref("credentials", {credential: `${source}:${credentialId}`}, anchor);
 }
 

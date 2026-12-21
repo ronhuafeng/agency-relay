@@ -14,6 +14,7 @@ import { RequestFiltersIsland } from "../islands";
 import { TaskClose } from "../task-workspace";
 import { RequestScope } from "../request-filters";
 import { adminHref } from "../href";
+import { SECTION } from "../../sections";
 
 /** The read-only diagnosis every recorded request points to. */
 const REQUEST_DIAGNOSIS_URL = "https://github.com/ronhuafeng/agency-relay/blob/main/docs/operate/debug-transport.md";
@@ -126,7 +127,7 @@ function CompletionPlot({ buckets }: { readonly buckets: readonly CompletionBuck
 export function RequestHistory({ model, completion, retryHref }: { readonly model: RequestHistoryModel; readonly completion: CompletionTimeModel; readonly retryHref: string }) {
   const q = model.query;
   return <>
-    {q.record ? <div id="request-detail" tabIndex={-1}>{model.detail ? <RequestDetail row={model.detail} model={model} /> : <section role="status" className="unavailable-view" data-request-missing=""><div className="task-card-head"><h2>未找到保留记录</h2><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div><p>这条内部记录可能未采集、已清理或不可用。查不到记录不代表没有发生请求。</p><p>仅凭这次查询无法判断重新调用是否会重复执行。</p><HistoryScope model={model} id="request-missing-scope"/></section>}</div> : null}
+    {q.record ? <div id={SECTION.requestDetail} tabIndex={-1}>{model.detail ? <RequestDetail row={model.detail} model={model} /> : <section role="status" className="unavailable-view" data-request-missing=""><div className="task-card-head"><h2>未找到保留记录</h2><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div><p>这条内部记录可能未采集、已清理或不可用。查不到记录不代表没有发生请求。</p><p>仅凭这次查询无法判断重新调用是否会重复执行。</p><HistoryScope model={model} id="request-missing-scope"/></section>}</div> : null}
     <RequestFiltersIsland control={{action:new URL(model.listUrl, "https://console.invalid").pathname,query:q,services:model.services,retentionDays:model.retentionDays}} />
     {q.result!=="error" && <CompletionChart model={completion} retryHref={retryHref} />}
     <div className="request-collection"><Table className="request-table" scrollLabel="保留的请求记录" role="table" aria-label="保留的请求记录"><colgroup><col className="request-service-column"/><col className="request-result-column"/><col className="request-time-column"/><col className="request-person-column"/><col className="request-path-column"/><col className="request-status-column"/><col className="request-latency-column"/><col className="request-inspect-column"/></colgroup><TableHeader role="rowgroup"><TableRow role="row"><TableHead scope="col">服务</TableHead><TableHead scope="col">结果</TableHead><TableHead scope="col">时间（UTC）</TableHead><TableHead scope="col">账号（当前）</TableHead><TableHead scope="col">请求路径</TableHead><TableHead scope="col" className="number">上游状态</TableHead><TableHead scope="col" className="number">耗时</TableHead><TableHead scope="col">操作</TableHead></TableRow></TableHeader><TableBody role="rowgroup">

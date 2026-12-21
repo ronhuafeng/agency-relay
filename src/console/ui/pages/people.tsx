@@ -27,6 +27,7 @@ import { InventoryPages, inventorySearchControl } from "../inventory";
 import { personInputMessage } from "../messages";
 import { adminHref, inventoryUrl } from "../href";
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "../../admin-location";
+import { SECTION } from "../../sections";
 
 const stateLabels = {granted: "密钥有效", paused: "账号已停用", expired: "密钥已过期", none: "无服务密钥"};
 function ServiceNameField({model, action}: {readonly model: AdminDashboardPeopleModel; readonly action: "rename"}) {
@@ -49,7 +50,7 @@ function ServiceIdentity({model, personUrl}: {readonly model: AdminDashboardPeop
     primary: `更改「${user.display_name}」（${user.id}）的管理人？`,
     details: `当前管理人为${owner?.owner_user_id ? (owner.owner_email ?? owner.owner_user_id) : "未分配"}。原管理人会失去控制台管理权。新管理人可管理服务密钥并读取额度和用量。原管理人已经保存的密钥，在原有权限和额度允许时仍可调用 API，直至到期或撤销。`
   };
-  return <section className="workspace-section" id="identity" tabIndex={-1} aria-label="服务账号身份"><h2>服务账号</h2>
+  return <section className="workspace-section" id={SECTION.identity} tabIndex={-1} aria-label="服务账号身份"><h2>服务账号</h2>
     <dl className="person-access-summary"><div><dt>账号 ID</dt><dd><code>{user.id}</code></dd></div></dl>
     <form className="board-form" method="post" action={`/admin/ui/services/${encodeURIComponent(user.id)}/name`} autoComplete="off" data-dashboard-draft="service-name" data-draft-scope={user.id}>
       <ServiceNameField model={model} action="rename" />
@@ -77,7 +78,7 @@ function ServiceIdentity({model, personUrl}: {readonly model: AdminDashboardPeop
 function XaiConnectionAccess({model, personUrl}: {readonly model: AdminDashboardPeopleModel; readonly personUrl: string}) {
   const user = model.selectedUser!;
   const subject = personLabel(user);
-  return <section className="workspace-section" id="xai-access" tabIndex={-1} aria-label="xAI 连接权限">
+  return <section className="workspace-section" id={SECTION.xaiAccess} tabIndex={-1} aria-label="xAI 连接权限">
     <div className="person-access-head"><h2>xAI 连接权限</h2></div>
     <p className="caption">每个上游连接单独授权。获准账号可操作该连接的团队共享资源，并取得短期派生凭据。</p>
     {model.xaiAccess === null ? <p role="alert" data-read-state="unknown">连接权限暂时无法读取。<a href={`${personUrl}#xai-access`}>重新读取</a></p>
@@ -109,7 +110,7 @@ function GiveAccess({model, personId, cancelHref}: {readonly model: AdminDashboa
     return {access, accounts: credentialChoices(model, access.id), entitled};
   });
   const canCreate = services.some(({accounts, entitled}) => entitled && accounts?.some(account => !account.disabled));
-  return <><section className="workspace-section" id="give-access" tabIndex={-1} data-action="give-access" aria-label="创建密钥"><div className="task-card-head"><h3 className="task-title">创建密钥</h3><TaskClose href={cancelHref} label="收起创建密钥"/></div><form className="board-form" method="post" action="/admin/ui/keys" autoComplete="off" data-dashboard-draft="access" data-draft-scope={personId}>
+  return <><section className="workspace-section" id={SECTION.giveAccess} tabIndex={-1} data-action="give-access" aria-label="创建密钥"><div className="task-card-head"><h3 className="task-title">创建密钥</h3><TaskClose href={cancelHref} label="收起创建密钥"/></div><form className="board-form" method="post" action="/admin/ui/keys" autoComplete="off" data-dashboard-draft="access" data-draft-scope={personId}>
     <input type="hidden" name="user_id" value={personId} /><Field control={{label: "密钥名称", name: "name", value: "客户端访问", required: true, maxLength: 64, autoComplete: "off"}} /><fieldset className="access-fieldset"><legend>新密钥包含的服务</legend><div className="access-choice-grid" data-access-choices="three" data-credential-selectors="three">{model.creditStates === null
       ? <p role="alert" data-issuance-read-state="unknown">额度暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p>
       : services.map(({access, accounts, entitled}) => <ClientAccessOption key={access.id} access={access} accounts={accounts} entitled={entitled} retryHref={model.canonicalUrl} />)}</div></fieldset>
@@ -117,9 +118,9 @@ function GiveAccess({model, personId, cancelHref}: {readonly model: AdminDashboa
   </form></section><div id="capability-comparison"><CapabilityComparison model={{view: capabilityView, routesHref: "?view=routes"}} /></div></>;
 }
 function PersonKeys({model, personId, base}: {readonly model: AdminDashboardPeopleModel; readonly personId: string; readonly base: string}) {
-  if (!model.keyPage) return <section className="person-key-inventory" id="keys" tabIndex={-1} aria-label="密钥"><p role="alert">密钥列表暂时无法读取，不代表没有密钥。<a href={model.canonicalUrl}>重新读取</a></p>{model.selectedKeyId !== null ? <KeyDetail model={model}/> : null}</section>;
+  if (!model.keyPage) return <section className="person-key-inventory" id={SECTION.keys} tabIndex={-1} aria-label="密钥"><p role="alert">密钥列表暂时无法读取，不代表没有密钥。<a href={model.canonicalUrl}>重新读取</a></p>{model.selectedKeyId !== null ? <KeyDetail model={model}/> : null}</section>;
   const keys = model.keys.filter((key) => key.user_id === personId); const search = new URL(model.canonicalUrl, "https://console.invalid").searchParams;
-  return <section className="person-key-inventory" id="keys" tabIndex={-1} data-advanced-keys="true" aria-label="密钥">
+  return <section className="person-key-inventory" id={SECTION.keys} tabIndex={-1} data-advanced-keys="true" aria-label="密钥">
     {keys.length > 5 || model.keyPage.page > 1 || search.get("key_q") ? <InventorySearchView control={inventorySearchControl(model.canonicalUrl, "key_q", "key_page", "搜索密钥", "keys")} /> : null}
     <InventoryPages base={model.canonicalUrl} page={model.keyPage.page} hasNext={model.keyPage.hasNext} field="key_page" label="密钥" anchor="keys" />
     <Table className="member-keys-table person-keys-table" data-keys-table="true" aria-label="密钥"><TableHeader><TableRow><TableHead>名称 / 前缀</TableHead><TableHead>服务</TableHead><TableHead>状态</TableHead><TableHead>到期</TableHead><TableHead>最近使用</TableHead><TableHead><span className="sr-only">操作</span></TableHead></TableRow></TableHeader><TableBody>
@@ -142,7 +143,7 @@ function PersonIdentity({model, personUrl}: {readonly model: AdminDashboardPeopl
   const roleWarning: Confirmation = {primary: `${roleLabel}：${personLabel(user)}？${role === "admin" ? "管理员可以管理组织成员、额度和上游连接。" : "此人立即失去组织管理权。"}`, details: "个人密钥与额度不会随角色改变。"};
   const emailWarning: Confirmation = {primary: `迁移 ${personLabel(user)} 的登录邮箱？旧会话立即失效。`, details: "需用新邮箱重新登录。账号 ID、密钥、额度和历史保留；此前复制的密钥不会自动撤销。"};
   const error = model.mutationFlash?.kind === "user_lifecycle_error" && model.mutationFlash.action === "email" ? model.mutationFlash : null;
-  return <section className="workspace-section person-identity-actions" id="identity" tabIndex={-1} aria-label="身份设置">
+  return <section className="workspace-section person-identity-actions" id={SECTION.identity} tabIndex={-1} aria-label="身份设置">
     {!user.can_sign_in ? <Badge>尚不能登录</Badge> : <TaskEditorIsland control={{id:`role-${user.id}`,label:"更改角色",action:`/admin/ui/users/${encodeURIComponent(user.id)}/role`,submitLabel:roleLabel,fields:[],hidden:{role,confirm:"1",person_return:personUrl},confirmation:roleWarning.primary,confirmationDetails:roleWarning.details}}/>}
     <TaskEditorIsland control={{id:`email-${user.id}`,label:"更改登录邮箱",action:`/admin/ui/users/${encodeURIComponent(user.id)}/email`,submitLabel:"迁移邮箱",fields:[{label:"新的组织邮箱",name:"email",type:"email",required:true,maxLength:254,autoComplete:"off",value:error?.email ?? "",invalid:Boolean(error)}],hidden:{confirm:"1",person_return:personUrl},confirmation:emailWarning.primary,confirmationDetails:emailWarning.details,confirmEmail:true,draftKind:"person",draftScope:user.id}}/>
   </section>;
@@ -151,7 +152,7 @@ function PersonIdentity({model, personUrl}: {readonly model: AdminDashboardPeopl
 function AssignedServices({model, personUrl}: {readonly model: AdminDashboardPeopleModel; readonly personUrl: string}) {
   const impact = model.assignedServiceImpact;
   if (!impact || impact.known && impact.services.length === 0 && !impact.moreServices) return null;
-  return <section className="workspace-section" id="assigned-services" tabIndex={-1} aria-label="服务账号与离职影响" data-assigned-service-impact="">
+  return <section className="workspace-section" id={SECTION.assignedServices} tabIndex={-1} aria-label="服务账号与离职影响" data-assigned-service-impact="">
     <h3>管理的服务账号</h3>
 
     {!impact.known ? <p role="alert" data-service-impact-state="unknown">服务分配暂时无法读取，不代表没有服务账号。<a href={personUrl}>重新读取账号详情</a></p> : <>
@@ -173,9 +174,9 @@ function PersonDetail({model, giving, personUrl}: {readonly model: AdminDashboar
     : next === "disabled" ? {primary: `停用 ${name}？此人立即无法登录，个人密钥停止工作。`, details: "服务账号及其密钥不受影响，已复制的服务密钥仍可能被使用，请另行核对并撤销或更换；不会移出飞书；已开始的请求或外部任务不保证中止。"}
       : {primary: `启用 ${name}？有效密钥恢复原有访问。`, details: "额度限制仍然有效。旧控制台会话不会恢复，需要重新登录。"};
   const keyFirst = giving || !!model.selectedKeyId;
-  const credits = <section className="workspace-section" id="credits" tabIndex={-1} data-credit-allowances="true"><div className="person-access-head"><h2>服务额度</h2><DashLink className="action-link" href={adminHref("usage", {person: user.id})}>查看这个账号的用量</DashLink></div><PersonCredits model={model} personId={user.id} personReturn={personUrl} /></section>;
+  const credits = <section className="workspace-section" id={SECTION.credits} tabIndex={-1} data-credit-allowances="true"><div className="person-access-head"><h2>服务额度</h2><DashLink className="action-link" href={adminHref("usage", {person: user.id})}>查看这个账号的用量</DashLink></div><PersonCredits model={model} personId={user.id} personReturn={personUrl} /></section>;
   return <><header className="person-detail-head"><div className="person-detail-identity"><div className="person-title"><h2>{name}</h2><Badge>{user.account_kind === "service" ? "服务账号" : user.role === "admin" ? "管理员" : "成员"}</Badge></div>{name !== user.id ? <code className="record-subline">{user.id}</code> : null}</div>
-    <div className="task-head-actions"><form className="inline-form person-status-form" id="person-status" aria-label="账号访问状态" method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/status`} data-action="user-status" data-next-status={next} {...confirmationAttributes(warning)}><ConfirmationFallback message={warning.primary} details={warning.details} /><input type="hidden" name="person_return" value={personUrl} /><input type="hidden" name="status" value={next} /><input type="hidden" name="confirm" value="1" /><AccountStatusSwitch enabled={user.status === "active"} name={name} /></form><TaskClose href={inventoryUrl(personUrl, {person:null,key_q:null,key_page:null}, "people-list")} label="收起账号详情"/></div>
+    <div className="task-head-actions"><form className="inline-form person-status-form" id={SECTION.personStatus} aria-label="账号访问状态" method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/status`} data-action="user-status" data-next-status={next} {...confirmationAttributes(warning)}><ConfirmationFallback message={warning.primary} details={warning.details} /><input type="hidden" name="person_return" value={personUrl} /><input type="hidden" name="status" value={next} /><input type="hidden" name="confirm" value="1" /><AccountStatusSwitch enabled={user.status === "active"} name={name} /></form><TaskClose href={inventoryUrl(personUrl, {person:null,key_q:null,key_page:null}, "people-list")} label="收起账号详情"/></div>
     </header>
     <div className="task-head-actions"><DashLink className="action-link" href={adminHref("usage", {person: user.id})}>查看用量</DashLink><DashLink className="action-link" href={adminHref("requests", {audit_user: user.id}, "request-history")}>此账号的请求</DashLink><DashLink className="action-link" href={adminHref("control-audit", {person: user.id})}>查看账号的管理记录</DashLink></div>
     <nav className="section-links" aria-label="账号内容">{!keyFirst && <a href="#credits">额度</a>}<a href="#keys">密钥</a>{keyFirst && <a href="#credits">额度</a>}<a href="#xai-access">xAI 连接权限</a><a href="#identity">{user.account_kind === "service" ? "身份与管理人" : "身份与权限"}</a>{model.assignedServiceImpact && (!model.assignedServiceImpact.known || model.assignedServiceImpact.services.length > 0) ? <a href="#assigned-services">管理的服务</a> : null}</nav>
@@ -222,7 +223,7 @@ export function PeoplePage({model}: {readonly model: AdminDashboardPeopleModel})
   const search = new URL(model.canonicalUrl, "https://console.invalid").searchParams;
   const detail = !adding && Boolean(model.selectedUser || selectedId !== null);
   return <section aria-label="成员与服务" className="people-workspace" data-view-role="people" data-keys-admin="true" data-show-detail={String(detail)}>
-    <ObjectWorkspace task={detail ? <Card className="person-detail" id="person-detail" tabIndex={-1} data-person-detail={model.selectedUser?.id ?? ""}>{model.selectedUser ? <PersonDetail model={model} giving={Boolean(model.givingAccess)} personUrl={personUrl} /> : <section className="workspace-section" data-person-missing=""><div className="task-card-head"><h2>未显示账号</h2><TaskClose href={`${peopleUrl}#people-list`} label="收起账号详情"/></div><p className="caption">请从列表中选择一个人。</p></section>}</Card> : null} collection={<aside className="people-index" id="people-list" tabIndex={-1} aria-label="账号列表">
+    <ObjectWorkspace task={detail ? <Card className="person-detail" id={SECTION.personDetail} tabIndex={-1} data-person-detail={model.selectedUser?.id ?? ""}>{model.selectedUser ? <PersonDetail model={model} giving={Boolean(model.givingAccess)} personUrl={personUrl} /> : <section className="workspace-section" data-person-missing=""><div className="task-card-head"><h2>未显示账号</h2><TaskClose href={`${peopleUrl}#people-list`} label="收起账号详情"/></div><p className="caption">请从列表中选择一个人。</p></section>}</Card> : null} collection={<aside className="people-index" id={SECTION.peopleList} tabIndex={-1} aria-label="账号列表">
       <div className="people-toolbar">
         <InventorySearchView control={inventorySearchControl(model.canonicalUrl, "q", "page", "搜索邮箱、名称或 ID", "people-list")} />
         <PeopleCreateIsland control={{returnHref:peopleUrl,initialKind:model.addingService ? "service" : model.addingPerson ? "human" : null,
