@@ -106,7 +106,7 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     const f=fixture(()=>{
       if(!armed)return;
       armed=false;
-      f.sql.exec("UPDATE personal_codex_connections SET vault_id=NULL,credential_generation=2 WHERE credential_id='plan_a'; UPDATE credentials SET status='revoked' WHERE id='plan_a'");
+      f.sql.exec("UPDATE personal_codex_connections SET vault_id=NULL,credential_generation=2 WHERE credential_id='plan_a'");
     });
     const previous=operation==="replace" ? await f.issue(member("a"),"a","plan_a") : null;
     armed=true;
