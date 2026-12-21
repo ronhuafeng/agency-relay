@@ -29,7 +29,7 @@ CI proves that the tests pass. It cannot prove that the running system still mat
 
 1. **Production signals.**
    - **Errors.** Group the Worker's error-level events by event, handler and hour. Align each burst with release and migration times before classifying it.
-   - **Scheduled work.** Confirm that every run the schedule in `wrangler.jsonc` implies happened and succeeded. Each run reports its result per step or per channel. A missing run, a failed step, or a result that has not changed for many runs is a finding.
+   - **Scheduled work.** Confirm that every run the schedule in `wrangler.jsonc` implies happened and succeeded. Each run reports its result per step or per channel. A missing run, a failed step, or a channel whose read failed for many runs is a finding.
    - **D1 load.** Read D1 query insights for the last day and week, by total time and rows read, and map the top queries to source.
    - **Unexplained errors.** Compare the `request_audit` error distribution with what the console explains, including errors that carry no code. Trace each unexplained error to its last proven gate ([proxy](debug-transport.md#establish-the-last-proven-gate), [console reads](debug-transport.md#console-document-reads)). An error event that carries no class is itself a finding, because nothing can classify it.
    - **Retention.** Check each retained table's oldest row against its retention rule ([retention](usage.md#retention-and-safe-operations), [credits](credits.md#fact-backed-reconciliation)).

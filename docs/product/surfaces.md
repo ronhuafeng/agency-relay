@@ -160,6 +160,8 @@ Plan-declared compatibility identity is `codex_cli`, `grok_build`, or `none`. It
 
 A native Codex bundle includes official Originator/User-Agent and, for models, one matching client version. A Grok bundle includes matching version, identifier and User-Agent; optional client mode must be interactive or headless. Preserve a complete native bundle as a group, including older versions. Remove mixed/conflicting/incomplete bundles together and use only the reviewed stable-channel fallback when a valid adopted version exists. Never combine caller and fallback identity fields. Invalid channel candidates cannot replace a valid stored version; channel movement alone cannot change the reviewed wire shape.
 
+An hourly scheduled run ([`identity-version.ts`](../../src/plans/identity-version.ts)) reads each channel's stable version and reports one result per channel: `adopted` (a new version is stored), `unchanged`, or `read_failed` with its kind (`http_error` with the status, `invalid_response` or `fetch_failed`). A failed read keeps the stored version and makes the run log `scheduled_identity_version_failed` at error level, so a stale fallback is visible in the logs.
+
 Relay preserves complete native `codex_exec` headers. When a Codex request needs a fallback, Relay sets `Originator` to `codex_exec` and `User-Agent` to `codex_exec/<version> (Mac OS 27.2.1; arm64) dumb (codex_exec; <version>)`. Both version fields and the model catalog's `client_version` use the same adopted Codex stable release.
 
 ## Observation and bytes

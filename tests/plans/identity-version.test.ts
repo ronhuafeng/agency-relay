@@ -75,45 +75,46 @@ describe("upstream identity version", () => {
     stored.close();
   });
 
-  it("adopts a valid stable version and keeps the previous row when the channel is unusable", async () => {
+  it("adopts a new stable version, reports an unchanged one, and keeps the row when a read fails", async () => {
     const db = createTestD1();
     seedIdentityVersions(db.sqlite, "1.0.0");
-    const fetchOk: AppDependencies["fetch"] = async (input) => {
-      const url = String(input);
-      if (url.includes("api.github.com")) {
-        return Response.json({
-          draft: false,
-          prerelease: false,
-          tag_name: "rust-v9.8.7"
-        });
-      }
-      return new Response("4.5.6\n");
-    };
-    await expect(adoptIdentityVersions(env(db.binding), fetchOk)).resolves.toEqual({
-      codex_cli: "adopted",
-      grok_build: "adopted"
-    });
-    expect(db.sqlite.prepare(
+    const stored = () => db.sqlite.prepare(
       "SELECT identity, version FROM upstream_identity_version ORDER BY identity"
-    ).all()).toEqual([
+    ).all();
+    const channels = (codex: () => Response, grok: () => Response): AppDependencies["fetch"] => async (input) =>
+      String(input).includes("api.github.com") ? codex() : grok();
+    const release = (tag: string, prerelease = false) => () => Response.json({ draft: false, prerelease, tag_name: tag });
+    const fetchOk = channels(release("rust-v9.8.7"), () => new Response("4.5.6\n"));
+    await expect(adoptIdentityVersions(env(db.binding), fetchOk)).resolves.toEqual({
+      codex_cli: { result: "adopted" },
+      grok_build: { result: "adopted" }
+    });
+    const adopted = [
       { identity: "codex_cli", version: "9.8.7" },
       { identity: "grok_build", version: "4.5.6" }
-    ]);
-
-    const fetchBad: AppDependencies["fetch"] = async (input) => {
-      const url = String(input);
-      if (url.includes("api.github.com")) {
-        return Response.json({ draft: false, prerelease: true, tag_name: "rust-v9.9.0" });
-      }
-      return new Response("not-a-version");
-    };
-    await expect(adoptIdentityVersions(env(db.binding), fetchBad)).resolves.toEqual({
-      codex_cli: "kept",
-      grok_build: "kept"
+    ];
+    expect(stored()).toEqual(adopted);
+    await expect(adoptIdentityVersions(env(db.binding), fetchOk)).resolves.toEqual({
+      codex_cli: { result: "unchanged" },
+      grok_build: { result: "unchanged" }
     });
-    expect(db.sqlite.prepare(
-      "SELECT version FROM upstream_identity_version WHERE identity = 'codex_cli'"
-    ).get()).toEqual({ version: "9.8.7" });
+
+    const invalid = channels(release("rust-v9.9.0", true), () => new Response("not-a-version"));
+    await expect(adoptIdentityVersions(env(db.binding), invalid)).resolves.toEqual({
+      codex_cli: { result: "read_failed", kind: "invalid_response" },
+      grok_build: { result: "read_failed", kind: "invalid_response" }
+    });
+    const unreachable = channels(() => new Response("rate limited", { status: 403 }), () => { throw new TypeError("network"); });
+    await expect(adoptIdentityVersions(env(db.binding), unreachable)).resolves.toEqual({
+      codex_cli: { result: "read_failed", kind: "http_error", status: 403 },
+      grok_build: { result: "read_failed", kind: "fetch_failed" }
+    });
+    const malformed = channels(() => new Response("<html>", { headers: { "Content-Type": "application/json" } }), () => new Response("4.5.6"));
+    await expect(adoptIdentityVersions(env(db.binding), malformed)).resolves.toEqual({
+      codex_cli: { result: "read_failed", kind: "invalid_response" },
+      grok_build: { result: "unchanged" }
+    });
+    expect(stored()).toEqual(adopted);
     db.close();
   });
 
@@ -125,6 +126,7 @@ describe("upstream identity version", () => {
     const db = createTestD1();
     seedIdentityVersions(db.sqlite);
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const promises: Promise<unknown>[] = [];
     try {
       handleScheduled({
@@ -140,13 +142,22 @@ describe("upstream identity version", () => {
         now: () => new Date("2026-09-29T03:17:00.000Z")
       });
       await Promise.all(promises);
-      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("scheduled_identity_version"));
-      expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining("scheduled_retention_cleanup"));
+      // Both channels answer 503: the run reports each read failure at error level.
+      expect(logSpy).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(errorSpy.mock.calls[0]?.[0]))).toMatchObject({
+        trigger: "scheduled_identity_version_failed",
+        channels: {
+          codex_cli: { result: "read_failed", kind: "http_error", status: 503 },
+          grok_build: { result: "read_failed", kind: "http_error", status: 503 }
+        }
+      });
       expect(db.sqlite.prepare(
         "SELECT version FROM upstream_identity_version WHERE identity = 'grok_build'"
       ).get()).toEqual({ version: TEST_IDENTITY_VERSION });
     } finally {
       logSpy.mockRestore();
+      errorSpy.mockRestore();
       db.close();
     }
   });
