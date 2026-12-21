@@ -1,6 +1,7 @@
 import { readSnapshot, importSnapshot } from "./snapshot";
 import { createTestD1 } from "../../tests/support/sqlite-d1";
 import { createConsoleSession, CONSOLE_COOKIE } from "../../src/auth/console-session";
+import { catalog as probeCatalog } from "../../src/verification/catalog";
 
 export const PREVIEW_ORIGIN = "https://console.preview.test";
 export const scenarios = ["populated", "empty", "long", "runtime", "snapshot"] as const;
@@ -134,6 +135,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
       db.sqlite.prepare("UPDATE api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)").run(at,`${owner}-key`,at);
     }
     seedLedgers(db.sqlite, now);
+    seedCatalog(db.sqlite, now);
     db.sqlite.prepare(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at)
       VALUES ('member',?,'grok.responses','grok-4.6',3,3,800,2,5944000,2,?)`).run(stamp.slice(0,10),stamp);
   }
@@ -167,4 +169,27 @@ function seedLedgers(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Dat
   probe.run("probe-preview-codex", "L2", "chatgpt", "preview-codex", "proxy", ago(1), ago(1), 200, "success");
   probe.run("probe-preview-xai", "L2", "grok_cli", "preview-xai", "direct", ago(66), ago(66), 401, "denied");
   probe.run("probe-preview-origin", "L1", "xai", "", "proxy", ago(40 * 60), ago(40 * 60), 200, "reached");
+}
+
+/**
+ * What the operation catalog reads beyond the ledgers: the administrator's own key on the team
+ * Codex connection (so it can be tested), a test that still speaks for that connection, records
+ * of a catalog read, a WebSocket and a failure, and an administrator's xAI egress selection.
+ */
+function seedCatalog(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Date): void {
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+  const updated = (sqlite.prepare("SELECT updated_at FROM credentials WHERE id='preview-codex'").get() as { updated_at: string }).updated_at;
+  sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,created_at) VALUES ('admin-key','admin','display_admin','invalid-preview-hash','测试密钥','admin-family',?,?)`)
+    .run(new Date(now.getTime() + 30 * 86400000).toISOString(), ago(3000));
+  sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('admin-key','surface:codex','preview-codex',?,?)`).run(ago(3000), ago(3000));
+  const revision = probeCatalog(new Map()).find(entry => entry.id === "codex.models")?.route?.revision ?? "1";
+  sqlite.prepare("UPDATE probes SET generation=?, revision=? WHERE id='probe-preview-codex'").run(updated, revision);
+  const request = sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,credential_id,usage_observer,status,upstream_status,error_code,latency_ms,created_at)
+    VALUES (?,?,?,'member','member-key','preview-codex','none',?,?,?,40,?)`);
+  request.run("preview-catalog-models", "preview-catalog-models", "codex.models", "ok", 200, null, ago(9));
+  request.run("preview-catalog-socket", "preview-catalog-socket", "codex.responses_websocket", "ok", 101, null, ago(37));
+  request.run("preview-catalog-speech", "preview-catalog-speech", "codex.audio_transcriptions", "error", 502, null, ago(60 * 19));
+  sqlite.prepare("INSERT INTO egress_selections (upstream,origin,selection,seq,updated_at) VALUES ('xai','https://api.x.ai','proxy',1,?) ON CONFLICT(upstream) DO UPDATE SET selection='proxy', seq=1, updated_at=excluded.updated_at").run(ago(60 * 40));
+  sqlite.prepare(`INSERT INTO control_changes (id,at,actor_kind,actor_email,actor_user_id,actor_role,action,result,meta,subjects) VALUES ('chg_preview_egress',?,'console','admin@example.test','admin','admin','egress.set','ok',?,?)`)
+    .run(ago(60 * 40), JSON.stringify({ origin: "https://api.x.ai", previous: "direct", selection: "proxy", effective: "proxy" }), JSON.stringify([["upstream", "xai"]]));
 }

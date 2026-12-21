@@ -811,3 +811,4 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 @import "./task-workspace.css";
 @import "./configuration-workbench.css";
 @import "./object-pages.css";
+@import "./catalog.css";

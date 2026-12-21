@@ -1,0 +1,85 @@
+/* The operation catalog: the connection scope, the filter bar, operations in aligned rows that
+   fold by capability or upstream source, the upstream source table and the selected operation. */
+
+.catalog-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:var(--space-compact) var(--space-content); max-width:1128px; margin-bottom:var(--space-compact); }
+.catalog-head .page-intro { margin:0; flex:1 1 320px; }
+
+.catalog-scope { flex-direction:row; flex-wrap:wrap; align-items:flex-end; gap:var(--space-content); }
+.catalog-scope-form,.catalog-search { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-compact); min-width:0; }
+.catalog-scope-form { flex:0 1 420px; }
+.catalog-field { display:flex; flex-direction:column; gap:var(--space-tight); min-width:0; }
+.catalog-field [data-slot=native-select-wrapper],.catalog-field select { width:100%; }
+.catalog-scope-form .catalog-field { flex:1 1 240px; }
+.catalog-test { display:flex; flex-direction:column; gap:var(--space-tight); flex:1 1 240px; min-width:0; margin:0; }
+.catalog-test-result { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-control) var(--space-compact); }
+.catalog-retest-blocked { margin:0; flex:0 1 280px; }
+.catalog-denials { list-style:none; margin:0; padding:var(--space-compact) var(--space-section); border-top:1px solid var(--color-line-soft); display:flex; flex-direction:column; gap:var(--space-tight); }
+.catalog-denials .state-word { white-space:normal; }
+
+.catalog-filters { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-content); }
+.catalog-search { flex:1 1 420px; }
+.catalog-query { flex:1 1 240px; }
+.catalog-search .catalog-field:not(.catalog-query) { flex:0 1 260px; }
+.catalog-filters .chip-group { flex:0 1 auto; }
+
+/* Rows share one column template: the operation, then its facts, then its latest record. */
+.catalog-row { display:grid; grid-template-columns:minmax(0,3.4fr) minmax(0,1.1fr) minmax(0,.7fr) minmax(0,1fr) minmax(0,2.4fr); gap:var(--space-compact); align-items:center; min-height:52px; padding:var(--space-related) var(--space-section); border-top:1px solid var(--color-line-soft); }
+:is([data-catalog-by=source] .catalog-row) { grid-template-columns:minmax(0,3fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,.5fr) minmax(0,1.2fr) minmax(0,1.9fr); }
+.catalog-columns { min-height:44px; border-top:0; font:var(--typography-caption); color:var(--color-muted-foreground); }
+.catalog-columns .numeric,.catalog-cell.numeric { text-align:right; font-variant-numeric:tabular-nums; }
+.catalog-name { min-width:0; }
+.catalog-name a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+.catalog-cell { min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-tight) var(--space-control); }
+.catalog-record .state-word { white-space:normal; }
+.catalog-list .two-line,.catalog-table .two-line { display:flex; flex-direction:column; min-width:0; }
+/* Cell labels repeat the column headers for assistive technology; narrow rows show them. */
+.catalog-label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+.catalog-list .technical { overflow-wrap:anywhere; }
+
+.catalog-group-title { margin:0; padding:var(--space-related) var(--space-section); background:var(--color-secondary); border-top:1px solid var(--color-line-soft); font:var(--typography-caption); color:var(--color-muted-foreground); }
+.catalog-operations { list-style:none; margin:0; padding:0; }
+.catalog-operations>.catalog-row>.catalog-name { padding-left:var(--space-wide); }
+.catalog-operations>.catalog-row[aria-current] { background:var(--color-accent); box-shadow:inset 3px 0 0 var(--color-primary); }
+.catalog-capability>summary { cursor:pointer; list-style:none; }
+.catalog-capability>summary::-webkit-details-marker { display:none; }
+.catalog-capability>summary:focus-visible { outline:2px solid var(--color-ring); outline-offset:-2px; }
+.catalog-toggle { display:flex; align-items:center; gap:var(--space-control); }
+.catalog-toggle .ui-icon { width:16px; height:16px; flex:none; }
+.catalog-capability:not([open])>summary .catalog-toggle .ui-icon,.catalog-capability:not([open])>summary.catalog-toggle .ui-icon { transform:rotate(-90deg); }
+details.catalog-capability>summary.catalog-group-title { display:flex; }
+
+.catalog-scroll { overflow-x:auto; }
+.catalog-table { width:100%; border-collapse:collapse; }
+.catalog-table :is(th,td) { padding:var(--space-related) var(--space-compact); border-top:1px solid var(--color-line-soft); border-bottom:0; text-align:left; vertical-align:middle; font-size:inherit; }
+.catalog-table thead th { border-top:0; font:var(--typography-caption); color:var(--color-muted-foreground); white-space:nowrap; }
+.catalog-table :is(th,td):first-child { padding-left:var(--space-section); }
+.catalog-table :is(th,td):last-child { padding-right:var(--space-section); }
+.catalog-table tbody th { font-weight:var(--typography-label-font-weight); }
+.catalog-table tbody th a { color:inherit; text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+.catalog-table [data-requests] { white-space:nowrap; }
+.catalog-table td:last-child { width:1%; }
+.catalog-table .numeric { text-align:right; font-variant-numeric:tabular-nums; }
+.catalog-actions { width:max-content; display:flex; flex-wrap:nowrap; gap:var(--space-compact); align-items:center; }
+.catalog-actions form { flex:none; display:flex; flex-wrap:nowrap; align-items:center; gap:var(--space-related); }
+
+.catalog-selection .sheet-pad>p { margin:0; }
+.catalog-selection dd.technical { white-space:pre-line; }
+
+@container console-main (max-width:900px) {
+  /* A narrow row: the operation on its own line, then its facts and record as one wrapping line. */
+  .catalog-row,:is([data-catalog-by=source] .catalog-row) { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-tight) var(--space-content); padding:var(--space-related) var(--space-content); }
+  .catalog-row>.catalog-name { flex:1 0 100%; }
+  .catalog-cell { gap:0; }
+  .catalog-columns { display:none; }
+  .catalog-row>.catalog-cell:empty { display:none; }
+  .catalog-cell.numeric { text-align:left; }
+  .catalog-label { position:static; width:auto; height:auto; overflow:visible; clip:auto; color:var(--color-muted-foreground); }
+  .catalog-operations>.catalog-row>.catalog-name { padding-left:var(--space-content); }
+  .catalog-operations>.catalog-row>.catalog-cell:nth-child(2) { padding-left:var(--space-content); }
+  .catalog-capability>summary>.catalog-cell:nth-child(4) { padding-left:var(--space-wide); }
+  .catalog-group-title,.catalog-denials { padding-inline:var(--space-content); }
+  .catalog-table :is(th,td):first-child { padding-left:var(--space-content); }
+  /* The source table keeps its columns and scrolls inside its frame. */
+  .catalog-table :is(th,td) { white-space:nowrap; }
+  .page-grid>.catalog-selection { grid-row:3; }
+}

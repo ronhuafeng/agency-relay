@@ -14,8 +14,8 @@ const DAY_MS = 86_400_000;
 /** Records are read from the request ledger's retention window. */
 export const RECORD_WINDOW_MS = 30 * DAY_MS;
 
-/** Whose records: one connection (administrator), or the requests of a member's accounts. */
-export type RecordScope = { credentialId: string } | { userIds: readonly string[] };
+/** Whose records: every connection or one (administrator), or the requests of a member's accounts. */
+export type RecordScope = { organization: true } | { credentialId: string } | { userIds: readonly string[] };
 
 export interface OperationRecord {
   total: number;
@@ -25,6 +25,7 @@ export interface OperationRecord {
 }
 
 function scopeSql(scope: RecordScope): { sql: string; values: unknown[] } {
+  if ("organization" in scope) return { sql: "1 = 1", values: [] };
   return "credentialId" in scope
     ? { sql: "credential_id = ?", values: [scope.credentialId] }
     : { sql: "user_id IN (SELECT value FROM json_each(?))", values: [JSON.stringify(scope.userIds)] };
@@ -90,6 +91,8 @@ export interface UpstreamSource {
   origin: string;
   operations: number;
   egress: UpstreamEgress;
+  /** The version a switch or restore must name (optimistic concurrency). */
+  seq: number;
   /** The administrator's selection, or null while the table default applies. */
   selection: { egress: UpstreamEgress; at: string; actorUserId: string | null } | null;
   proxyReady: boolean;
@@ -130,6 +133,7 @@ export async function readUpstreamSources(env: Pick<Env, "DB"> & { EGRESS_PROXY?
     return {
       id, origin: UPSTREAMS[id].origin, operations: CATALOG_OPERATIONS.filter(operation => operation.connected && operation.upstream === id).length,
       egress: effectiveEgress(policy, UPSTREAMS[id].origin, false),
+      seq: policy.get(UPSTREAMS[id].origin)?.seq ?? 0,
       selection: selected ? { egress: selected.selection, at: selected.updated_at, actorUserId: selected.actor } : null,
       proxyReady, tests: tested, requests
     };
