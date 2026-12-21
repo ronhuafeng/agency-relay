@@ -49,7 +49,8 @@ describe("Provider Attempt gate", () => {
     expect(sqlite.prepare("SELECT count(*) AS count FROM request_audit").get()).toEqual({ count: 0 });
     expect((await listSurfaceCreditStates(env, COMPLETED_AT, "user_provider_attempt"))[1]?.reconciliation)
       .toMatchObject({ recorded_admission_credits: 1, terminal_confirmed_credits: 0, terminal_unconfirmed_credits: 1 });
-    expect(errorSpy).toHaveBeenCalledWith('{"event":"request_accounting_failed","plan_id":"grok.responses"}');
+    // The trigger's text carries no D1 class: the kind says so without copying the message.
+    expect(errorSpy).toHaveBeenCalledWith('{"event":"request_accounting_failed","plan_id":"grok.responses","error_kind":"unknown"}');
   });
 
   it("keeps confirmation after audit retention and rejects a mismatched terminal identity", async () => {

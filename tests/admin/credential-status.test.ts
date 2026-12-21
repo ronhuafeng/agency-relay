@@ -124,7 +124,7 @@ describe("administrator credential status metadata", () => {
     const reference = failed.headers.get("x-relay-error-id");
     expect(reference).toMatch(/^[0-9a-f-]{36}$/);
     expect(log.mock.calls.flat().map(line => JSON.parse(line))).toEqual([{
-      event: "internal_error_redacted", category: "internal_error", stage: "request_dispatch", error_id: reference
+      event: "internal_error_redacted", category: "internal_error", stage: "request_dispatch", error_id: reference, error_kind: "unknown"
     }]);
     expect(JSON.stringify([body, [...failed.headers]])).not.toContain(failure.message);
     failure.restore();
