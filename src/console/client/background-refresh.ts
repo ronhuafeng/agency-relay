@@ -1,3 +1,4 @@
+import { consoleWritesBlocked } from "./mutations";
 import { consoleDenialReason, consoleActorId, discardUnverifiedRead, retainConsoleActor } from "./authority";
 import { consoleErrorCode } from "../ui/messages";
 
@@ -21,7 +22,7 @@ export function initializeBackgroundRefresh(apply: (doc: Document) => void): () 
   let disposed = false;
   let interruption = 0;
   const main = (): HTMLElement | null => document.querySelector<HTMLElement>("main#content");
-  const busy = (root: HTMLElement): boolean => root.dataset.mutationPending === "true" || root.dataset.memberMutationBlocked === "true" || root.dataset.dashboardMutationBlocked === "true" || root.getAttribute("aria-busy") === "true" || Boolean(root.querySelector('form[aria-busy="true"],[data-one-time-key],[data-member-result],[data-member-feedback][data-state="error"],[data-member-feedback][data-state="pending"]'));
+  const busy = (root: HTMLElement): boolean => root.dataset.mutationPending === "true" || consoleWritesBlocked() || root.getAttribute("aria-busy") === "true" || Boolean(root.querySelector('form[aria-busy="true"],[data-one-time-key],[data-member-result],[data-member-feedback][data-state="error"],[data-member-feedback][data-state="pending"]'));
   const available = (): boolean => document.visibilityState === "visible" && navigator.onLine
     && !document.documentElement.hasAttribute("data-console-authority-pending");
   // Once a read loses foreground ownership, a later foreground return cannot

@@ -26,7 +26,7 @@ export function organizationWrites(navigation: TaskController): WriteScope {
   return {
     owns,
     rejections: [400, 401, 403, 409, 422],
-    blocked: () => Boolean(document.querySelector('main[data-dashboard-mutation-blocked="true"]')) || document.documentElement.hasAttribute("data-console-authority-pending"),
+    blocked: () => document.documentElement.hasAttribute("data-console-authority-pending"),
     begin(form, submitter, _body, context) {
       const controls = [...document.querySelectorAll('.shell form button,.shell form input[type="submit"]'), ...form.elements].filter(isControl);
       const disabled = new Map(controls.map(control => [control, control.disabled]));
@@ -34,10 +34,8 @@ export function organizationWrites(navigation: TaskController): WriteScope {
       form.setAttribute("aria-busy", "true"); const action = submitter?.textContent?.trim() || "提交"; navigation.notice(`正在${action}…`, "pending");
       const timer = setTimeout(() => { if (context.isPending()) navigation.notice(`仍在等待“${action}”的结果。停止等待不会撤销服务器上的操作。`, "pending"); }, 20000);
       const unknownResult = (): void => {
-        context.block(form); navigation.discardDraft(form);
-        const main = document.querySelector<HTMLElement>("main#content");
-        if (main) main.dataset.dashboardMutationBlocked = "true";
-        main?.querySelectorAll("form").forEach(candidate => {
+        context.block(form); context.blockDocument(); navigation.discardDraft(form);
+        document.querySelector<HTMLElement>("main#content")?.querySelectorAll("form").forEach(candidate => {
           if (!ownedForm(candidate)) return;
           Array.from(candidate.elements).forEach(control => {
             if ((control instanceof HTMLButtonElement || control instanceof HTMLInputElement) && control.type === "submit") control.disabled = true;

@@ -36,7 +36,7 @@ describe("bounded mutation outcomes", () => {
     const form = element("form", HTMLFormElement);
     submit(form);
     reject(failure === "navigation abort" ? new DOMException("Navigation interrupted transport", "AbortError") : new Error("Response lost"));
-    await vi.waitFor(() => expect(element("main",HTMLElement).dataset.dashboardMutationBlocked).toBe("true"));
+    await vi.waitFor(() => expect(element("main", HTMLElement).hasAttribute("data-console-writes-blocked")).toBe(true));
     expect(element("main",HTMLElement).dataset.mutationPending).toBe("false");
     expect(element("main",HTMLElement).dataset.consoleOutcome).toBe("unknown");
     const leaving = new Event("beforeunload", {cancelable:true}); window.dispatchEvent(leaving);
@@ -147,7 +147,7 @@ describe("bounded mutation outcomes", () => {
     doc.body.insertAdjacentHTML("beforeend",extra);
     const fetch = vi.fn().mockResolvedValue(new Response(doc.documentElement.outerHTML,{status:403,headers:{"Content-Type":"text/html"}})); vi.stubGlobal("fetch",fetch);
     const navigation = start(); const form = element("form",HTMLFormElement); submit(form);
-    await vi.waitFor(() => expect(element("main",HTMLElement).dataset.dashboardMutationBlocked).toBe("true"));
+    await vi.waitFor(() => expect(element("main", HTMLElement).hasAttribute("data-console-writes-blocked")).toBe(true));
     expect(document.querySelector("[data-console-terminal-result]")).toBeNull(); expect(navigation.showMutationResult).not.toHaveBeenCalled();
     expect(location.pathname + location.search).toBe("/admin?view=people"); submit(form); expect(fetch).toHaveBeenCalledOnce();
   });
@@ -157,7 +157,7 @@ describe("bounded mutation outcomes", () => {
     const html = `<main id="content" data-console-terminal-result="unknown" data-console-next="${target}"><div data-console-recovery><h1>暂时无法确认</h1><p data-console-outcome="unknown">未知结果</p><a href="${link}">查看当前状态</a></div>${invalid === "private-projection" ? '<div class="shell">Old private projection</div>' : ''}</main>`;
     const fetch = vi.fn().mockResolvedValue(new Response(html,{status:403,headers:{"Content-Type":"text/html"}})); vi.stubGlobal("fetch",fetch);
     const navigation = start(); const form = element("form",HTMLFormElement); submit(form);
-    await vi.waitFor(() => expect(element("main",HTMLElement).dataset.dashboardMutationBlocked).toBe("true"));
+    await vi.waitFor(() => expect(element("main", HTMLElement).hasAttribute("data-console-writes-blocked")).toBe(true));
     expect(location.pathname + location.search).toBe("/admin?view=people");
     expect(document.querySelector("[data-console-terminal-result]")).toBeNull();
     expect(navigation.notice).toHaveBeenCalledWith(expect.stringContaining("尚未确认"), "error", expect.any(URL), "查看当前状态");

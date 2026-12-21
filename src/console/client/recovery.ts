@@ -1,3 +1,4 @@
+import { consoleWritesBlocked } from './mutations';
 import { memberKeyCommand } from '../member-routes';
 import { consoleActorId, consoleDenialReason, type ConsoleDenial, type ConsoleOutcome } from './authority';
 import { consoleLoginHref, consoleReturnTarget, CONSOLE_RETURN_SECTIONS, isConsoleDocumentPath } from '../return-target';
@@ -55,7 +56,7 @@ function currentOutcome(outcome: ConsoleOutcome): Exclude<ConsoleOutcome, 'read'
   const recorded = main?.dataset.consoleOutcome;
   if (recorded === 'confirmed' || recorded === 'rejected' || recorded === 'unknown') return recorded;
   if (document.querySelector('[data-mutation-pending="true"],form[aria-busy="true"]')
-    || main?.dataset.memberMutationBlocked === 'true' || main?.dataset.dashboardMutationBlocked === 'true') return 'unknown';
+    || consoleWritesBlocked()) return 'unknown';
   if (main?.querySelector('[data-one-time-key],[data-member-result="confirmed"]')
     || main?.dataset.dashboardMutation && !main.dataset.dashboardMutation.endsWith('_error')) return 'confirmed';
   if (main?.querySelector('[data-member-result="rejected"]') || main?.dataset.dashboardMutation?.endsWith('_error')) return 'rejected';

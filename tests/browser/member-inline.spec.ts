@@ -101,7 +101,7 @@ test('an unknown write result locks other mounted key forms until an authorized 
   await write.entered;
   write.release(503);
   await expect(page.locator('[data-member-feedback]')).toContainText('操作结果尚未确认');
-  await expect(page.locator('main')).toHaveAttribute('data-member-mutation-blocked', 'true');
+  await expect(page.locator('main')).toHaveAttribute('data-console-writes-blocked');
   await expect(page.locator('[data-member-key-create] button[type=submit]')).toBeDisabled();
   await expect(key.getByRole('button', {name: '撤销密钥', exact: true})).toBeDisabled();
   await page.getByRole('button', {name: '撤销我的全部密钥', exact: true}).click();
@@ -112,7 +112,7 @@ test('an unknown write result locks other mounted key forms until an authorized 
   await acceptUnknownOutcomeRead(page, recovery);
   await expect(page).toHaveURL('/admin?area=me&view=keys&key=member-key');
   await expect(page.locator('[data-member-key-row="member-key"]')).toBeVisible();
-  await expect(page.locator('main')).not.toHaveAttribute('data-member-mutation-blocked', 'true');
+  await expect(page.locator('main')).not.toHaveAttribute('data-console-writes-blocked');
   expect(worker.requests.filter(request => request.method === 'POST')).toHaveLength(1);
   await openKeyEditor(page, 'rename');
   await expect(page.locator('[data-key-detail="member-key"]').getByRole('button', {name: '保存名称', exact: true})).toBeEnabled();

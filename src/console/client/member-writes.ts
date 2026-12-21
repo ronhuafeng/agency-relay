@@ -1,5 +1,5 @@
 import { consoleActorId, retainConsoleActor, endConsoleRuntime, recordConsoleOutcome } from "./authority";
-import type { WriteScope } from "./mutations";
+import type { WriteContext, WriteScope } from "./mutations";
 import { memberHref as personalHref, memberSubmissionKeyId } from "../member-href";
 import { memberKeyCommand } from "../member-routes";
 import { consoleLoginTarget } from "../return-target";
@@ -21,9 +21,9 @@ export function memberWrites(): WriteScope {
   const memberHref = (view: Parameters<typeof personalHref>[0], key?: string): string => personalHref(view,key,serviceId ? decodeURIComponent(serviceId) : undefined);
   const returnPath = new URL(memberHref("keys"),location.href).pathname;
   const validReturn = (url: URL): boolean => url.origin === location.origin && url.pathname === returnPath && url.searchParams.get("view") === "keys";
-  const blockDocument = (): void => {
+  const blockDocument = (context: WriteContext): void => {
+    context.blockDocument();
     const main = document.querySelector<HTMLElement>("main#content"); if (!main) return;
-    main.dataset.memberMutationBlocked = "true";
     main.querySelectorAll<HTMLButtonElement>("form button").forEach(button => {if (button.type === "submit") button.disabled = true;});
   };
   /** Stable hooks describe the outcome so tests and styling do not depend on the copy. */
@@ -50,7 +50,6 @@ export function memberWrites(): WriteScope {
   return {
     owns: (_form, action) => memberKeyCommand(action.pathname, "POST")?.write === true,
     rejections: [400, 403, 404, 409, 422],
-    blocked: () => Boolean(document.querySelector('main[data-member-mutation-blocked="true"]')),
     install(context) {
       document.addEventListener("click", event => {
         const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
@@ -127,12 +126,12 @@ export function memberWrites(): WriteScope {
           const unknown = failed && acknowledged === null;
           disabled.forEach((value, control) => {control.disabled = value;}); form.removeAttribute("aria-busy"); document.querySelectorAll("[data-member-nav] a").forEach(link => link.removeAttribute("aria-disabled"));
           if (acknowledged !== null && !document.querySelector('[data-member-feedback][data-state="success"]')) {
-            blockDocument(); context.block(form);
+            blockDocument(context); context.block(form);
             form.querySelectorAll<HTMLButtonElement>('button[type="submit"]').forEach(button => {button.disabled = true;});
             feedback(`${acknowledged} 列表还没有刷新，请查看当前密钥，不要再次提交。`, "success", true, href, {refresh: "stale"});
           }
           if (unknown) {
-            blockDocument(); context.block(form);
+            blockDocument(context); context.block(form);
             form.querySelectorAll<HTMLButtonElement>('button[type="submit"]').forEach(button => {button.disabled = true;});
             recordConsoleOutcome("unknown");
             if (selected !== null) {

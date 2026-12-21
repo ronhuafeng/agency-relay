@@ -41,7 +41,7 @@ test('a stopped management wait remains unknown when the next foreground read re
   await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click(); await write.entered;
   expect(worker.status('other')).toBe('disabled');
   await page.getByRole('button',{name:'停止等待',exact:true}).click();
-  await expect(page.locator('main')).toHaveAttribute('data-dashboard-mutation-blocked','true');
+  await expect(page.locator('main')).toHaveAttribute('data-console-writes-blocked');
   await expect(page.locator('main form[aria-busy="true"]')).toHaveCount(0); write.release();
   worker.expireSessions(); await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   const recovery=page.locator('[data-console-recovery]');
