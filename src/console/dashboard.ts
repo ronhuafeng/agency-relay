@@ -83,10 +83,11 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
   trace.stage = "view";
   try {
     const load = () => loadDashboard(input, page, location);
-    // Only these reports are bounded, local reads. Never replay a provider
-    // snapshot, a mutation response, a task or the whole document handler.
-    const retryable = !input.mutationFlash && !query.task && ["requests", "control-audit", "routes", "credit-policy"].includes(view);
-    const model = await (read && retryable ? read.readOnly("view", load) : load());
+    // Every view except these two reads only D1. Never replay a provider snapshot
+    // (credentials), a Durable Object (runtime), a mutation response, a task or the
+    // whole document handler.
+    const retryable = !input.mutationFlash && !query.task && view !== "credentials" && view !== "runtime";
+    const model = await trace.readOnly("view", load, retryable);
     trace.stage = "render";
     // Selected upstream snapshots can read providers; only local inventories and
     // ledgers participate in periodic console updates. Write results stay put.

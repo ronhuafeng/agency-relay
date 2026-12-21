@@ -2,7 +2,7 @@ import { listXaiAccess, setXaiAccess } from "../auth/xai-access";
 import { authorizeConsole } from "../console/http";
 import { assertConsoleReadAuthority } from "../console/read-authority";
 import { routeDashboardUiMutation } from "../console/mutations";
-import { isDashboardRoute, wantsHtml, isAdminDashboardPage } from "../console/request";
+import { isDashboardRoute, isAdminDashboardPage } from "../console/request";
 import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, capabilitySourceField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";
 import { tokenAuthority } from "../auth/token-authority-stub";
 import { parseUsageQuery, MAX_USAGE_RANGE_DAYS } from "../usage/usage-query";
@@ -35,7 +35,9 @@ import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_PATTERN, listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
 
 export async function routeAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
-  if (request.method === "GET" && url.hostname === env.ADMIN_DASHBOARD_HOST && wantsHtml(request)
+  // Every console document is one bounded read whatever the caller's Accept header:
+  // the document is HTML either way, and each failure names its view and stage.
+  if (request.method === "GET" && url.hostname === env.ADMIN_DASHBOARD_HOST
     && (isAdminDashboardPage(url, env) || serviceDocumentId(url.pathname) !== null)) {
     const read = new ConsoleRead(request.signal, dashboardReadView(url));
     try { return await dispatchAdmin(request, env, url, deps, requestContext, read); }

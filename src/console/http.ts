@@ -143,13 +143,15 @@ export async function authorizeConsole(
   if (url.pathname === "/me/service-accounts" && request.method === "GET") return finishRead(jsonResponse({services:await listDelegatedServices(env,principal)}, {headers:{"Cache-Control":"no-store"}}));
   const delegated = /^\/me\/service-accounts\/([^/]+)(.*)$/.exec(url.pathname);
   if (delegated) {
-    const service = await delegatedService(env, principal, decodeURIComponent(delegated[1]!));
+    const id = decodeURIComponent(delegated[1]!);
+    // A document's delegation reads share its bounded read; other service calls fail as before.
+    const service = await (read ? read.readOnly("initial_session", () => delegatedService(env, principal, id)) : delegatedService(env, principal, id));
     const suffix = delegated[2]!;
     const scopedUrl = new URL(url); scopedUrl.pathname = `/me${suffix}`;
     const now = new Date(requestContext.startedAt);
     let response: Response;
     if (suffix === "" && request.method === "GET") {
-      response = wantsHtml(request) ? await memberConsoleResponse({request,env,url:scopedUrl,principal,service,now,requestId:requestContext.requestId,unchangedRevision:request.headers.get("X-Console-Revision")})
+      response = wantsHtml(request) ? await memberConsoleResponse({request,env,url:scopedUrl,principal,service,now,requestId:requestContext.requestId,unchangedRevision:request.headers.get("X-Console-Revision"),read})
         : jsonResponse({service}, {headers:{"Cache-Control":"no-store"}});
     } else if (suffix === "/credits" && request.method === "GET") response = meCreditResponse(await listSurfaceCreditStates(env,now,service.id));
     else if (suffix === "/usage" && request.method === "GET") response = await memberUsageResponse({env,url:scopedUrl,principal,service,now});
@@ -158,7 +160,7 @@ export async function authorizeConsole(
     // Writes are authorized by the committing operation and retain truthful outcomes.
     if (request.method === "GET") {
       await finishRead(response);
-      await delegatedService(env, principal, service.id);
+      await (read ? read.readOnly("final_authority", () => delegatedService(env, principal, service.id)) : delegatedService(env, principal, service.id));
     }
     return response;
   }
@@ -198,7 +200,7 @@ export async function authorizeConsole(
     if (url.searchParams.getAll("area").length !== 1 || url.searchParams.get("area") !== "me") {
       throw new HttpError(404, "Console area not found", "invalid_request_error", "not_found");
     }
-    const response = await memberConsoleResponse({ request,env, url, principal, now: new Date(requestContext.startedAt), requestId: requestContext.requestId, unchangedRevision: request.headers.get("X-Console-Revision") });
+    const response = await memberConsoleResponse({ request,env, url, principal, now: new Date(requestContext.startedAt), requestId: requestContext.requestId, unchangedRevision: request.headers.get("X-Console-Revision"), read });
     return finishRead(response);
   }
   if (principal.role !== "admin") {
@@ -210,7 +212,8 @@ export async function authorizeConsole(
         url,
         principal,
         now: new Date(requestContext.startedAt),
-        requestId: requestContext.requestId
+        requestId: requestContext.requestId,
+        read
       });
       return finishRead(response);
     }
