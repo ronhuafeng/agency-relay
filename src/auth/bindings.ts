@@ -3,7 +3,7 @@ import { CODEX_OAUTH } from "./oauth";
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
 import { d1ChangeCount } from "../records";
-import { operatorAuditStatement } from "./audit";
+import { changeStatement } from "./changes";
 import { generateId, nowIso } from "../crypto";
 import { HttpError, userInactive, userNotFound } from "../errors";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
@@ -365,10 +365,9 @@ export async function replaceApiKeySurfaceCredential(
     input.surface_grant,
     input.credential_id,
     ...authority
-  ), operatorAuditStatement(env, actor, {
+  ), changeStatement(env, actor, {
     action: "key.credential_binding.set",
-    targetType: "api_key_surface_credential",
-    targetId: `${input.api_key_id}:${input.surface_grant}`,
+    subjects: [["api_key", input.api_key_id], ["credential", input.credential_id]],
     meta: {api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_id: input.credential_id}
   }, timestamp, {whenChanged: 1})]).catch(error => { throw mapXaiBindingError(error); });
   if (d1ChangeCount(results[0]) !== 1) {

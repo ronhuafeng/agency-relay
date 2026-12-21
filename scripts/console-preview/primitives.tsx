@@ -33,7 +33,7 @@ export function renderPrimitiveGallery(): string {
             <p><Button type="button" size="sm">sm</Button><Button type="button" size="lg">lg</Button><Button type="button" disabled>disabled</Button></p>
           </Specimen>
           <Specimen title="Badge">
-            <p><Badge>neutral</Badge><Badge data-tone="ok">已启用</Badge><Badge data-tone="bad">已停用</Badge><Badge data-key-state="active">有效</Badge><Badge data-key-state="expired">已过期</Badge><Badge data-key-state="revoked">已撤销</Badge></p>
+            <p><Badge>neutral</Badge><Badge data-tone="ok">已启用</Badge><Badge>已停用</Badge><Badge data-key-state="active">有效</Badge><Badge data-key-state="expired">已过期</Badge><Badge data-key-state="revoked">已撤销</Badge></p>
           </Specimen>
           <Specimen title="StatusSwitch">
             <form className="inline-form"><StatusSwitch enabled label="lin@example.test：启用账号" confirmLabel="停用账号" stateLabel="已启用" /></form>

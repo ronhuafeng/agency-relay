@@ -28,7 +28,6 @@
   --radius-md: var(--rounded-control);
   --radius-lg: var(--rounded-control);
   --radius-xl: var(--rounded-control);
-  --shadow-raised: var(--shadow-overlay);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
   --color-sidebar-ring: var(--color-ring);
@@ -52,7 +51,7 @@
 [hidden]{display:none!important}
 .skip-link{position:fixed;left:12px;top:12px;z-index:10;transform:translateY(-150%);background:var(--color-accent);color:var(--color-foreground);padding:var(--space-control) var(--space-roomy);border-radius:var(--rounded-control)}
 .skip-link:focus{transform:none}
-.view-stack,.pulse-board,.usage-stack{display:grid;gap:var(--stack);align-content:start}
+.view-stack,.usage-stack{display:grid;gap:var(--stack);align-content:start}
 .caption{margin:0;color:var(--color-muted-foreground);font-size:var(--typography-body-font-size);line-height:var(--typography-body-line-height)}
 .panel-caption{margin:0;padding:0 0 var(--space-related);color:var(--color-muted-foreground);font-size:var(--typography-body-font-size);line-height:var(--typography-body-line-height)}
 .panel{max-width:100%;overflow:visible;box-shadow:none;margin:0; background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-control); min-width:0;}
@@ -133,6 +132,8 @@ dd{margin:0;text-align:left;font-size:var(--typography-body-font-size);overflow-
 .auth dd,.data-list dd,.window dd{text-align:left}
 }
 .mutation-flash{margin:0 0 var(--space-content)}
+/* A reading-unit segment (PathSegments, AddressSegments) moves to the next line whole; only a segment wider than the line breaks inside. */
+.text-segment{display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .one-time-secret{padding:0 0 var(--space-compact);margin:0}
 .one-time-secret code{display:block;padding:0;background:transparent;border:0;border-radius:0;overflow-wrap:anywhere;font-size:var(--typography-technical-font-size)}
 .board-form,.inline-form{display:grid;gap:var(--space-related);padding:var(--space-compact) 0 0}
@@ -334,8 +335,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .shell main.console-main:has([data-show-detail=false]),
 .shell main.console-main[data-dashboard-view=credit-policy],
 .shell main.console-main[data-dashboard-view=control-audit] { max-width:720px; }
-@media(max-width:520px){ .magnitude-row { grid-template-columns:1fr; } }
-.magnitude span { color:var(--color-muted-foreground); font:var(--typography-label-font-weight) var(--typography-technical-font-size)/var(--typography-section-title-line-height) var(--font-sans); letter-spacing:.02em; text-transform:none; font-size:var(--typography-caption-font-size); }
 .home-readiness { align-items:start; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-content); }
 .home-readiness .route-card-head { flex-wrap:wrap; align-items:center; }
 .tone-badge.tone-neutral { color:var(--color-muted-foreground); }
@@ -544,14 +543,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .unavailable-view p{margin:0;color:var(--color-muted-foreground);line-height:var(--typography-body-line-height)}
 .access-fieldset>legend { padding:0; color:var(--color-foreground); font-size:var(--typography-body-font-size); font-weight:var(--typography-section-title-font-weight); margin-bottom:var(--space-related); }
 .management-table th{overflow-wrap:anywhere;vertical-align:top}
-.management-table th[scope=row]{background:transparent;color:var(--color-foreground);font:var(--typography-label-font-weight) var(--typography-body-font-size)/var(--typography-label-line-height) var(--font-sans);text-transform:none;letter-spacing:0}
-.management-table .user small{font-size:var(--typography-technical-font-size);font-weight:var(--typography-body-font-weight)}
-.management-table td.actions{white-space:normal}
-.management-table td.actions .inline-form{display:flex;flex-wrap:wrap;align-items:end;gap:var(--space-related);margin-bottom:var(--space-related)}
-.management-table .inline-form label{display:grid;gap:var(--space-micro);min-width:0;font-size:var(--typography-technical-font-size);color:var(--color-muted-foreground);flex:1 1 140px}
-.management-table select,.management-table input{min-width:0;width:100%;font:inherit}
-.management-table input[type=hidden]{display:none}
-.management-table input[type=number]{flex:1 1 100px;width:100px}
 [data-view-role=people] .visible-row-filter-bar,.workspace-section .visible-row-filter-bar{padding:0 0 var(--space-compact);background:transparent}
 [data-view-role=people] .visible-row-filter-bar input,.workspace-section .visible-row-filter-bar input{width:min(100%,360px)}
 .account-panel .panel-head{padding:var(--space-related) 0 var(--space-micro);border-bottom:0}
@@ -560,7 +551,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .account-panel .data-list,.account-panel .window-list,.account-panel .empty{padding-inline:0}
 
 @media(max-width:599px){
-  .management-table select,.management-table input{font-size:var(--typography-input-phone-font-size)}
   .access-choice-grid{gap:var(--space-related)}
   .access-option{gap:var(--space-compact);padding:var(--space-compact) 0}
 }
@@ -652,10 +642,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .confirmation-fallback input[type=checkbox]:hover:not(:checked),.access-choice input[type=checkbox]:hover:not(:checked) { background:var(--color-accent); }
 .control-record strong { font-size:var(--typography-section-title-font-size); font-weight:var(--typography-section-title-font-weight); letter-spacing:-.02em; }
 .control-record time { color:var(--color-muted-foreground); font-size:var(--typography-technical-font-size); }
-.control-record p { margin:0; }
-.control-record details { border-top:1px solid var(--color-border); padding-top:var(--space-related); }
-.control-record summary { min-height:44px; padding-inline:var(--space-related); cursor:pointer; display:flex; align-items:center; border-radius:var(--rounded-control); font-weight:var(--typography-label-font-weight); }
-.control-record summary:hover { background:var(--color-accent); }
 .control-record dl { display:grid; gap:0; margin:0; }
 .control-record dt { margin:0; color:var(--color-muted-foreground); font-size:var(--typography-body-font-size); }
 .control-record dd { margin:0; overflow-wrap:anywhere; font-size:var(--typography-body-font-size); }
@@ -725,7 +711,7 @@ a[aria-current=true]:active { background:var(--color-accent); }
 :is(.offline-page h1,.account-detail-content .credential-title-stack h2,.key-detail-head h2,.unavailable-view h2){font-size:clamp(var(--typography-page-title-font-size),6vw,var(--size-display));font-weight:var(--typography-page-title-font-weight);letter-spacing:-.045em;line-height:var(--typography-page-title-line-height)}
 
 /* Confirmation stays with its action. The checkbox and sentence stay on one row. */
-:is(.console-simple,.board-form,.key-accounts,.management-table,.inline-form) label.confirmation-fallback,
+:is(.console-simple,.board-form,.key-accounts,.inline-form) label.confirmation-fallback,
 label.confirmation-fallback{
   display:flex;
   min-height:44px;
@@ -778,13 +764,8 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 .control-record-target { grid-column:1; min-width:0; overflow-wrap:anywhere; }
 .control-record-target .action-link { justify-content:flex-start; padding-inline:0; text-align:left; }
 .control-record-actor { grid-column:1; color:var(--color-muted-foreground); overflow-wrap:anywhere; font-size:var(--typography-technical-font-size); }
-.control-record>time { grid-column:2; grid-row:1; }
-.control-record>details { grid-column:1/-1; border-top:0; padding-top:0; }
-.control-record>details>summary { display:list-item; padding-block:var(--space-compact); font-size:var(--typography-technical-font-size); color:var(--color-muted-foreground); width:fit-content; }
 .control-record dl>div { display:grid; gap:var(--space-compact); align-items:baseline; padding:var(--space-content) 0; border-bottom:1px solid var(--color-line-soft); grid-template-columns:minmax(0,120px) minmax(0,1fr); }
 @media(max-width:599px) {
-  .control-record { grid-template-columns:minmax(0,1fr); gap:var(--space-related); }
-  .control-record>time { grid-column:1; grid-row:auto; }
   :is(.admin-facts,.control-record dl)>div { grid-template-columns:minmax(0,38%) minmax(0,1fr); }
 }
 .account-defaults :is(h2,p,ul) { margin:0; }
@@ -829,3 +810,4 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 @import "./credential-tasks.css";
 @import "./task-workspace.css";
 @import "./configuration-workbench.css";
+@import "./object-pages.css";

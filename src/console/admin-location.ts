@@ -9,15 +9,30 @@ import { isDashboardPageToken } from "./dashboard-page";
 import { isCapabilitySource } from "../auth/credential-policy";
 
 export const DASHBOARD_PEOPLE_PAGE_SIZE = 20;
+
+/** The timeline's windows: a number of days back from now, or every change ever recorded. */
+export const TIMELINE_WINDOWS = ["1d", "7d", "30d", "all"] as const;
+export type TimelineWindow = typeof TIMELINE_WINDOWS[number];
+export const TIMELINE_KINDS = ["change", "probe", "requests", "denials"] as const;
+/** The objects a timeline can be about, as `type:id`. */
+export const TIMELINE_SUBJECT_TYPES = ["user", "api_key", "credential", "upstream", "operation", "tool", "policy"] as const;
+export function isTimelineSubject(value: string): boolean {
+  const colon = value.indexOf(":");
+  return colon > 0 && (TIMELINE_SUBJECT_TYPES as readonly string[]).includes(value.slice(0, colon))
+    && value.length - colon - 1 >= 1 && value.length <= 256 && !CONTROL.test(value);
+}
+/** The catalog's record filter: the latest record through the chosen connection. */
+export const CATALOG_RECORD_STATES = ["ok", "failed", "denied", "none"] as const;
 export const DASHBOARD_PEOPLE_PAGE_SIZES = [10, 20, 40] as const;
 
 /** Every page field, in the order a location is written after `view`. */
-export const ADMIN_FIELDS = ["range", "installation", "section", "person", "task", "key", "credential", "kind", "q", "page", "page_size", "key_q", "key_page", "plan", "model", "group", ...REQUEST_HISTORY_FIELDS] as const;
+export const ADMIN_FIELDS = ["range", "window", "subject", "kind_filter", "entry", "by", "op", "state", "installation", "section", "person", "task", "key", "credential", "kind", "q", "page", "page_size", "key_q", "key_page", "plan", "model", "group", ...REQUEST_HISTORY_FIELDS] as const;
 export type AdminField = typeof ADMIN_FIELDS[number];
 
 /** The navigation groups, in display order. */
+/** The navigation groups, in display order; the first has no heading. */
 export const DASHBOARD_NAV_GROUPS = {
-  observation: "运行状况", workspace: "成员与权限", resources: "服务与资源", analysis: "使用与成本", investigation: "调查与审计"
+  inbox: "", accounts: "账号", upstream: "上游", records: "记录"
 } as const;
 export type DashboardNavGroup = keyof typeof DASHBOARD_NAV_GROUPS;
 
@@ -46,16 +61,20 @@ interface DashboardViewDefinition {
 
 /** The organization pages, in navigation order. */
 export const DASHBOARD_VIEWS = {
-  overview: { title: "组织概览", group: "observation", fields: ["range"], ranged: true, styles: ["usage"] },
-  people: { title: "成员与服务", group: "workspace", fields: ["person", "task", "key", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"] },
-  setup: { title: "客户端配置", group: "workspace", fields: ["person", "task", "key", "q", "page"] },
-  credentials: { title: "上游连接", group: "resources", fields: ["credential", "task", "q", "page"], detail: ["credential", "连接详情"] },
-  runtime: { title: "工具服务", group: "resources", fields: ["installation", "section", "q", "page"] },
-  requests: { title: "请求记录", group: "investigation", fields: REQUEST_HISTORY_FIELDS, styles: ["requests"], detail: ["record", "请求记录详情"] },
-  usage: { title: "用量报告", group: "analysis", fields: ["range", "person", "plan", "model", "q", "group"], ranged: true, styles: ["usage"] },
-  "credit-policy": { title: "额度政策", group: "analysis", fields: [] },
-  routes: { title: "服务路由", group: "resources", fields: [] },
-  "control-audit": { title: "管理记录", group: "investigation", fields: ["person"] },
+  inbox: { title: "待处理", group: "inbox", fields: ["range"], ranged: true },
+  people: { title: "成员与服务", group: "accounts", fields: ["person", "task", "key", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"] },
+  credentials: { title: "上游连接", group: "upstream", fields: ["credential", "task", "q", "page"], detail: ["credential", "连接详情"] },
+  catalog: { title: "接口目录", group: "upstream", fields: ["credential", "by", "q", "state", "op"], detail: ["op", "操作详情"] },
+  runtime: { title: "工具服务", group: "upstream", fields: ["installation", "section", "q", "page"] },
+  timeline: { title: "时间线", group: "records", fields: ["subject", "kind_filter", "window", "entry"] },
+  requests: { title: "请求记录", group: "records", fields: REQUEST_HISTORY_FIELDS, styles: ["requests"], detail: ["record", "请求记录详情"] },
+  usage: { title: "用量报告", group: "records", fields: ["range", "person", "plan", "model", "q", "group"], ranged: true, styles: ["usage"] },
+  // Retired with their pages (T6): reachable only by address until then.
+  overview: { title: "组织概览", fields: ["range"], ranged: true },
+  setup: { title: "客户端配置", fields: ["person", "task", "key", "q", "page"] },
+  "credit-policy": { title: "额度政策", fields: [] },
+  routes: { title: "服务路由", fields: [] },
+  "control-audit": { title: "管理记录", fields: ["person"] },
   search: { title: "搜索结果", fields: ["q"] }
 } as const satisfies Record<string, DashboardViewDefinition>;
 
@@ -148,6 +167,13 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     || raw("kind") !== undefined && !["everyone", "human", "admin", "service"].includes(raw("kind")!)
     || raw("page_size") !== undefined && !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === raw("page_size"))
     || raw("group") !== undefined && !["credential", "user", "model"].includes(raw("group")!)
+    || raw("window") !== undefined && !TIMELINE_WINDOWS.includes(raw("window")! as TimelineWindow)
+    || raw("kind_filter") !== undefined && !TIMELINE_KINDS.includes(raw("kind_filter")! as typeof TIMELINE_KINDS[number])
+    || raw("subject") !== undefined && !isTimelineSubject(raw("subject")!)
+    || raw("by") !== undefined && !["capability", "source"].includes(raw("by")!)
+    || raw("state") !== undefined && !CATALOG_RECORD_STATES.includes(raw("state")! as typeof CATALOG_RECORD_STATES[number])
+    || raw("entry") !== undefined && !/^[A-Za-z0-9_-]{1,80}$/.test(raw("entry")!)
+    || raw("op") !== undefined && !/^[a-z0-9][a-z0-9._:/-]{0,127}$/.test(raw("op")!)
     || credential !== undefined && (!/^[^:]+:\S/.test(credential) || !isCapabilitySource(credential.slice(0, credential.indexOf(":"))) || CONTROL.test(credential) || task !== undefined)
     || view === "credentials" && params.has("page") && credential === undefined
     || key !== undefined && (!nonblank(person) || !nonblank(key) || task !== undefined && task !== "sync-configuration")
@@ -171,7 +197,7 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
   for (const field of accepted as readonly AdminField[]) {
     const value = raw(field);
     if (value === undefined) continue;
-    if (field === "person" || field === "key" || field === "credential") query[field] = value;
+    if (field === "person" || field === "key" || field === "credential" || field === "subject" || field === "op" || field === "entry") query[field] = value;
     else if (value.trim() && (field !== "audit_request_type" || raw("audit_request")?.trim())) query[field] = value.trim();
   }
   if (range) query.range = range.trend.key;
@@ -195,7 +221,7 @@ function parseDashboardRange(url: URL, now: Date): DashboardRange {
 /** The page a request names, before its fields are validated. */
 export function dashboardReadView(url: URL): DashboardViewKey | "unknown" | "personal" {
   if (url.searchParams.has("area") || url.pathname.startsWith("/me/")) return "personal";
-  const requested = url.searchParams.get("view") ?? "overview";
+  const requested = url.searchParams.get("view") ?? "inbox";
   return Object.hasOwn(DASHBOARD_VIEWS, requested) ? requested as DashboardViewKey : "unknown";
 }
 

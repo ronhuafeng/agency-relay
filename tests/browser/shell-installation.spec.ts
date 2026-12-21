@@ -343,8 +343,7 @@ test('administrator personal content keeps its own area through ordinary links',
   await expect(page).toHaveURL(/area=me&view=keys/);
   await expect(page.locator('[data-member-view="keys"]')).toBeVisible();
   await expect(page.locator('[data-dashboard-panel]')).toHaveCount(0);
-  await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'首页',exact:true}).click();
-  await page.getByRole('navigation',{name:'服务选择'}).getByRole('link',{name:'客户端配置',exact:true}).click();
+  await page.getByRole('navigation',{name:'设置'}).getByRole('link',{name:'客户端配置',exact:true}).click();
   await expect(page).toHaveURL(/area=me&view=setup/);
   await page.getByRole('button',{name:'账号菜单',exact:true}).click();
   await page.getByRole('menuitem',{name:'组织管理',exact:true}).click();

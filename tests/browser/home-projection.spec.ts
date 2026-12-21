@@ -1,6 +1,5 @@
 import type { Locator } from "@playwright/test";
 import { test, expect, expectAccountRole } from "./fixtures";
-import { COST_LABELS } from "../../src/console/usage-cost";
 
 async function expectTokenEvidence(chart: Locator) {
   const point = (day: string, plan: string) => chart.locator(`[data-chart-day="${day}"] [data-daily-plan="${plan}"]`).getByRole("img");
@@ -22,71 +21,55 @@ async function expectTokenEvidence(chart: Locator) {
 
 for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}px`, () => {
   test.use({identity: "admin", viewport: {width, height: 900}, colorScheme: width === 390 ? "dark" : "light"});
-  test("shares report trends, preserves actor context and fits the available width", async ({page, worker}, testInfo) => {
+  test("keeps every selected day in view on wide screens, links usage and fits the available width", async ({page, worker}, testInfo) => {
     worker.seedUsageTrends();
     await page.goto("/admin?view=overview&range=7d");
-    const trends = page.getByRole("region", {name: "按日用量趋势"});
-    await expect(trends).toBeVisible();
-    const grok = page.locator('[data-trend-plan="grok.responses"]');
-    await expect(trends.getByRole("group", {name: /^分组柱状图/})).toHaveCount(1);
-    expect(await grok.locator("dl").textContent()).toContain("0 · 已记录 1/4 次请求");
-    await expect(grok).not.toContainText(COST_LABELS.provider_reported);
-    const latestVisible = () => page.locator("[aria-label=每日保留记录及明确失败]").evaluate(plot => {
-      const days = plot.querySelectorAll("[data-request-day]");
-      const earlier = days[days.length-2]!.getBoundingClientRect();
-      const latest = days[days.length-1]!.getBoundingClientRect();
+    // The token chart belongs to the usage report; Home links to it.
+    await expect(page.locator("#usage-trends,[data-trend-plan]")).toHaveCount(0);
+    const daysInView = () => page.locator("[aria-label=每日保留记录及明确失败]").evaluate(plot => {
       const viewport = plot.getBoundingClientRect();
-      return earlier.left >= viewport.left-1 && earlier.right <= latest.left && latest.right <= viewport.right+1;
+      const days = [...plot.querySelectorAll("[data-request-day]")].map(day => day.getBoundingClientRect());
+      const visible = days.filter(day => day.left >= viewport.left-1 && day.right <= viewport.right+1);
+      const latest = days[days.length-1]!, earlier = days[days.length-2]!;
+      return {all: days.length, visible: visible.length, latestPairVisible: visible.includes(latest) && visible.includes(earlier) && earlier.right <= latest.left};
     });
-    expect(await latestVisible(), "last two days before scrolling the week").toBe(true);
-    const initialDays = await trends.locator("[data-chart-day]").count();
+    const week = await daysInView();
+    expect(week.latestPairVisible, "latest two days before scrolling the week").toBe(true);
+    if (width >= 1000) expect(week.visible).toBe(7);
     await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "home"; });
     await expect(page.locator("[data-console-actor-id]")).toHaveAttribute("data-console-actor-id", "admin");
 
     await page.getByRole("navigation", {name: "UTC 时间范围"}).getByRole("link", {name: "30 天", exact: true}).click();
-    await expect(page.locator("[data-usage-range-label]")).toHaveAttribute("data-usage-range-label", "2026-05-26 至 2026-06-24 UTC");
     await expect(page.getByRole("navigation", {name: "UTC 时间范围"}).getByRole("link", {name: "30 天", exact: true})).toHaveAttribute("aria-current", "true");
     await expect(page).toHaveURL(/view=overview&range=30d/);
     await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
     await expect(page.locator("[data-console-actor-id]")).toHaveAttribute("data-console-actor-id", "admin");
     await expectAccountRole(page, "管理员");
-    const homeDays = await trends.locator("[data-chart-day]").count();
-    expect(homeDays).not.toBe(initialDays);
-    await expectTokenEvidence(trends);
-    const homeBars = await trends.locator("rect[data-series-color]").evaluateAll(nodes => nodes.map(node => ({x: node.getAttribute("x"), y: node.getAttribute("y"), height: node.getAttribute("height")})));
-
-    await expect(trends.locator("[data-chart-day]")).toHaveCount(30);
-    expect(await latestVisible(), "last two days before scrolling the month").toBe(true);
+    const month = await daysInView();
+    expect(month.all).toBe(30);
+    expect(month.latestPairVisible, "latest two days before scrolling the month").toBe(true);
+    if (width >= 1000) expect(month.visible).toBe(30);
     const lastDay = page.locator('[data-request-day]').last().getByRole('link', {name: /次明确失败/});
     await lastDay.focus();
     await expect(lastDay).toBeInViewport();
     await expect(lastDay).toBeFocused();
 
     const geometry = await page.evaluate(() => {
-      const boxes = Array.from(document.querySelectorAll<HTMLElement>('#usage-trends [aria-label="用量比较"]'));
-      const overlaps = (first: DOMRect, second: DOMRect) => Math.min(first.right, second.right) - Math.max(first.left, second.left) > 1 && Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top) > 1;
-      let overlapping = 0;
-      for (const comparison of boxes) {
-        const title = comparison.querySelector<HTMLElement>("h3");
-        const ranges = comparison.querySelector<HTMLElement>("nav");
-        if (title && ranges && overlaps(title.getBoundingClientRect(), ranges.getBoundingClientRect())) overlapping++;
-      }
-      const controls = Array.from(document.querySelectorAll<HTMLElement>('[data-panel=daily-requests] nav a,[data-home-summary] a,main .action-link')).filter(control => control.checkVisibility());
+      const controls = Array.from(document.querySelectorAll<HTMLElement>('[data-panel=daily-requests] nav a,[data-home-usage] a,main .action-link,.daily-column a')).filter(control => control.checkVisibility());
       return {
         overflowing: document.documentElement.scrollWidth > innerWidth + 1,
-        overlapping,
-        clippedComparisons: boxes.filter(comparison => {const box = comparison.getBoundingClientRect(); return box.left < -1 || box.right > innerWidth + 1;}).length,
         // Range links are the shared text-sized controls; other Home actions stay 44px.
         smallOrClippedControls: controls.filter(control => {
           const box = control.getBoundingClientRect();
           const textSizedRange = control.matches("[data-panel=daily-requests] nav a");
-          const clipped = box.left < -1 || box.right > innerWidth + 1;
+          const scrolledDay = control.closest(".daily-plot") && (box.right < 0 || box.left > innerWidth);
+          const clipped = !scrolledDay && (box.left < -1 || box.right > innerWidth + 1);
           const undersized = textSizedRange ? box.width < 24 || box.height < 24 : box.width < 44 || box.height < 44;
           return clipped || undersized;
         }).length
       };
     });
-    expect(geometry).toEqual({overflowing: false, overlapping: 0, clippedComparisons: 0, smallOrClippedControls: 0});
+    expect(geometry).toEqual({overflowing: false, smallOrClippedControls: 0});
     expect(await page.locator("[data-one-time-key],[data-created-token]").count()).toBe(0);
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate(() => scrollTo(0, 0));
@@ -95,14 +78,16 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
     await page.screenshot({path: image, fullPage: true, animations: "disabled"});
     await testInfo.attach(`safe organization Home ${width}px`, {path: image, contentType: "image/png"});
 
+    const usage = page.locator('[data-home-usage="available"]');
+    const homeTokens = (await usage.textContent())?.match(/已记录令牌 ([\d,]+)/)?.[1];
+    expect(homeTokens).toBeDefined();
     await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "home-range"; });
-    if (width < 1000) await page.locator("label[for=console-navigation-toggle]").click();
-    await page.getByRole("navigation", {name: "控制台页面"}).getByRole("link", {name: "用量报告", exact: true}).click();
+    await usage.getByRole("link", {name: "用量报告"}).click();
     await expect(page.locator('main[data-dashboard-view="usage"]')).toBeVisible();
     await expect(page.locator("[data-usage-range-label]")).toHaveAttribute("data-usage-range-label", "2026-05-26 至 2026-06-24 UTC");
     await expectTokenEvidence(page.locator("#usage-trends"));
-    expect(await page.locator("#usage-trends [data-chart-day]").count()).toBe(homeDays);
-    expect(await page.locator("#usage-trends rect[data-series-color]").evaluateAll(nodes => nodes.map(node => ({x: node.getAttribute("x"), y: node.getAttribute("y"), height: node.getAttribute("height")})))).toEqual(homeBars);
+    const reportTokens = page.locator('.usage-totals div').filter({has: page.locator("dt", {hasText: "已记录令牌"})}).locator("dd");
+    await expect(reportTokens).toHaveText(homeTokens!);
     await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
     expect(worker.requests.every(request => request.method === "GET")).toBe(true);
   });
@@ -110,7 +95,7 @@ for (const width of [320, 390, 1440]) test.describe(`organization Home ${width}p
 
 test.describe("organization Home partial read recovery", () => {
   test.use({identity: "admin", viewport: {width: 390, height: 900}, colorScheme: "dark"});
-  test("keeps known resources and account recovery when usage is unknown, then retries the selected range", async ({page, worker}) => {
+  test("keeps connection recovery when usage is unknown, then retries the selected range", async ({page, worker}) => {
     worker.seedUsageTrends();
     worker.setBoundCredentialStatus("reauth_required");
     await page.goto("/admin?view=overview&range=7d");
@@ -119,7 +104,6 @@ test.describe("organization Home partial read recovery", () => {
     const traffic=await page.locator('[data-panel="daily-requests"]').boundingBox();
     expect(problem!.y+problem!.height).toBeLessThanOrEqual(traffic!.y);
     await expect(page.locator('[data-attention-queue] [data-attention="client-failure"]')).toHaveCount(0);
-    const resources = await page.locator("[data-home-summary] strong").allTextContents();
     const attention = await page.locator('[data-attention="credential"] a').getAttribute("href");
     await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "home"; });
     worker.failRead("usage");
@@ -127,17 +111,17 @@ test.describe("organization Home partial read recovery", () => {
     const unknown = page.locator('[data-home-usage="unavailable"]');
     await expect(unknown).toBeVisible();
     await expect(unknown).toHaveAttribute("role", "alert");
-    expect(await page.locator("[data-home-summary] strong").allTextContents()).toEqual(resources);
+    await expect(page.locator('[data-panel="daily-requests"] [data-request-day]')).toHaveCount(30);
     const newAttention = await page.locator('[data-attention="credential"] a').getAttribute("href");
     expect(new URL(newAttention!, worker.origin).searchParams.get("credential")).toBe(new URL(attention!, worker.origin).searchParams.get("credential"));
-    expect(await page.locator("[data-trend-empty],[data-trend-plan]").count()).toBe(0);
     await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
     await expect(page.locator("[data-console-actor-id]")).toHaveAttribute("data-console-actor-id", "admin");
     expect(worker.readFailures("usage")).toBeGreaterThan(0);
     worker.restoreRead("usage");
     await unknown.getByRole("link", {name: "重试", exact: true}).click();
-    await expect(page.locator("[data-usage-range-label]")).toHaveAttribute("data-usage-range-label", "2026-05-26 至 2026-06-24 UTC");
+    await expect(page.locator('[data-home-usage="available"]')).toBeVisible();
     await expect(page.locator('[data-home-usage="unavailable"]')).toHaveCount(0);
+    await expect(page).toHaveURL(/view=overview&range=30d/);
     expect(worker.requests.every(request => request.method === "GET")).toBe(true);
   });
 });
@@ -174,18 +158,4 @@ test.describe('member connection recovery',()=>{
     await expect(page.locator('[data-member-key-create]').getByRole('checkbox',{name:'Codex',exact:true})).toBeChecked();
     expect(worker.requests.every(r=>r.method==='GET')).toBe(true);
   });
-});
-
-test("linked and read-only summaries share title and count baselines", async ({page}) => {
-  await page.goto("/admin?view=overview");
-  const summary = page.locator("[data-home-summary]");
-  await expect(summary).toBeVisible();
-  for (const width of [624, 1280]) {
-    await page.setViewportSize({width, height:900});
-    for (const selector of [".magnitude > span", ".magnitude > strong"]) {
-      const tops = await summary.locator(selector).evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
-      expect(tops).toHaveLength(3);
-      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
-    }
-  }
 });

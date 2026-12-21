@@ -184,7 +184,7 @@ function RetirementImpact({ model, disconnect }: { readonly model: CredentialsPa
         ) : <p>暂无可替换连接，请先添加兼容的上游连接。</p> : null}
         {retirement.status === "revoked" && retirement.token_cleanup === "cleared" ? <p role="status" data-token-cleanup="cleared">连接已断开，旧凭据已清理。</p> : null}
         {retirement.status === "revoked" && retirement.token_cleanup !== "cleared" ? <form className="credential-cleanup-task" method="post" action={`${path}/cleanup`} data-action="credential-cleanup" {...confirmationAttributes(cleanupWarning)}>{fields}<input type="hidden" name="confirm" value="1"/><p>{retirement.token_cleanup === "failed" ? "连接已断开，旧凭据清理待处理。重试仅清理旧凭据。" : "连接已断开。当时未记录清理结果，可重新确认旧凭据清理。"}</p><ConfirmationFallback message={cleanupWarning.primary} details={cleanupWarning.details}/><Button type="submit" variant="outline">重试清理</Button></form> : null}
-        <a className="action-link" href={adminHref("control-audit")} data-dashboard-link="">组织管理记录<Icon name="arrow"/></a>
+        <a className="action-link" href={adminHref("control-audit")} data-dashboard-link="">管理记录<Icon name="arrow"/></a>
       </div>
     </section>
   );
@@ -451,7 +451,7 @@ export function CredentialsPage({ model }: { readonly model: CredentialsPageMode
         <div className="accounts-toolbar">
           {authorizing ? <Button variant="outline" disabled><Icon name="plus" />添加上游连接</Button> : <Button asChild variant={model.credentials.length ? "outline" : "default"}><TaskLink href={inventoryUrl(parentUrl, { task: "add-credential" }, "credential-detail")}><Icon name="plus" />添加上游连接</TaskLink></Button>}
         </div>
-        {detail && !authorizing && <TaskLink className="action-link" href={`${parentUrl}#issuance-defaults`}>新密钥默认连接</TaskLink>}
+        {detail && !authorizing && <TaskLink className="action-link credential-defaults-link" href={`${parentUrl}#issuance-defaults`}>新密钥默认连接<Icon name="arrow"/></TaskLink>}
         {authorizing ? <p role="status" className="caption">请先完成或取消当前授权。连接列表与其他设置暂时只读。</p> : null}
         <fieldset className="oauth-task-controls" disabled={authorizing}><InventorySearchView control={{...inventorySearchControl(model.canonicalUrl, "q", "page", "搜索连接", "credentials-list"),...(authorizing ? {clearHref:null} : {})}} /></fieldset>
         {query ? <p className="inventory-scope">{`${formatNumber(matches.length)} / ${formatNumber(model.credentials.length)} 个连接`}</p> : null}

@@ -155,6 +155,35 @@ describe("TokenAuthority", () => {
 
       await expect(fixture.authority.fresh()).rejects.toMatchObject({ code: "reauth_required" });
       expect(fixture.fetchMock).toHaveBeenCalledTimes(1);
+      // The transition is one system event; refusing later callers records nothing more.
+      expect(fixture.db.eventsOf(provider.id)).toEqual([{ action: "credential.reauth_required", actor_kind: "system", failure: null }]);
+    });
+
+    it("records a failing refresh once until it recovers, and a recovery only after a failure", async () => {
+      let status = 502;
+      const fixture = makeTokenAuthorityFixture({ fetch: async () => new Response(JSON.stringify(status === 200
+        ? { access_token: "recovered_access", refresh_token: "recovered_refresh", expires_in: 3600 }
+        : { error: "server_error" }), { status, headers: { "Content-Type": "application/json" } }) });
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await save(fixture, provider);
+
+      await expect(fixture.authority.refreshNow()).rejects.toMatchObject({ code: provider.transientCode });
+      await expect(fixture.authority.refreshNow()).rejects.toMatchObject({ code: provider.transientCode });
+      expect(fixture.db.eventsOf(provider.id)).toEqual([
+        { action: "credential.refresh_failed", actor_kind: "system", failure: provider.transientCode }
+      ]);
+      status = 200;
+      await expect(fixture.authority.refreshNow()).resolves.toEqual({ refresh_available: true });
+      await expect(fixture.authority.refreshNow()).resolves.toEqual({ refresh_available: true });
+      expect(fixture.db.eventsOf(provider.id).map(event => event.action)).toEqual(["credential.refresh_failed", "credential.refresh_recovered"]);
+      expect(fixture.db.statusOf(provider.id)).toBe("active");
+    });
+
+    it("records no recovery for a refresh that never failed", async () => {
+      const fixture = makeTokenAuthorityFixture();
+      await save(fixture, provider);
+      await expect(fixture.authority.refreshNow()).resolves.toEqual({ refresh_available: true });
+      expect(fixture.db.eventsOf(provider.id)).toEqual([]);
     });
 
     it("treats an untyped failure as transient even when its message names invalid_grant", async () => {
@@ -636,6 +665,13 @@ class TokenAuthorityDatabase {
 
   statusOf(id: string): string | undefined {
     return this.row(id)?.status as string | undefined;
+  }
+
+  /** The system events recorded about one connection, oldest first. */
+  eventsOf(id: string): Array<{ action: string; actor_kind: string; failure: string | null }> {
+    return this.sqlite.prepare(`SELECT c.action, c.actor_kind, json_extract(c.meta, '$.failure_code') AS failure
+      FROM control_change_subjects s JOIN control_changes c ON c.id = s.change_id
+      WHERE s.subject_type = 'credential' AND s.subject_id = ? ORDER BY c.rowid`).all(id) as Array<{ action: string; actor_kind: string; failure: string | null }>;
   }
 
   setStatus(id: string, status: string): void {

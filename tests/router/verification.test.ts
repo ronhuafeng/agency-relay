@@ -42,10 +42,10 @@ it("reserves once under contention and caps actor frequency", async () => {
     const pair = await Promise.allSettled([reserve(binding, scope, 1), reserve(binding, scope, 1)]);
     expect(pair.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     for (let i = 1; i < 12; i++) {
-      sqlite.exec("UPDATE verification_audit SET finished=1");
+      sqlite.exec("UPDATE probes SET finished=1");
       await reserve(binding, scope, 2);
     }
-    sqlite.exec("UPDATE verification_audit SET finished=2");
+    sqlite.exec("UPDATE probes SET finished=2");
     await expect(reserve(binding, scope, 3)).rejects.toMatchObject({ status: 429 });
     await reserve(binding, scope, 61000);
   } finally {
@@ -65,7 +65,7 @@ it("does not turn a stalled provider into a success", async () => {
     );
     await vi.advanceTimersByTimeAsync(8100);
     await pending;
-    expect(sqlite.prepare("SELECT outcome FROM verification_audit").get()).toMatchObject({ outcome: "timeout" });
+    expect(sqlite.prepare("SELECT outcome FROM probes").get()).toMatchObject({ outcome: "timeout" });
   } finally {
     vi.useRealTimers();
     sqlite.close();
@@ -119,18 +119,21 @@ it("audits manual selection and restoration with stale confirmation protection a
   // A setting never introduces an origin: only an upstream in the table can be switched.
   for (const upstream of ["https://evil.example", "evil", "__proto__"])
     expect((await send({ action: "switch", upstream, seq: 0 })).status).toBe(403);
-  expect(f.db.sqlite.prepare("SELECT COUNT(*) AS n FROM egress_changes").get()).toEqual({ n: 0 });
+  expect(f.db.sqlite.prepare("SELECT COUNT(*) AS n FROM control_changes WHERE action LIKE 'egress.%'").get()).toEqual({ n: 0 });
   expect((await send({ action: "switch", seq: 0 })).status).toBe(200);
   expect((await send({ action: "restore", seq: 0 })).status).toBe(409);
   expect((await send({ action: "restore", seq: 1 })).status).toBe(200);
-  expect(f.db.sqlite.prepare("SELECT actor,previous,effective FROM egress_changes ORDER BY seq").all()).toEqual([
-    { actor: DASHBOARD_ADMIN_ID, previous: "proxy", effective: "direct" },
-    { actor: DASHBOARD_ADMIN_ID, previous: "direct", effective: "proxy" },
+  expect(f.db.sqlite.prepare(`SELECT c.action, c.actor_user_id AS actor, json_extract(c.meta, '$.previous') AS previous,
+    json_extract(c.meta, '$.effective') AS effective FROM control_changes c
+    JOIN control_change_subjects s ON s.change_id = c.id AND s.subject_type = 'upstream' AND s.subject_id = 'chatgpt' ORDER BY c.rowid`).all()).toEqual([
+    { action: "egress.set", actor: DASHBOARD_ADMIN_ID, previous: "proxy", effective: "direct" },
+    { action: "egress.restore", actor: DASHBOARD_ADMIN_ID, previous: "direct", effective: "proxy" },
   ]);
+  expect(f.db.sqlite.prepare("SELECT selection, seq FROM egress_selections WHERE upstream = 'chatgpt'").get()).toEqual({ selection: null, seq: 2 });
   const clock = vi.spyOn(Date, "now").mockReturnValue(10);
   try {
     await policySnapshot(f.env.DB, true);
-    f.db.sqlite.exec("UPDATE egress_changes SET selection='direct' WHERE seq=2");
+    f.db.sqlite.exec("UPDATE egress_selections SET selection='direct' WHERE upstream='chatgpt'");
     expect((await policySnapshot(f.env.DB)).get("https://chatgpt.com")?.selection).toBeNull();
     // The snapshot belongs to the isolate, not to one binding object.
     let reads = 0;
@@ -177,7 +180,7 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   expect((await send("codex.models", "old")).status).toBe(403);
   expect((await send("codex.responses")).status).toBe(403);
   expect((await send("codex.models")).status).toBe(200);
-  const row = f.db.sqlite.prepare("SELECT * FROM verification_audit").get();
+  const row = f.db.sqlite.prepare("SELECT * FROM probes").get();
   expect(row).toMatchObject({
     actor: DASHBOARD_ADMIN_ID,
     outcome: "success",
@@ -231,8 +234,8 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   // Neither the connection's credential nor the response body is kept anywhere a reader can reach.
   const stored = JSON.stringify([
     f.db.sqlite.prepare("SELECT * FROM request_audit WHERE is_probe=1").all(),
-    f.db.sqlite.prepare("SELECT * FROM verification_audit").all(),
-    f.db.sqlite.prepare("SELECT * FROM operator_mutation_audit").all(),
+    f.db.sqlite.prepare("SELECT * FROM probes").all(),
+    f.db.sqlite.prepare("SELECT * FROM control_changes").all(),
     await read(),
   ]);
   const secret = f.tokenAuthority.savedToken!.access_token;

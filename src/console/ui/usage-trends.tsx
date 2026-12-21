@@ -4,9 +4,7 @@ import type { MediaUsageDailyPoint, UsageDailyPoint, UsageDailyResult } from "..
 import { planLabels } from "../plan-labels";
 import { formatNumber, formatUsdTicks, formatUsageSeconds } from "../format";
 import type { UsageTrendRange } from "../../usage/usage-query";
-import type { ReactNode } from "react";
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from "./components/empty";
-import { Icon } from "./icon";
+import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from "./components/empty";
 import { SECTION } from "../sections";
 export interface UsageTrendsModel {
   range: UsageTrendRange;
@@ -124,7 +122,7 @@ function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"
     rows: rows.map(row => ({day: row.day, current: row.day === range.to, count: row.started_jobs, failure: row.failed_jobs, values: [number(row.started_jobs), `${number(row.completed_jobs)} / ${number(row.failed_jobs)} / ${number(row.expired_jobs)}`, measurement(row.outputs, row.output_measurements, opportunities(row)), ...(video ? [measurement(row.video_seconds, row.duration_measurements, opportunities(row), false, " 秒")] : [])]}))
   };
 }
-export function UsageTrends({model, emptyAction, className = "", visibleSummary = false}: {model: UsageTrendsModel; visibleSummary?: boolean; emptyAction?: ReactNode; className?: string}) {
+export function UsageTrends({model, visibleSummary = false}: {model: UsageTrendsModel; visibleSummary?: boolean}) {
   const {daily, range} = model;
   const filtered = Boolean(model.search || model.filterLabel);
   const plans = [...new Set(daily.responses.map(row => row.plan_id))];
@@ -134,7 +132,7 @@ export function UsageTrends({model, emptyAction, className = "", visibleSummary 
   const labels: Record<string, string> = {"codex.responses": "Codex · Responses", "codex.responses_compact": "Codex · Compact"};
   const distinctSeries = series.map(item => series.filter(other => other.title === item.title).length > 1 ? {...item, title: labels[item.plan] ?? `${item.title} · ${item.plan}`} : item);
   const single=visibleSummary && range.key==="1d" && distinctSeries.length===1 ? distinctSeries[0] : undefined;
-  return <section id={SECTION.usageTrends} tabIndex={-1} className={`usage-trends view-stack ${className}`} aria-label="按日用量趋势" data-usage-range-label={`${range.from} 至 ${range.to} UTC`} data-usage-search={model.search ?? ""}>
+  return <section id={SECTION.usageTrends} tabIndex={-1} className="usage-trends view-stack" aria-label="按日用量趋势" data-usage-range-label={`${range.from} 至 ${range.to} UTC`} data-usage-search={model.search ?? ""}>
     <h2 className="sr-only">{model.scopeLabel}</h2>{model.filterLabel && !visibleSummary ? <p className="usage-filter-context">{model.filterLabel}</p> : null}
     {visibleSummary && <CoverageNotice model={model}/>}
     {distinctSeries.length ? <>
@@ -149,7 +147,7 @@ export function UsageTrends({model, emptyAction, className = "", visibleSummary 
       </div>
       {visibleSummary && distinctSeries.length>1 && <ServiceBreakdown series={[...distinctSeries].sort((a,b)=>b.summary.count-a.summary.count)}/> }
     </> : <div className="usage-empty-panel">
-      <Empty role="status" data-trend-empty={emptyAction ? "setup" : filtered ? "filter" : "none"}><EmptyHeader>{emptyAction ? <EmptyMedia variant="icon"><Icon name="credentials"/></EmptyMedia> : null}<EmptyTitle>{emptyAction ? "添加上游连接，开始使用" : filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{emptyAction ? "添加上游连接后，为成员配置密钥。用量会显示在这里。" : filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader>{emptyAction ? <EmptyContent>{emptyAction}</EmptyContent> : null}</Empty>
+      <Empty role="status" data-trend-empty={filtered ? "filter" : "none"}><EmptyHeader><EmptyTitle>{filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader></Empty>
     </div>}
 
   </section>;

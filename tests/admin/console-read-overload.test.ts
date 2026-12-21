@@ -34,20 +34,20 @@ async function adminDocument(accept: string, path = "/admin") {
   return {db, open};
 }
 
-it("retries an overview read D1 rejected from its queue once and serves the document", async () => {
+it("retries an inbox read D1 rejected from its queue once and serves the document", async () => {
   const {db, open} = await adminDocument("text/html");
-  const failure = db.failReads("request_audit", {message: OVERLOAD, times: 1});
+  const failure = db.failReads("control_changes", {message: OVERLOAD, times: 1});
   const logs = capture();
   const response = await open();
   expect(failure.fired).toBe(1);
   expect(response.status).toBe(200);
-  expect(logs()).toEqual([expect.objectContaining({event: "console_read_retry", stage: "view", view: "overview",
+  expect(logs()).toEqual([expect.objectContaining({event: "console_read_retry", stage: "view", view: "inbox",
     error_category: "transient_storage", error_kind: "d1_overloaded"})]);
 });
 
 it("names the view, stage and class of a persistent overload on the failure the document references", async () => {
   const {db, open} = await adminDocument("text/html");
-  const failure = db.failReads("request_audit", {message: OVERLOAD});
+  const failure = db.failReads("control_changes", {message: OVERLOAD});
   const logs = capture();
   const response = await open();
   expect(failure.fired).toBeGreaterThan(1);
@@ -56,7 +56,7 @@ it("names the view, stage and class of a persistent overload on the failure the 
   const reference = response.headers.get("x-request-id");
   expect(logs()).toEqual([
     expect.objectContaining({event: "console_read_retry", request_id: reference}),
-    expect.objectContaining({event: "admin_dashboard_read_failed", request_id: reference, view: "overview", stage: "view",
+    expect.objectContaining({event: "admin_dashboard_read_failed", request_id: reference, view: "inbox", stage: "view",
       error_category: "transient_storage", error_kind: "d1_overloaded", retried: true})
   ]);
 });

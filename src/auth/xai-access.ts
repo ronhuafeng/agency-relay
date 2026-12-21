@@ -1,4 +1,4 @@
-import { operatorAuditStatement } from "./audit";
+import { changeStatement } from "./changes";
 import type { Actor } from "./actor";
 import { nowIso } from "../crypto";
 import { HttpError, userNotFound } from "../errors";
@@ -57,10 +57,9 @@ export async function setXaiAccess(env: Env, actor: Actor, input: {
     ON CONFLICT(user_id, credential_id) DO UPDATE SET
       updated_at = excluded.updated_at, granted = excluded.granted, revision = excluded.revision`)
     .bind(input.user_id, input.credential_id, at, Number(input.granted), input.expected_revision, Number(input.expected_granted), ...authority);
-  const result = await env.DB.batch([change, operatorAuditStatement(env, actor, {
+  const result = await env.DB.batch([change, changeStatement(env, actor, {
     action: input.granted ? "xai_access.grant" : "xai_access.revoke",
-    targetType: "user",
-    targetId: input.user_id,
+    subjects: [["user", input.user_id], ["credential", input.credential_id]],
     meta: {credential_id: input.credential_id, previous_granted: input.expected_granted, granted: input.granted, revision: input.expected_revision + 1}
   }, at, {whenChanged: 1})]);
   if (d1ChangeCount(result[1]) !== 1) {

@@ -1,3 +1,4 @@
+import { CHANGES_ABOUT } from "../support/changes";
 import { expect, it, vi, onTestFinished } from "vitest";
 import type { Actor } from "../../src/auth/actor";
 import { commitUserEmail } from "../../src/auth/principal";
@@ -146,12 +147,13 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     expect((await web(cookies[owner]!,action,{confirm:true})).status).toBe(303);
     // A vault id is used once: the disconnected vault keeps nothing at all.
     expect(vaultStores.get("personal-codex:"+connected!.vault_id)?.size).toBe(0);
-    const events = await f.env.DB.prepare(`SELECT action, actor_user_id, actor_role, target_id, result, request_id
-      FROM operator_mutation_audit WHERE target_type='personal_codex_connection' AND target_id=? ORDER BY rowid`)
-      .bind(connection!.id).all();
+    const events = await f.env.DB.prepare(`SELECT action, actor_user_id, actor_role, result, request_id, (SELECT group_concat(subject_type || ':' || subject_id)
+        FROM (SELECT * FROM control_change_subjects WHERE change_id = c.id ORDER BY subject_type, subject_id)) AS subjects
+      FROM (${CHANGES_ABOUT}) c WHERE c.action LIKE 'personal_codex.%' ORDER BY c.seq`)
+      .bind("credential", connection!.id).all();
     expect(events.results).toEqual(["connect", "disconnect"].map(action => ({
       action: "personal_codex." + action, actor_user_id: owner, actor_role: "user",
-      target_id: connection!.id, result: "ok", request_id: expect.any(String)
+      subjects: `credential:${connection!.id},user:${owner}`, result: "ok", request_id: expect.any(String)
     })));
     const before=calls.length;
     expect((await run(key.api_key,input)).ok).toBe(false);
@@ -161,8 +163,8 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
     expect((await callback(owner,await begin(owner,connection!.id),"plan-"+owner,owner,"other-subject")).status).toBe(409);
     expect((await callback(owner,await begin(owner,connection!.id),"plan-"+owner)).status).toBe(303);
     expect((await view(owner))[0]).toMatchObject({id:connection!.id,status:"active"});
-    const reconnected = await f.env.DB.prepare(`SELECT action, actor_user_id FROM operator_mutation_audit
-      WHERE target_type='personal_codex_connection' AND target_id=? ORDER BY rowid DESC LIMIT 1`).bind(connection!.id).first();
+    const reconnected = await f.env.DB.prepare(`SELECT action, actor_user_id FROM (${CHANGES_ABOUT}) c
+      WHERE c.action LIKE 'personal_codex.%' ORDER BY c.seq DESC LIMIT 1`).bind("credential", connection!.id).first();
     expect(reconnected).toEqual({ action: "personal_codex.reconnect", actor_user_id: owner });
     const res=await run(key.api_key,input);expect(res.status).toBe(200);await res.text();await f.ctx.flush();
     if (owner !== "bo") continue;

@@ -56,7 +56,8 @@ test("Home keeps connection status and recovery actions consistent as an account
   worker.setBoundCredentialStatus("active"); channel!.send(JSON.stringify({type: "credentials-changed"}));
   await expect(account.locator("[data-credential-status]")).toHaveText("已连接");
   await expect(attention).toBeHidden();
-  await expect(page.locator("[data-home-summary] a[href*='view=credentials']")).toBeFocused();
+  // Focus moves to the same connection's own link, not to an unrelated control.
+  await expect(account.locator('a[href*="credential=chatgpt%3Afixture-codex"]')).toBeFocused();
   await expect(page.locator('[data-panel="attention"]')).toBeHidden();
   expect(worker.requests.filter(request => request.method === "GET" && request.path === "/admin")).toHaveLength(priorPageReads);
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);

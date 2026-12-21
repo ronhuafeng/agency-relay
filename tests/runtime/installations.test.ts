@@ -55,7 +55,7 @@ it("starts unconfigured and denies implicit access even to an administrator", as
     expect(await readRuntimeInstallation(env,operator,"google-stitch")).toMatchObject({state:"disabled",revision:1,authority_revision:1,credential_ready:false});
     for (const subject of ["member","admin","absent"]) expect(await readRuntimeAuthority(env,subject,"google-stitch",now)).toBeNull();
     await expect(configureRuntimeInstallation(env,operator,"google-stitch",now)).rejects.toMatchObject({code:"runtime_changed"});
-    expect(db.sqlite.prepare("SELECT count(*) AS n FROM operator_mutation_audit WHERE action='runtime.configure'").get()).toEqual({n:1});
+    expect(db.sqlite.prepare("SELECT count(*) AS n FROM control_changes WHERE action='runtime.configure'").get()).toEqual({n:1});
   } finally {db.close();}
 });
 
@@ -126,7 +126,7 @@ it("invalidates all of one human's Runtime access in the committing disable, wit
       await setRuntimeAccess(env,operator,id,"member",{state:"granted",expectedRevision:0,expiresAt:null},now);
     }
     await setRuntimeAccess(env,operator,"lark-doc","other",{state:"granted",expectedRevision:0,expiresAt:null},now);
-    db.sqlite.exec("CREATE TRIGGER deny_disable_audit BEFORE INSERT ON operator_mutation_audit WHEN NEW.action='user.disable' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END");
+    db.sqlite.exec("CREATE TRIGGER deny_disable_audit BEFORE INSERT ON control_changes WHEN NEW.action='user.disable' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END");
     await expect(commitUserStatus(env,operator,"member","disabled",now)).rejects.toThrow();
     expect(db.sqlite.prepare("SELECT revision FROM runtime_installation_access WHERE user_id='member'").all()).toEqual([{revision:1},{revision:1}]);
     db.sqlite.exec("DROP TRIGGER deny_disable_audit");
@@ -166,7 +166,7 @@ it("preserves consent revisions for declared same-authority rotation, not rebind
     await expect(configureRuntimeInstallation(env,operator,"google-stitch",now)).rejects.toMatchObject({code:"runtime_changed"});
     const metadata=JSON.stringify(await readRuntimeInstallation(env,operator,"google-stitch"));
     expect(metadata.includes("synthetic-")).toBe(false);
-    expect(JSON.stringify(db.sqlite.prepare("SELECT * FROM operator_mutation_audit").all()).includes("synthetic-")).toBe(false);
+    expect(JSON.stringify(db.sqlite.prepare("SELECT * FROM control_changes").all()).includes("synthetic-")).toBe(false);
     expect((await readRuntimeOperation(env,operator,"google-stitch","rotate")).map(row=>row.action)).toEqual(["runtime.credential.staged","runtime.credential.bound","runtime.cleanup.completed"]);
   } finally {await fixture.dispose();db.close();}
 },20000);
@@ -185,7 +185,7 @@ it.each(["role","epoch","mailbox"])("rejects an administrator %s change at commi
     armed=true;
     await expect(changeRuntimeInstallation(env,actor,"google-stitch",{action:"rename",label:"Denied",expectedRevision:1,operationId:"stale-actor"},now)).rejects.toMatchObject({code:"runtime_changed"});
     expect(await readRuntimeInstallation(env,operator,"google-stitch")).toMatchObject({label:"Google Stitch",revision:1});
-    expect(db.sqlite.prepare("SELECT count(*) AS n FROM operator_mutation_audit WHERE action='runtime.rename'").get()).toEqual({n:0});
+    expect(db.sqlite.prepare("SELECT count(*) AS n FROM control_changes WHERE action='runtime.rename'").get()).toEqual({n:0});
   } finally {db.close();}
 });
 
@@ -194,13 +194,13 @@ it("rolls back a metadata change when its audit fails and denies a grant racing 
   const {db,env}=setup({onBatch:()=>{if(disable){disable=false;db.sqlite.exec("UPDATE users SET status='disabled' WHERE id='member'");}}});
   try {
     await configureRuntimeInstallation(env,operator,"google-stitch",now);
-    db.sqlite.exec("CREATE TRIGGER audit_failure BEFORE INSERT ON operator_mutation_audit WHEN NEW.action='runtime.rename' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END");
+    db.sqlite.exec("CREATE TRIGGER audit_failure BEFORE INSERT ON control_changes WHEN NEW.action='runtime.rename' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END");
     await expect(changeRuntimeInstallation(env,operator,"google-stitch",{action:"rename",label:"Lost",expectedRevision:1,operationId:"rollback"},now)).rejects.toThrow();
     expect(await readRuntimeInstallation(env,operator,"google-stitch")).toMatchObject({label:"Google Stitch",revision:1});
     disable=true;
     await expect(setRuntimeAccess(env,operator,"google-stitch","member",{state:"granted",expectedRevision:0,expiresAt:null},now)).rejects.toMatchObject({code:"runtime_changed"});
     expect(db.sqlite.prepare("SELECT count(*) AS n FROM runtime_installation_access").get()).toEqual({n:0});
-    expect(db.sqlite.prepare("SELECT count(*) AS n FROM operator_mutation_audit WHERE action='runtime.access.granted'").get()).toEqual({n:0});
+    expect(db.sqlite.prepare("SELECT count(*) AS n FROM control_changes WHERE action='runtime.access.granted'").get()).toEqual({n:0});
   } finally {db.close();}
 });
 
@@ -231,7 +231,7 @@ it.each(["before-store","after-store"])("retirement wins over a rotation held %s
     expect(await pending).toBe(point==="before-store"?"runtime_credential_pending":"runtime_changed");
     expect(await readRuntimeInstallation(env,operator,"google-stitch")).toMatchObject({state:"retired",revision:3,phase:"ready",credential_ready:false});
     expect(await fixture.namespace.getByName("google-stitch").read("google-stitch",ref,revision)).toBeNull();
-    expect(db.sqlite.prepare("SELECT count(*) AS n FROM operator_mutation_audit WHERE action='runtime.credential.bound'").get()).toEqual({n:0});
+    expect(db.sqlite.prepare("SELECT count(*) AS n FROM control_changes WHERE action='runtime.credential.bound'").get()).toEqual({n:0});
   } finally {release.resolve();await pending;await fixture.dispose();db.close();}
 },20000);
 

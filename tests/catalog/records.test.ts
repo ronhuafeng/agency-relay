@@ -1,0 +1,94 @@
+import { expect, it, onTestFinished } from "vitest";
+import { connectionTestCurrent, readConnectionTest, readOperationRecords, readServiceDenials, readUpstreamSources } from "../../src/catalog/records";
+import { createTestD1 } from "../support/sqlite-d1";
+import { seedUser } from "../support/rows";
+
+const NOW = new Date("2026-12-21T11:08:00.000Z");
+
+function setup() {
+  const db = createTestD1();
+  onTestFinished(() => db.close());
+  for (const id of ["wang", "li"]) seedUser(db, { id });
+  const request = db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, credential_id, status, upstream_status, error_code, created_at, is_probe)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  return { db, env: { DB: db.binding }, request };
+}
+
+it("gives each operation's requests through one connection, with its latest success and failure in the window", async () => {
+  const { env, request } = setup();
+  request.run("r1", "codex.responses", "wang", "team", "ok", 200, null, "2026-12-21T10:58:00.000Z", 0);
+  request.run("r2", "codex.responses", "li", "team", "ok", 200, null, "2026-12-21T09:00:00.000Z", 0);
+  request.run("r3", "codex.responses", "wang", "team", "error", 502, "upstream_error", "2026-12-19T14:02:00.000Z", 0);
+  request.run("r4", "codex.responses", "wang", "team", "error", 500, "upstream_error", "2026-12-18T00:00:00.000Z", 0);
+  // Outside the 30-day window, through another connection, and a probe: none counts.
+  request.run("r5", "codex.responses", "wang", "team", "ok", 200, null, "2026-11-21T11:07:59.999Z", 0);
+  request.run("r6", "codex.responses", "wang", "other", "ok", 200, null, "2026-12-21T11:00:00.000Z", 0);
+  request.run("r7", "codex.models", "wang", "team", "ok", 200, null, "2026-12-21T11:00:00.000Z", 1);
+
+  const records = await readOperationRecords(env, { credentialId: "team" }, NOW);
+  expect([...records]).toEqual([["codex.responses", {
+    total: 4, failed: 2, lastOk: "2026-12-21T10:58:00.000Z",
+    lastError: { at: "2026-12-19T14:02:00.000Z", upstreamStatus: 502, errorCode: "upstream_error" }
+  }]]);
+  const mine = await readOperationRecords(env, { userIds: ["li"] }, NOW);
+  expect([...mine]).toEqual([["codex.responses", { total: 1, failed: 0, lastOk: "2026-12-21T09:00:00.000Z", lastError: null }]]);
+});
+
+it("gives each service's latest denial and today's count for it", async () => {
+  const { db, env } = setup();
+  const denial = db.sqlite.prepare(`INSERT INTO admission_denials (day, key_id, user_id, surface_grant, credential_id, reason, denials, first_at, last_at)
+    VALUES (?, 'k', 'wang', ?, 'team', ?, ?, ?, ?)`);
+  denial.run("2026-12-20", "surface:codex", "surface_credit_exhausted", 9, "2026-12-20T08:00:00.000Z", "2026-12-20T09:00:00.000Z");
+  denial.run("2026-12-21", "surface:codex", "surface_credit_exhausted", 41, "2026-12-21T08:12:00.000Z", "2026-12-21T11:02:00.000Z");
+  denial.run("2026-12-20", "surface:grok", "surface_disabled", 2, "2026-12-20T08:00:00.000Z", "2026-12-20T08:01:00.000Z");
+  expect(await readServiceDenials(env, { userIds: ["wang"] }, NOW)).toEqual([
+    { surfaceGrant: "surface:codex", reason: "surface_credit_exhausted", at: "2026-12-21T11:02:00.000Z", today: 41 },
+    { surfaceGrant: "surface:grok", reason: "surface_disabled", at: "2026-12-20T08:01:00.000Z", today: 0 }
+  ]);
+  expect(await readServiceDenials(env, { userIds: ["li"] }, NOW)).toEqual([]);
+});
+
+it("gives a connection's latest test, which stops speaking for it once the generation, egress or revision moves", async () => {
+  const { db, env } = setup();
+  const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, colo, started, finished, status, outcome)
+    VALUES (?, 'admin', 'L2', 'chatgpt', ?, '3', 'r9', 'proxy', 'SJC', ?, ?, ?, ?)`);
+  probe.run("p1", "team", "2026-12-21T10:00:00.000Z", "2026-12-21T10:00:01.000Z", 401, "denied");
+  probe.run("p2", "team", "2026-12-21T11:08:00.000Z", "2026-12-21T11:08:01.000Z", 200, "success");
+  probe.run("p3", "other", "2026-12-21T11:09:00.000Z", null, null, "running");
+  const test = await readConnectionTest(env, "team");
+  expect(test).toEqual({ at: "2026-12-21T11:08:00.000Z", finished: "2026-12-21T11:08:01.000Z", outcome: "success", status: 200, egress: "proxy", generation: "3", revision: "r9" });
+  expect(connectionTestCurrent(test!, { generation: "3", egress: "proxy", revision: "r9" })).toBe(true);
+  expect(connectionTestCurrent(test!, { generation: "4", egress: "proxy", revision: "r9" })).toBe(false);
+  expect(connectionTestCurrent(test!, { generation: "3", egress: "direct", revision: "r9" })).toBe(false);
+  expect(connectionTestCurrent(test!, { generation: "3", egress: "proxy", revision: "r10" })).toBe(false);
+  expect(await readConnectionTest(env, "unknown")).toBeNull();
+});
+
+it("gives each upstream origin its egress, the administrator's selection, the latest test per egress and a day's requests", async () => {
+  const { db, env, request } = setup();
+  db.sqlite.prepare("INSERT INTO egress_selections (upstream, origin, selection, seq, updated_at) VALUES ('xai', 'https://api.x.ai', 'proxy', 2, '2026-12-19T15:00:00.000Z')").run();
+  db.sqlite.prepare("INSERT INTO egress_selections (upstream, origin, selection, seq, updated_at) VALUES ('openai', 'https://api.openai.com', NULL, 3, '2026-12-19T16:00:00.000Z')").run();
+  db.sqlite.prepare(`INSERT INTO control_changes (id, at, actor_kind, actor_user_id, action, result, subjects)
+    VALUES ('chg_x', '2026-12-19T15:00:00.000Z', 'console', 'li', 'egress.set', 'ok', '[["upstream","xai"]]')`).run();
+  const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, colo, started, finished, status, outcome)
+    VALUES (?, 'li', 'L1', 'xai', '', '', '1', ?, 'SJC', ?, ?, ?, ?)`);
+  probe.run("p1", "proxy", "2026-12-19T15:41:00.000Z", "2026-12-19T15:41:01.000Z", 200, "reached");
+  probe.run("p2", "direct", "2026-12-19T15:40:00.000Z", "2026-12-19T15:40:01.000Z", 403, "edge");
+  probe.run("p3", "direct", "2026-12-18T15:40:00.000Z", "2026-12-18T15:40:01.000Z", 200, "reached");
+  request.run("r1", "xai.responses", "wang", null, "ok", 200, null, "2026-12-21T10:00:00.000Z", 0);
+  request.run("r2", "xai.responses", "wang", null, "error", 500, "upstream_error", "2026-12-20T11:08:00.000Z", 0);
+  request.run("r3", "xai.responses", "wang", null, "ok", 200, null, "2026-12-20T11:07:59.999Z", 0);
+
+  const sources = await readUpstreamSources(env, NOW);
+  expect(sources.map(source => source.id)).toEqual(["chatgpt", "openai", "chatgpt_api", "codex_cloud", "grok_cli", "xai"]);
+  const xai = sources.find(source => source.id === "xai")!;
+  expect(xai).toMatchObject({
+    origin: "https://api.x.ai", egress: "proxy", proxyReady: false,
+    selection: { egress: "proxy", at: "2026-12-19T15:00:00.000Z", actorUserId: "li" },
+    tests: { proxy: { at: "2026-12-19T15:41:00.000Z", outcome: "reached", status: 200 }, direct: { at: "2026-12-19T15:40:00.000Z", outcome: "edge", status: 403 } },
+    requests: { total: 2, failed: 1 }
+  });
+  expect(xai.operations).toBeGreaterThan(0);
+  // A restored default is no selection.
+  expect(sources.find(source => source.id === "openai")).toMatchObject({ egress: "direct", selection: null, tests: {}, requests: { total: 0, failed: 0 } });
+});

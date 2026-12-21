@@ -329,7 +329,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
     // locally opening a different exact key for replacement.
     await expect(page.locator('[data-key-id="member-key"]')).toHaveCount(1);
     await expect(page.locator('[data-key-detail]:visible')).not.toHaveAttribute('data-key-detail','member-key');
-    await page.locator('[data-member-key-close]:visible').click();
+    await page.locator('tr[data-key-id] a[data-member-key-toggle][aria-expanded=true]').first().click();
     await expect(page.locator('[data-member-key-row]:not([hidden])')).toHaveCount(0);
     await ready(page);
     await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();

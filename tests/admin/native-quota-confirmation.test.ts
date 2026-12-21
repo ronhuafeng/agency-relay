@@ -8,7 +8,7 @@ it("retains a native quota commit acknowledgement through a following read failu
   // The commit itself reads the defaults. Reads of them fail from the committed batch's audit rows on.
   let failure: ReadFailure | undefined;
   const fixture = makeFixture({ beforeRun: sql => {
-    if (!failure && sql.startsWith("INSERT INTO operator_mutation_audit")) failure = fixture.db.failReads("organization_surface_credit_defaults");
+    if (!failure && sql.includes("INSERT INTO control_changes")) failure = fixture.db.failReads("organization_surface_credit_defaults");
   } });
   seedDashboardAdmin(fixture);
   const cookie = `__Host-agency-console=${await consoleCookie(fixture, "operator@example.com")}`;
@@ -37,6 +37,6 @@ it("retains a native quota commit acknowledgement through a following read failu
   expect(fresh.status).toBe(200);
   const page = new JSDOM(await fresh.text()).window.document;
   expect(page.querySelector<HTMLInputElement>('[data-quota-default="codex"] input[name="codex"]')?.value).toBe("129");
-  const audits = await fixture.env.DB.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action = 'credit_default.set' AND result = 'ok'").first<{ count: number }>();
+  const audits = await fixture.env.DB.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action = 'credit_default.set' AND result = 'ok'").first<{ count: number }>();
   expect(audits?.count).toBe(3);
 });

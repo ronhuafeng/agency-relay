@@ -135,7 +135,7 @@ describe("credential invalidation handler SQL authority", () => {
     expect(sender.socket.messages).toEqual([]);
     expect(observer.socket.messages).toEqual([]);
     expect(f.db.sqlite.prepare("SELECT id,status FROM credentials").all()).toEqual([{ id: "protected-credential", status: "reauth_required" }]);
-    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({ count: 0 });
+    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes").get()).toEqual({ count: 0 });
     expect(f.providerFetch.mock.calls.length).toBe(0);
     expect(f.authority.idFromName.mock.calls.length + f.authority.get.mock.calls.length).toBe(0);
   });

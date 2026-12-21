@@ -1,4 +1,4 @@
-import { operatorAuditStatement } from "../auth/audit";
+import { changeStatement } from "../auth/changes";
 import type { Actor } from "../auth/actor";
 import { sharedCredentialSql } from "../auth/credential-policy";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "../auth/actor";
@@ -223,10 +223,9 @@ export async function saveDailyUsageSettings(
         AND ${sharedCredentialSql("chatgpt")} AND ${currentAdminSql()}`)
       .bind(JSON.stringify(policy), credentialId, currentRevision, credential.upstream_account_id,
         validated?.resetsAt ?? null, validated?.seconds ?? null, validated?.usedBps ?? null, ...authority),
-    operatorAuditStatement(env, actor, {
+    changeStatement(env, actor, {
       action: "credential.chatgpt_daily_usage",
-      targetType: "credential",
-      targetId: credentialId,
+      subjects: [["credential", credentialId]],
       meta: { action, revision: currentRevision + 1, enabled: policy.enabled }
     }, at, { whenChanged: 1 })
   ]);

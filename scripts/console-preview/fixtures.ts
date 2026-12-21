@@ -133,10 +133,38 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
       request.run(`preview-request-${String(index).padStart(2,"0")}`,`preview-correlation-${index}`,owner,`${owner}-key`,scenario === "long" && index % 3 === 1 ? "preview-alternate" : "preview-codex",failed ? "error" : "ok",failed ? null : 200,failed ? "provider_upstream_transport_error" : null,failed ? null : 350 + index * 80,tokens,at,tokens === null ? null : tokens * 50000);
       db.sqlite.prepare("UPDATE api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)").run(at,`${owner}-key`,at);
     }
+    seedLedgers(db.sqlite, now);
     db.sqlite.prepare(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at)
       VALUES ('member',?,'grok.responses','grok-4.6',3,3,800,2,5944000,2,?)`).run(stamp.slice(0,10),stamp);
   }
   const cookies = new Map<string, string>();
   for (const id of ["admin", "member"]) cookies.set(id, `${CONSOLE_COOKIE}=${await createConsoleSession(env, { id, email: `${id}@example.test`, sessionEpoch: 0 }, now)}`);
   return { env, cookies, close: () => db.close() };
+}
+
+/**
+ * The change, denial and test ledgers as a working day leaves them: the shared Grok connection
+ * needed reauthorization an hour ago and keys bound to it were refused since; one member ran out
+ * of Codex allowance; an administrator changed an allowance and granted xAI access yesterday.
+ * Synthetic identifiers only; no traffic, token or request body.
+ */
+function seedLedgers(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Date): void {
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+  const day = now.toISOString().slice(0, 10);
+  sqlite.prepare("UPDATE credentials SET status='reauth_required', updated_at=? WHERE id='preview-xai'").run(ago(68));
+  sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('person-01','preview-xai',?)").run(ago(19 * 60));
+  sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('person-01-key','surface:xai','preview-xai',?,?)`).run(ago(3000), ago(3000));
+  const change = sqlite.prepare(`INSERT INTO control_changes (id,at,actor_kind,actor_email,actor_user_id,actor_role,action,result,meta,subjects) VALUES (?,?,?,?,?,?,?,'ok',?,?)`);
+  const admin = ["console", "admin@example.test", "admin", "admin"] as const;
+  change.run("chg_preview_grant", ago(19 * 60), ...admin, "xai_access.grant", JSON.stringify({ credential_id: "preview-xai", granted: true }), JSON.stringify([["user", "person-01"], ["credential", "preview-xai"]]));
+  change.run("chg_preview_key", ago(21 * 60), "console", "member@example.test", "member", "user", "key.replace.create", "{}", JSON.stringify([["api_key", "member-key"], ["user", "member"]]));
+  change.run("chg_preview_credit", ago(113), ...admin, "credit_policy.set", JSON.stringify({ user_id: "person-02", surface_grant: "surface:grok", monthly_allowance: 50 }), JSON.stringify([["user", "person-02"]]));
+  change.run("chg_preview_reauth", ago(68), "system", null, null, null, "credential.reauth_required", JSON.stringify({ capability_source: "grok" }), JSON.stringify([["credential", "preview-xai"]]));
+  const denial = sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at) VALUES (?,?,?,?,?,?,?,?,?)`);
+  denial.run(day, "person-01-key", "person-01", "surface:xai", "preview-xai", "reauth_required", 23, ago(67), ago(4));
+  denial.run(day, "member-key", "member", "surface:codex", "", "surface_credit_exhausted", 41, ago(176), ago(6));
+  const probe = sqlite.prepare(`INSERT INTO probes (id,actor,operation,upstream,connection,generation,revision,egress,colo,started,finished,status,outcome) VALUES (?, 'admin', ?, ?, ?, '', '1', ?, 'SJC', ?, ?, ?, ?)`);
+  probe.run("probe-preview-codex", "L2", "chatgpt", "preview-codex", "proxy", ago(1), ago(1), 200, "success");
+  probe.run("probe-preview-xai", "L2", "grok_cli", "preview-xai", "direct", ago(66), ago(66), 401, "denied");
+  probe.run("probe-preview-origin", "L1", "xai", "", "proxy", ago(40 * 60), ago(40 * 60), 200, "reached");
 }

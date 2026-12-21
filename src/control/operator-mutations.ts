@@ -33,7 +33,7 @@ import {
 import { getApiKeyById, getUser } from "../auth/access-store";
 import { createCredential as insertCredential, getCredential, requireCredential, type CredentialRow } from "../auth/credentials";
 import { type CapabilitySource } from "../auth/credential-policy";
-import { operatorAuditStatement, type OperatorAuditEntry } from "../auth/audit";
+import { changeStatement, type ChangeEntry } from "../auth/changes";
 import { HttpError, keyNotActive, keyNotFound, userNotFound } from "../errors";
 import { normalizeGrokImport, parseGrokSessionArtifact } from "../grok/session-import";
 import type { AppDependencies } from "../types";
@@ -60,8 +60,8 @@ export interface OperatorMutationContext {
 const DEFAULT_IMPORTED_TOKEN_TTL_MS = 60 * 60 * 1000;
 
 /** An unconditional audit row, written after the operation it records. */
-async function audit(ctx: OperatorMutationContext, entry: OperatorAuditEntry): Promise<void> {
-  await operatorAuditStatement(ctx.env, ctx.actor, entry, nowIso(ctx.now)).run();
+async function audit(ctx: OperatorMutationContext, entry: ChangeEntry): Promise<void> {
+  await changeStatement(ctx.env, ctx.actor, entry, nowIso(ctx.now)).run();
 }
 
 export async function issueApiKey(
@@ -220,8 +220,7 @@ export async function createCredential(
   const credential = await insertCredential(ctx.env, source, input, ctx.now);
   await audit(ctx, {
     action: `credential.${source}_create`,
-    targetType: "credential",
-    targetId: credential.id,
+    subjects: [["credential", credential.id]],
     meta: { label: credential.label }
   });
   return credential;
@@ -240,8 +239,7 @@ export async function beginCredentialOAuth(
   }, ctx.now);
   await audit(ctx, {
     action: `credential.${source}_oauth_start`,
-    targetType: "credential",
-    targetId: credentialId,
+    subjects: [["credential", credentialId]],
     meta: { session_id: pending.id, redirect_uri: pending.redirect_uri }
   });
   return {
@@ -278,8 +276,7 @@ export async function completeCredentialOAuth(
   const credential = await requireCredential(ctx.env, source, credentialId);
   await audit(ctx, {
     action: "credential.chatgpt_oauth_complete",
-    targetType: "credential",
-    targetId: credentialId,
+    subjects: [["credential", credentialId]],
     meta: {
       refresh_available: Boolean(token.refresh_token),
       expires_at: credential.expires_at,
@@ -365,8 +362,7 @@ async function importChatGptCredential(
   const credential = await requireCredential(ctx.env, "chatgpt", credentialId);
   await audit(ctx, {
     action: "credential.chatgpt_import",
-    targetType: "credential",
-    targetId: credentialId,
+    subjects: [["credential", credentialId]],
     meta: {
       import_source: importSource,
       refresh_available: Boolean(token.refresh_token),
@@ -445,8 +441,7 @@ async function storeGrokMaterial(
   }));
   await audit(ctx, {
     action,
-    targetType: "credential",
-    targetId: credentialId,
+    subjects: [["credential", credentialId]],
     meta: {
       refresh_available: Boolean(material.refresh_token),
       import_source: importSource,
@@ -468,8 +463,7 @@ export async function refreshCredential(
   const credential = (await getCredential(ctx.env, source, credentialId)) ?? before;
   await audit(ctx, {
     action: `credential.${source}_refresh`,
-    targetType: "credential",
-    targetId: credentialId,
+    subjects: [["credential", credentialId]],
     meta: { refresh_available: refreshed.refresh_available }
   });
   return {

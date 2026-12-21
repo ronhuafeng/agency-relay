@@ -2,7 +2,7 @@ import { generateId, nowIso } from "../crypto";
 import { HttpError } from "../errors";
 import { d1ChangeCount } from "../records";
 import { getUser } from "./access-store";
-import { operatorAuditStatement } from "./audit";
+import { changeStatement } from "./changes";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
 import { CREDIT_SURFACE_GRANTS } from "./credits";
 import type { UserRow } from "./types";
@@ -28,7 +28,7 @@ function handleServiceNameError(error: unknown): never {
 }
 
 function audit(env: Env, actor: Actor, id: string, action: string, meta: Record<string, unknown>, at: string, changes: number): D1PreparedStatement {
-  return operatorAuditStatement(env, actor, { action, targetType: "user", targetId: id, meta }, at, { whenChanged: changes });
+  return changeStatement(env, actor, { action, subjects: [["user", id]], meta }, at, { whenChanged: changes });
 }
 async function rejected(env: Env, actor: Actor): Promise<never> {
   await assertCurrentAdmin(env, actor);

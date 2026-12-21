@@ -59,25 +59,15 @@ describe("admin pages, credentials, and audit", () => {
     expect(styles?.split(/\s+/).sort()).toEqual(["'self'", "'unsafe-inline'"]);
     const body = await response.text();
     const document = new JSDOM(body).window.document;
-    const workspace = [...document.querySelectorAll('[data-nav-group="workspace"] a')].map(link => new URL(link.getAttribute('href') ?? '', 'https://admin.example.test').searchParams.get('view'));
-    expect(workspace).toEqual(['people', 'setup']);
-    expect([...document.querySelectorAll('[data-nav-group="observation"] a')].map(link => link.textContent)).toEqual(['组织概览']);
-    expect(document.querySelector('[data-nav-group="analysis"] a[href*="view=credit-policy"]')?.textContent).toBe('额度政策');
-    expect(document.querySelector('[data-nav-group="investigation"] a[href*="view=requests"]')?.textContent).toBe('请求记录');
-    expect(document.querySelector('[data-nav-group="investigation"] a[href*="view=control-audit"]')?.textContent).toBe('管理记录');
+    const views = (group: string) => [...document.querySelectorAll(`[data-nav-group="${group}"] a`)].map(link => new URL(link.getAttribute("href") ?? "", "https://admin.example.test").searchParams.get("view"));
+    expect(views("inbox")).toEqual(["inbox"]);
+    expect(views("accounts")).toEqual(["people"]);
+    expect(views("upstream")).toEqual(["credentials", "catalog", "runtime"]);
+    expect(views("records")).toEqual(["timeline", "requests", "usage"]);
+    expect(document.querySelector('[data-nav-group="inbox"] [data-slot=sidebar-group-label]')).toBeNull();
     expect(body).toContain('data-dashboard-nav="grouped"');
-    expect(body).toContain('data-nav-group="analysis"');
-    expect(body).toContain('data-dashboard-view="overview"');
-    expect(body).toContain("组织概览");
-    expect(body).toContain("用量");
-    expect(body).toContain("路由");
-    expect(body).toContain("账号");
-    expect(body).toContain("成员与服务");
-    expect(body).toContain("客户端配置");
-    expect(body).toContain("请求记录");
-    expect(body).toContain("data-home-summary");
-    expect(body).toContain("brand-mark");
-    expect(body).toContain('href="/admin?view=usage');
+    expect(body).toContain('data-dashboard-view="inbox"');
+    expect(document.querySelector('a[aria-current="page"]')?.getAttribute("href")).toBe("/admin?view=inbox&range=7d");
     expect((body.match(/data-dashboard-link/g) ?? []).length).toBeGreaterThanOrEqual(6);
   });
 
@@ -208,18 +198,17 @@ describe("admin pages, credentials, and audit", () => {
     expect(createdBody.scopes).toEqual(["surface:codex", "surface:grok"]);
     expect(createdRow.status).toBe("active");
 
-    const auditCreate = fixture.db.operatorMutationAudit.find((row) => row.action === "key.create");
+    const auditCreate = fixture.db.controlChanges.find((row) => row.action === "key.create");
     expect(auditCreate).toMatchObject({
       actor_kind: "console",
       actor_email: "operator@example.com",
-      target_type: "api_key",
-      target_id: createdBody.id,
+      subjects: expect.arrayContaining([`api_key:${createdBody.id}`, `user:${user.user.id}`]),
       result: "ok"
     });
     const createMeta = JSON.parse(String(auditCreate?.meta ?? "{}")) as Record<string, unknown>;
     expect(createMeta.key_prefix).toBe(createdBody.key_prefix);
     expect(JSON.stringify(createMeta)).not.toContain(createdBody.token);
-    expect(JSON.stringify(fixture.db.operatorMutationAudit)).not.toContain("admin-secret");
+    expect(JSON.stringify(fixture.db.controlChanges)).not.toContain("admin-secret");
 
     const unconfirmedReplace = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/replace`, new URLSearchParams());
     expect(unconfirmedReplace.status).toBe(400);
@@ -250,9 +239,9 @@ describe("admin pages, credentials, and audit", () => {
       }), fixture.env, fixture.ctx, fixture.deps);
       expect(models.status).toBe(200);
     }
-    const replaceAudit = fixture.db.operatorMutationAudit.find((row) => row.action === "key.replace.create");
+    const replaceAudit = fixture.db.controlChanges.find((row) => row.action === "key.replace.create");
     expect(replaceAudit).toMatchObject({
-      target_id: replacementBody.replacement.id,
+      subjects: expect.arrayContaining([`api_key:${replacementBody.replacement.id}`]),
       result: "ok"
     });
     const replaceMeta = JSON.parse(String(replaceAudit?.meta ?? "{}")) as Record<string, unknown>;
@@ -271,14 +260,14 @@ describe("admin pages, credentials, and audit", () => {
     expect(fixture.db.apiKeys.get(replacementBody.replacement.id)?.status).toBe("active");
     const revokedAt = fixture.db.apiKeys.get(createdBody.id)?.revoked_at;
     expect(revokedAt).toBeTruthy();
-    expect(fixture.db.operatorMutationAudit.filter((row) => row.action === "key.revoke")).toHaveLength(1);
+    expect(fixture.db.controlChanges.filter((row) => row.action === "key.revoke")).toHaveLength(1);
 
     // A repeated revocation reports the same outcome without a second mutation or audit row.
     const again = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${createdBody.id}/revoke`, new URLSearchParams({ confirm: "1" }));
     expect(again.status).toBe(200);
     expect(await again.text()).toContain('data-dashboard-mutation="key_revoked"');
     expect(fixture.db.apiKeys.get(createdBody.id)).toMatchObject({ status: "revoked", revoked_at: revokedAt });
-    expect(fixture.db.operatorMutationAudit.filter((row) => row.action === "key.revoke")).toHaveLength(1);
+    expect(fixture.db.controlChanges.filter((row) => row.action === "key.revoke")).toHaveLength(1);
 
     const keysPage = await admin(fixture, `https://admin.example.test/admin?view=people&person=${user.user.id}`, { method: "GET" });
     expect(keysPage.status).toBe(200);
@@ -334,7 +323,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({ error: { code: "invalid_expires_at_utc" } });
     expect(fixture.db.apiKeys.size).toBe(0);
-    expect(fixture.db.operatorMutationAudit.some(row => row.action === "key.create")).toBe(false);
+    expect(fixture.db.controlChanges.some(row => row.action === "key.create")).toBe(false);
   });
 
   it("renders three one-time client setup files without persisting the plaintext key", async () => {
@@ -427,7 +416,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(new JSDOM(html).window.document.querySelector('[data-mutation-flash="user_created"]')?.textContent).toContain("alex+work@example.com");
     expect(html).toContain(`data-dashboard-url="/admin?view=people&amp;person=${created.id}"`);
     expect(fixture.db.apiKeys.size).toBe(0);
-    expect(fixture.db.operatorMutationAudit).toContainEqual(expect.objectContaining({ action: "user.create", target_id: created.id, actor_kind: "console" }));
+    expect(fixture.db.controlChanges).toContainEqual(expect.objectContaining({ action: "user.create", subjects: [`user:${created.id}`], actor_kind: "console" }));
     expect(html).not.toContain('data-one-time-key="true"');
     expect(html).not.toContain('action="/admin/ui/keys"');
     for (const client of ["codex", "grok", "xai"]) expect(html).toContain(`data-access-client="${client}" data-access-state="none"`);
@@ -463,7 +452,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(duplicate.status).toBe(409);
     const html = await duplicate.text();
     expect(new JSDOM(html).window.document.querySelector('[role=alert][data-error-code="email_conflict"]')?.textContent).toBeTruthy();
-    expect(fixture.db.operatorMutationAudit.filter(row => row.action === "user.create")).toHaveLength(1);
+    expect(fixture.db.controlChanges.filter(row => row.action === "user.create")).toHaveLength(1);
     const crossOrigin = await adminForm(fixture, url, new URLSearchParams({ email: "untrusted@example.com" }), { Origin: "https://untrusted.example.test" });
     expect(crossOrigin.status).toBe(403);
     const denied = await handleRequest(new Request(url, { method: "POST", headers: { Authorization: "Bearer admin-secret", "Content-Type": "application/x-www-form-urlencoded" }, body: "email=untrusted@example.com" }), fixture.env, fixture.ctx, fixture.deps);
@@ -635,15 +624,15 @@ describe("admin pages, credentials, and audit", () => {
     expect(disabled.status).toBe(200);
     expect(await disabled.text()).toContain('data-dashboard-mutation="user_status"');
     expect(fixture.db.users.get(user.user.id)?.status).toBe("disabled");
-    const disableAudit = fixture.db.operatorMutationAudit.find((row) => row.action === "user.disable");
-    expect(disableAudit).toMatchObject({ target_id: user.user.id, actor_kind: "console", result: "ok" });
+    const disableAudit = fixture.db.controlChanges.find((row) => row.action === "user.disable");
+    expect(disableAudit).toMatchObject({ subjects: [`user:${user.user.id}`], actor_kind: "console", result: "ok" });
     expect(JSON.parse(String(disableAudit?.meta))).toMatchObject({ previous_status: "active", status: "disabled" });
 
     const enabled = await adminForm(fixture, `https://admin.example.test/admin/ui/users/${user.user.id}/status`, new URLSearchParams({ status: "active", confirm: "1" }));
     expect(enabled.status).toBe(200);
     expect(await enabled.text()).toContain('data-dashboard-mutation="user_status"');
     expect(fixture.db.users.get(user.user.id)?.status).toBe("active");
-    expect(fixture.db.operatorMutationAudit.some((row) => row.action === "user.enable")).toBe(true);
+    expect(fixture.db.controlChanges.some((row) => row.action === "user.enable")).toBe(true);
   });
 
   it("sets, reads, renders, and removes one user Surface Credit allowance", async () => {
@@ -701,7 +690,7 @@ describe("admin pages, credentials, and audit", () => {
       state: { source: "organization", monthly_allowance: 1000000, consumed_credits: 1 }
     });
     expect(JSON.stringify(removedBody)).not.toContain("unlimited");
-    expect(fixture.db.operatorMutationAudit.map((row) => row.action)).toEqual(expect.arrayContaining([
+    expect(fixture.db.controlChanges.map((row) => row.action)).toEqual(expect.arrayContaining([
       "credit_policy.set",
       "credit_policy.delete"
     ]));
@@ -748,7 +737,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(formHtml).toContain("auth.openai.com/oauth/authorize");
     // Guidance sits in the OAuth strip callout inside the card body (not under the title).
     expect(formHtml).toContain("credential-oauth-guide");
-    expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.chatgpt_oauth_start")).toBe(true);
+    expect(fixture.db.controlChanges.some((row) => row.action === "credential.chatgpt_oauth_start")).toBe(true);
   });
 
   it("does not complete a ChatGPT OAuth session into another credential", async () => {
@@ -821,7 +810,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(logoutHtml).toContain('data-mutation-flash="credential_disconnected"');
     expect(logoutHtml).toContain('data-token-cleanup="cleared"');
     expect(fixture.db.chatgptCredentials.get("shared_default")?.status).toBe("revoked");
-    expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.disconnect")).toBe(true);
+    expect(fixture.db.controlChanges.some((row) => row.action === "credential.disconnect")).toBe(true);
   });
 
   it("board can add an independent Grok credential", async () => {
@@ -897,7 +886,7 @@ describe("admin pages, credentials, and audit", () => {
     let failure: ReadFailure | undefined;
     const fixture = makeFixture({
       beforeRun: sql => {
-        if (sql.startsWith("INSERT INTO operator_mutation_audit")) failure ??= fixture.db.failReads("credentials");
+        if (sql.includes("INSERT INTO control_changes")) failure ??= fixture.db.failReads("credentials");
       }
     });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -1026,7 +1015,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(formHtml).toContain(">打开登录<");
     expect(formHtml).toContain('data-action="oauth-grok-complete"');
     expect(formHtml).toContain(">保存回调地址<");
-    expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.grok_oauth_start")).toBe(true);
+    expect(fixture.db.controlChanges.some((row) => row.action === "credential.grok_oauth_start")).toBe(true);
 
     // Mark the credential active then logout
     fixture.db.updateCredentialStatus(credential.id, "active", "2026-08-01T00:00:00.000Z");
@@ -1057,7 +1046,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(logoutHtml).toContain('data-mutation-flash="credential_disconnected"');
     expect(logoutHtml).toContain('data-token-cleanup="cleared"');
     expect(fixture.db.grokCredentials.get(credential.id)?.status).toBe("revoked");
-    expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credential.disconnect")).toBe(true);
+    expect(fixture.db.controlChanges.some((row) => row.action === "credential.disconnect")).toBe(true);
   });
 
   it("does not complete a Grok OAuth session into another credential", async () => {
@@ -1096,16 +1085,16 @@ describe("admin pages, credentials, and audit", () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "cli-audit@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
-    expect(fixture.db.operatorMutationAudit.some((row) =>
-      row.action === "key.create" && row.actor_kind === "admin_secret" && row.target_id === key.key.id
+    expect(fixture.db.controlChanges.some((row) =>
+      row.action === "key.create" && row.actor_kind === "admin_secret" && row.subjects.includes(`api_key:${key.key.id}`)
     )).toBe(true);
 
     const revoked = await admin(fixture, `https://api.trustedtunnel.app/admin/keys/${key.key.id}`, {
       method: "DELETE"
     });
     expect(revoked.status).toBe(200);
-    expect(fixture.db.operatorMutationAudit.some((row) =>
-      row.action === "key.revoke" && row.actor_kind === "admin_secret" && row.target_id === key.key.id
+    expect(fixture.db.controlChanges.some((row) =>
+      row.action === "key.revoke" && row.actor_kind === "admin_secret" && row.subjects.includes(`api_key:${key.key.id}`)
     )).toBe(true);
   });
 

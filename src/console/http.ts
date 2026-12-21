@@ -295,9 +295,12 @@ async function memberSubmissionReplay(env: Env, principal: ConsolePrincipal, req
   const key = await getApiKeyById(env, keyId);
   if (!key) return null;
   await assertKeyActorAuthority(env, consoleActor(principal, requestId, service?.id), service?.id ?? principal.id);
-  const audit = await env.DB.prepare(`SELECT a.meta, u.status, u.console_session_epoch, u.email FROM operator_mutation_audit AS a JOIN users AS u ON u.id = a.actor_user_id
-    WHERE target_type = 'api_key' AND target_id = ? AND actor_user_id = ?
-      AND action IN ('key.create','key.replace.create') LIMIT 1`).bind(keyId, principal.id).first<{meta: string; status: string; console_session_epoch: number; email: string}>();
+  const audit = await env.DB.prepare(`SELECT a.meta, u.status, u.console_session_epoch, u.email
+    FROM control_change_subjects AS s JOIN control_changes AS a ON a.id = s.change_id JOIN users AS u ON u.id = a.actor_user_id
+    WHERE s.subject_type = 'api_key' AND s.subject_id = ? AND a.actor_user_id = ?
+      AND a.action IN ('key.create','key.replace.create')
+      -- A replacement names the key it replaced too; only the key it created is its receipt.
+      AND json_extract(a.meta, '$.previous_key_id') IS NOT ? LIMIT 1`).bind(keyId, principal.id, keyId).first<{meta: string; status: string; console_session_epoch: number; email: string}>();
   if (audit && (audit.status !== "active" || audit.console_session_epoch !== principal.sessionEpoch || audit.email !== principal.email)) throw new HttpError(403, "Console identity changed.", "authentication_error", "console_identity_changed");
   let matched = false;
   try { matched = key.user_id === (service?.id ?? principal.id) && JSON.parse(audit?.meta ?? "null")?.member_submission_fingerprint === fingerprint; } catch { /* no trusted receipt */ }

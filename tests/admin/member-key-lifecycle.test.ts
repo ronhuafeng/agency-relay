@@ -25,7 +25,7 @@ it("does not issue a second secret on native create refresh and rejects changed 
     const again=await f.post("/me/keys",body);expect(again.status).toBe(200);const text=await again.text();expect(text.includes('data-member-result="confirmed"')).toBe(true);expect(text.includes("data-one-time-key")).toBe(false);
     const changed=await f.post("/me/keys",{...body,name:"Different"});expect(changed.status).toBe(409);expect(await changed.text()).toContain('data-error-code="key_submission_mismatch"');
     expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:1});
-    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action='key.create'").get()).toEqual({count:1});
+    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action='key.create'").get()).toEqual({count:1});
     f.db.sqlite.prepare("UPDATE users SET console_session_epoch=console_session_epoch+1 WHERE id=?").run(f.principal.id);
     const expired=await f.post("/me/keys",body);expect(expired.status).toBe(403);expect(await expired.text()).toContain('data-console-terminal-result="rejected"');
   }finally{f.db.close();}
@@ -41,7 +41,7 @@ it("renames and revokes natively with exact GET return, retaining known already-
     // The repeat is an idempotent no-op: it succeeds, and the single audit row below proves nothing changed again.
     const again=await f.post(`/me/keys/${row.id}/revoke`,{});expect(again.status).toBe(200);
     expect(new JSDOM(await again.text()).window.document.querySelector('[data-member-result]')?.getAttribute('data-member-result')).toBe('confirmed');
-    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action='key.revoke'").get()).toEqual({count:1});
+    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action='key.revoke'").get()).toEqual({count:1});
   }finally{f.db.close();}
 });
 it("renews an expired raw-active key without reviving it, then deduplicates replacement replay",async()=>{

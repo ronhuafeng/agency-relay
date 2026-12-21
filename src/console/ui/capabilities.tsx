@@ -17,7 +17,7 @@ export function CapabilityComparison({ model }: { readonly model: { view: Surfac
             </article>
           ))}
         </div>
-        <p className="caption">以下是历史样例，不能证明当前连接可用。实际权限取决于密钥、上游账号和模型。已实测表示测试账号完成过所述任务。未验证表示已有路由，尚未确认任务成功。探索中表示订阅能否使用此接口仍未知。横线表示中继尚未接入。</p>
+        <p className="caption">以下是历史样例，不能证明当前连接可用。实际权限取决于密钥、上游账号和模型。已实测表示测试账号完成过所述任务。未实测表示已有路由，尚未确认任务成功。探索中表示订阅能否使用此接口仍未知。横线表示中继尚未接入。</p>
         <div className="surface-capability-table-wrap">
           <Table className="surface-capability-table" aria-label="服务能力比较">
             <TableHeader>

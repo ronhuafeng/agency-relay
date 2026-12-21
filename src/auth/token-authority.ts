@@ -12,6 +12,7 @@ import type { TokenCiphertext } from "../crypto";
 import type { CapabilitySource } from "./credential-policy";
 import { tokenResultFromThrown, type TokenResult } from "./token-result";
 import { notifyCredentialChange } from "./credential-notifications";
+import { systemChangeStatement } from "./changes";
 
 /** The storage key of a shared credential's encrypted record. */
 const RECORD_KEY = "credential";
@@ -181,6 +182,7 @@ export class TokenAuthority extends DurableObject<Env> {
       const code = error instanceof HttpError ? error.code : undefined;
       const permanent = code !== undefined && provider.permanentFailures.has(code);
       const marked = permanent && await this.commitReauth(snapshot);
+      if (!permanent) await recordRefreshFailure(this.env, record, code ?? "unclassified", this.deps.now()).catch(() => undefined);
       console.error(JSON.stringify({
         event: "credential_refresh_failed",
         capability_source: record.capability_source,
@@ -200,7 +202,7 @@ export class TokenAuthority extends DurableObject<Env> {
     if (!await this.storeIfCurrent(generation, ciphertext)) return false;
     let projected = false;
     try {
-      projected = await projectCredential(this.env, refreshed, this.deps.now(), true);
+      projected = await projectCredential(this.env, refreshed, this.deps.now(), true, true);
     } catch {
       console.error(JSON.stringify({
         event: "credential_projection_failed", capability_source: refreshed.capability_source, credential_id: refreshed.credential_id
@@ -331,8 +333,8 @@ function assertUsable(record: CredentialTokenRecord): void {
  * value the record lacks clears its column. A retiring row keeps its status. With
  * `ifConnected`, a disconnected row is authoritative and is not rewritten.
  */
-async function projectCredential(env: Env, record: CredentialTokenRecord, now: Date, ifConnected: boolean): Promise<boolean> {
-  const result = await env.DB.prepare(
+async function projectCredential(env: Env, record: CredentialTokenRecord, now: Date, ifConnected: boolean, refreshed = false): Promise<boolean> {
+  const update = env.DB.prepare(
     `UPDATE credentials SET status = CASE WHEN status = 'retiring' THEN status ELSE ? END,
        upstream_email = ?, upstream_account_id = ?, expires_at = ?, last_refresh_at = ?, updated_at = ?
      WHERE id = ? AND ${sharedCredentialSql(record.capability_source)}${ifConnected ? ` AND ${CREDENTIAL_CONNECTED_SQL}` : ""}`
@@ -344,16 +346,49 @@ async function projectCredential(env: Env, record: CredentialTokenRecord, now: D
     record.last_refresh_at ?? null,
     nowIso(now),
     record.credential_id
-  ).run();
+  );
+  if (!refreshed) return d1ChangeCount(await update.run()) > 0;
+  // A refresh that succeeds after a recorded failure closes it, in the same commit.
+  const [result] = await env.DB.batch([update, refreshEvent(env, record, "credential.refresh_recovered", {}, now, "credential.refresh_failed")]);
   return d1ChangeCount(result) > 0;
 }
 
+/**
+ * A connection's refresh state is the latest of its refresh events: a failure is recorded once
+ * until the next success, and a success only closes a recorded failure. `after` is the event the
+ * latest one must be (or, for a failure, must not be) for this one to be recorded.
+ */
+function refreshEvent(env: Env, record: CredentialTokenRecord, action: "credential.refresh_failed" | "credential.refresh_recovered",
+  meta: Record<string, string>, now: Date, latest: string): D1PreparedStatement {
+  const condition = action === "credential.refresh_failed" ? "IS NOT" : "IS";
+  return systemChangeStatement(env, {
+    action, subjects: [["credential", record.credential_id]], meta: { capability_source: record.capability_source, ...meta }
+  }, nowIso(now), { whenChanged: action === "credential.refresh_recovered" ? "any" : undefined, onlyIf: {
+    sql: `(SELECT c.action FROM control_change_subjects s JOIN control_changes c ON c.id = s.change_id
+      WHERE s.subject_type = 'credential' AND s.subject_id = ? AND c.action IN ('credential.refresh_failed', 'credential.refresh_recovered')
+      ORDER BY s.at DESC, c.rowid DESC LIMIT 1) ${condition} ?`,
+    values: [record.credential_id, latest]
+  } });
+}
+
+async function recordRefreshFailure(env: Env, record: CredentialTokenRecord, failure: string, now: Date): Promise<void> {
+  await refreshEvent(env, record, "credential.refresh_failed", { failure_code: failure }, now, "credential.refresh_failed").run();
+}
+
+/** Marks a connected credential for reauthorization; the transition, not a repeat, is an event. */
 async function markReauthRequired(env: Env, record: CredentialTokenRecord, now: Date): Promise<boolean> {
-  const result = await env.DB.prepare(
-    `UPDATE credentials SET status = CASE WHEN status = 'retiring' THEN status ELSE 'reauth_required' END, updated_at = ?
-     WHERE id = ? AND ${sharedCredentialSql(record.capability_source)} AND ${CREDENTIAL_CONNECTED_SQL}`
-  ).bind(nowIso(now), record.credential_id).run();
-  return d1ChangeCount(result) > 0;
+  const where = `id = ? AND ${sharedCredentialSql(record.capability_source)} AND ${CREDENTIAL_CONNECTED_SQL}`;
+  const at = nowIso(now);
+  const results = await env.DB.batch([
+    env.DB.prepare(`UPDATE credentials SET status = 'reauth_required', updated_at = ?
+      WHERE ${where} AND status NOT IN ('reauth_required', 'retiring')`).bind(at, record.credential_id),
+    systemChangeStatement(env, {
+      action: "credential.reauth_required", subjects: [["credential", record.credential_id]],
+      meta: { capability_source: record.capability_source }
+    }, at, { whenChanged: 1 }),
+    env.DB.prepare(`UPDATE credentials SET updated_at = ? WHERE ${where}`).bind(at, record.credential_id)
+  ]);
+  return d1ChangeCount(results[2]) > 0;
 }
 
 async function readCredentialStatus(env: Env, record: CredentialTokenRecord): Promise<string | null> {

@@ -85,7 +85,7 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     expect(cleanup).not.toHaveBeenCalled();
     expect(f.sql.prepare("SELECT id, user_id FROM api_keys").all()).toEqual([{id:own.id,user_id:"a"}]);
     expect(f.sql.prepare("SELECT api_key_id,credential_id FROM api_key_surface_credentials").all()).toEqual([{api_key_id:own.id,credential_id:"plan_a"}]);
-    expect(f.sql.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual([{action:"key.create"},
+    expect(f.sql.prepare("SELECT action FROM control_changes").all()).toEqual([{action:"key.create"},
       {action:"credential.chatgpt_pause"},{action:"credential.chatgpt_resume"}]);
   });
 
@@ -140,6 +140,6 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     expect(armed).toBe(false);
     expect(f.sql.prepare("SELECT id FROM api_keys").all()).toEqual(previous?[{id:previous.id}]:[]);
     expect(f.sql.prepare("SELECT api_key_id FROM api_key_surface_credentials").all()).toEqual(previous?[{api_key_id:previous.id}]:[]);
-    expect(f.sql.prepare("SELECT action FROM operator_mutation_audit").all()).toEqual(previous?[{action:"key.create"}]:[]);
+    expect(f.sql.prepare("SELECT action FROM control_changes").all()).toEqual(previous?[{action:"key.create"}]:[]);
   });
 });

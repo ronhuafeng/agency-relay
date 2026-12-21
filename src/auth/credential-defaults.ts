@@ -3,7 +3,7 @@ import { nowIso } from "../crypto";
 import { ADMINISTRATIVE_TERMINAL_SQL, CREDENTIAL_CONNECTED_SQL, sharedCredentialSql, credentialUsableAs, surfaceSource, usableCredentialSql } from "./credential-policy";
 import type { CapabilitySource } from "./credential-policy";
 import { d1ChangeCount } from "../records";
-import { operatorAuditStatement, type OperatorAuditGate } from "./audit";
+import { changeStatement, credentialDefaultPolicy, type ChangeGate, type Subject } from "./changes";
 import type { Actor } from "./actor";
 import { readTokenResult } from "./token-result";
 import { tokenAuthority } from "./token-authority-stub";
@@ -82,7 +82,7 @@ export async function commitCredentialDefault(
          updated_at = excluded.updated_at`,
     bindings: [input.surface_grant, at, at, input.credential_id],
     action: "credential_default.set",
-    targetId: input.surface_grant,
+    subjects: [["policy", credentialDefaultPolicy(input.surface_grant)], ["credential", input.credential_id]],
     meta: {
       surface_grant: input.surface_grant,
       credential_id: input.credential_id
@@ -119,10 +119,10 @@ export async function previewCredentialRetirement(env: Env, source: CapabilitySo
     liveBindings(env, credentialId), readDefaultRows(env), compatibleReplacements(env, source, credentialId),
     credential.status === "revoked" ? env.DB.prepare(`
       SELECT CASE WHEN action IN ('credential.cleanup','credential.cleanup_retry') THEN json_extract(meta,'$.token_cleanup') END AS outcome
-      FROM operator_mutation_audit
-      WHERE target_type = 'credential' AND target_id = ? AND action IN ('credential.disconnect','credential.force_disconnect','credential.cleanup','credential.cleanup_retry')
+      FROM control_change_subjects s JOIN control_changes c ON c.id = s.change_id
+      WHERE s.subject_type = 'credential' AND s.subject_id = ? AND action IN ('credential.disconnect','credential.force_disconnect','credential.cleanup','credential.cleanup_retry')
         AND CASE WHEN json_valid(meta) THEN json_extract(meta,'$.capability_source') END = ?
-      ORDER BY at DESC, rowid DESC LIMIT 1
+      ORDER BY c.at DESC, c.rowid DESC LIMIT 1
     `).bind(credentialId, source).first<{outcome: string | null}>() : null
   ]);
   const defaults = defaultRows
@@ -185,6 +185,11 @@ export async function migrateCredentialBindings(
   const selectedValues = [input.replacement_credential_id, input.credential_id, ...currentAdminBindings(env, actor),
     JSON.stringify(input.key_ids), input.credential_id, JSON.stringify(input.default_surfaces), input.credential_id];
   const meta = {capability_source: input.capability_source, replacement_credential_id: input.replacement_credential_id};
+  const pair: Subject[] = [["credential", input.credential_id], ["credential", input.replacement_credential_id]];
+  // A move names both connections and every key or service default it moved.
+  const moved = (ids: readonly string[], idColumn: "api_key_id" | "surface_grant"): Subject[] => [
+    ...pair, ...ids.map(id => idColumn === "api_key_id" ? ["api_key", id] as const : ["policy", credentialDefaultPolicy(id)] as const)
+  ];
   const statements: D1PreparedStatement[] = [];
   const queueMove = (
     targetTable: "api_key_surface_credentials" | "organization_surface_credential_defaults",
@@ -200,13 +205,13 @@ export async function migrateCredentialBindings(
       WHERE credential_id = ? AND ${idColumn} IN (SELECT value FROM json_each(?))
         AND ${first ? "EXISTS (SELECT 1 FROM selection)" : "changes() = 1"}`)
       .bind(...(first ? selectedValues : []), input.replacement_credential_id, at, input.credential_id, JSON.stringify(ids)));
-    statements.push(auditStatement(env, actor, {action, targetId: input.credential_id, meta}, at, {whenChanged: "any", recordChanged: true}));
+    statements.push(auditStatement(env, actor, {action, subjects: moved(ids, idColumn), meta}, at, {whenChanged: "any", recordChanged: true}));
     return index;
   };
   const bindingsIndex = queueMove("api_key_surface_credentials", "api_key_id", input.key_ids, "credential.migrate_bindings");
   const defaultsIndex = queueMove("organization_surface_credential_defaults", "surface_grant", input.default_surfaces, "credential.migrate_defaults");
   statements.push(env.DB.prepare(`${statusSql(input.capability_source, "retiring")} AND changes() = 1`).bind(at, input.credential_id));
-  statements.push(auditStatement(env, actor, {action: "credential.retire", targetId: input.credential_id, meta}, at, {whenChanged: "any"}));
+  statements.push(auditStatement(env, actor, {action: "credential.retire", subjects: pair, meta}, at, {whenChanged: "any"}));
   const results = await env.DB.batch(statements).catch(error => { throw mapXaiBindingError(error); });
   const migratedBindings = bindingsIndex === null ? 0 : d1ChangeCount(results[bindingsIndex]);
   const migratedDefaults = defaultsIndex === null ? 0 : d1ChangeCount(results[defaultsIndex]);
@@ -242,7 +247,7 @@ export async function disconnectCredential(
     statement: (authority) => `${statusSql(input.capability_source, "revoked")} ${bindingGuard} AND ${authority}`,
     bindings: [at, input.credential_id, ...(input.force ? [] : [input.credential_id])],
     action: input.force ? "credential.force_disconnect" : "credential.disconnect",
-    targetId: input.credential_id,
+    subjects: [["credential", input.credential_id]],
     meta: {
       capability_source: input.capability_source,
       live_bindings: live.length,
@@ -379,7 +384,7 @@ async function liveBindings(env: Env, credentialId: string): Promise<RetirementP
 async function audited(
   env: Env,
   actor: Actor,
-  input: { statement: (authority: string) => string; bindings: unknown[]; action: string; targetId: string; meta: Record<string, string | number | boolean | null> },
+  input: { statement: (authority: string) => string; bindings: unknown[]; action: string; subjects: readonly Subject[]; meta: Record<string, string | number | boolean | null> },
   at: string
 ): Promise<boolean> {
   const results = await env.DB.batch([
@@ -394,12 +399,12 @@ async function audited(
 function auditStatement(
   env: Env,
   actor: Actor,
-  input: { action: string; targetId: string; meta: Record<string, string | number | boolean | null>; result?: "ok" | "error" },
+  input: { action: string; subjects: readonly Subject[]; meta: Record<string, string | number | boolean | null>; result?: "ok" | "error" },
   at: string,
-  gate?: OperatorAuditGate
+  gate?: ChangeGate
 ): D1PreparedStatement {
-  return operatorAuditStatement(env, actor, {
-    action: input.action, targetType: "credential", targetId: input.targetId, meta: input.meta, result: input.result
+  return changeStatement(env, actor, {
+    action: input.action, subjects: input.subjects, meta: input.meta, result: input.result
   }, at, gate);
 }
 
@@ -414,7 +419,7 @@ async function recordCredentialCleanup(
     cleared = false;
   }
   const token_cleanup = cleared ? "cleared" as const : "failed" as const;
-  await auditStatement(env, actor, { action, targetId: input.credential_id,
+  await auditStatement(env, actor, { action, subjects: [["credential", input.credential_id]],
     result: cleared ? "ok" : "error", meta: { capability_source: input.capability_source, token_cleanup } }, at).run();
   return { completion: cleared ? "complete" as const : "partial" as const, token_cleanup };
 }

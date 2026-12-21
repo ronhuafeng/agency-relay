@@ -1,6 +1,6 @@
 import { sharedCredentialSql } from "./credential-policy";
 import { d1ChangeCount } from "../records";
-import { operatorAuditStatement } from "./audit";
+import { changeStatement } from "./changes";
 import type { Actor } from "./actor";
 import { nowIso } from "../crypto";
 import { HttpError, credentialNotFound } from "../errors";
@@ -25,10 +25,9 @@ export async function commitCredentialAdmission(
     env.DB.prepare(`UPDATE credentials SET admission_state = ?
       WHERE id = ? AND ${sharedCredentialSql("chatgpt")} AND ${currentAdminSql()}`)
       .bind(admissionState, credentialId, ...authority),
-    operatorAuditStatement(env, actor, {
+    changeStatement(env, actor, {
       action: admissionState === "paused" ? "credential.chatgpt_pause" : "credential.chatgpt_resume",
-      targetType: "credential",
-      targetId: credentialId,
+      subjects: [["credential", credentialId]],
       meta: { admission_state: admissionState }
     }, at, { whenChanged: 1 }),
     env.DB.prepare(`SELECT ${CREDENTIAL_COLUMNS} FROM credentials

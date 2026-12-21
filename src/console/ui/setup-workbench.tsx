@@ -117,7 +117,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     setMode(next);
   };
   const content = <>
-    {activeFile ? <SetupFileTargetView key={activeFile.client} file={activeFile} enhanced={enhanced} showTemplate={false}/> : <div className="setup-choose"><h2>请选择客户端。</h2><p className="caption">选择后可查看文件位置和配置模板。只下载模板时，无需填写密钥。</p></div>}
+    {activeFile ? <SetupFileTargetView key={activeFile.client} file={activeFile} enhanced={enhanced} showTemplate={false}/> : <div className="setup-choose"><h2>选择要配置的客户端</h2><p className="caption">选择后可查看文件位置和配置模板。只下载模板时，无需填写密钥。</p></div>}
     {key ? <div className="setup-mode-choices" role="group" aria-label="配置方式"><Button asChild variant={mode === "selected" ? "secondary" : "outline"}><a role="button" onKeyDown={event=>{if(event.key === " "){event.preventDefault();event.currentTarget.click();}}} href={key.selectedHref} aria-pressed={mode === "selected"} onClick={event=>{event.preventDefault();chooseMode("selected");}}>{key.replacement ? "更换密钥" : "所选密钥"}</a></Button><Button asChild variant={mode === "held" ? "secondary" : "outline"}><a role="button" onKeyDown={event=>{if(event.key === " "){event.preventDefault();event.currentTarget.click();}}} href={key.heldHref} aria-pressed={mode === "held"} onClick={event=>{event.preventDefault();chooseMode("held");}}>已有密钥</a></Button></div> : null}
     {key ? <div className="setup-selected-action" hidden={mode !== "selected"}>
       {key.replacementBlocker && <p className="caption" data-issuance-blocker={key.replacementBlocker.reason}>{key.replacementBlocker.message} <TaskLink href={key.replacementBlocker.href}>{key.replacementBlocker.action}</TaskLink></p>}

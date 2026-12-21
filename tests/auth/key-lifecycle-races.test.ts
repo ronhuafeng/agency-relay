@@ -30,7 +30,7 @@ it("confirms a committed rename when concurrent key use advances last_used_at", 
     const result = await renameMemberKey(env, actor, "owner", "source", "After", now).then(() => "confirmed", error => error.code as string);
     expect(result).toBe("confirmed");
     expect(db.sqlite.prepare("SELECT name,last_used_at,key_hash,family_id FROM api_keys WHERE id = 'source'").get()).toEqual({ name: "After", last_used_at: now.toISOString(), key_hash: "synthetic-hash", family_id: "family:source" });
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action = 'key.rename'").get()).toEqual({ count: 1 });
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action = 'key.rename'").get()).toEqual({ count: 1 });
   } finally { db.close(); }
 });
 
@@ -48,7 +48,7 @@ it("rejects a replacement whose source is revoked after the read and before comm
     const result = await replaceMemberKey(env, actor, "owner", "source", null, now).then(() => "issued", error => error.code as string);
     expect(result).toBe("key_not_active");
     expect(db.sqlite.prepare("SELECT id,status FROM api_keys").all()).toEqual([{ id: "source", status: "revoked" }]);
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action = 'key.replace.create'").get()).toEqual({ count: 0 });
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action = 'key.replace.create'").get()).toEqual({ count: 0 });
   } finally { db.close(); }
 });
 
@@ -60,7 +60,7 @@ it("does not add a success-change audit or claim a new revoke for a stale alread
     await revokeKey(env, actor, before, now);
     const again = await revokeKey(env, actor, before, now);
     expect(again.already_revoked).toBe(true);
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE action = 'key.revoke'").get()).toEqual({ count: 1 });
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action = 'key.revoke'").get()).toEqual({ count: 1 });
   } finally { db.close(); }
 });
 
@@ -93,7 +93,7 @@ it.each([false,true])("fences a valid member issuance across an epoch transition
     const member={...actor,actorKind: "console" as const,userId:"owner",email:"owner@example.com",role:"user" as const,sessionEpoch:0};
     const outcome=await replaceMemberKey(env,member,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(outcome).toBe(drift?"console_identity_changed":"issued");expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:drift?1:2});
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({count:drift?0:1});
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes").get()).toEqual({count:drift?0:1});
   }finally{db.close();}
 });
 
@@ -107,7 +107,7 @@ for (const operation of ["rename", "revoke", "replace"] as const) {
       const before=(await getApiKeyById(env,"source"))!;drift=true;
       const outcome=await (operation==="rename"?renameMemberKey(env,manager,"owner","source","After",now):operation==="revoke"?revokeKey(env,manager,before,now):replaceMemberKey(env,manager,"owner","source",null,now)).then(()=>"changed",error=>error.code as string);
       expect(outcome).toBe("console_identity_changed");expect(db.sqlite.prepare("SELECT id,name,status FROM api_keys").all()).toEqual([{id:"source",name:"Before",status:"active"}]);
-      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({count:0});
+      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes").get()).toEqual({count:0});
     }finally{db.close();}
   });
 }
@@ -122,7 +122,7 @@ it.each([
   try{seed(db);insert=true;const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(insert).toBe(false);expect(outcome).toBe(expected);
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:expected==="issued"?3:2});
-    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit").get()).toEqual({count:expected==="issued"?1:0});
+    expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes").get()).toEqual({count:expected==="issued"?1:0});
   }finally{db.close();}
 });
 it("does not reject capacity after unrelated name and last-use changes",async()=>{

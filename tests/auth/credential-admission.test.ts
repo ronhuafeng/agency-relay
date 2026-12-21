@@ -1,3 +1,4 @@
+import { SUBJECT_LIST } from "../support/changes";
 import type { Actor } from "../../src/auth/actor";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -59,7 +60,7 @@ describe("ChatGPT credential admission", () => {
     expect(f.tokenReads).toEqual([]);
     expect(audits(f.db.sqlite)).toEqual(["paused", "paused", "enabled", "enabled"].map(state => ({
       action: state === "paused" ? "credential.chatgpt_pause" : "credential.chatgpt_resume",
-      target_type: "credential", target_id: "account_a", actor_user_id: "admin", actor_role: "admin",
+      subjects: "credential:account_a", actor_user_id: "admin", actor_role: "admin",
       result: "ok", meta: JSON.stringify({ admission_state: state })
     })));
   });
@@ -82,7 +83,7 @@ describe("ChatGPT credential admission", () => {
     const f = fixture();
     await expect(commitCredentialAdmission(f.env, ACTOR, "missing", "paused", NOW))
       .rejects.toMatchObject({ status: 404, code: "credential_not_found" });
-    f.db.sqlite.exec(`CREATE TRIGGER reject_admission_audit BEFORE INSERT ON operator_mutation_audit
+    f.db.sqlite.exec(`CREATE TRIGGER reject_admission_audit BEFORE INSERT ON control_changes
       WHEN NEW.action='credential.chatgpt_pause' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;`);
     await expect(commitCredentialAdmission(f.env, ACTOR, "account_a", "paused", NOW)).rejects.toThrow("synthetic audit failure");
     expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: "enabled", status: "active" });
@@ -124,9 +125,9 @@ describe("ChatGPT credential admission", () => {
       expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: state });
     }
     expect(audits(f.db.sqlite)).toEqual([
-      { action: "credential.chatgpt_pause", target_type: "credential", target_id: "account_a", actor_user_id: null,
+      { action: "credential.chatgpt_pause", subjects: "credential:account_a", actor_user_id: null,
         actor_role: null, result: "ok", meta: JSON.stringify({ admission_state: "paused" }) },
-      { action: "credential.chatgpt_resume", target_type: "credential", target_id: "account_a", actor_user_id: "admin",
+      { action: "credential.chatgpt_resume", subjects: "credential:account_a", actor_user_id: "admin",
         actor_role: "admin", result: "ok", meta: JSON.stringify({ admission_state: "enabled" }) }
     ]);
     expect(f.tokenReads).toEqual([]);
@@ -575,12 +576,12 @@ describe("ChatGPT daily subscription usage", () => {
     expect(await readDailyUsageSettings(env, saved, NOW)).toMatchObject({ limit: { percent: 0, source: "weekday" }, revision: 1 });
     await expect(saveDailyUsageSettings(env, usage, ACTOR, "account_a", schedule, clock))
       .rejects.toMatchObject({ code: "daily_usage_settings_changed" });
-    db.sqlite.exec(`CREATE TRIGGER reject_daily_usage_audit BEFORE INSERT ON operator_mutation_audit
+    db.sqlite.exec(`CREATE TRIGGER reject_daily_usage_audit BEFORE INSERT ON control_changes
       WHEN NEW.action='credential.chatgpt_daily_usage' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;`);
     await expect(saveDailyUsageSettings(env, usage, ACTOR, "account_a", { ...schedule, revision: "1", enabled: "0" }, clock))
       .rejects.toThrow("synthetic audit failure");
     expect(await getCredential(env, "chatgpt", "account_a")).toEqual(saved);
-    expect(audits(db.sqlite)).toMatchObject([{ target_id: "account_a", action: "credential.chatgpt_daily_usage" }]);
+    expect(audits(db.sqlite)).toMatchObject([{ subjects: "credential:account_a", action: "credential.chatgpt_daily_usage" }]);
   });
 });
 
@@ -645,8 +646,8 @@ function preserved(sqlite: DatabaseSync) {
   ].map(table => [table, sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
 }
 function audits(sqlite: DatabaseSync) {
-  return sqlite.prepare(`SELECT action,target_type,target_id,actor_user_id,actor_role,result,meta
-    FROM operator_mutation_audit ORDER BY rowid`).all();
+  return sqlite.prepare(`SELECT action,${SUBJECT_LIST},actor_user_id,actor_role,result,meta
+    FROM control_changes ORDER BY rowid`).all();
 }
 
 function tokenAuthority(env: Env) {

@@ -17,16 +17,18 @@ export interface Evidence extends Omit<Scope, "actor"> {
   outcome: string;
   status: number | null;
 }
+const iso = (ms: number) => new Date(ms).toISOString();
+
 export async function reserve(db: D1Database, s: Scope, now: number) {
   const id = crypto.randomUUID();
   const result = await db
     .prepare(
-      `INSERT INTO verification_audit
+      `INSERT INTO probes
     (id,actor,operation,upstream,connection,generation,revision,egress,colo,started)
     SELECT ?,?,?,?,?,?,?,?,?,?
-    WHERE (SELECT COUNT(*) FROM verification_audit WHERE actor=? AND started>?)<12
-    AND (SELECT COUNT(*) FROM verification_audit WHERE finished IS NULL AND started>?)<8
-    AND NOT EXISTS (SELECT 1 FROM verification_audit WHERE operation=? AND upstream=? AND connection=? AND egress=?
+    WHERE (SELECT COUNT(*) FROM probes WHERE actor=? AND started>?)<12
+    AND (SELECT COUNT(*) FROM probes WHERE finished IS NULL AND started>?)<8
+    AND NOT EXISTS (SELECT 1 FROM probes WHERE operation=? AND upstream=? AND connection=? AND egress=?
       AND finished IS NULL AND started>?)`,
     )
     .bind(
@@ -39,15 +41,15 @@ export async function reserve(db: D1Database, s: Scope, now: number) {
       s.revision,
       s.egress,
       s.colo,
-      now,
+      iso(now),
       s.actor,
-      now - 60000,
-      now - 15000,
+      iso(now - 60000),
+      iso(now - 15000),
       s.operation,
       s.upstream,
       s.connection,
       s.egress,
-      now - 15000,
+      iso(now - 15000),
     )
     .run();
   if (!result.meta.changes) throw new HttpError(429, "Probe busy", "invalid_request_error", "verification_busy");
@@ -134,8 +136,8 @@ export async function attempt(
   } finally {
     clearTimeout(timer);
     await db
-      .prepare("UPDATE verification_audit SET finished=?,status=?,outcome=? WHERE id=?")
-      .bind(now().getTime(), status, outcome, id)
+      .prepare("UPDATE probes SET finished=?,status=?,outcome=? WHERE id=?")
+      .bind(now().toISOString(), status, outcome, id)
       .run();
   }
 }

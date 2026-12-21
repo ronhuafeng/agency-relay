@@ -69,7 +69,7 @@ async function journey() {
   };
   const connections = (user: string) => f.env.DB.prepare(`SELECT credential_id, owner_user_id, upstream_account_id, vault_id, credential_generation
     FROM personal_codex_connections WHERE owner_user_id = ?`).bind(user).all().then(result => result.results);
-  const audits = () => f.env.DB.prepare("SELECT action, actor_user_id FROM operator_mutation_audit WHERE target_type = 'personal_codex_connection' ORDER BY rowid")
+  const audits = () => f.env.DB.prepare("SELECT action, actor_user_id FROM control_changes WHERE action LIKE 'personal_codex.%' ORDER BY rowid")
     .all().then(result => result.results);
   const run = (key: string) => handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", { method: "POST",
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },

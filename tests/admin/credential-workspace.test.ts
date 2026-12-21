@@ -53,7 +53,7 @@ async function fixture() {
   const bindings = () => db.sqlite.prepare("SELECT api_key_id,surface_grant,credential_id FROM api_key_surface_credentials ORDER BY api_key_id,surface_grant").all();
   const defaults = () => db.sqlite.prepare("SELECT surface_grant,credential_id FROM organization_surface_credential_defaults ORDER BY surface_grant").all();
   const status = () => db.sqlite.prepare("SELECT status FROM credentials WHERE id='old'").get();
-  const audits = () => db.sqlite.prepare("SELECT action,result,meta FROM operator_mutation_audit ORDER BY id").all();
+  const audits = () => db.sqlite.prepare("SELECT action,result,meta FROM control_changes ORDER BY rowid").all();
   return {db, env: runtime.env, request, api, bindings, defaults, status, audits, cleanup,
     failCleanup(value: boolean) { failedCleanup = value; }};
 }
@@ -294,7 +294,7 @@ async function storageFixture() {
     expect(saved).toEqual({ok: true, value: null});
   };
   const stored = (name: string) => storages.get(name)?.snapshot() ?? {};
-  const audits = () => db.sqlite.prepare("SELECT action,target_id,result,meta FROM operator_mutation_audit ORDER BY id").all();
+  const audits = () => db.sqlite.prepare("SELECT action,result,meta FROM control_changes ORDER BY rowid").all();
   return {db, api, connect, stored, audits};
 }
 

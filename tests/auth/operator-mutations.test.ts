@@ -37,7 +37,7 @@ describe("Operator Mutation contracts", () => {
       surface: "grok"
     })).rejects.toMatchObject({ status: 404, code: "user_not_found" });
 
-    expect(sqlite.prepare("SELECT count(*) AS count FROM operator_mutation_audit").get())
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes").get())
       .toEqual({ count: 0 });
   });
 
@@ -72,7 +72,7 @@ describe("Operator Mutation contracts", () => {
     expect(second.already_revoked).toBe(true);
 
     const audits = sqlite.prepare(
-      "SELECT action, result, meta FROM operator_mutation_audit ORDER BY at, rowid"
+      "SELECT action, result, meta FROM control_changes ORDER BY at, rowid"
     ).all() as Array<{ action: string; result: string; meta: string | null }>;
     expect(audits.map((row) => row.action)).toEqual([
       "user.create",

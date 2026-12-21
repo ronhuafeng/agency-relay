@@ -137,7 +137,8 @@ test.describe('delegated service management', () => {
       expect(worker.keyMetadata(id)[0]?.name).toBe('Automation key');
       expect(worker.keyMetadata(id)[0]?.status).toBe('active');expect(worker.countKeys(id)).toBe(1);
       expect(worker.requests.filter(request=>request.method==='POST'&&request.path===`${prefix}/keys/${keyId}/rename`)).toHaveLength(1);
-      await manager.getByRole('link', {name: '管理服务密钥', exact: true}).click();
+      await manager.getByRole('navigation', {name: '账号内容'}).getByRole('link', {name: '密钥', exact: true}).click();
+      await expect(manager.locator(`#keys [data-key-id="${keyId}"]`)).toBeVisible();
       await authenticate(admin,worker,'other');
       await manager.goto(prefix + '?view=keys&key=' + keyId);
       await openKeyEditor(manager,'replace');

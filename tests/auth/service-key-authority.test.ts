@@ -39,7 +39,7 @@ for (const action of ["issue", "rename", "revoke"] as const) {
       expect(outcome).toBe(drift === "none" ? "changed" : "console_identity_changed");
       expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({ count: drift === "none" && action === "issue" ? 2 : 1 });
       expect(db.sqlite.prepare("SELECT name,status FROM api_keys WHERE id = 'existing'").get()).toEqual({ name: drift === "none" && action === "rename" ? "After" : "Before", status: drift === "none" && action === "revoke" ? "revoked" : "active" });
-      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM operator_mutation_audit WHERE request_id = 'service-key-change'").get()).toEqual({ count: drift === "none" ? 1 : 0 });
+      expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE request_id = 'service-key-change'").get()).toEqual({ count: drift === "none" ? 1 : 0 });
     } finally { db.close(); }
   });
 }

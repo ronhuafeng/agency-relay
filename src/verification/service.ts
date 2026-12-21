@@ -1,3 +1,4 @@
+import { consoleActor } from "../auth/actor";
 import { fetchManualProvider } from "../proxy/adapter";
 import { findEndUserAuthByKeyId, getUser } from "../auth/access-store";
 import { assertKeyAdmits, verifyConsoleAccess } from "../auth/authenticate";
@@ -100,11 +101,14 @@ export async function verification(
       .prepare(
         `WITH ranked AS (SELECT *,ROW_NUMBER() OVER
       (PARTITION BY operation,upstream,connection,egress,generation,revision,outcome='success' ORDER BY started DESC) AS n
-      FROM verification_audit WHERE actor=? OR (?=1 AND operation IN ('L1','L2')))
+      FROM probes WHERE actor=? OR (?=1 AND operation IN ('L1','L2')))
       SELECT operation,upstream,connection,egress,generation,revision,colo,started,finished,status,outcome FROM ranked WHERE n=1 ORDER BY started DESC LIMIT 1000`,
       )
       .bind(user.id, Number(admin))
-      .all<Evidence>();
+      .all<Omit<Evidence, "started" | "finished"> & { started: string; finished: string | null }>()
+      .then(result => ({ results: result.results.map(row => ({
+        ...row, started: Date.parse(row.started), finished: row.finished === null ? null : Date.parse(row.finished)
+      })) }));
     const traffic = admin
       ? (
           await db
@@ -180,7 +184,7 @@ export async function verification(
   await check();
   if (action === "switch" || action === "restore") {
     if (typeof seq !== "number") throw forbidden();
-    await switchEgress(db, user.id, u.id, action === "restore" ? null : egress, seq, now);
+    await switchEgress(env, consoleActor(user, null), u.id, action === "restore" ? null : egress, seq, now);
     return { done: true };
   }
   const scope = {

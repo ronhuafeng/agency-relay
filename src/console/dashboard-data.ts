@@ -21,7 +21,7 @@ import { getUser } from "../auth/access-store";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import { listCredentials, type CredentialRow } from "../auth/credentials";
 import { capabilitySourceLabel, type CapabilitySource } from "../auth/credential-policy";
-import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
+import type { MediaUsageSummaryRow, UsageDailyResult, UsageSummaryRow } from "../usage/types";
 import { UPSTREAMS } from "../plans/upstreams";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { capabilityEvidenceByPlan, projectSurfaceCapabilityView } from "./capabilities";
@@ -29,7 +29,7 @@ import { productLabel } from "./client-setup";
 import { planOkEvidence } from "./plan-labels";
 import type { RouteRow } from "./ui/pages/routes";
 import { projectCredential, type AuthManagementProjection } from "./auth-management";
-import { dashboardCreditImpact, dashboardInventoryCounts, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardCredentialKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
+import { dashboardCreditImpact, dashboardPeoplePage, dashboardKeyPage, dashboardPersonKey, dashboardAccessKeys, dashboardKeyOwners, dashboardKeyBindings, dashboardCredentialKeys, type DashboardPage, type DashboardKey, type DashboardAccessKey } from "./inventory";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { isSafePublicId } from "./public-id";
 import { listCredentialDefaults, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
@@ -37,6 +37,13 @@ import { listCredentialDefaults, previewCredentialRetirement, type RetirementPre
 import {credentialUsableAs} from "../auth/credential-policy";
 import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
 import { adminHref } from "./ui/href";
+import { loadInbox, type InboxModel } from "./inbox-data";
+import { loadCatalogPage, type CatalogPageModel } from "./catalog-data";
+import { loadTimelinePage, parseSubject, type TimelinePageModel } from "./timeline-data";
+import { references } from "../verification/references";
+
+/** Each plan's operation family, named once by the upstream reference list. */
+const FAMILY = new Map(references.map(([id, label]) => [id, label]));
 
 const LEDGER_QUERY_LIMIT = 251;
 /** The client label of the surface a grant names. */
@@ -110,6 +117,8 @@ export interface AdminDashboardPageModelBase {
   nowMs: number;
   dataAsOf: string;
   mutationFlash?: DashboardMutationFlash | null;
+  /** How many attention items hold now; absent when they could not be read. */
+  attentionCount?: number;
 }
 
 type DashboardLoadModel = AdminDashboardPageModelBase & (
@@ -117,15 +126,29 @@ type DashboardLoadModel = AdminDashboardPageModelBase & (
   | { view: Exclude<DashboardViewKey, RangedDashboardView> }
 );
 
+export interface AdminDashboardInboxModel extends AdminDashboardPageModelBase {
+  view: "inbox";
+  range: DashboardRange;
+  inbox: InboxModel;
+}
+
+export interface AdminDashboardCatalogModel extends AdminDashboardPageModelBase {
+  view: "catalog";
+  catalog: CatalogPageModel;
+}
+
+export interface AdminDashboardTimelineModel extends AdminDashboardPageModelBase {
+  view: "timeline";
+  timeline: TimelinePageModel;
+}
+
 export interface AdminDashboardOverviewModel extends AdminDashboardPageModelBase {
   view: "overview";
   range: DashboardRange;
-  userCount: number;
-  keyCount: number;
   attempts: RequestAttemptStateRow[];
   requestTrend: { range: UsageTrendsModel["range"]; rows: DailyRequestObservation[] | null };
   credentials: Array<{ key: string; label: string; capability_source: CapabilitySource; projection: AuthManagementProjection }>;
-  trends: UsageTrendsModel | null;
+  usage: UsageDailyResult | null;
 }
 
 export interface AdminDashboardUsageModel extends AdminDashboardPageModelBase {
@@ -218,6 +241,9 @@ export interface AdminDashboardControlAuditModel extends AdminDashboardPageModel
 export type AdminDashboardPageModel =
   | (AdminDashboardPageModelBase & RuntimeAdminModel & {view:"runtime"})
   | (AdminDashboardPageModelBase & {view:"search"; results:Awaited<ReturnType<typeof findObjects>>})
+  | AdminDashboardInboxModel
+  | AdminDashboardCatalogModel
+  | AdminDashboardTimelineModel
   | AdminDashboardOverviewModel
   | AdminDashboardUsageModel
   | AdminDashboardRoutesModel
@@ -239,15 +265,30 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       model = {...base, view, results:await findObjects(input.env, query.q!)};
       break;
     }
+    case "inbox": {
+      model = {...base, view, inbox: await loadInbox(input.env, base.range, input.now)};
+      break;
+    }
+    case "catalog": {
+      model = {...base, view, catalog: await loadCatalogPage(input.env, query, input.now)};
+      break;
+    }
+    case "timeline": {
+      model = {...base, view, timeline: await loadTimelinePage(input.env, {role: "admin"}, {
+        subject: parseSubject(query.subject), kind: query.kind_filter as TimelinePageModel["kind"] ?? undefined,
+        window: query.window as TimelinePageModel["window"] | undefined, entry: query.entry,
+        entryHref: id => adminHref("timeline", {subject: query.subject, kind_filter: query.kind_filter, window: query.window, entry: id})
+      }, input.now)};
+      break;
+    }
     case "runtime": {
       model={...base,view,...await readRuntimeAdmin(input.env,input.identity,query.installation??null,query.section??null,query.q??"",Number(query.page??"1"),input.now)};
       break;
     }
     case "overview": {
     const trendRange = base.range.trend;
-    const [attempts, counts, credentials, daily, requestRows] = await Promise.all([
+    const [attempts, credentials, usage, requestRows] = await Promise.all([
       queryRequestAttemptState(input.env, trendRange),
-      dashboardInventoryCounts(input.env),
       listCredentials(input.env),
       queryUsageDaily(input.env, { mode: "range", from: trendRange.from, to: trendRange.to, limit: LEDGER_QUERY_LIMIT }).catch(() => null),
       queryDailyRequestObservations(input.env, trendRange).catch(() => null)
@@ -255,10 +296,9 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     model = {
       ...base,
       view,
-      ...counts,
       requestTrend: {range: trendRange, rows: requestRows},
       attempts,
-      trends: daily ? {range: trendRange, daily, scopeLabel: "组织用量", navigationUrl: base.canonicalUrl} : null,
+      usage,
       credentials: credentials.map((credential) => ({
         key: `${credential.capability_source}:${credential.id}`,
         label: credential.label,
@@ -302,6 +342,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       const planEvidence = evidence.get(plan.id);
       return {
         id: plan.id,
+        family: FAMILY.get(plan.id) ?? plan.id,
         okEvidence: planOkEvidence(plan.id),
         grant: plan.surfaceGrant,
         hostname: plan.hostname,

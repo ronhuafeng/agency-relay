@@ -11,6 +11,8 @@ import type { ConsolePrincipal } from "./principal";
 export interface EndUserAuthorization {
   /** Exact surface grant required by the resolved Execution Plan. */
   requiredSurfaceGrant: string;
+  /** Told whose key this is as soon as its secret matches, before any other check can refuse it. */
+  onIdentified?: (key: { keyId: string; userId: string }) => void;
 }
 
 const API_KEY_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
@@ -47,6 +49,7 @@ export async function authenticateEndUser(
   if (!timingSafeEqualHex(actualHash, candidate.apiKey.key_hash)) {
     throw invalidApiKey();
   }
+  authorization.onIdentified?.({ keyId: candidate.apiKey.id, userId: candidate.apiKey.user_id });
 
   const { user } = assertKeyAdmits(candidate, authorization.requiredSurfaceGrant, now);
 

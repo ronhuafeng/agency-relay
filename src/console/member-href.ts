@@ -11,7 +11,7 @@ export async function memberSubmissionKeyId(actorId: string, submissionId: strin
 export const MEMBER_SECTIONS = {
   home: { icon: "overview", label: "首页", serviceLabel: "服务概况" },
   usage: { icon: "usage", label: "使用分析", serviceLabel: "使用分析" },
-  keys: { icon: "people", label: "设置", serviceLabel: "服务设置" }
+  keys: { icon: "settings", label: "设置", serviceLabel: "服务设置" }
 } as const satisfies Record<string, { icon: IconName; label: string; serviceLabel: string }>;
 export type MemberSection = keyof typeof MEMBER_SECTIONS;
 
@@ -20,7 +20,7 @@ export const MEMBER_FIELDS = ["key", "client", "connection", "receipts", "before
 export type MemberField = typeof MEMBER_FIELDS[number];
 
 /** The personal pages, in display order: the section that contains each, its title for
- * the member and for a delegated service, the tab wording where it differs, the fields
+ * the member and for a delegated service (also its tab under Settings), the fields
  * it accepts besides `view` (and `area` outside a service scope) and its page stylesheet.
  * A personal-only page does not exist in a service scope. */
 export const MEMBER_VIEWS = {
@@ -29,9 +29,9 @@ export const MEMBER_VIEWS = {
   usage: { section: "usage", title: "我的用量", serviceTitle: "用量", fields: ["range", "q"], styles: ["usage"] },
   credits: { section: "usage", title: "我的额度", serviceTitle: "额度", fields: [] },
   setup: { section: "keys", title: "客户端配置", serviceTitle: "客户端配置", fields: ["key", "client"] },
-  credentials: { section: "keys", title: "我的订阅", tab: "个人订阅", personalOnly: true, fields: [] },
+  credentials: { section: "keys", title: "我的订阅", personalOnly: true, fields: [] },
   integrations: { section: "keys", title: "我的工具", personalOnly: true, fields: ["installation", "section", "consent"] }
-} as const satisfies Record<string, { section: MemberSection; title: string; serviceTitle?: string; tab?: string; personalOnly?: true; fields: readonly MemberField[]; styles?: readonly ["usage"] }>;
+} as const satisfies Record<string, { section: MemberSection; title: string; serviceTitle?: string; personalOnly?: true; fields: readonly MemberField[]; styles?: readonly ["usage"] }>;
 export type MemberView = keyof typeof MEMBER_VIEWS;
 
 /** The page title within the member's own space or a delegated service. */
