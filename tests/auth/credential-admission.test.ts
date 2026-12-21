@@ -661,8 +661,6 @@ function tokenAuthority(env: Env) {
     deleteAlarm: async () => undefined,
     transaction: async <T>(closure: (txn: unknown) => Promise<T>) => closure(storage)
   };
-  const authority = new TokenAuthority({
-    storage, waitUntil() {}, blockConcurrencyWhile: <T>(run: () => Promise<T>) => run()
-  } as unknown as DurableObjectState, env);
+  const authority = new TokenAuthority({ storage, waitUntil() {} } as unknown as DurableObjectState, env);
   return { authority, storage };
 }

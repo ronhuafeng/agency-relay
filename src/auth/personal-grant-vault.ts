@@ -8,8 +8,7 @@ import type { AppDependencies } from "../types";
 export interface PersonalGrantRecord {
   connection: string; vaultId: string; clientId: string; token: CredentialTokenRecord;
 }
-export const PERSONAL_GRANT_KEY = "personal_grant";
-const secretKey = PERSONAL_GRANT_KEY, pointerKey = "personal_pointer";
+const secretKey = "personal_grant", pointerKey = "personal_pointer";
 const stale = () => new HttpError(409, "Credential changed during refresh", "authentication_error", "credential_lifecycle_changed");
 const reauth = () => new HttpError(401, "Credential requires reauthorization", "authentication_error", "reauth_required");
 const CLEANUP_CHECK_MS = 24 * 60 * 60_000;

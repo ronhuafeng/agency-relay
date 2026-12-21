@@ -513,20 +513,13 @@ function makeTokenAuthorityFixture(options: {
     REQUEST_AUDIT_RETENTION_DAYS: "30",
     CREDENTIAL_EVENTS: (options.notify ? { idFromName: (name: string) => name, get: () => ({ publish: options.notify }) } : undefined) as unknown as Env["CREDENTIAL_EVENTS"],
     DB: db.binding,
-    // No object holds a record in the previous storage layout; token-record-adoption.test.ts covers one that does.
-    TOKEN_AUTHORITY: {
-      idFromName: (name: string) => name,
-      get: () => ({ handOverLegacyRecord: async () => null, releaseLegacyRecord: async () => undefined })
-    } as unknown as Env["TOKEN_AUTHORITY"]
+    TOKEN_AUTHORITY: undefined as unknown as Env["TOKEN_AUTHORITY"]
   };
 
   vi.stubGlobal("fetch", fetchMock);
   const notifications: Promise<unknown>[] = [];
   const raw = new TokenAuthority({
-    id: { equals: () => false },
-    storage,
-    waitUntil: (promise: Promise<unknown>) => { notifications.push(promise); },
-    blockConcurrencyWhile: <T>(run: () => Promise<T>) => run()
+    storage, waitUntil: (promise: Promise<unknown>) => { notifications.push(promise); }
   } as unknown as DurableObjectState, env);
   return { authority: throwingAuthority(raw), raw, storage, db, fetchMock, notifications };
 }
