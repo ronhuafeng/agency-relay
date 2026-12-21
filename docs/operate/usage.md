@@ -63,7 +63,9 @@ Visible Usage pages read their current scoped Agency Relay ledgers in the backgr
 | `media_usage_daily` | UTC day + user + Execution Plan + capability + `credential_id` | Image/video outcomes, outputs, duration, cost ticks and coverage |
 | `request_audit_daily` | UTC day + Execution Plan + status + upstream status | Retained requests of every route and their latency; maintained with `request_audit` by its insert and retention delete, so it is not a durable ledger |
 | Surface Credit usage | User + surface + UTC month | Agency Relay admission units; not provider measurement |
-| `operator_mutation_audit` | Actor + operation + target + time | Canonical control-plane changes; not a usage ledger |
+| `control_changes` | Time + actor + action + subjects | Every control change, human or system; kept forever; not a usage ledger |
+| `admission_denials` | UTC day + key + service + connection + reason | Requests refused before admission, counted per isolate and flushed within seconds, so a count is a lower bound; 30 days |
+| `probes` | Start time + operation + upstream + connection + egress | Connection and egress tests and their outcomes; 30 days |
 
 Credit reconciliation uses committed admission facts, not reconstructed charges
 from terminal audit counts or today's plan prices. [Credit operations](credits.md#fact-backed-reconciliation)
@@ -143,7 +145,7 @@ Observation follows the client-driven transparent stream. It does not retain pro
 
 The member's **My subscriptions** detail groups retained Codex Responses attempts by the physical personal connection and key used at execution time, not the key's current binding. It reads `request_audit`, not a second ledger. For every subtotal it shows how many requests supplied a provider token total; zero is valid, missing is unknown. This is **Relay-observed** traffic only, not a lifetime total, ChatGPT account balance, external usage or a forecast of remaining plan allowance. An unreported reset/allowance stays unavailable. Duplicate terminal events for one physical attempt do not add another measurement. A new HTTP attempt is a new request, not an idempotent replay merely because a client reused an ID. Existing authorized organization reporting is separate from who may spend against a personal plan.
 
-`request_audit` is bounded request metadata; durable reporting uses daily ledgers. The same scheduled cleanup deletes [credit admission facts](credits.md#fact-backed-reconciliation) no reader still needs. `video_jobs` and Files HMAC state enforce their specific lifecycle/ownership contract, not billing. Do not reuse request-retention cleanup to erase canonical member or audit history without a separately owned retention policy.
+`request_audit` is bounded request metadata; durable reporting uses daily ledgers. The same scheduled cleanup deletes [credit admission facts](credits.md#fact-backed-reconciliation) no reader still needs, and `admission_denials` and `probes` rows older than 30 days; `control_changes` is never deleted. `video_jobs` and Files HMAC state enforce their specific lifecycle/ownership contract, not billing. Do not reuse request-retention cleanup to erase canonical member or audit history without a separately owned retention policy.
 
 Schema/debug work may use read-only D1 queries. Routine humans use scoped console reporting. Required data-read failures render unavailable, not normal zero usage. Store only sanitized request IDs, counts, coverage, timestamps and verdicts in release evidence.
 

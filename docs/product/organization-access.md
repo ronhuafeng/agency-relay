@@ -87,8 +87,8 @@ enable services. Disabling affects subsequent data-plane
 authentication; it does not cancel established upstream work. Enabling restores
 only otherwise-valid keys and never revives revoked keys or old sessions. Current
 human-admin authority is checked inside service and credit mutation commits;
-browser writes also use the shared Origin guard. Actor/target metadata lives in
-`operator_mutation_audit`. Ownerless services remain administrator-managed.
+browser writes also use the shared Origin guard. Actor and subject metadata live in
+the change ledger, `control_changes`. Ownerless services remain administrator-managed.
 
 ### Explicit service delegation
 
@@ -335,7 +335,7 @@ Console responses and one-time secret responses are private and non-cacheable. N
 
 ## 8. Audit and consistency
 
-Extend the existing canonical `operator_mutation_audit` rather than building a parallel ledger. Record stable actor user ID, role snapshot, canonical email, actor kind, action, target, result, request correlation, and allowlisted non-secret change metadata. Operator identity remains distinct from a console user. Never store bearer values, key hashes, plaintext keys, callback codes, provider payloads, or secrets in audit metadata.
+Every control change, human or automatic, is one row of the canonical change ledger `control_changes`, written by `changeStatement` or `systemChangeStatement` in [changes](../../src/auth/changes.ts); there is no parallel ledger. Record stable actor user ID, role snapshot, canonical email, actor kind (`console`, `admin_secret` or `system`), action, result, request correlation, allowlisted non-secret change metadata, and every object the change touched as a subject from the closed set `user`, `api_key`, `credential`, `upstream`, `operation`, `tool`, `policy`; `control_change_subjects` indexes them so one object's history is one read. A state change the system makes on its own, such as a connection whose refresh the provider rejects turning to reauthorization required, writes its change in the same D1 batch as the state it explains. Operator identity remains distinct from a console user. Never store bearer values, key hashes, plaintext keys, callback codes, provider payloads, or secrets in audit metadata.
 
 D1-owned success mutations and success audit should commit together. Rename acknowledges the name UPDATE result independently of concurrent last-used touches. Revoke distinguishes a newly committed change from an already-revoked key; the latter adds no false change-success audit. A failed conditional write must not leave a success audit or dependent rows; zero affected rows are a rejected mutation, not a SQL exception that automatically rolls back other valid statements. Validate the actual D1 behavior with conditional writes/constraints and tests. Do not use a global Worker variable as a concurrency lock.
 

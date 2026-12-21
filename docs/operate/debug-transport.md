@@ -6,6 +6,8 @@ Use read-only, secret-safe evidence to locate the failed boundary. A denied user
 
 Distinguish console session authentication, email-to-user resolution, current role/status, API-key validity, exact grant/plan, effective allowance, stored credential binding, token refresh, provider dispatch and terminal observation. An API key does not need an interactive browser session. A current organization default does not repair an older sticky binding.
 
+A request refused before admission never reaches `request_audit`. When the presented key was identified, the refusal is counted in `admission_denials` by day, key, service, connection and reason; an unrecognised secret is never recorded. The timeline shows those counts beside the changes and connection tests of the same objects, so "why were this key's requests refused" is one read: open the timeline for the key or its connection and filter to 被拒. Counts coalesce for a few seconds per isolate before they are written and a failed write only logs `admission_denials_write_failed`, so a count is "at least N" and its absence does not prove that nothing was refused; the client's response never depends on that write.
+
 For an ordinary member, expose only their own service/key state and sanitized recovery. Internal account IDs, provider-team inventories and global logs are administrator/operator diagnostics.
 
 ## Console document reads
