@@ -193,13 +193,13 @@ export async function routeDashboardUiMutation(
 
   const createKey = url.pathname === "/admin/ui/keys";
   if (createKey) {
-    const scopes = formProductScopes(body);
+    const grants = formProductScopes(body);
     const created = await issueApiKey(operator, {
       user_id: requiredTrimmedString(body, "user_id"),
       name: typeof body.name === "string" ? body.name : "",
-      scopes,
+      grants,
       expires_at: dashboardKeyExpiry(body),
-      credential_bindings: formCredentialBindings(body, scopes)
+      credential_bindings: formCredentialBindings(body, grants)
     });
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
       kind: "key_created",

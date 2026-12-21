@@ -37,7 +37,7 @@ export async function insertBoundApiKey(
     actor: Actor;
     key_prefix: string;
     key_hash: string;
-    scopes: string[];
+    grants: string[];
     expires_at: string;
     name?: string | null;
     family_id?: string;
@@ -51,12 +51,12 @@ export async function insertBoundApiKey(
   const personalOwner = interactiveOwner(input.actor, input.user_id);
   const personal = input.personal_codex_id;
   if (personal !== undefined && (!personalOwner || input.copy_bindings_from_api_key_id
-    || !input.scopes.includes("surface:codex")
+    || !input.grants.includes("surface:codex")
     || !input.selections?.some(s => s.surface_grant === "surface:codex" && s.credential_id === personal))) {
     throw personalCodexUnavailable();
   }
   // A key's grants are its binding rows: a new key binds every grant it is issued with.
-  if (input.copy_bindings_from_api_key_id === undefined) assertCompleteCredentialSelections(input.scopes, input.selections ?? []);
+  if (input.copy_bindings_from_api_key_id === undefined) assertCompleteCredentialSelections(input.grants, input.selections ?? []);
   for (const selection of input.selections ?? []) {
     if (personal !== undefined && selection.surface_grant === "surface:codex" && selection.credential_id === personal) continue;
     await assertCredentialCompatible(
@@ -72,7 +72,7 @@ export async function insertBoundApiKey(
     key_prefix: input.key_prefix,
     key_hash: input.key_hash,
     status: "active",
-    scopes: [...input.scopes].sort(),
+    grants: [...input.grants].sort(),
     name: input.name ?? null,
     family_id: "",
     expires_at: input.expires_at,
@@ -81,7 +81,7 @@ export async function insertBoundApiKey(
     revoked_at: null
   };
   row.family_id = input.family_id || `family:${row.id}`;
-  const grants = JSON.stringify(row.scopes);
+  const grants = JSON.stringify(row.grants);
   const copySource = input.copy_bindings_from_api_key_id;
   const client = personal !== undefined || copySource ? CODEX_OAUTH.clientId : null;
   const sharedCodex = personal === undefined && !copySource
@@ -221,9 +221,9 @@ function interactiveOwner(actor: Actor, ownerId: string): string | null {
     && Number.isSafeInteger(actor.sessionEpoch) ? ownerId : null;
 }
 
-export async function assertCopiedBindingsUsable(env: Env, sourceId: string, scopes: readonly string[], actor: Actor, ownerId: string): Promise<void> {
+export async function assertCopiedBindingsUsable(env: Env, sourceId: string, grants: readonly string[], actor: Actor, ownerId: string): Promise<void> {
   const result = await env.DB.prepare(`SELECT ${copiedBindingsUsableSql()} AS allowed`)
-    .bind(...copiedBindingsValues(sourceId, JSON.stringify(scopes), interactiveOwner(actor, ownerId))).first<{allowed: number}>();
+    .bind(...copiedBindingsValues(sourceId, JSON.stringify(grants), interactiveOwner(actor, ownerId))).first<{allowed: number}>();
   if (result?.allowed !== 1) throw replacementBindingsUnavailable();
 }
 
@@ -286,7 +286,7 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sou
     if (!source || source.user_id !== row.user_id || source.status !== "active") {
       return new HttpError(409, "The source key is no longer active.", "invalid_request_error", "key_not_active");
     }
-    try { await assertCopiedBindingsUsable(env, sourceId, row.scopes, actor, row.user_id); }
+    try { await assertCopiedBindingsUsable(env, sourceId, row.grants, actor, row.user_id); }
     catch (error) { return error instanceof Error ? error : new Error("Replacement bindings unavailable"); }
   }
   const blocker = keyCapacityBlocker(await liveKeyFamilies(env, row.user_id, row.created_at), row.family_id ?? null);
@@ -296,7 +296,7 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sou
   if (blocker === "key_family_cap") {
     return new HttpError(409, "This credential already has five live key families.", "invalid_request_error", "key_family_cap");
   }
-  try { await assertIssuanceEntitlement(env, row.user_id, row.scopes, new Date(row.created_at)); }
+  try { await assertIssuanceEntitlement(env, row.user_id, row.grants, new Date(row.created_at)); }
   catch (error) { return error instanceof Error ? error : new Error("Issuance entitlement unavailable"); }
   return new HttpError(409, "Key inventory changed. Read current keys before submitting again.", "invalid_request_error", "key_inventory_changed");
 }

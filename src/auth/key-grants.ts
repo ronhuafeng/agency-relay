@@ -14,6 +14,6 @@ export function decodeKeyGrants(projection: string): string[] {
 }
 
 /** A selected row with its projected grants decoded. */
-export function withKeyGrants<T extends { scopes: string }>(row: T): Omit<T, "scopes"> & { scopes: string[] } {
-  return { ...row, scopes: decodeKeyGrants(row.scopes) };
+export function withKeyGrants<T extends { grants: string }>(row: T): Omit<T, "grants"> & { grants: string[] } {
+  return { ...row, grants: decodeKeyGrants(row.grants) };
 }

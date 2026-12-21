@@ -193,7 +193,7 @@ describe("router admission", () => {
     });
     expect(defaultKey.status).toBe(201);
     await expect(defaultKey.json()).resolves.toMatchObject({
-      key: { scopes: JSON.stringify(["surface:codex"]) }
+      key: { scopes: ["surface:codex"] }
     });
 
     const multiProfileKey = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${user.user.id}/keys`, {
@@ -213,10 +213,7 @@ describe("router admission", () => {
     expect(multiProfileKey.status).toBe(201);
     await expect(multiProfileKey.json()).resolves.toMatchObject({
       key: {
-        scopes: JSON.stringify([
-          "surface:codex",
-          "surface:grok"
-        ])
+        scopes: ["surface:codex", "surface:grok"]
       }
     });
 

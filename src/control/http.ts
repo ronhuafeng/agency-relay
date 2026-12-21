@@ -163,7 +163,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     const issued = await issueApiKey(operator, {
       user_id: decodeURIComponent(createKeyMatch[1]),
       name: typeof body.name === "string" ? body.name : "",
-      scopes: stringArrayField(body, "scopes") ?? [],
+      grants: stringArrayField(body, "scopes") ?? [],
       expires_at: nullableStringField(body, "expires_at"),
       credential_bindings: "credential_bindings" in body ? credentialBindingsField(body) : undefined
     });
@@ -174,7 +174,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
         user_id: issued.user_id,
         key_prefix: issued.key_prefix,
         status: issued.status,
-        scopes: JSON.stringify(issued.scopes),
+        scopes: issued.scopes,
         expires_at: issued.expires_at,
         last_used_at: issued.last_used_at,
         created_at: issued.created_at,

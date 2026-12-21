@@ -27,7 +27,7 @@ async function setup(db: ReturnType<typeof createTestD1>) {
   setAllowance(db,100);
   seedCredential(db,{id:"account",label:"Synthetic",at});
   await commitServiceOwner(env,operator,service.id,{owner_user_id:"owner",expected_revision:0},now);
-  const issue = (who: Actor, ownerId = service.id) => commitIssuedKey(env,who,{user_id:ownerId,name:"Build",scopes:[grant],expires_at:"2026-12-01T00:00:00.000Z",selections:[{surface_grant:grant,credential_id:"account"}],action:"key.create"},now);
+  const issue = (who: Actor, ownerId = service.id) => commitIssuedKey(env,who,{user_id:ownerId,name:"Build",grants:[grant],expires_at:"2026-12-01T00:00:00.000Z",selections:[{surface_grant:grant,credential_id:"account"}],action:"key.create"},now);
   const key = await issue(operator);
   seedCreditUsage(db,{user_id:service.id,surface_grant:grant,period_start:"2026-10-01",consumed_credits:3});
   db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at,total_tokens) VALUES ('prior','codex.responses',?,?,'ok',?,7)").run(service.id,key.id,at);

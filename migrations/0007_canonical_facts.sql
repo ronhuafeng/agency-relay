@@ -5,6 +5,8 @@
 -- user_surface_credit_usage: every positive debit writes exactly one credit_admissions row in
 --   the same batch, so the period's admission count and latest admission time are read
 --   from those rows. The counter keeps only consumed_credits, the cap it guards.
+-- operator_mutation_audit: a key issuance records the key's surface grants under
+--   `surface_grants`, the name the schema uses; earlier rows called them `scopes`.
 
 -- A CHECK needs a new api_keys table. Dropping the old one would delete the bindings that
 -- reference it by cascade, so they are set aside and put back unchanged. The rules on
@@ -99,3 +101,8 @@ BEGIN SELECT RAISE(ABORT, 'xai_access_denied'); END;
 
 ALTER TABLE user_surface_credit_usage DROP COLUMN admitted_attempts;
 ALTER TABLE user_surface_credit_usage DROP COLUMN last_seen_at;
+
+UPDATE operator_mutation_audit
+SET meta = json_set(json_remove(meta, '$.scopes'), '$.surface_grants', json_extract(meta, '$.scopes'))
+WHERE action IN ('key.create', 'key.replace.create') AND json_valid(meta)
+  AND json_type(meta, '$.scopes') IS NOT NULL;

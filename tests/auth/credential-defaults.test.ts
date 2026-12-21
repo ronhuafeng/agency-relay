@@ -314,7 +314,7 @@ describe("credential defaults and retirement", () => {
       user_id: "user_a",
       name: "Replacement",
       action: "key.replace.create",
-      scopes: ["surface:codex"],
+      grants: ["surface:codex"],
       expires_at: "2099-01-01T00:00:00.000Z",
       copy_bindings_from_api_key_id: "key_keep"
     }, NOW)).rejects.toMatchObject({ code: "replacement_bindings_unavailable" });

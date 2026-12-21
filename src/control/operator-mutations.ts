@@ -69,12 +69,12 @@ export async function issueApiKey(
   input: {
     user_id: string;
     name: string;
-    scopes: string[];
+    grants: string[];
     expires_at?: string | null;
     credential_bindings?: SurfaceCredentialSelection[];
   }
 ): Promise<IssuedApiKey> {
-  const grants = assertIssuableSurfaceGrants(input.scopes);
+  const grants = assertIssuableSurfaceGrants(input.grants);
   const name = normalizeKeyName(input.name);
   const expiresAt = resolveKeyExpiry(input.expires_at, ctx.now);
   const user = await getUser(ctx.env, input.user_id);
@@ -86,7 +86,7 @@ export async function issueApiKey(
   return commitIssuedKey(ctx.env, ctx.actor, {
     user_id: input.user_id,
     name,
-    scopes: grants,
+    grants,
     expires_at: expiresAt,
     selections,
     action: "key.create"
@@ -146,7 +146,7 @@ export async function setApiKeyCredentialBinding(
   if (key.status !== "active") {
     throw new HttpError(409, "Only an active key can be rebound", "invalid_request_error", "key_not_active");
   }
-  if (!key.scopes.includes(input.surface_grant)) {
+  if (!key.grants.includes(input.surface_grant)) {
     throw new HttpError(400, "API key does not grant this Surface", "invalid_request_error", "surface_not_granted");
   }
   return replaceApiKeySurfaceCredential(ctx.env, input, ctx.actor, ctx.now);

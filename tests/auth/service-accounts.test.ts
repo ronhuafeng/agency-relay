@@ -36,7 +36,7 @@ it("creates explicit Disabled rather than finite zero despite positive defaults 
     expect((await listSurfaceCreditStates(env, now, service.id)).map(row => [row.mode, row.monthly_allowance, row.source])).toEqual(Array(3).fill(["disabled", null, "personal"]));
     expect(db.sqlite.prepare("SELECT * FROM user_surface_credit_policies WHERE mode <> 'disabled'").all()).toEqual([]);
     await expect(consumeSurfaceCredits(env, { user_id: service.id, surface_grant: grant, credit_charge: 0, plan_id: "test", attempt_id: "attempt-disabled", key_id: "key-absent", credential_id: "credential-absent" }, now)).rejects.toMatchObject({ code: "surface_disabled" });
-    await expect(commitIssuedKey(env, actor, { user_id: service.id, name: "Blocked", scopes: [grant], expires_at: "2026-12-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "surface_not_entitled" });
+    await expect(commitIssuedKey(env, actor, { user_id: service.id, name: "Blocked", grants: [grant], expires_at: "2026-12-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "surface_not_entitled" });
     expect(db.sqlite.prepare("SELECT action, target_id FROM operator_mutation_audit ORDER BY target_id").all()).toHaveLength(2);
   } finally { db.close(); }
 });
@@ -120,14 +120,14 @@ it("concurrent issuance sees either no identity or a fully Disabled service, nev
     expect(held.inTransaction).toBe(true);
     const id = String(held.value);
     expect(db.sqlite.prepare("SELECT id FROM users WHERE id = ?").get(id)).toBeUndefined();
-    await expect(commitIssuedKey(environment(db.binding), actor, { user_id: id, name: "Concurrent", scopes: [grant], expires_at: "2027-01-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "user_not_found" });
+    await expect(commitIssuedKey(environment(db.binding), actor, { user_id: id, name: "Concurrent", grants: [grant], expires_at: "2027-01-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "user_not_found" });
     worker.release();
     // Compete for the in-flight name from a separate SQL connection.
     await expect(commitServiceAccount(environment(db.binding), actor, " BUILD AGENT ", now)).rejects.toMatchObject({code: "service_name_conflict"});
     const created = await worker.result; expect(created).toMatchObject({ ok: true, id });
     expect(db.sqlite.prepare("SELECT id FROM users WHERE account_kind = 'service'").all()).toEqual([{id}]);
     expect(db.sqlite.prepare("SELECT target_id FROM operator_mutation_audit WHERE action = 'service.create'").all()).toEqual([{target_id:id}]);
-    await expect(commitIssuedKey(environment(db.binding), actor, { user_id: id, name: "After", scopes: [grant], expires_at: "2027-01-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "surface_not_entitled" });
+    await expect(commitIssuedKey(environment(db.binding), actor, { user_id: id, name: "After", grants: [grant], expires_at: "2027-01-01T00:00:00.000Z", action: "key.create" }, now)).rejects.toMatchObject({ code: "surface_not_entitled" });
     expect(db.sqlite.prepare("SELECT * FROM api_keys").all()).toEqual([]);
     expect(db.sqlite.prepare("SELECT mode FROM user_surface_credit_policies WHERE user_id = ?").all(id)).toEqual(Array(3).fill({ mode: "disabled" }));
   } finally { await worker.stop(); db.close(); rmSync(directory, { recursive: true, force: true }); }
