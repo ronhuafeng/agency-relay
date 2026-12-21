@@ -51,7 +51,8 @@ describe("Codex account snapshot", () => {
       token()
     );
 
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // All three are in flight before any resolves: the egress policy read is the only await first.
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(transportTraceIds.size).toBe(3);
     expect([...pending.keys()].sort()).toEqual([
       "http://egress-proxy.internal/backend-api/wham/profiles/me",
