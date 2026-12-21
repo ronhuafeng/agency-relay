@@ -26,7 +26,7 @@ describe("one organization-default commit", () => {
     const db = fixture();
     seedUser(db, { id: "member", email: "member@example.test", at: "t" });
     setAllowance(db, 7, { user_id: "member", surface_grant: "surface:codex", at: "t" });
-    seedCreditUsage(db, { user_id: "member", surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 3, admitted_attempts: 3, last_seen_at: "t" });
+    seedCreditUsage(db, { user_id: "member", surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 3 });
     const policies = db.sqlite.prepare("SELECT * FROM user_surface_credit_policies").all();
     const usage = db.sqlite.prepare("SELECT * FROM user_surface_credit_usage").all();
     const result = await commitOrganizationCreditDefaults(db.env, ACTOR, CHANGES, NOW);

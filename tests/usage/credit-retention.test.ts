@@ -23,8 +23,8 @@ describe("credit history retention", () => {
       admit.run(id, period, at);
       lookup.run(id, at);
     }
-    seedCreditUsage(db, { user_id: "member", surface_grant: "surface:grok", period_start: "2026-11-01", consumed_credits: 1, admitted_attempts: 1 });
-    seedCreditUsage(db, { user_id: "member", surface_grant: "surface:grok", period_start: "2026-12-01", consumed_credits: 3, admitted_attempts: 3 });
+    seedCreditUsage(db, { user_id: "member", surface_grant: "surface:grok", period_start: "2026-11-01", consumed_credits: 1 });
+    seedCreditUsage(db, { user_id: "member", surface_grant: "surface:grok", period_start: "2026-12-01", consumed_credits: 3 });
 
     const env = { DB: db.binding } as Env;
     // A cutoff inside the current period would delete facts the period's balance needs.

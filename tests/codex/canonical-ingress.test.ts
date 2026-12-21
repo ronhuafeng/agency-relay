@@ -470,9 +470,9 @@ async function codexCredit(fixture: Fixture, userId: string): Promise<{ consumed
   const response = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${userId}/credits`, { method: "GET" });
   expect(response.status).toBe(200);
   const body = await response.json() as {
-    states: Array<{ surface_grant: string; consumed_credits: number; admitted_attempts: number }>;
+    states: Array<{ surface_grant: string; consumed_credits: number; reconciliation: { charged_admissions: number } }>;
   };
   const codex = body.states.find((state) => state.surface_grant === "surface:codex");
   expect(codex).toBeDefined();
-  return { consumed: codex!.consumed_credits, admitted: codex!.admitted_attempts };
+  return { consumed: codex!.consumed_credits, admitted: codex!.reconciliation.charged_admissions };
 }

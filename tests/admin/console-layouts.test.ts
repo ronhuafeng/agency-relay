@@ -199,7 +199,7 @@ describe('task-oriented console layouts',()=>{
     const f=fixture();
     setAllowance(f.db,0,{user_id:'member',surface_grant:'surface:codex',at});
     for(const [surface,mode] of [['grok','unlimited'],['xai','disabled']] as const) setAllowance(f.db,mode,{user_id:'member',surface_grant:`surface:${surface}`,at});
-    seedCreditUsage(f.db,{user_id:'member',surface_grant:'surface:codex',period_start:'2026-06-01',consumed_credits:7,admitted_attempts:1,last_seen_at:at});
+    seedCreditUsage(f.db,{user_id:'member',surface_grant:'surface:codex',period_start:'2026-06-01',consumed_credits:7});
     for(const view of ['credits','home']) {
       const doc=await f.open(`/admin?area=me&view=${view}`,'member');
       const table=doc.querySelector(view==='credits'?'[data-member-quota]':'[data-member-home]')!;
