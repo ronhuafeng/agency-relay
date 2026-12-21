@@ -1,6 +1,8 @@
 import type { RuntimeSection } from "../runtime-location";
 import type { ConsoleSection } from "../sections";
 import { adminLocationSearch, ADMIN_FIELDS, isRangedView, type AdminField, type AdminQuery, type DashboardViewField, type DashboardViewKey } from "../admin-location";
+import { memberLocationHref } from "../member-href";
+import { serviceDocumentId } from "../return-target";
 
 /** Organization console addresses, written by the page grammar (admin-location.ts) that
  * reads them back. Callers pass raw values; React and escapeHtml encode the href. */
@@ -21,6 +23,16 @@ export function inventoryUrl(base: string, changes: { readonly [F in AdminField]
     if (value !== null && value !== undefined) query[field] = value;
   }
   return `${url.pathname}${adminLocationSearch(url.searchParams.get("view") as DashboardViewKey, query)}${anchor ? `#${anchor}` : ""}`;
+}
+
+/** A usage page (organization, personal or a delegated service's) with its range or search
+ * changed, written by the grammar of the area the page belongs to. */
+export function usageHref(base: string, changes: { readonly range?: string | null; readonly q?: string | null }, anchor: ConsoleSection | "" = ""): string {
+  const url = new URL(base, "https://dashboard.invalid");
+  const service = serviceDocumentId(url.pathname);
+  if (service === null && url.searchParams.get("area") !== "me") return inventoryUrl(base, changes, anchor);
+  const value = (field: "range" | "q") => field in changes ? changes[field] : url.searchParams.get(field);
+  return `${memberLocationHref("usage", {range: value("range"), q: value("q")}, service === null ? undefined : decodeURIComponent(service))}${anchor ? `#${anchor}` : ""}`;
 }
 
 /** The selected credential of the credential workspace, keeping its search. */

@@ -10,8 +10,7 @@ import { usageCost } from "../../usage-cost";
 import { Button } from "../components/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../components/input-group";
 import { Download, Search } from "lucide-react";
-import { inventoryUrl } from "../href";
-import { adminHref } from "../href";
+import { adminHref, inventoryUrl, usageHref } from "../href";
 import { SECTION } from "../../sections";
 
 export interface UsagePageModel {
@@ -163,7 +162,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
           {range.from !== range.to && <> 至 <time dateTime={range.to}>{range.to}</time></>} UTC
         </div>
         {navigation && <nav className="ranges usage-period-links" aria-label={details ? "明细时间范围" : "UTC 时间范围"}>
-          {[1, 7, 30].map(size => <a key={size} href={inventoryUrl(navigation, {range: `${size}d`}, details ? "usage-details" : "")}
+          {[1, 7, 30].map(size => <a key={size} href={usageHref(navigation, {range: `${size}d`}, details ? "usage-details" : "")}
             data-dashboard-link="" aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</a>)}
         </nav>}
       </div>;
@@ -175,7 +174,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
         <div className="usage-search">
           <InputGroup>
             <InputGroupInput type="search" name="q" aria-label={model.filterPlaceholder ?? "搜索账号或模型"} placeholder={model.filterPlaceholder ?? "搜索账号或模型"} defaultValue={model.search ?? ""} maxLength={256} autoComplete="off"/>
-            <InputGroupAddon align="inline-end">{model.search ? <a className="usage-search-clear" data-dashboard-link="" href={inventoryUrl(`${url.pathname}${url.search}`, {q: null})}>清除</a> : null}<InputGroupButton type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search aria-hidden="true"/></InputGroupButton></InputGroupAddon>
+            <InputGroupAddon align="inline-end">{model.search ? <a className="usage-search-clear" data-dashboard-link="" href={usageHref(`${url.pathname}${url.search}`, {q: null})}>清除</a> : null}<InputGroupButton type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search aria-hidden="true"/></InputGroupButton></InputGroupAddon>
           </InputGroup>
         </div>
         <div className="usage-export"><Button asChild variant="ghost" size="sm"><a href={model.range.rawUsageUrl} download="usage.json" aria-label="导出数据" title="导出数据" aria-describedby="usage-export-scope"><Download className="ui-icon" aria-hidden="true"/>导出 JSON</a></Button></div>
