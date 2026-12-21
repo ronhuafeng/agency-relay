@@ -4,6 +4,7 @@ import { memberHref, memberReceiptsHref } from "../../member-href";
 import { memberKeyAction } from "../../member-routes";
 import { useMemberScope } from "../../member-scope";
 import { isSafePublicId } from "../../public-id";
+import { upstreamRejection } from "../../request-outcome";
 import { Badge } from "../components/badge";
 import { Button } from "../components/button";
 import { Input } from "../components/input";
@@ -12,7 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 
 function outcome(row: AdmissionReceipt): string {
   if (!row.terminal_confirmed) return "上游结果未知";
-  if (row.upstream_status !== null && row.upstream_status >= 400) return `上游返回 HTTP ${row.upstream_status}`;
+  const rejection = upstreamRejection(row.upstream_status);
+  if (rejection) return rejection;
   if (row.status === "error") return "请求出错，上游最终结果未知";
   if (row.upstream_status !== null && row.upstream_status >= 200 && row.upstream_status < 300) return `上游已接受（HTTP ${row.upstream_status}）`;
   if (row.status === "ok") return "已记录请求结果";

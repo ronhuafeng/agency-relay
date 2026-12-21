@@ -5,7 +5,7 @@ import { inventoryUrl } from "./ui/href";
 import { isSafePublicId } from "./public-id";
 import { parseRequestHistoryQuery, type RequestHistoryQuery } from "./request-history-query";
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
-import type { ProviderAttemptErrorCode } from "../proxy/provider-attempt";
+import { recognizedErrorCode, requestOutcomeReason, type OutcomeReasonKind } from "./request-outcome";
 
 export const REQUEST_HISTORY_PAGE_SIZE = 25;
 const plans = listExecutionPlans();
@@ -34,23 +34,6 @@ const selection = `SELECT a.id, a.request_id, a.plan_id, a.user_id,
   LEFT JOIN api_keys k ON k.id = a.key_id AND k.user_id = a.user_id
   LEFT JOIN personal_codex_connections c ON c.credential_id = a.credential_id`;
 
-/** One reason per code a Provider Attempt records; the type admits exactly the writers' codes. */
-const reasons: Readonly<Record<ProviderAttemptErrorCode, string>> = {
-  upstream_redirect_rejected: "记录了提供商重定向；Relay 不跟随重定向",
-  provider_websocket_handshake_invalid: "记录了 WebSocket 握手不符合预期",
-  provider_upstream_transport_error: "记录了提供商传输失败；未确证根因",
-  client_request_aborted: "记录了客户端取消；不推测取消前任务是否完成",
-  missing_egress_proxy_binding: "记录了出口代理绑定缺失；请求未发出",
-  missing_egress_proxy_secret: "记录了出口代理密钥缺失；请求未发出",
-  provider_response_read_failed: "记录了提供商响应读取失败",
-  provider_control_response_read_failed: "记录了提供商控制响应读取失败",
-  provider_control_response_too_large: "记录的提供商控制响应超出支持的大小",
-  xai_file_binding_failed: "记录了文件归属保存失败",
-  video_start_response_invalid: "记录的视频启动响应缺少必要元数据",
-  video_job_binding_failed: "记录了视频任务归属保存失败"
-};
-const recognizedCode = (code: string | null): code is ProviderAttemptErrorCode => code !== null && Object.hasOwn(reasons, code);
-
 export interface RequestHistoryRecord {
   id: string; href: string; at: string; requestId: string | null; plan: string | null;
   service: string; path: string | null; catalogMethod: string | null;
@@ -58,15 +41,17 @@ export interface RequestHistoryRecord {
   credentialKey: string | null; credentialId: string | null; status: "ok" | "error" | "unknown"; upstreamStatus: number | null;
   errorCode: string | null; unrecognizedError: boolean; latencyMs: number | null;
   tokens: number | null; inputTokens: number | null; cachedTokens: number | null; outputTokens: number | null; reasoningTokens: number | null; costTicks: number | null;
-  reason: string;
+  reason: string; reasonKind: OutcomeReasonKind;
 }
 
 function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
   const id = safeId(row.id) ?? "", plan = safeId(row.plan_id), userId = safeId(row.user_id), keyId = safeId(row.key_id);
   const credentialId = safeId(row.credential_id);
   const catalog = plans.find(candidate => candidate.id === plan);
-  const errorCode = recognizedCode(row.error_code) ? row.error_code : null;
-  const upstreamStatus = nonNegativeIntegerOrNull(row.upstream_status);
+  const errorCode = recognizedErrorCode(row.error_code) ? row.error_code : null;
+  const stored = nonNegativeIntegerOrNull(row.upstream_status);
+  const upstreamStatus = stored !== null && stored >= 100 && stored <= 599 ? stored : null;
+  const reason = requestOutcomeReason({status: row.status, errorCode: row.error_code, upstreamStatus});
   return {
     id, href: inventoryUrl(baseUrl, { record: id }, "request-detail"), at: row.created_at, requestId: safeId(row.request_id), plan,
     service: catalog ? planLabels(catalog.id).usageLabel : "历史服务（当前目录无标签）",
@@ -77,10 +62,10 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
       : credentialId && plan?.startsWith("grok.") ? `grok:${credentialId}` : null,
     credentialId,
     status: row.status === "ok" || row.status === "error" ? row.status : "unknown",
-    upstreamStatus: upstreamStatus !== null && upstreamStatus >= 100 && upstreamStatus <= 599 ? upstreamStatus : null,
+    upstreamStatus,
     errorCode, unrecognizedError: Boolean(row.error_code && !errorCode), latencyMs: nonNegativeIntegerOrNull(row.latency_ms),
     tokens: nonNegativeIntegerOrNull(row.total_tokens), inputTokens: nonNegativeIntegerOrNull(row.input_tokens), cachedTokens: nonNegativeIntegerOrNull(row.cached_input_tokens), outputTokens: nonNegativeIntegerOrNull(row.output_tokens), reasoningTokens: nonNegativeIntegerOrNull(row.reasoning_tokens), costTicks: nonNegativeIntegerOrNull(row.provider_cost_usd_ticks),
-    reason: errorCode ? reasons[errorCode] : row.error_code ? "错误原因未能安全识别" : row.status === "error" ? "Relay 记录为失败；具体原因未记录" : "没有记录可确认的失败原因"
+    reason: reason.text, reasonKind: reason.kind
   };
 }
 

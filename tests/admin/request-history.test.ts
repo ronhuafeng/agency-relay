@@ -227,6 +227,28 @@ describe("request history protected router and HTML", () => {
     expect(f.fetchCalls).toHaveLength(0);
   });
 
+  it("explains an uncoded failure by its recorded upstream rejection, and only by that", async () => {
+    const f = setup();
+    f.seed("rejected", { status: "error", upstream_status: 401 });
+    f.seed("coded", { status: "error", upstream_status: 502, error_code: "provider_upstream_transport_error" });
+    f.seed("accepted", { status: "error", upstream_status: 200 });
+    f.seed("unrecorded", { status: "error", upstream_status: null });
+    const outcome = async (id: string) => {
+      const doc = new JSDOM(await (await f.open(`/admin?view=requests&record=${id}`)).text()).window.document;
+      const node = doc.querySelector<HTMLElement>(`[data-request-detail="${id}"] [aria-label="处理结果"]`)!;
+      return { kind: node.dataset.outcomeReason, code: node.dataset.errorCode, text: node.querySelector("p")!.textContent! };
+    };
+    const rejected = await outcome("rejected");
+    expect(rejected).toMatchObject({ kind: "upstream-status", code: undefined });
+    expect(rejected.text).toContain("401");
+    expect(await outcome("coded")).toMatchObject({ kind: "error-code", code: "provider_upstream_transport_error" });
+    for (const id of ["accepted", "unrecorded"]) {
+      const result = await outcome(id);
+      expect(result.kind).toBe("unrecorded");
+      expect(result.text).not.toMatch(/\d/);
+    }
+  });
+
   it("distinguishes missing records, empty results, invalid input and failed reads", async () => {
     const f = setup();
     const missing = new JSDOM(await (await f.open("/admin?view=requests&record=absent")).text()).window.document;
