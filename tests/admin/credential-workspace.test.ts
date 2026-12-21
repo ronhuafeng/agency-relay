@@ -275,10 +275,7 @@ async function storageFixture() {
       if (!object) {
         const storage = new MemoryStorage();
         storages.set(name, storage);
-        object = new TokenAuthority({
-          id: {equals: (other: unknown) => other === name}, storage, waitUntil: () => undefined,
-          blockConcurrencyWhile: <T>(run: () => Promise<T>) => run()
-        } as unknown as DurableObjectState, runtime.env);
+        object = new TokenAuthority({storage, waitUntil: () => undefined} as unknown as DurableObjectState, runtime.env);
         objects.set(name, object);
       }
       return object;

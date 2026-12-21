@@ -21,7 +21,7 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
       const storage={get:(k:string)=>Promise.resolve(kv.get(k)),put:(k:string,v:unknown)=>Promise.resolve(kv.set(k,v)),
         delete:(k:string)=>Promise.resolve(kv.delete(k)),deleteAll:async()=>kv.clear(),setAlarm:async()=>{}, deleteAlarm:async()=>{},
         transaction:<T>(fn:(tx:unknown)=>T)=>fn(storage)};
-      obj=new TokenAuthority({storage,blockConcurrencyWhile:<T>(run:()=>Promise<T>)=>run()} as unknown as DurableObjectState,f.env);vaults.set(id,obj);
+      obj=new TokenAuthority({storage} as unknown as DurableObjectState,f.env);vaults.set(id,obj);
     }
     return obj;
   }}});

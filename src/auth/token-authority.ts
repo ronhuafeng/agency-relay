@@ -12,7 +12,6 @@ import type { TokenCiphertext } from "../crypto";
 import type { CapabilitySource } from "./credential-policy";
 import { tokenResultFromThrown, type TokenResult } from "./token-result";
 import { notifyCredentialChange } from "./credential-notifications";
-import { TokenRecordAdoption, type AdoptionStatus } from "./token-record-adoption";
 
 /** The storage key of a shared credential's encrypted record. */
 const RECORD_KEY = "credential";
@@ -58,7 +57,6 @@ interface Snapshot {
 export class TokenAuthority extends DurableObject<Env> {
   private readonly deps: AppDependencies;
   private readonly personalVault: PersonalGrantVault;
-  private readonly adoption: TokenRecordAdoption;
   private refreshing?: { generation: number; promise: Promise<CredentialTokenRecord> };
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -68,21 +66,17 @@ export class TokenAuthority extends DurableObject<Env> {
       now: () => new Date()
     };
     this.personalVault = new PersonalGrantVault(ctx.storage,env,this.deps);
-    this.adoption = new TokenRecordAdoption(ctx, env, RECORD_KEY);
   }
   async stagePersonalGrant(record:PersonalGrantRecord):Promise<TokenResult<null>> {
-    await this.adoption.ready();
     return this.asResult(async()=>{await this.personalVault.stage(record); return null;});
   }
   async getPersonalAccessToken(connection:string,vaultId:string,keyId:string,generation:number) {
-    await this.adoption.ready();
     return this.asResult(()=>this.personalVault.access({connection,vaultId},keyId,generation));
   }
   async discardPersonalGrant() { await this.personalVault.discard(); }
 
   async save(source: CapabilitySource, credentialId: string, input: CredentialTokenInput): Promise<TokenResult<null>> {
     return this.asResult(async () => {
-      await this.adopt(source, credentialId);
       const record = normalize({ ...input, credential_id: credentialId, capability_source: source }, this.deps.now());
       const ciphertext = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, record);
       await this.ctx.storage.transaction(async (txn) => {
@@ -98,7 +92,6 @@ export class TokenAuthority extends DurableObject<Env> {
 
   async fresh(source: CapabilitySource, credentialId: string): Promise<TokenResult<FreshAccessToken>> {
     return this.asResult(async () => {
-      await this.adopt(source, credentialId);
       const snapshot = await this.load({ source, credentialId });
       assertUsable(snapshot.record);
       return freshToken(await this.ensureFresh(snapshot));
@@ -107,7 +100,6 @@ export class TokenAuthority extends DurableObject<Env> {
 
   async refreshNow(source: CapabilitySource, credentialId: string): Promise<TokenResult<{ refresh_available: boolean }>> {
     return this.asResult(async () => {
-      await this.adopt(source, credentialId);
       const snapshot = await this.load({ source, credentialId });
       assertUsable(snapshot.record);
       const refreshed = await this.refreshShared(snapshot);
@@ -121,7 +113,6 @@ export class TokenAuthority extends DurableObject<Env> {
    * never stored a record is left untouched, so revoking it creates no storage.
    */
   async revoke(source: CapabilitySource, credentialId: string): Promise<void> {
-    await this.adopt(source, credentialId, true);
     if (await this.ctx.storage.get(RECORD_KEY) === undefined) return;
     const readable = await this.load({ source, credentialId }).then(() => true, () => false);
     const ciphertext = readable && await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, tombstone(source, credentialId));
@@ -136,7 +127,6 @@ export class TokenAuthority extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     if(await this.personalVault.alarm()) return;
-    await this.adoption.ready();
     const snapshot = await this.load().catch(() => undefined);
     if (snapshot?.record.status === "active") {
       try {
@@ -147,34 +137,6 @@ export class TokenAuthority extends DurableObject<Env> {
       return;
     }
     await this.ctx.storage.deleteAlarm();
-  }
-
-  /** Converts or pulls a record stored in the previous layout, and reports it. One release only. */
-  async adoptLegacyRecord(source?: CapabilitySource, credentialId?: string): Promise<AdoptionStatus> {
-    if (source && credentialId) await this.adopt(source, credentialId, true);
-    else await this.adoption.ready();
-    return this.adoption.status();
-  }
-
-  /** Non-secret facts about this object's storage layout. One release only. */
-  async adoptionStatus(): Promise<AdoptionStatus> {
-    return this.adoption.status();
-  }
-
-  /** Called on a `subscription:<credential id>` object by the credential's own object. One release only. */
-  async handOverLegacyRecord(): Promise<TokenCiphertext | null> {
-    return this.adoption.handOver();
-  }
-
-  /** Called on a `subscription:<credential id>` object once its record is adopted. One release only. */
-  async releaseLegacyRecord(): Promise<void> {
-    await this.adoption.release();
-  }
-
-  private async adopt(source: CapabilitySource, credentialId: string, strict = false): Promise<void> {
-    await this.adoption.ready();
-    const adopted = await this.adoption.adopt(source, credentialId, strict);
-    if (adopted) await this.scheduleRefresh(adopted);
   }
 
   private async asResult<T>(run: () => Promise<T>): Promise<TokenResult<T>> {

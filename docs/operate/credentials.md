@@ -26,7 +26,7 @@ API key + exact surface grant
 
 The plan owns the slot type; the stored binding selects one credential. Clients cannot select an origin or override a credential. [Default and sticky credentials](../product/organization-access.md#6-default-and-sticky-credentials) owns how a binding is chosen and kept.
 
-A shared credential's tokens live, encrypted, in one TokenAuthority Durable Object named by its credential ID, as one record of one shape for every provider. D1 holds only the record's non-secret projection. A personal ChatGPT grant lives in its own vault object, `personal-codex:<vault ID>`. For one release, an object also adopts a record stored in the previous layout before serving: a ChatGPT record is rewritten in place, and a Grok record moves out of its `subscription:<credential ID>` object, which then erases itself.
+A shared credential's tokens live, encrypted, in one TokenAuthority Durable Object named by its credential ID, as one record of one shape for every provider. D1 holds only the record's non-secret projection. A personal ChatGPT grant lives in its own vault object, `personal-codex:<vault ID>`.
 
 ## Runtime installations
 
