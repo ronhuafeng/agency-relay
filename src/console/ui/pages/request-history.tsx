@@ -51,7 +51,7 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
         <Fact label="账号">{row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}>{accountLabel(row)}</a> : accountLabel(row)}</Fact>
         <Fact label="密钥">{row.keyId && row.userId ? <a href={adminHref("people",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.currentKeyName ?? row.keyId}</a> : row.currentKeyName ?? "未记录"}</Fact>
         <Fact label="操作"><span className="two-line"><span>{row.operation}</span><code className="technical">{row.catalogMethod ? `${row.catalogMethod} ` : ""}{row.path ? <PathSegments path={row.path}/> : "路径未记录"}</code></span></Fact>
-        <Fact label="连接">{row.credentialKey ? <a href={adminHref("credentials",{credential:row.credentialKey},"credential-detail")}>{connection ?? row.credentialId}</a> : row.credentialId ?? "个人连接或未记录"}</Fact>
+        <Fact label="连接">{row.credentialKey ? <a href={adminHref("credentials",{credential:row.credentialKey})}>{connection ?? row.credentialId}</a> : row.credentialId ?? "个人连接或未记录"}</Fact>
         <Fact label="结果"><StateWord {...outcome} /></Fact>
         <Fact label="耗时" fact="latency" state={row.latencyMs === null ? "unrecorded" : String(row.latencyMs)}>{duration(row.latencyMs)}</Fact>
         <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>

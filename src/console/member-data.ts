@@ -57,7 +57,7 @@ export function operationCount(surface: string): number {
 export interface MemberAttentionItem extends AttentionItem { copy: AttentionCopy; action: { label: string; href: string } | null }
 
 /** The one action a member can take on an attention item in their own space. */
-function memberAction(space: MemberSpace, item: AttentionItem, personalCodex: boolean): MemberAttentionItem["action"] {
+function memberAction(space: MemberSpace, item: AttentionItem): MemberAttentionItem["action"] {
   const object = item.object;
   if (object.type === "credential") return space.service ? null : { label: "重新连接订阅", href: href(space, "credentials") };
   if (object.type === "service") return { label: item.impact.denials ? `查看这 ${formatNumber(item.impact.denials)} 次` : "查看记录", href: href(space, "timeline", { kind: "denials", window: "1d" }) };
@@ -65,7 +65,6 @@ function memberAction(space: MemberSpace, item: AttentionItem, personalCodex: bo
     if (item.condition === "expiring_in_use") return { label: "更换密钥", href: href(space, "keys", { key: object.ids[0] ?? null }) };
     return { label: "查看密钥", href: href(space, "keys") };
   }
-  if (item.reason === "surface_credit_exhausted" && personalCodex && !space.service) return { label: "连接个人订阅", href: href(space, "credentials") };
   return { label: "查看被拒", href: href(space, "timeline", { kind: "denials", window: "1d" }) };
 }
 
@@ -218,7 +217,7 @@ export async function loadMemberHome(env: Env, space: MemberSpace, now: Date, de
     space.service ? Promise.resolve([]) : listDelegatedServices(env, space.principal).catch((error: unknown) => { degraded("delegated_services", error); return null; })
   ]);
   const items = attention ? attention.items.map(item => ({ ...item, copy: attentionCopy(item, now, true) })).sort(attentionOrder)
-    .map(item => ({ ...item, action: memberAction(space, item, model.personalCodex) })) : null;
+    .map(item => ({ ...item, action: memberAction(space, item) })) : null;
   const live = model.keys.known ? new Set(model.keys.value.filter(item => keyIsLive(item.key, now.getTime())).map(item => item.key.family_id ?? item.key.id)).size : 0;
   return {
     attention: items,

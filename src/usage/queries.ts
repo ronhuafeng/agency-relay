@@ -36,6 +36,11 @@ export function requestAuditRetentionDays(raw: string): number {
   return parsed;
 }
 
+/** The request window as pages state it; an unset or invalid setting is not stated rather than guessed. */
+export function statedRetentionDays(env: Pick<Env, "REQUEST_AUDIT_RETENTION_DAYS">): number | null {
+  try { return requestAuditRetentionDays(env.REQUEST_AUDIT_RETENTION_DAYS ?? ""); } catch { return null; }
+}
+
 export async function cleanupRequestAudit(env: Env, cutoffIso: string): Promise<number> {
   const result = await env.DB.prepare("DELETE FROM request_audit WHERE created_at < ?").bind(cutoffIso).run();
   return d1ChangeCount(result);

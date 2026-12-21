@@ -82,6 +82,13 @@ describe("member console pages", () => {
     const row = (await open("/admin?area=me&view=home")).doc.querySelector('[data-surface="codex"]')!;
     expect(row.getAttribute("data-service-reason")).toBe("exhausted");
     expect([...row.querySelectorAll("a")].map(link => link.getAttribute("href"))).not.toContain("/admin?area=me&view=credentials");
+    db.sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at)
+      VALUES ('2026-06-24','mine','member','surface:codex','team-codex','surface_credit_exhausted',4,?,?)`).run(hour(9), hour(10));
+    // Neither the refusal on home nor its explanation in the records points at the subscription.
+    const home = (await open("/admin?area=me&view=home")).doc;
+    const records = (await open("/admin?area=me&view=timeline&kind=denials")).doc;
+    expect(records.querySelector('[data-denial-reason="surface_credit_exhausted"]')).not.toBeNull();
+    for (const doc of [home, records]) expect(doc.querySelector('main a[href^="/admin?area=me&view=credentials"]')).toBeNull();
   });
 
   it("reads requests of the owner only, in SQL, including cursor, record and charge", async () => {
@@ -156,6 +163,15 @@ describe("member console pages", () => {
     expect(aside.textContent).toContain("surface_credit_exhausted");
     expect(aside.textContent).toContain("至少 4 次");
     for (const hidden of ["Their laptop", "至少 9 次", "Team connection label"]) expect(html).not.toContain(hidden);
+  });
+
+  it("states the deployment's request window, not a fixed one, and nothing when it is not configured", async () => {
+    const { f, open } = fixture();
+    const caption = async () => (await open("/admin?area=me&view=timeline")).doc.querySelector('section[aria-label="记录"] .sheet-foot')!.textContent!;
+    f.env.REQUEST_AUDIT_RETENTION_DAYS = "10";
+    expect(await caption()).toContain("请求与被拒保留 10 天");
+    f.env.REQUEST_AUDIT_RETENTION_DAYS = "";
+    expect(await caption()).not.toContain("保留");
   });
 
   it("keeps a delegated service's settings to its keys and its records to its own requests", async () => {

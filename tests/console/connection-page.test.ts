@@ -83,7 +83,7 @@ describe("上游连接 list", () => {
 
     const team = row("chatgpt:team");
     expect(team.querySelector("[data-credential-status]")?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("ok");
-    expect(team.querySelector("a")?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam#credential-detail");
+    expect(team.querySelector("a")?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam");
     expect(lines(team.children[3])).toEqual(["3 把密钥", "3 个账号"]);
     expect(team.children[4]?.textContent).toContain("11:00");
     expect(team.querySelector("[data-connection-test-outcome]")?.getAttribute("data-connection-test-outcome")).toBe("success");
@@ -116,7 +116,7 @@ describe("上游连接 list", () => {
     expect(href).toBe("/admin?view=credentials#issuance-defaults");
     const list = await render("");
     expect(list.getElementById("issuance-defaults")?.querySelector('[data-default-surface="grok"] form')?.getAttribute("action")).toBe("/admin/ui/credential-defaults/grok");
-    const add = list.querySelector<HTMLAnchorElement>('a[href="/admin?view=credentials&task=add-credential#credential-detail"]');
+    const add = list.querySelector<HTMLAnchorElement>('a[href="/admin?view=credentials&task=add-credential"]');
     expect(text(add)).toBe("添加上游连接");
     const task = await render("&task=add-credential");
     expect(task.querySelector("#credential-detail form[action='/admin/ui/credentials']")).not.toBeNull();

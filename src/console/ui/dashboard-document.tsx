@@ -64,7 +64,7 @@ function SearchResults({model}:{model:Extract<AdminDashboardPageModel,{view:"sea
     {label:"账号",all:adminHref("people",{kind:"everyone",q}),
       rows:people?.map(row=>({href:adminHref("people",{person:row.id,kind:"everyone",q},"person-detail"),title:row.title,detail:row.id}))},
     {label:"上游连接",all:adminHref("credentials"),partial,
-      rows:credentials.map(row=>({href:adminHref("credentials",{credential:row.key},"credential-detail"),title:row.title,detail:capabilitySourceLabel(row.source)+(credentials.some(other=>other!==row && other.title===row.title) ? " · "+row.key.slice(-6) : "")}))},
+      rows:credentials.map(row=>({href:adminHref("credentials",{credential:row.key}),title:row.title,detail:capabilitySourceLabel(row.source)+(credentials.some(other=>other!==row && other.title===row.title) ? " · "+row.key.slice(-6) : "")}))},
     {label:"请求记录",all:requestUrl,
       rows:requests?.map(row=>({href:row.href,title:row.title,detail:row.at+" · "+({ok:"成功",error:"失败",unknown:"未知"}[row.status])}))}
   ];

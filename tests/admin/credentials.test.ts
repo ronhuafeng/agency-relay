@@ -219,7 +219,7 @@ describe("exact credential tasks", () => {
     expect(document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials");
     expect(document.querySelector('[data-action="refresh-chatgpt"] input[name="return_page"]')?.getAttribute("value")).toBe("1");
     expect(html).not.toContain('name="return_q"');
-    expect((await f.render()).html).toContain('href="/admin?view=credentials&amp;task=add-credential#credential-detail"');
+    expect((await f.render()).html).toContain('href="/admin?view=credentials&amp;task=add-credential"');
     const add = await f.render("&task=add-credential");
     expect(detail(add.html)).toContain('action="/admin/ui/credentials"');
     expect(detail(add.html)).not.toContain('name="return_');
@@ -228,7 +228,7 @@ describe("exact credential tasks", () => {
   it("keeps root-path selection links in the current document's navigation scope", async () => {
     const f = fixture();
     const { html } = await f.render("", undefined, "/");
-    expect(html).toContain('href="/?view=credentials&amp;credential=chatgpt%3Acollision#credential-detail"');
+    expect(html).toContain('href="/?view=credentials&amp;credential=chatgpt%3Acollision"');
     expect(new JSDOM(html).window.document.querySelector('#credentials-list a[href^="/admin?view=credentials"]')).toBeNull();
   });
   it("shows a complete inventory and independent default tasks without reading provider snapshots", async () => {

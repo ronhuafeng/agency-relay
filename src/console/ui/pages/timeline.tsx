@@ -46,7 +46,7 @@ export function TimelinePage({ timeline }: { readonly timeline: TimelinePageMode
         <TimelineList days={timeline.days} selectedId={selection?.id ?? null} entryHref={id => href({ entry: id })}
           empty={allChanges ? "还没有记录到变更。" : `${WINDOW_LABEL[timeline.window]}内没有记录。`} />
         <div className="sheet-foot">
-          <span className="caption">{allChanges ? "全部变更永久保留；请求、被拒和连接测试保留 30 天。" : "请求和被拒按原因与时段合并成一行；变更和连接测试逐条列出。"}</span>
+          <span className="caption">{allChanges ? `全部变更永久保留${timeline.retentionDays ? `；请求、被拒和连接测试保留 ${timeline.retentionDays} 天` : ""}。` : "请求和被拒按原因与时段合并成一行；变更和连接测试逐条列出。"}</span>
           {timeline.more || wider ? <a className="text-link" href={href({ window: wider ?? timeline.window })} data-dashboard-link="">更早的记录<Icon name="arrow" /></a> : null}
         </div>
       </section>

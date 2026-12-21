@@ -44,7 +44,7 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
   switch (object.type) {
     case "credential": {
       const name = `上游连接 · ${presentText(object.label)}（${capabilitySourceLabel(object.source)}）`;
-      const href = member ? null : credentialHref(object.source, object.id, "credential-detail");
+      const href = member ? null : credentialHref(object.source, object.id);
       const reconnect = href ? { label: "重新连接", href } : null;
       const open = href ? { label: "查看连接", href } : null;
       const systemCause = item.cause?.actorKind === "system";

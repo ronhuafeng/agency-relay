@@ -61,7 +61,7 @@ function DenialAside({ denial, now }: { readonly denial: MemberDenialDetail; rea
   const credit = denial.code === "surface_credit_exhausted";
   const resets = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
   const action = denial.code === "api_key_expired" || denial.code === "invalid_api_key" || denial.code === "scope_denied" ? { label: "密钥与客户端", href: scope.href("keys") }
-    : !scope.service && (denial.code.startsWith("personal_") || credit && denial.surface === "Codex") ? { label: credit ? "连接个人订阅" : "重新授权个人订阅", href: scope.href("credentials") } : null;
+    : !scope.service && denial.code.startsWith("personal_") ? { label: "重新授权个人订阅", href: scope.href("credentials") } : null;
   return <aside className="sheet span-4 timeline-selection" aria-labelledby="member-denial" data-denial-reason={denial.code}>
     <div className="sheet-head"><h2 id="member-denial">为什么被拒</h2></div>
     <div className="sheet-pad">
@@ -79,7 +79,7 @@ function DenialAside({ denial, now }: { readonly denial: MemberDenialDetail; rea
     <div className="sheet-head"><h3>你可以</h3></div>
     <div className="sheet-pad">
       {action ? <Button asChild><a href={action.href}>{action.label}</a></Button> : null}
-      <p className="caption">{credit ? (action ? "连接后 Codex 请求改用你自己的 ChatGPT 订阅，不计组织额度。也可以请管理员提高你的额度；提高后立即生效。" : "请管理员提高额度；提高后立即生效。")
+      <p className="caption">{credit ? "额度对这个服务的所有连接都计，个人订阅也一样。请管理员提高额度；提高后立即生效。"
         : action ? "处理后，新的请求不再因为这个原因被拒。" : "由管理员处理后自动恢复，不需要更换密钥。"}</p>
     </div>
   </aside>;
@@ -113,7 +113,7 @@ export function MemberTimelinePage({ model, location, now }: { readonly model: M
       <section className={`sheet ${denial || selection ? "span-8" : "span-12"}`} aria-label="记录">
         <TimelineList days={timeline.days} selectedId={selected} entryHref={id => href({ entry: id })} empty={`${WINDOW_LABEL[location.window]}内没有记录。`} />
         <div className="sheet-foot">
-          <span className="caption">请求与被拒保留 30 天。被拒次数按时段合并，显示为“至少”。</span>
+          <span className="caption">{timeline.retentionDays ? `请求与被拒保留 ${timeline.retentionDays} 天。` : ""}被拒次数按时段合并，显示为“至少”。</span>
           {wider ? <a className="text-link" href={href({ window: wider })}>更早的记录<Icon name="arrow" /></a> : null}
         </div>
       </section>
