@@ -27,7 +27,7 @@ Use the row that matches the changed boundary. The product-design-loop owns the 
 | Surface Credit defaults, overrides and admission | [Credit operations](operate/credits.md) |
 | Personal/admin reporting and measurement coverage | [Usage](operate/usage.md) |
 | Authorization/admission versus transport failure | [Diagnosis](operate/debug-transport.md) |
-| Recurring read-only sweeps of production signals, journeys, issue acceptance and test oracles | [Maintenance routine](operate/maintenance.md) |
+| Recurring read-only sweeps: production signals, journeys, issue acceptance, test oracles, duplicate authority and dependencies | [Maintenance routine](operate/maintenance.md) |
 | Issues, publication and dependency conventions | [GitHub tracker](agents/issue-tracker.md) |
 | Existing triage vocabulary | [Triage labels](agents/triage-labels.md) |
 | Runtime grant authority, admission limits, secret handling and security boundaries | [Security policy](../SECURITY.md) |

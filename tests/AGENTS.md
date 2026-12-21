@@ -12,6 +12,8 @@ Before changing a test, identify the consumer-visible result, the authority/obje
 
 Obtain expected results independently of the implementation being exercised. Repeating the implementation's calculation, importing its mutable default as the expected value, or asserting only that its own emitted text matches itself does not provide an independent oracle. Use discriminating counterexamples rather than freezing incidental function names, caller lists, DOM order, class counts or current layout.
 
+A negative assertion counts only if the wrong value could reach what it inspects. Plant the counterexample, or inspect something the source actually emits, in the medium where it would appear. For example, a form value appears in serialized HTML, not in `textContent`.
+
 Preserve an accepted published protocol, fixture identity or historical compatibility requirement when real clients depend on it.
 
 ## Choose the smallest sufficient proof
