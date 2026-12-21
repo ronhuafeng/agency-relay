@@ -68,12 +68,12 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
       <section className="sheet span-7" aria-labelledby="member-keys">
         <div className="sheet-head"><h2 id="member-keys">{scope.service ? "密钥" : "我的密钥"}</h2>{model.keys.known ? <span className="caption">{formatNumber(model.liveFamilies)} / {formatNumber(model.familyCap)}</span> : null}</div>
         {!model.keys.known ? <p className="sheet-pad" role="alert" data-read-state="unknown">密钥暂时无法读取。<a href={scope.href("home")}>重新读取</a></p>
-          : !model.keys.value.length ? <p className="sheet-pad">还没有有效的密钥。{model.canCreate ? "签发一把密钥后，把它配置到客户端即可使用。" : null}</p>
+          : !model.keys.value.length ? <p className="sheet-pad">还没有有效的密钥。{model.canCreate ? "创建一把密钥后，把它配置到客户端即可使用。" : null}</p>
           : <ul className="value-rows">{model.keys.value.map(key => <li key={key.id}>
             <span className="two-line"><a href={scope.href("keys", key.id)}>{key.name}</a><span className="caption">{key.caption}</span></span>
             <StateWord {...key.state} />
           </li>)}</ul>}
-        <div className="sheet-foot"><span className="caption">密钥只在签发时显示一次。</span><a className="text-link" href={scope.href("keys")}>密钥与客户端<Icon name="arrow" /></a></div>
+        <div className="sheet-foot"><span className="caption">密钥只在创建时显示一次。</span><a className="text-link" href={scope.href("keys")}>密钥与客户端<Icon name="arrow" /></a></div>
       </section>
 
       <section className="sheet span-5 member-recent" aria-labelledby="member-recent">

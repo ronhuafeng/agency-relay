@@ -37,11 +37,12 @@ test.describe("xAI connection permission on mobile", () => {
     await expect(row).toHaveAttribute("data-granted","false");
     await authenticate(context, worker, "member");
     await page.goto("/admin?area=me&view=home");
-    const service = page.locator('[data-member-home] [data-surface="xai"]');
+    const service = page.locator('[data-member-view="home"] [data-surface="xai"]');
     await expect(service).toHaveAttribute("data-service-reason", "access-denied");
-    await expect(service.locator('time[datetime="2026-06-23T12:00:00.000Z"]')).toBeVisible();
-    await expect(service.getByRole("link", {name:"配置客户端：task-keep"})).toHaveCount(0);
-    await service.getByRole("link", {name:"task-keep",exact:true}).click();
+    await page.getByRole("region", {name:"我的密钥",exact:true}).getByRole("link", {name:"task-keep",exact:true}).click();
+    // The revoked connection no longer offers a client configuration for xAI on this key.
+    await expect(page.locator('[data-key-detail="task-keep"] [data-binding-surface="xai"]')).not.toHaveAttribute("data-binding-state", "ready");
+    await expect(page.locator('[data-key-detail="task-keep"] [data-binding-surface="xai"]').getByRole("link", {name:"核对客户端配置"})).toHaveCount(0);
     await expect(page.locator('[data-key-detail="task-keep"] [data-replacement-state]')).toHaveAttribute("data-replacement-state", "permission");
     await expect(page.locator('[data-key-detail="task-keep"]').getByRole("button", {name:"撤销密钥"})).toBeEnabled();
     await authenticate(context, worker, "admin");
@@ -93,7 +94,7 @@ test.describe("native xAI grant for a service account", () => {
     await expect(row).toHaveAttribute("data-granted","true");
     await authenticate(context,worker,"member");
     await page.goto(`/me/service-accounts/${serviceId}?view=home`);
-    const service = page.locator('[data-member-home] [data-surface="xai"]');
+    const service = page.locator('[data-member-view="home"] [data-surface="xai"]');
     await expect(service).toBeVisible();
     await expect(service).toHaveAttribute("data-service-reason","disabled");
     await expect(service.locator("[data-xai-connection]")).toHaveCount(0);

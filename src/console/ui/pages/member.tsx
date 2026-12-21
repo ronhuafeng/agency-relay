@@ -147,7 +147,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
       {staleConnection && <p className="sheet-pad" role="alert">此连接已失效或无法读取。<a href={memberHref("credentials")}>重新选择个人订阅</a></p>}
       <Table className="member-keys-table" aria-labelledby="member-key-title"><TableHeader><TableRow><TableHead>名称</TableHead><TableHead>服务与连接</TableHead><TableHead>到期</TableHead><TableHead>最近使用</TableHead><TableHead>状态</TableHead><TableHead className="member-key-actions-head">操作</TableHead></TableRow></TableHeader><TableBody>
         {!selectedId && createRow}
-        {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。签发第一把密钥。" : "还没有密钥。当前不能签发，展开签发区域查看条件。"}</p></TableCell></TableRow> : model.keys.value.map(item=>{
+        {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。创建第一把密钥。" : "还没有密钥。当前不能创建，展开创建区域查看条件。"}</p></TableCell></TableRow> : model.keys.value.map(item=>{
           const days = Math.ceil((Date.parse(item.key.expires_at) - now.getTime()) / 86_400_000);
           const notes = item.key.lifecycle.state === "active" ? item.bindings.filter(binding => binding.state !== "ready").map(binding => `${label(binding.surface)} ${bindingNote[binding.state]}`) : [];
           const state = item.key.lifecycle.state !== "active" ? {tone: "no" as const, label: keyLifecycleLabel(item.key.lifecycle)} : days <= 14 ? {tone: "warn" as const, label: "将到期"} : {tone: "ok" as const, label: "有效"};
@@ -162,23 +162,23 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
         {selectedId && model.keys.known && !model.keys.value.some(item=>item.key.id===selectedId) ? <TableRow data-member-key-missing><TableCell colSpan={6}><p data-key-state="missing">没有这个密钥。<a href={memberHref("keys")}>查看密钥列表</a></p></TableCell></TableRow> : null}
         {selectedId && createRow}
       </TableBody></Table>
-      <div className="sheet-foot"><span className="caption">更换会签发一把同样设置的新密钥。重命名、更换和撤销在每把密钥的详情里。</span>
+      <div className="sheet-foot"><span className="caption">更换会创建一把同样设置的新密钥。重命名、更换和撤销在每把密钥的详情里。</span>
       {model.keys.known && model.keys.value.length > 0 ? <div className="member-bulk-actions"><Button variant="ghost" aria-label={`撤销${scope.label("全部密钥")}`} title={`撤销${scope.label("全部密钥")}`} popoverTarget="key-bulk-actions"><Icon name="revoke"/>撤销全部</Button><div id="key-bulk-actions" popover="auto" className="key-action-popover"><RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke-all",scope.prefix)} message={`撤销${scope.label("全部密钥")}？`} details="此账号的全部密钥将永久失效。其他账号的密钥仍按原状态认证。已开始的任务可能继续。" submitLabel={`撤销${scope.label("全部密钥")}`} primary/></div></div> : null}</div>
     </section>
     </div>
     <section className="sheet span-8" id="member-client-setup" tabIndex={-1} aria-labelledby="member-client-title">
       <div className="sheet-head"><h2 id="member-client-title">配置客户端</h2></div>
       <div className="sheet-pad">
-        {selected ? <p>为 <strong>{selected.key.name ?? "未命名密钥"}</strong> · <code>{selected.key.key_prefix}</code> 生成本机配置。使用签发时保存的完整密钥；生成的文件不会验证连接。<a href={memberHref("keys")}>改为通用配置</a></p>
-          : <p>选择客户端，生成本机配置文件，再填入签发时复制的密钥。要为某把密钥生成，点它那一行的配置按钮。</p>}
+        {selected ? <p>为 <strong>{selected.key.name ?? "未命名密钥"}</strong> · <code>{selected.key.key_prefix}</code> 生成本机配置。使用创建时保存的完整密钥；生成的文件不会验证连接。<a href={memberHref("keys")}>改为通用配置</a></p>
+          : <p>选择客户端，生成本机配置文件，再填入创建时复制的密钥。要为某把密钥生成，点它那一行的配置按钮。</p>}
         <SyncTask recoveryHref={view => scope.href(view)} newKeyHref={client => scope.location("keys", {client})} client={setupClient} available={available}/>
         <p className="caption">配置好后发一次请求，结果会出现在「记录」里。没有出现，说明请求没有到达 Relay。</p>
       </div>
-      <div className="sheet-foot"><span className="caption">密钥只在签发时显示一次；找不到完整密钥时，更换一把。</span><a className="text-link" href={scope.href("requests")}>{scope.service ? "查看请求" : "查看我的请求"}<Icon name="arrow"/></a></div>
+      <div className="sheet-foot"><span className="caption">密钥只在创建时显示一次；找不到完整密钥时，更换一把。</span><a className="text-link" href={scope.href("requests")}>{scope.service ? "查看请求" : "查看我的请求"}<Icon name="arrow"/></a></div>
     </section>
     <section className="sheet span-4" aria-labelledby="member-key-rules">
       <div className="sheet-head"><h2 id="member-key-rules">密钥规则</h2></div>
-      <ul className="value-rows">{["密钥内容只在签发时显示一次", "默认 90 天到期", `同时最多 ${formatNumber(KEY_FAMILY_CAP)} 把有效密钥`, "新密钥绑定到当时的默认连接"].map(rule => <li key={rule}><span>{rule}</span><Icon name="check"/></li>)}</ul>
+      <ul className="value-rows">{["密钥内容只在创建时显示一次", "默认 90 天到期", `同时最多 ${formatNumber(KEY_FAMILY_CAP)} 把有效密钥`, "新密钥绑定到当时的默认连接"].map(rule => <li key={rule}><span>{rule}</span><Icon name="check"/></li>)}</ul>
     </section>
     </div>
   </>;

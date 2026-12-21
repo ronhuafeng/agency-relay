@@ -107,9 +107,9 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
     preflight, replacementBlocker: reason && blocked ? {reason, message: blocked[0], action: blocked[1], href: blocked[2]} : undefined,
     state: key.status !== "active" ? "revoked" : expired ? "expired" : person.status !== "active" ? "paused" : "active", status: keyStateLabel(key, person, model.nowMs), files,
     verifications: files.map(file => ({client: file.client, ...verificationText(file.client, setup?.verifications ?? null, person.id, key.id)})),
-    closeHref: keyUrl, heldHref: taskUrl, selectedHref: taskUrl, manageHref: `${accountUrl}#keys`,
+    closeHref: keyUrl, manageHref: `${accountUrl}#keys`,
     newKeyHref: person.status === "active" && key.status === "active" && expired && setup?.canCreate ? adminHref("people", {person: person.id, task: "give-access"}, "give-access") : undefined,
-    replacement: canReplace ? {action: `/admin/ui/keys/${encodeURIComponent(key.id)}/replace`, returnHref: keyUrl,
+    replacement: canReplace ? {action: `/admin/ui/keys/${encodeURIComponent(key.id)}/replace`, returnHref: taskUrl.split("#")[0]!,
       confirmation: `${service ? `服务账号 ${presentText(accountName(person))}（${person.id}） · ` : ""}为 ${key.key_prefix} 更换密钥并下载配置包？这会创建一个新密钥。`,
       confirmationDetails: "原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
   }}}/></section>;

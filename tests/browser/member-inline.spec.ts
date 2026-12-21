@@ -136,23 +136,22 @@ test('a known withdrawn service owner rejection removes the old service scope wi
 });
 test.describe("first visit with tool access and no provider allowance", () => {
   test.use({runtime:true, identity:"member", viewport:{width:390,height:844}});
-  test("opens the exact permitted tool in one step and hides it from another member", async ({page,context,worker}) => {
+  test("reaches the exact permitted tool from settings and hides it from another member", async ({page,context,worker}) => {
     await page.goto("/admin?area=me&view=home");
     const main = page.getByRole("main");
     await expect(main.locator('[data-service-reason="zero"]')).toHaveCount(3);
+    await page.getByRole("navigation",{name:"成员页面"}).getByRole("link",{name:"设置",exact:true}).click();
+    await page.getByRole("navigation",{name:"设置",exact:true}).getByRole("link",{name:"工具",exact:true}).click();
     const destination = "/admin?area=me&view=integrations&installation=google-stitch";
     const tool = main.locator(`a[href="${destination}"]`);
     await expect(tool).toContainText("Google Stitch");
     await expect(tool).toBeInViewport();
-    const available=await tool.boundingBox();
-    const blocked=await main.locator('[data-member-home]').boundingBox();
-    expect(available!.y+available!.height).toBeLessThanOrEqual(blocked!.y);
     await tool.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(destination);
     await expect(main.getByRole("heading",{name:"Google Stitch",exact:true})).toBeVisible();
     await authenticate(context,worker,"other");
-    await page.goto("/admin?area=me&view=home");
+    await page.goto("/admin?area=me&view=integrations");
     await expect(main.locator(`a[href="${destination}"]`)).toHaveCount(0);
     expect((await page.goto(destination))?.status()).toBe(404);
   });

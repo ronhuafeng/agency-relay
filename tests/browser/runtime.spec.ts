@@ -414,7 +414,7 @@ for(const identity of ["admin","member"] as const)for(const script of [true,fals
     await authenticate(context,worker,identity);
     await page.goto(destination.searchParams.get("return")!);
     if(identity==="admin"){await expect(page.getByRole("region",{name:"Google Stitch 管理",exact:true})).toBeVisible();await expect(page.getByRole("textbox",{name:"服务名称",exact:true})).toHaveValue("Google Stitch");}
-    else await expect(page.getByRole("heading",{name:"我的工具",exact:true})).toBeVisible();
+    else await expect(page.getByRole("list",{name:"我的工具",exact:true})).toBeVisible();
     if(auth){
       await page.getByRole("link",{name:/Google Stitch.*管理授权/}).click();
       await expect(page.getByRole("list",{name:"已记录的客户端授权"})).toContainText("Synthetic client");

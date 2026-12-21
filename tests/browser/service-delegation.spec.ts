@@ -24,8 +24,9 @@ test.describe('delegated service management', () => {
     worker.seedUsageTrends(id);
     await page.goto('/admin?area=me&view=home');
     await page.getByRole('link', {name: `Nightly build（${id}）`, exact: true}).click();
-    await expect(page.getByRole('heading', {name: 'Nightly build · 工作台', exact: true})).toBeVisible();
-    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link', {name:'服务设置',exact:true}).click();
+    await expect(page.locator('[data-member-view="home"]')).toHaveAttribute('data-service-id', id);
+    await expect(page.getByRole('complementary', {name: '当前服务账号', exact: true})).toContainText('Nightly build');
+    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link', {name:'设置',exact:true}).click();
     await expect(page.locator('[data-key-id]')).toHaveCount(0);
     await expect(page.locator('[data-member-keys-enhanced="true"]')).toBeVisible();
     await expect(page.locator('[data-member-key-create]')).toBeVisible();
@@ -66,18 +67,19 @@ test.describe('delegated service management', () => {
     await expect(page.locator(`[data-key-detail="${replacement.id}"] [data-key-task] [data-task-success="none"]`)).toBeVisible();
     await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link', {name: /配置客户端：/}).click();
     // Client configuration lives on the service's keys page, scoped to the replacement key.
-    await expect(page).toHaveURL(prefix+'?view=keys&key='+replacement.id+'&client=codex');
+    await expect(page).toHaveURL(prefix+'?view=keys&key='+replacement.id+'&client=codex#member-client-setup');
     await expect(page.locator('[data-task-help="configuration"]')).toBeVisible();
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',id);
-    await page.goto(prefix + '?view=credits');
-    const codexQuota = page.locator('[data-member-quota] [data-surface=codex]');
-    await expect(codexQuota.locator('[data-credit-remaining] strong')).toHaveText('12');
+    // The service's own allowance, not the manager's, on the service's records.
+    await page.getByRole('navigation',{name:'成员页面'}).getByRole('link',{name:'记录',exact:true}).click();
+    await page.getByRole('navigation',{name:'记录',exact:true}).getByRole('link',{name:'用量与额度',exact:true}).click();
+    await expect(page).toHaveURL(new RegExp(`${prefix}\\?view=usage`));
+    const quota = page.locator('[data-member-quota]');
+    const codexQuota = quota.locator('[data-surface=codex]');
+    await expect(codexQuota.locator('[data-credit-remaining]')).toHaveText('12');
     await expect(codexQuota).toContainText('0 / 12');
-    const available = codexQuota.locator('[data-credit-remaining]').getByRole('progressbar');
-    await expect(available).toHaveAttribute('aria-valuenow','100');
-    await expect(available).toHaveAttribute('aria-valuetext','12 / 12 credits');
-    await expect(codexQuota.locator('time')).toHaveAttribute('datetime','2026-07-01T00:00:00.000Z');
-    await page.getByRole('link',{name:'查看用量',exact:true}).click(); await expect(page.getByRole('heading', {name: 'Nightly build · 用量', exact: true, level: 1})).toBeVisible();
+    await expect(codexQuota.getByRole('img', {name: 'Codex 本月已用 0%', exact: true})).toBeVisible();
+    await expect(quota).toContainText('2026-07-01 重置');
     await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '30 天', exact: true}).click();
     await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-05-26 至 2026-06-24 UTC');
     await expect(page).toHaveURL(prefix + '?view=usage&range=30d');
@@ -137,7 +139,7 @@ test.describe('delegated service management', () => {
       expect(worker.keyMetadata(id)[0]?.name).toBe('Automation key');
       expect(worker.keyMetadata(id)[0]?.status).toBe('active');expect(worker.countKeys(id)).toBe(1);
       expect(worker.requests.filter(request=>request.method==='POST'&&request.path===`${prefix}/keys/${keyId}/rename`)).toHaveLength(1);
-      await manager.getByRole('navigation', {name: '账号内容'}).getByRole('link', {name: '密钥', exact: true}).click();
+      await manager.goto(`/admin?view=people&person=${id}`);
       await expect(manager.locator(`#keys [data-key-id="${keyId}"]`)).toBeVisible();
       await authenticate(admin,worker,'other');
       await manager.goto(prefix + '?view=keys&key=' + keyId);
@@ -190,9 +192,9 @@ test.describe('native delegated recovery', () => {
     worker.setServiceStatus(id, 'disabled'); await page.goto(prefix + '?view=home');
     const codex = page.locator('[data-surface=codex]');
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-status','disabled');
-    await expect(codex.getByRole('link',{name:'接入 Codex CLI，创建密钥',exact:true})).toHaveCount(0);
+    await expect(codex.getByRole('link',{name:'创建密钥',exact:true})).toHaveCount(0);
     worker.setServiceStatus(id, 'active'); await page.reload();
-    await codex.getByRole('link',{name:'接入 Codex CLI，创建密钥',exact:true}).click();
+    await codex.getByRole('link',{name:'创建密钥',exact:true}).click();
     await createKey(page, false); expect(worker.countKeys(id)).toBe(1);
     await page.reload(); await expect.poll(() => page.locator('[data-member-result="confirmed"]').isVisible()).toBe(true);
     expect(await page.locator('[data-one-time-key]').count()).toBe(0); expect(worker.countKeys(id)).toBe(1);
@@ -222,7 +224,7 @@ test.describe('service owner review regressions', () => {
   test('a disabled owner cannot disappear through omitted Chromium FormData', async ({page,worker}) => {
     const id=await worker.seedDelegatedService();
     await page.goto('/admin?view=people&person=member');
-    await page.locator('[data-action="user-status"]').getByRole('switch',{name:/启用账号/}).click();
+    await page.locator('[data-action="user-status"]').locator('button[type=submit]').click();
     await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click();
     await expect(page.locator('[data-mutation-flash="user_status"]')).toBeVisible();
     await page.goto(`/admin?view=people&person=${id}`);
@@ -235,7 +237,7 @@ test.describe('service owner review regressions', () => {
     expect(result).toEqual({ownerPresent:false,status:400});
     expect(worker.serviceOwner(id)).toEqual({owner_user_id:'member',revision:1});
     await expect(form.getByRole('combobox',{name:'新的管理人'})).toHaveValue('');
-    await expect(page.getByRole('region',{name:'服务管理人'}).locator('[data-owner-status]')).toHaveAttribute('data-owner-status','disabled');
+    await expect(page.locator('[data-service-manager]').locator('[data-owner-status]')).toHaveAttribute('data-owner-status','disabled');
     await form.getByRole('combobox',{name:'新的管理人'}).selectOption('remove');
     await form.getByRole('button',{name:'更新管理人',exact:true}).click();
     await expect(page.getByRole('alertdialog')).toContainText((await form.locator('select[name="owner_selection"] option[value="remove"]').textContent())!);
@@ -262,14 +264,14 @@ test.describe('service owner review regressions', () => {
     await expectNoPageOverflow(page);
     await expect(impact.getByRole('link',{name:'单独撤销或更换',exact:true})).toHaveAttribute('href',prefix+'?view=keys&key='+keyId);
     const form=page.locator('[data-action="user-status"]');
-    await form.getByRole('switch',{name:/启用账号/}).click();
+    await form.locator('button[type=submit]').click();
     // The dialog presents exactly the human-disable confirmation the form carries.
     await expect(form).toHaveAttribute('data-next-status', 'disabled');
     await expect(page.getByRole('alertdialog')).toContainText((await form.getAttribute('data-confirmation'))!);
     await expect(page.getByRole('alertdialog')).toContainText((await form.getAttribute('data-confirmation-details'))!);
     await page.getByRole('alertdialog').getByRole('button',{name:'取消',exact:true}).click();
     expect(worker.status('member')).toBe('active');expect(worker.keyMetadata(id)[0]?.status).toBe('active');
-    await form.getByRole('switch',{name:/启用账号/}).click();
+    await form.locator('button[type=submit]').click();
     await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click();
     await expect(page.locator('[data-mutation-flash="user_status"]')).toBeVisible();
     expect(worker.status('member')).toBe('disabled');expect(worker.status(id)).toBe('active');expect(worker.serviceOwner(id)?.owner_user_id).toBe('member');expect(worker.keyMetadata(id)[0]?.status).toBe('active');
@@ -287,7 +289,7 @@ test.describe('native owner removal',()=>{
   test('native disabled-owner form requires an explicit choice before removing assignment',async({page,worker})=>{
     const id=await worker.seedDelegatedService();
     await page.goto('/admin?view=people&person=member');
-    const status=page.locator('[data-action="user-status"]');await openNativeConfirmation(status);await status.getByRole('checkbox').check();await status.getByRole('switch',{name:/启用账号/}).click();
+    const status=page.locator('[data-action="user-status"]');await openNativeConfirmation(status);await status.getByRole('checkbox').check();await status.locator('button[type=submit]').click();
     await expect(page.locator('[data-mutation-flash="user_status"]')).toBeVisible();
     await page.goto(`/admin?view=people&person=${id}`);
     const form=page.locator(`form[action="/admin/ui/services/${id}/owner"]`);

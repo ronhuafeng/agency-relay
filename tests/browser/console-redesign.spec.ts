@@ -1,37 +1,45 @@
 import { test, expect, authenticate, openMemberCreate } from './fixtures';
 import { NOW } from './worker';
 
-test('service admission is confirmed and enabling requires a reviewed policy', async ({page, worker}) => {
+test('a service is disabled and re-enabled only through a reviewed allowance policy', async ({page, worker}) => {
   await page.goto('/admin?view=people&person=member');
   const row = page.locator('[data-credit-user=member][data-credit-surface=codex]');
-  const admission = row.locator('[role=switch]');
-  await expect(admission).toBeChecked();
-  await admission.click();
-  await expect(admission).toBeChecked();
-  await page.getByRole('alertdialog').getByRole('button',{name:'取消',exact:true}).click();
-  expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(0);
-  await admission.click();
-  await page.getByRole('alertdialog').getByRole('button',{name:'停用 Codex',exact:true}).click();
-  await expect(page.locator('[data-mutation-flash=credit_policy]')).toHaveAttribute('data-credit-surface', 'codex');
-  await expect(admission).not.toBeChecked();
-  expect(worker.keyMetadata().find(key=>key.id==='member-key')?.status).toBe('active');
-  await admission.click();
   const editor = page.locator('#credit-policy-member-codex-editor');
-  await expect(editor).toBeVisible();
-  await expect(admission).not.toBeChecked();
-  expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(1);
+  const policy = editor.getByRole('combobox', {name:'额度政策', exact:true});
+  const openEditor = async () => {
+    if (await editor.getAttribute('data-credit-editor-state') !== 'open') await row.getByRole('button',{name:'调整 Codex 额度',exact:true}).click();
+    await expect(editor).toHaveAttribute('data-credit-editor-state', 'open');
+  };
+  const posts = () => worker.requests.filter(request=>request.method==='POST');
+  await expect(row).toHaveAttribute('data-credit-mode', 'limited');
+  await openEditor();
+  await policy.selectOption('disabled');
+  await editor.getByRole('button',{name:'保存',exact:true}).click();
+  await page.getByRole('alertdialog').getByRole('button',{name:'取消',exact:true}).click();
+  expect(posts()).toHaveLength(0);
+  await expect(row).toHaveAttribute('data-credit-mode', 'limited');
+  await editor.getByRole('button',{name:'保存',exact:true}).click();
+  await page.getByRole('alertdialog').getByRole('button',{name:'保存',exact:true}).click();
+  await expect(page.locator('[data-mutation-flash=credit_policy]')).toHaveAttribute('data-credit-surface', 'codex');
+  await expect(row).toHaveAttribute('data-credit-mode', 'disabled');
+  // Disabling the service leaves the member's key itself untouched.
+  expect(worker.keyMetadata().find(key=>key.id==='member-key')?.status).toBe('active');
+  await openEditor();
+  // Re-enabling is a reviewed allowance, not a toggle back.
+  await policy.selectOption('limited');
   await editor.getByRole('spinbutton').fill('28');
   await editor.getByRole('button',{name:'保存',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'保存',exact:true}).click();
-  await expect(admission).toBeChecked();
+  await expect(row).toHaveAttribute('data-credit-mode', 'limited');
   await expect(row).toContainText('28');
   expect(worker.servicePolicy('member')).toEqual(expect.arrayContaining([expect.objectContaining({monthly_allowance:28})]));
-  await row.getByRole('button',{name:'调整 Codex 额度',exact:true}).click();
+  await openEditor();
   await editor.getByRole('button',{name:'使用组织默认',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'使用组织默认',exact:true}).click();
   await expect(row.locator('[data-credit-source]')).toHaveAttribute('data-credit-source', 'organization');
   expect(worker.servicePolicy('member')).toHaveLength(0);
-  expect(worker.requests.filter(request=>request.method==='POST').every(request=>request.path==='/admin/ui/users/member/credits/codex')).toBe(true);
+  expect(posts().length).toBe(3);
+  expect(posts().every(request=>request.path==='/admin/ui/users/member/credits/codex')).toBe(true);
 });
 
 test('a changed read waits for an open policy editor even without a changed field', async ({page, worker}) => {
@@ -52,7 +60,7 @@ test('a changed read waits for an open policy editor even without a changed fiel
 test('member creation opens on demand and cancel preserves its safe draft', async ({page, context, worker}) => {
   await authenticate(context,worker,'member');
   await page.goto('/admin?area=me&view=keys&key=member-key');
-  await expect(page.getByRole('table', {name:'密钥', exact:true}).locator('[data-key-id=member-key]')).toBeVisible();
+  await expect(page.getByRole('table', {name:'我的密钥', exact:true}).locator('[data-key-id=member-key]')).toBeVisible();
   await expect(page.locator('[data-key-detail=member-key]')).toBeVisible();
   await expect(page.locator('[data-member-key-create]')).toBeHidden();
   await openMemberCreate(page);
@@ -81,8 +89,10 @@ test('a staged new-key draft returns with the switch showing what the form submi
   expect(chosen).not.toBe('');
   expect(await submitted()).toEqual(['codex']);
 
-  await page.locator('[data-user-id="other"]').getByRole('link', {name:'other@example.test', exact:true}).click();
-  await expect(page.locator('[data-person-detail="other"]')).toBeVisible();
+  // Collapsing the task is an in-document departure that keeps the draft.
+  await page.getByRole('link', {name:'收起创建密钥', exact:true}).click();
+  await expect(page).not.toHaveURL(/task=/);
+  await expect(form).toHaveCount(0);
   await page.goBack();
   await page.waitForURL(/person=member&task=give-access/);
 

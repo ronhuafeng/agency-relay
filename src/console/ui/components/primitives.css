@@ -120,5 +120,8 @@
    confirmation dialog owns the consequence, so neither mode reserves space for the other. */
 .confirmation-prompt { display:inline-flex; flex-flow:row nowrap; align-items:center; gap:var(--space-micro); flex:0 0 auto; max-width:100%; min-height:var(--control-target); }
 .confirmation-prompt[hidden] { display:none; }
+/* With scripts the confirmation is a dialog; hiding the native prompt from first paint keeps the
+ * page from moving when the runtime removes it. A runtime that fails to load shows it again. */
+@media (scripting:enabled) { :root:not([data-runtime=failed]) .confirmation-prompt { display:none; } }
 .confirmation-prompt>label.confirmation-fallback { flex:0 1 auto; width:auto; max-width:none; min-width:0; align-items:center; }
 .confirmation-prompt>.info-popover { flex:none; }

@@ -171,7 +171,7 @@ function ConnectionList({ model, now }: { readonly model: CredentialsPageModel; 
         <div className="sheet-foot"><span className="caption">成员的个人订阅由本人连接和管理，不在这里列出。</span></div>
       </section>
       <section className="sheet span-12" id={SECTION.issuanceDefaults} tabIndex={-1} aria-labelledby="defaults-title">
-        <div className="sheet-head"><h2 id="defaults-title">新密钥的默认连接</h2><span className="caption">只影响之后签发的密钥；已有密钥保持原来的绑定</span></div>
+        <div className="sheet-head"><h2 id="defaults-title">新密钥的默认连接</h2><span className="caption">只影响之后创建的密钥；已有密钥保持原来的绑定</span></div>
         <DefaultRows model={model} />
         <p className="connection-note"><Icon name="attention" /><span>xAI 的请求由团队内所有获授权的账号共用同一个上游身份，账号之间不隔离。授予 xAI 连接权限前请确认这一点。</span></p>
       </section>
@@ -391,7 +391,7 @@ function Impact({ model, connection, facts }: { readonly model: CredentialsPageM
     <ul className="value-rows">
       <li><span className="two-line"><a href={`#${SECTION.credentialKeys}`}>{formatNumber(facts.summary.keys)} 把密钥</a><span className="caption">未撤销，绑定到这条连接</span></span><Icon name="forward" /></li>
       <li><span className="two-line"><span>{formatNumber(facts.summary.users)} 个账号</span><span className="caption">{formatNumber(accounts.members)} 个成员、{formatNumber(accounts.services)} 个服务账号</span></span><span /></li>
-      <li><span className="two-line">{retirement === null ? <span>默认连接暂时无法读取</span> : defaults.length ? <span>{productAccessLabels(defaults).join("、")} 新密钥的默认连接</span> : <span>不是任何服务的新密钥默认连接</span>}<span className="caption">{defaults.length ? "新签发的密钥会绑定到这里" : "已有绑定不受默认连接影响"}</span></span><a className="text-link" href={listHref(SECTION.issuanceDefaults)} data-dashboard-link="">更改</a></li>
+      <li><span className="two-line">{retirement === null ? <span>默认连接暂时无法读取</span> : defaults.length ? <span>{productAccessLabels(defaults).join("、")} 新密钥的默认连接</span> : <span>不是任何服务的新密钥默认连接</span>}<span className="caption">{defaults.length ? "新创建的密钥会绑定到这里" : "已有绑定不受默认连接影响"}</span></span><a className="text-link" href={listHref(SECTION.issuanceDefaults)} data-dashboard-link="">更改</a></li>
       <li><span className="two-line"><a href={adminHref("catalog", { credential: connection.key })} data-dashboard-link="">{formatNumber(operations)} 个操作</a><span className="caption">{facts.operations.map(entry => `${PRODUCT_ACCESS[entry.service].label} ${formatNumber(entry.count)} 个`).join("，")}经这条连接可用</span></span><Icon name="forward" /></li>
       {facts.xaiAccounts ? <li className="connection-xai"><span className="two-line"><span>{formatNumber(facts.xaiAccounts.length)} 个账号有 xAI 权限</span>
         {facts.xaiAccounts.length ? <span className="connection-names">{facts.xaiAccounts.map((account, index) => <Fragment key={account.id}>{index ? "、" : ""}<a href={adminHref("people", { person: account.id }, SECTION.xaiAccess)} data-dashboard-link="">{presentText(account.label)}</a></Fragment>)}</span> : <span className="caption">还没有账号获准经这条连接使用 xAI</span>}

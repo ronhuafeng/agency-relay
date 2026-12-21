@@ -523,6 +523,25 @@ describe("admin pages, credentials, and audit", () => {
     expect([...fixture.db.apiKeys.values()].filter(candidate=>candidate.user_id===user.user.id)).toHaveLength(2);
   });
 
+  it("keeps a rejected replacement on the configure task it was submitted from", async () => {
+    const fixture = makeFixture();
+    const user = await createUser(fixture, "rejected-replacement@example.com");
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
+    await importSharedCredential(fixture);
+    const person = encodeURIComponent(user.user.id);
+    const task = `/admin?view=people&person=${person}&task=configure-client&key=${key.key.id}`;
+    const page = await (await admin(fixture, `https://admin.example.test${task}`, { method: "GET" })).text();
+    const keyReturn = new JSDOM(page).window.document.querySelector<HTMLInputElement>('form[data-action="create-setup-package"] input[name="key_return"]')?.value;
+    expect(keyReturn).toBe(task);
+    const response = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`,
+      new URLSearchParams({confirm: "1", key_return: keyReturn!, expires_at_utc: "2020-01-01T00:00"}));
+    expect(response.status).toBe(400);
+    const html = await response.text();
+    expect(html).toContain(`data-dashboard-url="${task.replaceAll("&", "&amp;")}"`);
+    expect(html).toContain('data-action="create-setup-package"');
+    expect([...fixture.db.apiKeys.values()].filter(candidate => candidate.user_id === user.user.id)).toHaveLength(1);
+  });
+
   it.each(["valid", "external", "foreign-key", "foreign-person", "task", "page", "path"])("opens the replacement key and validates the old key's return context: %s", async variant => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "setup-return@example.com");

@@ -11,12 +11,13 @@ async function ready(page: import('@playwright/test').Page) {
 }
 
 test('an in-flight exact-person task read cannot escape the pending document privacy mask',async({page,worker})=>{
-  await page.goto('/admin?view=people'); await ready(page);
+  await page.goto('/admin?view=people&person=other'); await ready(page);
+  // Opening a task on this person is an in-document read the privacy mask must contain.
   const navigation=worker.hold({method:'GET',path:'/admin',view:'people'});
-  await page.locator('[data-user-id=other]').getByRole('link', {name:'other@example.test', exact:true}).click(); await navigation.entered;
+  await page.locator('[data-person-detail="other"]').getByRole('link', {name:'创建密钥', exact:true}).click(); await navigation.entered;
   const authority=worker.hold({method:'GET',path:'/me'}); await foreground(page); await authority.entered;
   navigation.release();
-  await expect.poll(()=>page.locator('[data-person-detail="other"]').count()).toBe(1);
+  await expect.poll(()=>page.locator('[data-person-detail="other"] [data-action="give-access"]').count()).toBe(1);
   expect(await page.evaluate(async()=>{
     await new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
     return document.documentElement.hasAttribute('data-console-authority-pending') && document.body.inert
@@ -32,7 +33,7 @@ test('an in-flight exact-person task read cannot escape the pending document pri
 test('a confirmed admin write stays masked while identity is pending and is never replayed',async({page,worker})=>{
   await page.goto('/admin?view=people&person=other'); await ready(page);
   const write=worker.hold({method:'POST',path:'/admin/ui/users/other/status'});
-  await page.getByRole('switch',{name:/启用账号/}).click();
+  await page.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click(); await write.entered;
   expect(worker.status('other')).toBe('disabled');
   const authority=worker.hold({method:'GET',path:'/me'}); await foreground(page); await authority.entered;

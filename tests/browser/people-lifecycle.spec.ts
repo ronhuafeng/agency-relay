@@ -29,7 +29,7 @@ test('email-only creation rejects foreign/colliding identities and preserves a g
 test.describe('native role/email results', () => {
   test.use({ script: false });
   test('both native writes render their exact outcome and preserve the selected person', async ({ page, worker }) => {
-    await page.goto('/admin?view=people&person=other&q=other');
+    await page.goto('/admin?view=people&person=other');
     await page.getByRole('button',{name:'更改角色',exact:true}).click();
     const role = page.locator('form[action="/admin/ui/users/other/role"]');
     await openNativeConfirmation(role);
@@ -46,7 +46,7 @@ test.describe('native role/email results', () => {
     await expect(page.locator('[data-mutation-flash="user_email"]')).toContainText('other@example.test → renamed@example.test');
     await expect(page.locator('[data-person-detail]')).toHaveAttribute('data-person-detail', 'other');
     const current = new URL(await page.locator('main').getAttribute('data-dashboard-url') ?? '', ORIGIN);
-    expect(current.searchParams.get('q')).toBe('other');
+    expect(current.searchParams.get('person')).toBe('other');
     expect(worker.person('renamed@example.test')?.id).toBe('other');
   });
 });
@@ -106,20 +106,18 @@ test('a disabled account keeps its existing key manageable without offering issu
   const person = '/admin?view=people&person=member';
   await page.goto(person);
   const detail = page.locator('[data-person-detail=member]');
-  await detail.getByRole('switch', {name:/启用账号/}).click();
+  await detail.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole('alertdialog').getByRole('button', {name:'停用账号', exact:true}).click();
-  await expect(detail.getByRole('switch', {name:/启用账号/})).not.toBeChecked();
+  await expect(detail.locator('form[data-action="user-status"]')).toHaveAttribute('data-next-status', 'active');
   expect(worker.status('member')).toBe('disabled');
   await page.goto(person + '&task=give-access');
   await expect(detail.locator('[data-issuance-blocker=account-disabled]')).toBeVisible();
   await expect(detail.getByRole('button', {name:'创建密钥', exact:true})).toHaveCount(0);
-  const key = detail.locator('[data-key-id=member-key]');
-  await key.getByRole('link', {name:'管理密钥', exact:true}).click();
-  const operations = page.getByRole('region', {name:'密钥操作'});
-  await expect(operations.getByRole('button', {name:'撤销密钥', exact:true})).toBeEnabled();
-  await expect(operations.locator('form[action$="/replace"]')).toHaveCount(0);
-  await key.getByRole('link', {name:'配置客户端', exact:true}).click();
-  const setup = page.locator('[data-setup-detail=member-key]');
-  await expect(setup.getByRole('button', {name:'已有密钥', exact:true})).toBeVisible();
-  await expect(setup.locator('form[action$="/replace"]')).toHaveCount(0);
+  await detail.locator('[data-key-id=member-key]').getByRole('link').first().click();
+  const key = page.locator('[data-key-detail="member-key"]');
+  await expect(key.getByRole('button', {name:'撤销密钥', exact:true})).toBeEnabled();
+  await expect(page.locator('form[action$="/replace"]')).toHaveCount(0);
+  // The key stays revocable, but neither replacement nor reconfiguration is offered.
+  await expect(key.locator('[data-issuance-blocker="account-disabled"]')).toBeVisible();
+  await expect(key.getByRole('link', {name:'更换或配置客户端', exact:true})).toHaveCount(0);
 });

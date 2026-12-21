@@ -55,7 +55,7 @@ for (const viewport of [{width:390,height:300}, {width:320,height:300}]) test.de
   test('a long account identity stays inside the dialog and both actions remain reachable', async ({page,worker}) => {
     worker.seedRemainingLayouts();
     await page.goto('/admin?view=people&person=layout-long');
-    const trigger = page.getByRole('switch',{name:/启用账号/});
+    const trigger = page.locator('form[data-action="user-status"] button[type=submit]');
     await trigger.click();
     const dialog = page.getByRole('alertdialog');
     await expect(dialog).toBeVisible();
@@ -151,14 +151,14 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await authenticate(context, worker, 'admin');
       await page.goto('/admin?view=people');
       await inspect(page, testInfo, 'admin-people', width);
-      await reachable(page.getByRole('button', { name: '搜索邮箱、名称或 ID', exact: true }));
+      await reachable(page.getByRole('button', { name: '查找账号', exact: true }));
 
       await page.locator('[data-user-id="other"]').getByRole('link', { name: 'other@example.test', exact: true }).click();
       await expect(page.locator('[data-person-detail="other"]')).toBeVisible();
       await inspect(page, testInfo, 'admin-person', width);
       await page.getByRole('button',{name:'更改登录邮箱',exact:true}).click();
       await reachable(page.getByRole('button', { name: '迁移邮箱', exact: true }));
-      const disable = page.getByRole('switch', { name: /启用账号/ });
+      const disable = page.locator('form[data-action="user-status"] button[type=submit]');
       await disable.click();
       await expect(dialog).toBeVisible();
       await inspect(page, testInfo, 'admin-confirmation', width, dialog);
@@ -209,16 +209,16 @@ for (const scenario of [{ width: 320, colorScheme: 'dark' }, { width: 1440, colo
       await authenticate(context, worker, 'admin');
       await page.goto('/admin?view=people&person=other');
       await inspect(page, testInfo, 'native-admin-person', scenario.width);
-      const statusSwitch = page.getByRole('switch', { name: /启用账号/ });
-      await statusSwitch.scrollIntoViewIfNeeded();
-      const corners = await statusSwitch.evaluate(button => {
+      const statusButton = page.locator('form[data-action="user-status"] button[type=submit]');
+      await statusButton.scrollIntoViewIfNeeded();
+      const corners = await statusButton.evaluate(button => {
         const rect = button.getBoundingClientRect();
         return [rect.left + 1, rect.right - 1].every(x =>
           [rect.top + 1, rect.bottom - 1].every(y =>
             button.contains(button.ownerDocument.elementFromPoint(x, y))));
       });
-      expect(corners, 'The whole switch target belongs to the switch').toBe(true);
-      await reachable(statusSwitch);
+      expect(corners, 'The whole status button target belongs to the button').toBe(true);
+      await reachable(statusButton);
       expect(worker.requests.filter((request) => request.method === 'POST')).toHaveLength(0);
     });
   });

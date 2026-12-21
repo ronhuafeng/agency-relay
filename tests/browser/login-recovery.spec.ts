@@ -88,7 +88,7 @@ test.describe('public sign-in without JavaScript', () => {
     await page.goto('/login');
     await tabTo(page, page.getByRole('button', {name:'使用飞书继续', exact:true}));
     await page.keyboard.press('Enter');
-    await expect(page.locator('[data-member-home]')).toBeVisible();
+    await expect(page.locator('[data-member-view="home"]')).toBeVisible();
     expect(worker.requests.filter(request => request.method === 'POST').map(request => request.path)).toEqual(['/login']);
   });
 });
@@ -102,7 +102,7 @@ for (const identity of ['member', 'admin'] as const) {
       await page.goto(target);
       await expect.poll(() => page.evaluate(() => location.pathname === '/login')).toBe(true);
       await page.getByRole('button', {name: '使用飞书继续'}).click({noWaitAfter: true});
-      const selected = identity === 'member' ? 'section[aria-label=本机配置]' : '[data-person-detail]';
+      const selected = identity === 'member' ? '#member-client-setup' : '[data-person-detail]';
       await expect(page.locator(selected)).toBeVisible();
       expect(await page.evaluate(expected => {
         const desired = new URL(expected, location.origin);
@@ -200,6 +200,6 @@ test('logout confirmation links to the two personal access controls and can retu
   await expect(confirmation.getByRole('link', {name:'我的密钥', exact:true})).toHaveAttribute('href', '/admin?area=me&view=keys');
   await expect(confirmation.getByRole('link', {name:'我的工具', exact:true})).toHaveAttribute('href', '/admin?area=me&view=integrations');
   await confirmation.getByRole('link', {name:'返回工作台'}).click();
-  await expect(page.locator('[data-member-home]')).toBeVisible();
+  await expect(page.locator('[data-member-view="home"]')).toBeVisible();
   expect(worker.requests.filter(r => r.method === 'POST' && r.path === '/logout')).toHaveLength(0);
 });

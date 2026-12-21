@@ -5,7 +5,7 @@ test("an unknown management result blocks other mounted forms until a fresh auth
   await page.goto("/admin?view=people&person=other");
   await expect(page.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);
   const write = worker.hold({ method: "POST", path: "/admin/ui/users/other/status" });
-  await page.getByRole("switch", { name: /启用账号/ }).click();
+  await page.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole("alertdialog").getByRole("button", { name: "停用账号", exact: true }).click();
   await write.entered;
   expect(worker.status("other")).toBe("disabled");
@@ -30,7 +30,7 @@ test("an unknown management result blocks other mounted forms until a fresh auth
     recovery.click()
   ]);
   expect(read.isNavigationRequest()).toBe(false);
-  await expect(page.getByRole("switch", { name: /启用账号/ })).not.toBeChecked();
+  await expect(page.locator('form[data-action="user-status"]')).toHaveAttribute('data-next-status', 'active');
   await expect(page.locator('html')).toHaveAttribute('data-recovery-document', 'unknown-management');
   await expect(page.locator('main#content')).not.toHaveAttribute('data-console-outcome', 'unknown');
   await page.getByRole("button", { name: "更改登录邮箱", exact: true }).click();

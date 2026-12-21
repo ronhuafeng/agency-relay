@@ -16,4 +16,7 @@ runtime.type = "module";
 runtime.async = true;
 runtime.src = CONSOLE_RUNTIME_PATH;
 runtime.nonce = bootstrap.nonce;
+// Native confirmations stay hidden while the runtime that replaces them is on its way; if it
+// cannot load, the page falls back to them.
+runtime.onerror = () => { document.documentElement.dataset.runtime = "failed"; };
 document.head.append(runtime);

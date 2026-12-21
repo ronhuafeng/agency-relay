@@ -45,7 +45,7 @@ for (const scenario of [
         ? page.getByRole('textbox', { name: '新的组织邮箱' })
         : scenario.subject === 'key configuration' ? page.getByLabel('已有密钥',{exact:true})
         : scenario.subject === 'catalog' ? page.getByRole('search', { name: '筛选操作' }).getByRole('searchbox')
-        : scenario.identity === 'member' ? page.getByRole('textbox', { name: '名称', exact: true }) : page.getByRole('searchbox', { name: '搜索邮箱、名称或 ID' });
+        : scenario.identity === 'member' ? page.getByRole('textbox', { name: '名称', exact: true }) : page.getByRole('searchbox', { name: '查找账号' });
       if (scenario.subject === 'person detail') {
         await expect(page.locator('[data-person-detail="other"]')).toBeVisible();
         await expect(control).toHaveValue('');

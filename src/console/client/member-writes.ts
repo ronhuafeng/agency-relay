@@ -138,7 +138,7 @@ export function memberWrites(): WriteScope {
               feedback("撤销结果尚未确认。请先读取这把密钥的状态，不要重复提交。", "error", true, href, {recoveryLabel:"查看这把密钥的当前状态"});
             } else if (submissionId && actorId && issuing) {
               const key = await memberSubmissionKeyId(actorId, submissionId);
-              if (!context.isDisposed()) feedback("操作结果尚未确认。请核对本次签发的密钥，不要重复提交。如果已创建且未保存完整密钥，请撤销这把密钥，再创建新密钥。", "error", true, memberHref("keys", key));
+              if (!context.isDisposed()) feedback("操作结果尚未确认。请核对本次创建的密钥，不要重复提交。如果已创建且未保存完整密钥，请撤销这把密钥，再创建新密钥。", "error", true, memberHref("keys", key));
             } else {
               feedback("操作结果尚未确认。请先查看当前密钥，不要重复提交。", "error", true, href);
             }

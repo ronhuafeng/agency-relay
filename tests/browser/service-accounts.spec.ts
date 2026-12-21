@@ -92,8 +92,10 @@ test('admin creates and renames the exact service, then disables and enables it 
   await page.getByRole('alertdialog').getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="credit_policy"]')).toHaveAttribute('data-credit-surface', 'codex');
   expect(worker.servicePolicy(id!)).toEqual([{ surface_grant: 'surface:codex', monthly_allowance: 12 }]);
+  // The location trail opens the whole list; the service category narrows it to this account.
   await page.locator('.people-crumb').getByRole('link',{name:'成员与服务',exact:true}).click();
   await expect(page.locator('[data-person-detail]')).toHaveCount(0);
+  await page.getByRole('navigation',{name:'类型',exact:true}).getByRole('link',{name:/^服务账号/}).click();
   await expect(page.locator(`tr[data-user-id="${id}"]`)).toBeVisible();
   await expect(page.locator('[data-user-id]')).toHaveCount(1);
   await expect(page.locator('[data-user-id]')).toHaveAttribute('data-user-id', id!);

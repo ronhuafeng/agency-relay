@@ -278,7 +278,7 @@ export function MemberCatalogPage({ catalog }: { readonly catalog: MemberCatalog
       {catalog.selectionMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="operation">{totals.service || "这个服务"}没有这个已接入的操作。</p> : null}
       {catalog.surface === null ? <section className="sheet span-12" aria-label="操作" data-empty="services">
         <p className="sheet-pad">还没有有效的密钥，所以没有可调用的操作。</p>
-        <div className="sheet-foot"><span className="caption">签发一把密钥后，这里列出它能调用的操作。</span><a className="text-link" href={catalog.keysHref}>密钥与客户端<Icon name="arrow" /></a></div>
+        <div className="sheet-foot"><span className="caption">创建一把密钥后，这里列出它能调用的操作。</span><a className="text-link" href={catalog.keysHref}>密钥与客户端<Icon name="arrow" /></a></div>
       </section> : <>
         <div className="catalog-filters span-12">
           <nav className="chip-group" aria-label="服务">

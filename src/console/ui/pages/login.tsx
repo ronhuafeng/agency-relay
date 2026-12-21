@@ -85,7 +85,7 @@ export function LoginRecovery({ heading, message, errorCode, action, buttonLabel
 export function LogoutEntry() {
   return <section className="gate">
     <h1>退出</h1>
-    <p className="lede">退出后，此浏览器需要重新登录。已签发的密钥和已授权的工具客户端仍可按原权限使用。</p>
+    <p className="lede">退出后，此浏览器需要重新登录。已创建的密钥和已授权的工具客户端仍可按原权限使用。</p>
     <p>要停止客户端访问，可在<a href={memberHref("keys")}>我的密钥</a>撤销密钥，或在<a href={memberHref("integrations")}>我的工具</a>撤销对应客户端的授权。</p>
     <form className="member-form" method="post" action="/logout">
       <Button type="submit" variant="outline">退出</Button>
