@@ -134,6 +134,35 @@ export function consoleAssets(client: ConsoleClient, styles: ConsoleStyles): [pa
     ...Object.entries({ ...client.consoleChunks, ...styles.consolePageStyles }).map(([path, source]): [string, string] => [path, sha256(source)])
   ];
 }
+export interface AssetCheck {
+  fetch: (url: string) => Promise<Response>;
+  sleep: (ms: number) => Promise<void>;
+  log: (line: string) => void;
+  /** The most the check waits between reads of one asset, in total. */
+  budgetMs?: number;
+}
+/** A new version reaches Cloudflare's locations over seconds, so right after cutover one may still
+ * serve the previous bytes. Each asset is read again with doubling waits (2 s, capped at 16 s) for at
+ * most `budgetMs` in total, and fails only if its bytes never match the candidate's. */
+export async function verifyConsoleAsset(origin: string, path: string, digest: string, check: AssetCheck): Promise<number> {
+  const budget = check.budgetMs ?? 60_000;
+  let waited = 0;
+  for (let attempt = 1; ; attempt++) {
+    const outcome = await check.fetch(origin + path).then(
+      async response => !response.ok ? `HTTP ${response.status}` : sha256(new Uint8Array(await response.arrayBuffer())) === digest ? null : "other bytes",
+      () => "request failed"
+    );
+    if (outcome === null) {
+      check.log(`Deployed Console ${path}: candidate bytes PASS (attempt ${attempt})`);
+      return attempt;
+    }
+    const delay = Math.min(2_000 * 2 ** (attempt - 1), 16_000, budget - waited);
+    if (delay <= 0) throw new Error(`Deployed Console asset ${path} differs from verified candidate after ${attempt} attempts over ${waited / 1000} s (${outcome})`);
+    check.log(`Deployed Console ${path}: attempt ${attempt} ${outcome}; reading again in ${delay / 1000} s`);
+    await check.sleep(delay);
+    waited += delay;
+  }
+}
 /** After cutover: zone-routed health, operator readiness and the deployed Console bytes match the candidate. */
 async function smoke(config: Config): Promise<void> {
   const reach = (url: string, init: RequestInit = {}) =>
@@ -150,10 +179,9 @@ async function smoke(config: Config): Promise<void> {
   if (!readiness.ok) throw new Error(`Operator readiness HTTP ${readiness.status}`);
   assertReadiness(await readiness.json().catch(() => null));
   console.log("Operator readiness: HTTP 200; provider task not exercised");
+  const check: AssetCheck = { fetch: url => reach(url), sleep: ms => new Promise(resolve => setTimeout(resolve, ms)), log: line => console.log(line) };
   for (const [path, digest] of consoleAssets(consoleClient, consoleStyles)) {
-    const asset = await reach(`https://${config.vars.ADMIN_DASHBOARD_HOST}${path}`);
-    if (!asset.ok || sha256(new Uint8Array(await asset.arrayBuffer())) !== digest) throw new Error("Deployed Console asset differs from verified candidate");
-    console.log(`Deployed Console ${path}: candidate bytes PASS`);
+    await verifyConsoleAsset(`https://${config.vars.ADMIN_DASHBOARD_HOST}`, path, digest, check);
   }
 }
 async function run(mode: string): Promise<void> {
