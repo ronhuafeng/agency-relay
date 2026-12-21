@@ -54,10 +54,10 @@ function CoverageNotice({model}: {model: UsageTrendsModel}) {
   </aside>;
 }
 
-function RangeTotals({daily}: {daily: UsageDailyResult}) {
+function RangeTotals({daily, className = "usage-totals"}: {daily: UsageDailyResult; className?: string}) {
   const {requests, error_requests, total_tokens, token_measurements} = sum(zeroResponses, daily.responses);
   const {started_jobs, completed_jobs,failed_jobs} = sum(zeroMedia, daily.media);
-  return <section className="usage-totals" aria-label="范围合计">
+  return <section className={className} aria-label="范围合计">
     <dl>
       {daily.responses.length > 0 && <>
         <div><dt>请求次数</dt><dd>{number(requests)}</dd></div>
@@ -122,7 +122,7 @@ function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"
     rows: rows.map(row => ({day: row.day, current: row.day === range.to, count: row.started_jobs, failure: row.failed_jobs, values: [number(row.started_jobs), `${number(row.completed_jobs)} / ${number(row.failed_jobs)} / ${number(row.expired_jobs)}`, measurement(row.outputs, row.output_measurements, opportunities(row)), ...(video ? [measurement(row.video_seconds, row.duration_measurements, opportunities(row), false, " 秒")] : [])]}))
   };
 }
-export function UsageTrends({model, visibleSummary = false}: {model: UsageTrendsModel; visibleSummary?: boolean}) {
+export function UsageTrends({model, visibleSummary = false, sheets = false}: {model: UsageTrendsModel; visibleSummary?: boolean; sheets?: boolean}) {
   const {daily, range} = model;
   const filtered = Boolean(model.search || model.filterLabel);
   const plans = [...new Set(daily.responses.map(row => row.plan_id))];
@@ -131,24 +131,38 @@ export function UsageTrends({model, visibleSummary = false}: {model: UsageTrends
     ...mediaGroups.map(({plan, capability}) => mediaSeries(plan, capability, daily.media.filter(row => row.plan_id === plan && row.capability === capability), range))];
   const labels: Record<string, string> = {"codex.responses": "Codex · Responses", "codex.responses_compact": "Codex · Compact"};
   const distinctSeries = series.map(item => series.filter(other => other.title === item.title).length > 1 ? {...item, title: labels[item.plan] ?? `${item.title} · ${item.plan}`} : item);
-  const single=visibleSummary && range.key==="1d" && distinctSeries.length===1 ? distinctSeries[0] : undefined;
-  return <section id={SECTION.usageTrends} tabIndex={-1} className="usage-trends view-stack" aria-label="按日用量趋势" data-usage-range-label={`${range.from} 至 ${range.to} UTC`} data-usage-search={model.search ?? ""}>
+  const single=(visibleSummary || sheets) && range.key==="1d" && distinctSeries.length===1 ? distinctSeries[0] : undefined;
+  const chart = single ? <details className="day-summary">
+          <summary>{single.title} · 当日计量明细</summary>
+          <dl className="usage-facts">{single.metrics.map(metric=><div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
+          {single.costHelp && <p className="caption">{single.costHelp}</p>}
+        </details> : <UsageComparisonIsland control={{id: "usage-comparison", initialMetric: model.initialMetric,
+          series: distinctSeries.map(({summary: _summary, ...chart}) => chart)}}/>;
+  const empty = <Empty role="status" data-trend-empty={filtered ? "filter" : "none"}><EmptyHeader><EmptyTitle>{filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader></Empty>;
+  const attributes = {id: SECTION.usageTrends, tabIndex: -1, "data-usage-range-label": `${range.from} 至 ${range.to} UTC`, "data-usage-search": model.search ?? ""};
+  // The organization report lays the same facts out as sheets: one totals row, then the
+  // per-service chart beside the report's definitions.
+  if (sheets) return <>
+    <CoverageNotice model={model}/>
+    {distinctSeries.length ? <RangeTotals daily={daily} className="sheet span-12 usage-totals"/> : null}
+    <section {...attributes} className="sheet span-8 usage-trends" aria-labelledby="usage-services-title">
+      <div className="sheet-head"><h2 id="usage-services-title">按服务</h2><span className="caption">{range.from === range.to ? range.from : `${range.from} 至 ${range.to}`} UTC</span></div>
+      {distinctSeries.length ? <>
+        <div className="sheet-pad usage-plot">{chart}</div>
+        {distinctSeries.length>1 && <ServiceBreakdown series={[...distinctSeries].sort((a,b)=>b.summary.count-a.summary.count)}/>}
+      </> : <div className="sheet-pad">{empty}</div>}
+    </section>
+  </>;
+  return <section {...attributes} className="usage-trends view-stack" aria-label="按日用量趋势">
     <h2 className="sr-only">{model.scopeLabel}</h2>{model.filterLabel && !visibleSummary ? <p className="usage-filter-context">{model.filterLabel}</p> : null}
     {visibleSummary && <CoverageNotice model={model}/>}
     {distinctSeries.length ? <>
       <div className="usage-plot">
         {visibleSummary && <RangeTotals daily={daily}/>}
-        {single ? <details className="day-summary">
-          <summary>{single.title} · 当日计量明细</summary>
-          <dl className="usage-facts">{single.metrics.map(metric=><div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
-          {single.costHelp && <p className="caption">{single.costHelp}</p>}
-        </details> : <UsageComparisonIsland control={{id: "usage-comparison", initialMetric: model.initialMetric,
-          series: distinctSeries.map(({summary: _summary, ...chart}) => chart)}}/>}
+        {chart}
       </div>
       {visibleSummary && distinctSeries.length>1 && <ServiceBreakdown series={[...distinctSeries].sort((a,b)=>b.summary.count-a.summary.count)}/> }
-    </> : <div className="usage-empty-panel">
-      <Empty role="status" data-trend-empty={filtered ? "filter" : "none"}><EmptyHeader><EmptyTitle>{filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader></Empty>
-    </div>}
+    </> : <div className="usage-empty-panel">{empty}</div>}
 
   </section>;
 }

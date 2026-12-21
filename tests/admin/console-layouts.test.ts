@@ -50,8 +50,8 @@ describe('task-oriented console layouts',()=>{
     const exact=trace.querySelector('a[href*="record=trace-001"]')?.getAttribute('href');
     expect(exact).toMatch(/#request-detail$/);
     const request=await f.open(exact!);
-    expect(request.querySelector('.request-outcome a[href*="credential=chatgpt%3Alayout-account"]')).not.toBeNull();
-    expect(request.querySelector('.request-detail-tools a[href*="control-audit&person=member"]')).not.toBeNull();
+    expect(request.querySelector('[data-request-detail] a[href*="credential=chatgpt%3Alayout-account"]')).not.toBeNull();
+    expect(request.querySelector('[data-request-detail] a[href*="view=timeline"][href*="subject=user%3Amember"]')).not.toBeNull();
   });
   it('keeps the latest own result in its service row and never promotes another account’s activity',async()=>{
     const f=fixture();
@@ -86,7 +86,7 @@ describe('task-oriented console layouts',()=>{
       ['/admin?area=me&view=usage','member',false]
     ] as const) {
       const doc=await open(path,role);
-      const href=doc.querySelector('#usage-details a[href*="view=requests"]')?.getAttribute('href');
+      const href=doc.querySelector('.usage-page a[href*="view=requests"]')?.getAttribute('href');
       expect(Boolean(href)).toBe(visible);
       if(visible) expect(href).toBe('/admin?view=requests&audit_from=2026-06-18&audit_to=2026-06-24#request-history');
     }

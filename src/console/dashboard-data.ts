@@ -8,6 +8,8 @@ import { type AdminLocation, type DashboardRange, type DashboardViewKey, type Ra
 import { readControlAudit, type ControlAuditRow } from "./control-audit";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
 import { readRequestHistory, type RequestHistoryModel } from "./request-history";
+import { parseRequestHistoryQuery } from "./request-history-query";
+import { readRequestFilterChoices, readRequestSummary, type RequestFilterChoices, type RequestSummary } from "./request-summary";
 import type { Actor } from "../auth/actor";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
@@ -34,7 +36,8 @@ import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
 import { adminHref } from "./ui/href";
 import { loadInbox, type InboxModel } from "./inbox-data";
 import { loadCatalogPage, type CatalogPageModel } from "./catalog-data";
-import { loadTimelinePage, parseSubject, type TimelinePageModel } from "./timeline-data";
+import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, parseSubject, type TimelinePageModel } from "./timeline-data";
+import type { TimelineDay } from "./timeline-rows";
 import { loadPeople, type PeopleModel } from "./people-data";
 import { references } from "../verification/references";
 
@@ -204,6 +207,8 @@ export interface AdminDashboardRequestsModel extends AdminDashboardPageModelBase
   view: "requests";
   history: RequestHistoryModel;
   completion: CompletionTimeModel;
+  summary: RequestSummary;
+  choices: RequestFilterChoices;
 }
 
 export interface AdminDashboardCreditsModel extends AdminDashboardPageModelBase {
@@ -220,7 +225,7 @@ export interface AdminDashboardControlAuditModel extends AdminDashboardPageModel
 }
 
 export type AdminDashboardPageModel =
-  | (AdminDashboardPageModelBase & RuntimeAdminModel & {view:"runtime"})
+  | (AdminDashboardPageModelBase & RuntimeAdminModel & {view:"runtime"; tool: ToolObjectModel | null})
   | (AdminDashboardPageModelBase & {view:"search"; results:Awaited<ReturnType<typeof findObjects>>})
   | AdminDashboardInboxModel
   | AdminDashboardCatalogModel
@@ -235,6 +240,24 @@ export type AdminDashboardPageModel =
   | AdminDashboardCreditsModel
   | AdminDashboardControlAuditModel;
 
+
+/** A tool service's impact and its latest changes, beside the service's own state and actions. */
+export interface ToolObjectModel {
+  /** Accounts whose use of the service is granted and current; null when it could not be read. */
+  delegated: number | null;
+  /** The latest changes naming the service; null when they could not be read. */
+  timeline: TimelineDay[] | null;
+}
+
+async function readToolObject(env: Env, id: string, now: Date): Promise<ToolObjectModel> {
+  const [delegated, timeline] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM runtime_installation_access a JOIN users u ON u.id = a.user_id
+      WHERE a.installation_id = ? AND a.state = 'granted' AND (a.expires_at IS NULL OR a.expires_at > ?) AND u.status = 'active'`)
+      .bind(id, now.toISOString()).first<{ n: number }>().then(row => row?.n ?? 0).catch(() => null),
+    loadTimelinePage(env, { role: "admin" }, { subject: ["tool", id], window: "all", limit: OBJECT_TIMELINE_LIMIT }, now).then(page => page.days).catch(() => null)
+  ]);
+  return { delegated, timeline };
+}
 
 export async function loadDashboard(input: AdminDashboardInput, base: DashboardLoadModel, location: AdminLocation, trace?: ConsoleRead): Promise<AdminDashboardPageModel> {
   const view = base.view;
@@ -268,7 +291,12 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       break;
     }
     case "runtime": {
-      model={...base,view,...await readRuntimeAdmin(input.env,input.identity,query.installation??null,query.section??null,query.q??"",Number(query.page??"1"),input.now)};
+      const installation = query.installation ?? null;
+      const [runtime, tool] = await Promise.all([
+        readRuntimeAdmin(input.env,input.identity,installation,query.section??null,query.q??"",Number(query.page??"1"),input.now),
+        installation ? readToolObject(input.env, installation, input.now) : null
+      ]);
+      model={...base,view,...runtime,tool};
       break;
     }
     case "overview": {
@@ -417,11 +445,14 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     // Native GET forms can send empty fields and a different query order.
     // The interval read reports its own failure; a history failure still fails the page.
     const historyUrl = new URL(base.canonicalUrl, input.url);
-    const [history, completion] = await Promise.all([
+    const historyQuery = parseRequestHistoryQuery(historyUrl);
+    const [history, completion, summary, choices] = await Promise.all([
       readRequestHistory(input.env, historyUrl),
-      readCompletionTime(input.env, historyUrl, input.now)
+      readCompletionTime(input.env, historyUrl, input.now),
+      readRequestSummary(input.env, historyQuery, input.now),
+      readRequestFilterChoices(input.env, historyQuery)
     ]);
-    model = { ...base, view, history, completion };
+    model = { ...base, view, history, completion, summary, choices };
     break;
     }
     case "credit-policy": {

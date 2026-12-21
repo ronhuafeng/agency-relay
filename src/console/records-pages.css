@@ -1,0 +1,26 @@
+/* Tool services: the list beside one service's state, impact, timeline and management. */
+.tool-list .value-rows>li[aria-current] { background:var(--color-accent); box-shadow:inset 3px 0 0 var(--color-primary); }
+.tool-list .value-rows>li:first-child[aria-current] { border-start-start-radius:var(--rounded-container); border-start-end-radius:var(--rounded-container); }
+.tool-list .value-rows>li:last-child[aria-current] { border-end-start-radius:var(--rounded-container); border-end-end-radius:var(--rounded-container); }
+.tool-list .value-rows>li[aria-current] a { font-weight:var(--typography-label-font-weight); }
+.tool-object { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-content); align-items:start; padding:var(--space-section); }
+.tool-object-body { display:flex; flex-direction:column; gap:var(--space-tight); min-width:0; }
+.tool-object-body h2 { margin:0; font:var(--typography-page-title); }
+.tool-object-body p { margin:0; }
+.tool-object-actions { display:flex; flex-wrap:wrap; gap:var(--space-related); justify-content:flex-end; }
+.tool-object-actions form { margin:0; }
+.tool-object-notes:empty { display:none; }
+.tool-object-notes { padding:0 var(--space-section) var(--space-section); }
+.tool-object-notes>.runtime-recovery { border-radius:var(--rounded-control); }
+.tool-facts { padding:var(--space-content) var(--space-section); border-top:1px solid var(--color-line-soft); }
+.tool-manage>[data-slot=tabs-list] { padding:0 var(--space-section); border-bottom:1px solid var(--color-line-soft); }
+.tool-manage-body { display:grid; gap:var(--space-content); padding:var(--space-content) var(--space-section) var(--space-section); min-width:0; }
+.tool-manage-body>.caption { margin:0; }
+.runtime-admin-detail .value-rows>li>.ui-icon { width:16px; height:16px; color:var(--color-muted-foreground); }
+@container console-main (max-width:900px) {
+  .tool-object { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }
+  .tool-object-actions { justify-content:flex-start; }
+  .tool-object-notes { padding:0 var(--space-content) var(--space-content); }
+  :is(.tool-facts,.tool-manage-body) { padding-inline:var(--space-content); }
+  .tool-manage>[data-slot=tabs-list] { padding-inline:var(--space-content); overflow-x:auto; }
+}

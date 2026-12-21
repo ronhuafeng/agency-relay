@@ -698,3 +698,4 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 @import "./catalog.css";
 @import "./connections.css";
 @import "./people.css";
+@import "./records-pages.css";

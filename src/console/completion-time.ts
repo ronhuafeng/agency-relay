@@ -71,7 +71,7 @@ export function completionWindow(query: Pick<RequestHistoryQuery, "from" | "to">
   return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), capped: false, source: "range" };
 }
 
-const aggregate = (userFilter: boolean) => `WITH measured AS (
+const aggregate = (userFilter: boolean, keyFilter: boolean, credentialFilter: boolean) => `WITH measured AS (
   SELECT CASE
     WHEN COALESCE(request_audit.output_tokens, 0) + COALESCE(request_audit.reasoning_tokens, 0) < 200 THEN 0
     WHEN COALESCE(request_audit.output_tokens, 0) + COALESCE(request_audit.reasoning_tokens, 0) < 1000 THEN 1
@@ -90,6 +90,8 @@ const aggregate = (userFilter: boolean) => `WITH measured AS (
     AND request_audit.created_at >= ?
     AND request_audit.created_at < ?
     ${userFilter ? "AND (request_audit.user_id = ? OR users.email = ?)" : ""}
+    ${keyFilter ? "AND request_audit.key_id = ?" : ""}
+    ${credentialFilter ? "AND request_audit.credential_id = ?" : ""}
 ), ranked AS (
   SELECT completion_bucket, latency_ms,
     ROW_NUMBER() OVER (PARTITION BY completion_bucket ORDER BY latency_ms) AS rank,
@@ -147,7 +149,9 @@ export async function readCompletionTime(env: Env, url: URL, now: Date): Promise
   try {
     const values: unknown[] = [query.plan, window.start, window.end];
     if (query.user) values.push(query.user, query.user);
-    const result = await env.DB.prepare(aggregate(query.user !== "")).bind(...values).all<Record<string, unknown>>();
+    if (query.key) values.push(query.key);
+    if (query.credential) values.push(query.credential);
+    const result = await env.DB.prepare(aggregate(query.user !== "", query.key !== "", query.credential !== "")).bind(...values).all<Record<string, unknown>>();
     return { state: "ready", window, buckets: bucketsFrom(result.results ?? []) };
   } catch {
     console.error(JSON.stringify({ event: "completion_time_read_failed" }));

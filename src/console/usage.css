@@ -237,3 +237,36 @@ html:has(.usage-page) {
 .usage-page noscript:has(.usage-period) { display:contents; }
 .usage-page:has(noscript .usage-period) :is(.usage-query, .usage-query .usage-period) { position:static; }
 html:has(.usage-page noscript .usage-period) { scroll-padding-block-start:var(--space-related); }
+
+/* Organization report: header, totals, per-service chart beside the report's
+ * definitions, and the detail ledger as one sheet. The date row is not sticky here. */
+.usage-organization { display:grid; gap:var(--space-compact); }
+.usage-head { max-width:1128px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related) var(--space-content); }
+.usage-head .page-intro { margin:0; }
+.usage-organization :is(.usage-period,.usage-query) { position:static; padding-block:0; background:none; }
+.usage-organization .usage-period { gap:var(--space-content); }
+.usage-organization .measurement-gap { border-radius:var(--rounded-container); }
+.usage-organization .usage-totals { display:block; margin:0; padding:var(--space-content) var(--space-section); }
+.usage-organization .usage-totals dl { grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); gap:var(--space-content); }
+.usage-organization .usage-trends { display:block; }
+.usage-organization .usage-trends>.usage-plot { border:0; border-radius:0; background:none; padding:var(--space-content) var(--space-section); }
+.usage-organization .usage-trends>.usage-breakdown { margin:0; padding:0; border:0; border-top:1px solid var(--color-line-soft); border-radius:0; background:none; }
+.usage-organization .usage-breakdown>div { grid-template-columns:minmax(0,1fr) minmax(0,.7fr) minmax(0,1.3fr); padding:var(--space-compact) var(--space-section); border-bottom:1px solid var(--color-line-soft); }
+.usage-organization .usage-breakdown>div:last-child { border-bottom:0; }
+.usage-organization .usage-breakdown dt { font:var(--typography-label); }
+.usage-organization .usage-breakdown dd:last-child { grid-column:auto; display:block; text-align:right; }
+.usage-basis .sheet-pad { display:grid; gap:var(--space-compact); }
+.usage-basis p { margin:0; }
+.usage-details .sheet-head { flex-wrap:wrap; gap:var(--space-related); }
+.usage-organization .usage-group-links { width:auto; margin:0; }
+.usage-details-tools { padding:var(--space-compact) var(--space-section); border-bottom:1px solid var(--color-line-soft); }
+.usage-details .usage-toolbar { max-width:36rem; }
+.usage-details .usage-report { border:0; border-radius:0; background:none; }
+@container console-main (max-width:900px) {
+  .usage-organization .usage-totals { padding-inline:var(--space-content); }
+  .usage-organization .usage-trends>.usage-plot { padding:var(--space-compact) var(--space-content); }
+  .usage-organization .usage-breakdown>div,.usage-details-tools { padding-inline:var(--space-content); }
+  .usage-organization .usage-group-links { width:100%; }
+  .usage-organization .usage-group-links a { flex:1 1 auto; justify-content:center; padding-inline:var(--space-related); }
+}
+.usage-details>.sheet-head { padding-block:var(--space-compact); }

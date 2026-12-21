@@ -717,7 +717,6 @@ summary[data-slot=button]::-webkit-details-marker { display:none; }
 .decision-facts dd { margin:var(--space-micro) 0 0; font-weight:var(--typography-label-font-weight); overflow-wrap:anywhere; }
 
 .request-evidence h3,.setup-selected-action h3 { margin:0; font:var(--typography-section-title); }
-.request-evidence .decision-facts { margin-bottom:0; }
 
 .member-quota-board [data-slot=table-container] { border-radius:var(--rounded-container) var(--rounded-container) 0 0; }
 .member-quota-table time { white-space:nowrap; font-variant-numeric:tabular-nums; }
