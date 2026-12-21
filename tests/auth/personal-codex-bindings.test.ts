@@ -89,6 +89,22 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
       {action:"credential.chatgpt_pause"},{action:"credential.chatgpt_resume"}]);
   });
 
+  it("keeps a personal connection out of the organization default through both commands that write it", async () => {
+    // commitCredentialDefault and migrateCredentialBindings are the only writers of
+    // organization_surface_credential_defaults; since 0007 no trigger repeats this rule.
+    const f=fixture();
+    const defaultOf=()=>f.sql.prepare("SELECT surface_grant,credential_id FROM organization_surface_credential_defaults").all();
+    await commitCredentialDefault(f.env,operator,{surface_grant:CODEX,credential_id:"shared"},NOW);
+    expect(defaultOf()).toEqual([{surface_grant:CODEX,credential_id:"shared"}]);
+    for (const actor of [operator, member("admin")]) {
+      await expect(commitCredentialDefault(f.env,actor,{surface_grant:CODEX,credential_id:"plan_admin"},NOW)).rejects.toMatchObject({code:"credential_default_unavailable"});
+      await expect(migrateCredentialBindings(f.env,actor,{capability_source:"chatgpt",credential_id:"shared",replacement_credential_id:"plan_admin",
+        key_ids:[],default_surfaces:[CODEX]},NOW)).rejects.toMatchObject({status:404});
+    }
+    expect(defaultOf()).toEqual([{surface_grant:CODEX,credential_id:"shared"}]);
+    expect(f.sql.prepare("SELECT status FROM credentials WHERE id='shared'").get()).toEqual({status:"active"});
+  });
+
   it("rechecks admission generation, current login and binding for both free and charged requests",async()=>{
     const f=fixture();
     const a=await f.issue(member("a"),"a","plan_a");
