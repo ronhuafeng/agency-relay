@@ -51,7 +51,7 @@ describe("credit history retention", () => {
     db.sqlite.prepare(`INSERT INTO credit_admissions
       (attempt_id, user_id, key_id, surface_grant, period_start, plan_id, credit_charge, admitted_at)
       VALUES ('old', 'member', 'key', 'surface:grok', '2026-10-01', 'grok.responses', 1, '2026-10-20T00:00:00.000Z')`).run();
-    seedCreditUsage(db, { user_id: "member", surface_grant: "surface:grok", period_start: "2026-10-01", consumed_credits: 1, admitted_attempts: 1 });
+    seedCreditUsage(db, { user_id: "member", surface_grant: "surface:grok", period_start: "2026-10-01", consumed_credits: 1 });
     db.sqlite.exec("DROP TABLE video_jobs");
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
