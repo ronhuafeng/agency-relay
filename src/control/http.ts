@@ -5,7 +5,7 @@ import { routeDashboardUiMutation } from "../console/mutations";
 import { isDashboardRoute, isAdminDashboardPage } from "../console/request";
 import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, capabilitySourceField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";
 import { tokenAuthority } from "../auth/token-authority-stub";
-import { parseUsageQuery, MAX_USAGE_RANGE_DAYS } from "../usage/usage-query";
+import { parseUsageQuery, parseUsageTrendRange, MAX_USAGE_RANGE_DAYS } from "../usage/usage-query";
 import { runtimeControlResponse } from "../runtime/control";
 import { commitServiceOwner, readServiceOwner } from "../auth/service-delegation";
 import { commitHumanUser } from "../auth/principal";
@@ -353,7 +353,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   }
 
   if (url.pathname === "/admin/request-state" && request.method === "GET") {
-    return routeAdminRequestState(env);
+    return routeAdminRequestState(env, url, operator.now);
   }
 
   if (url.pathname === "/admin/readiness" && request.method === "GET") {
@@ -405,12 +405,19 @@ async function routeAdminUsage(env: Env, url: URL): Promise<Response> {
   }, { headers: { "Cache-Control": "no-store" } });
 }
 
-async function routeAdminRequestState(env: Env): Promise<Response> {
-  const routes = await queryRequestAttemptState(env);
+/** The organization overview's attempt state over the same finite UTC range grammar
+ * (`range=1d|7d|30d`, default 7d). Never an all-retention scan of the request audit. */
+async function routeAdminRequestState(env: Env, url: URL, now: Date): Promise<Response> {
+  if ([...url.searchParams.keys()].some(field => field !== "range")) {
+    throw new HttpError(400, "Choose range=1d, range=7d, or range=30d", "invalid_request_error", "invalid_usage_range");
+  }
+  const range = parseUsageTrendRange(url, now);
+  const routes = await queryRequestAttemptState(env, range);
   return jsonResponse({
     kind: "system_request_attempt_state",
     source: "request_audit",
     timezone: "UTC",
+    range: { key: range.key, from: range.from, to: range.to },
     routes
   }, { headers: { "Cache-Control": "no-store" } });
 }

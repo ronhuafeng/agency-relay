@@ -118,15 +118,17 @@ export async function queryUsageSummary(
   input: UsageSummaryQuery
 ): Promise<UsageSummaryResult> {
   const { where, bindings } = usageSummaryWhere(input);
-  // Totals and rows are independent aggregates over the same scope.
-  const [totalsRow, rows] = await Promise.all([env.DB.prepare(
+  // Totals and rows are independent aggregates over the same scope: one D1 round trip.
+  const [totalsResult, rowsResult] = await env.DB.batch<unknown>([env.DB.prepare(
     `SELECT
        ${sums("ud", RESPONSE_MEASURES)},
        COUNT(DISTINCT ud.user_id) AS users_with_usage,
        MAX(ud.last_seen_at) AS latest_usage_at
      FROM usage_daily AS ud
      ${where}`
-  ).bind(...bindings).first<UsageSummaryTotalsRow>(), queryUsageSummaryRows(env, where, bindings, input.limit, input.byCredential)]);
+  ).bind(...bindings), usageSummaryRowsStatement(env, where, bindings, input.limit, input.byCredential)]);
+  const totalsRow = (totalsResult?.results[0] ?? null) as UsageSummaryTotalsRow | null;
+  const rows = (rowsResult?.results ?? []) as UsageSummaryRow[];
 
   return {
     totals: totals(RESPONSE_MEASURES, totalsRow),
@@ -142,11 +144,12 @@ export async function queryMediaUsageSummary(
 ): Promise<MediaUsageSummaryResult> {
   const { where, bindings } = mediaUsageSummaryWhere(input);
   const detail = detailSource("mu", input.byCredential);
-  const [totalsRow, rowsResult] = await Promise.all([env.DB.prepare(
+  // One D1 round trip for both aggregates over the same scope.
+  const [totalsResult, rowsResult] = await env.DB.batch<unknown>([env.DB.prepare(
     `SELECT ${sums("mu", MEDIA_MEASURES)}
      FROM media_usage_daily AS mu
      ${where}`
-  ).bind(...bindings).first<MediaUsageSummaryTotals>(), env.DB.prepare(
+  ).bind(...bindings), env.DB.prepare(
     `SELECT
        MIN(mu.day) AS first_day,
        MAX(mu.day) AS last_day,
@@ -163,10 +166,10 @@ export async function queryMediaUsageSummary(
      GROUP BY mu.user_id, users.email, mu.plan_id, mu.capability${detail.grouping}
      ORDER BY provider_cost_usd_ticks DESC, started_jobs DESC, mu.user_id, mu.plan_id, mu.capability${detail.grouping}
      LIMIT ?`
-  ).bind(...bindings, input.limit).all<MediaUsageSummaryRow>()]);
+  ).bind(...bindings, input.limit)]);
   return {
-    totals: totals(MEDIA_MEASURES, totalsRow),
-    rows: rowsResult.results ?? []
+    totals: totals(MEDIA_MEASURES, (totalsResult?.results[0] ?? null) as Partial<MediaUsageSummaryTotals> | null),
+    rows: (rowsResult?.results ?? []) as MediaUsageSummaryRow[]
   };
 }
 
@@ -191,17 +194,18 @@ export async function queryUsageDaily(env: Env, input: UsageSummaryQuery): Promi
     || from > to || (Date.parse(to) - Date.parse(from)) / 86_400_000 >= 30) throw new Error("Daily usage requires a finite range of at most 30 UTC days");
   const responseFilter = usageSummaryWhere(input);
   const mediaFilter = mediaUsageSummaryWhere(input);
-  const [responses, media] = await Promise.all([
+  // Both ledgers in one D1 round trip.
+  const [responses, media] = await env.DB.batch<unknown>([
     env.DB.prepare(`SELECT ud.day, ud.plan_id, ${sums("ud", RESPONSE_MEASURES)}
       FROM usage_daily AS ud ${responseFilter.where}
       GROUP BY ud.day, ud.plan_id ORDER BY ud.plan_id, ud.day`)
-      .bind(...responseFilter.bindings).all<UsageDailyPoint>(),
+      .bind(...responseFilter.bindings),
     env.DB.prepare(`SELECT mu.day, mu.plan_id, mu.capability, ${sums("mu", MEDIA_MEASURES)}
       FROM media_usage_daily AS mu ${mediaFilter.where}
       GROUP BY mu.day, mu.plan_id, mu.capability ORDER BY mu.plan_id, mu.capability, mu.day`)
-      .bind(...mediaFilter.bindings).all<MediaUsageDailyPoint>()
+      .bind(...mediaFilter.bindings)
   ]);
-  return { responses: responses.results ?? [], media: media.results ?? [] };
+  return { responses: (responses?.results ?? []) as UsageDailyPoint[], media: (media?.results ?? []) as MediaUsageDailyPoint[] };
 }
 
 export interface RequestAttemptStateRow {
@@ -223,19 +227,30 @@ export interface KeyClientVerificationRow {
   last_failure_at: string | null;
 }
 
-/** Task-related request observations for an exact key; ok does not establish terminal task completion. */
-export async function queryClientVerification(env: Env, keyIds?: readonly string[], userId?: string): Promise<KeyClientVerificationRow[]> {
+/** Task-related request observations of each of an owner's keys; ok does not establish
+ * terminal task completion. Driven by the owner's keys: per key and task route, two seeks
+ * (idx_request_audit_key_plan_status_created) find the latest success and failure, so the
+ * cost follows keys × routes, not the owner's retained requests. A pair with only rows of
+ * another status is still reported, with no times. */
+export async function queryClientVerification(env: Env, userId: string): Promise<KeyClientVerificationRow[]> {
+  const latest = (status: "ok" | "error") => `(SELECT created_at FROM request_audit
+         WHERE key_id = k.id AND plan_id = plans.value AND status = '${status}' AND user_id = k.user_id
+         ORDER BY created_at DESC LIMIT 1)`;
   const result = await env.DB.prepare(
-    `SELECT user_id, key_id, plan_id,
-       MAX(CASE WHEN status = 'ok' THEN created_at END) AS last_success_at,
-       MAX(CASE WHEN status = 'error' THEN created_at END) AS last_failure_at
-     FROM request_audit
-     WHERE key_id IS NOT NULL
-       AND plan_id IN (${REAL_TASK_EXECUTION_PLAN_IDS.map(() => "?").join(", ")})
-       ${keyIds ? `AND key_id IN (${keyIds.length ? keyIds.map(() => "?").join(",") : "NULL"})` : ""}
-       ${userId ? "AND user_id = ? AND EXISTS (SELECT 1 FROM api_keys AS own WHERE own.id = request_audit.key_id AND own.user_id = ?)" : ""}
-     GROUP BY user_id, key_id, plan_id`
-  ).bind(...REAL_TASK_EXECUTION_PLAN_IDS, ...(keyIds ?? []), ...(userId ? [userId, userId] : [])).all<KeyClientVerificationRow>();
+    // MATERIALIZED evaluates each seek once; a flattened subquery repeats them in WHERE.
+    `WITH observed AS MATERIALIZED (
+       SELECT k.user_id AS user_id, k.id AS key_id, plans.value AS plan_id,
+         ${latest("ok")} AS last_success_at,
+         ${latest("error")} AS last_failure_at
+       FROM api_keys AS k, json_each(?) AS plans
+       WHERE k.user_id = ?
+     )
+     SELECT user_id, key_id, plan_id, last_success_at, last_failure_at FROM observed
+     WHERE last_success_at IS NOT NULL OR last_failure_at IS NOT NULL
+       OR EXISTS (SELECT 1 FROM request_audit AS r
+         WHERE r.key_id = observed.key_id AND r.plan_id = observed.plan_id AND r.user_id = observed.user_id)
+     ORDER BY key_id, plan_id`
+  ).bind(JSON.stringify(REAL_TASK_EXECUTION_PLAN_IDS), userId).all<KeyClientVerificationRow>();
   return result.results ?? [];
 }
 
@@ -284,7 +299,8 @@ export async function queryRouteRecentOutcomes(env: Env, planIds: readonly strin
   }));
 }
 
-export async function queryRequestAttemptState(env: Env, range?: { from: string; to: string }): Promise<RequestAttemptStateRow[]> {
+/** Attempt state over a finite UTC day range: an index range on created_at, never every retained row. */
+export async function queryRequestAttemptState(env: Env, range: { from: string; to: string }): Promise<RequestAttemptStateRow[]> {
   const result = await env.DB.prepare(
     `SELECT
        plan_id AS plan_id,
@@ -296,10 +312,10 @@ export async function queryRequestAttemptState(env: Env, range?: { from: string;
        AVG(latency_ms) AS avg_latency_ms,
        GROUP_CONCAT(DISTINCT upstream_status) AS upstream_status_sample
      FROM request_audit
-     ${range ? "WHERE created_at >= ? AND created_at < ?" : ""}
+     WHERE created_at >= ? AND created_at < ?
      GROUP BY plan_id
      ORDER BY plan_id ASC`
-  ).bind(...(range ? [utcDayStart(range.from), nextUtcDayStart(range.to)] : [])).all<RequestAttemptStateRow>();
+  ).bind(utcDayStart(range.from), nextUtcDayStart(range.to)).all<RequestAttemptStateRow>();
   return (result.results ?? []).map((row) => ({
     plan_id: String(row.plan_id ?? ""),
     request_count: nonNegativeIntegerOrZero(row.request_count),
@@ -314,15 +330,15 @@ export async function queryRequestAttemptState(env: Env, range?: { from: string;
   }));
 }
 
-async function queryUsageSummaryRows(
+function usageSummaryRowsStatement(
   env: Env,
   where: string,
   bindings: unknown[],
   limit: number,
   byCredential?: boolean
-): Promise<UsageSummaryRow[]> {
+): D1PreparedStatement {
   const detail = detailSource("ud", byCredential);
-  const rowsResult = await env.DB.prepare(
+  return env.DB.prepare(
     `SELECT
        MIN(ud.day) AS first_day,
        MAX(ud.day) AS last_day,
@@ -339,8 +355,7 @@ async function queryUsageSummaryRows(
      GROUP BY ud.user_id, users.email, ud.plan_id, ud.response_model${detail.grouping}
      ORDER BY total_tokens DESC, requests DESC, ud.user_id, ud.plan_id, ud.response_model${detail.grouping}
      LIMIT ?`
-  ).bind(...bindings, limit).all<UsageSummaryRow>();
-  return rowsResult.results ?? [];
+  ).bind(...bindings, limit);
 }
 
 function appendUsageScope(
