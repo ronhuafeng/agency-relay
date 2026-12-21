@@ -10,7 +10,7 @@ import {
   type Fixture
 } from "../router/fixture";
 
-const EGRESS = "http://egress-proxy.internal";
+const CHATGPT = "https://chatgpt.com";
 const CODEX = "https://api.trustedtunnel.app";
 const MODELS_BODY = '{"models":[{"slug":"upstream-model"}]}';
 const RESPONSES_SSE = [
@@ -25,7 +25,7 @@ const OPAQUE_SSE = [
 ].join("\n");
 
 describe("canonical Codex ingress", () => {
-  it("sends canonical and legacy HTTP operations to the same ChatGPT egress without rewriting bodies", async () => {
+  it("sends canonical and legacy HTTP operations to the same ChatGPT upstream without rewriting bodies", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "canonical@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
@@ -52,7 +52,7 @@ describe("canonical Codex ingress", () => {
         legacy: `${CODEX}/v1/models?client_version=0.144.0&future=keep`,
         method: "GET",
         body: undefined,
-        egressUrl: `${EGRESS}/backend-api/codex/models?future=keep&client_version=${TEST_IDENTITY_VERSION}`,
+        upstreamUrl: `${CHATGPT}/backend-api/codex/models?future=keep&client_version=${TEST_IDENTITY_VERSION}`,
         output: MODELS_BODY,
         plan: "codex.models",
         charge: 0,
@@ -63,7 +63,7 @@ describe("canonical Codex ingress", () => {
         legacy: `${CODEX}/v1/responses?future=keep%2F1`,
         method: "POST",
         body: responsesBody,
-        egressUrl: `${EGRESS}/backend-api/codex/responses?future=keep%2F1`,
+        upstreamUrl: `${CHATGPT}/backend-api/codex/responses?future=keep%2F1`,
         output: RESPONSES_SSE,
         plan: "codex.responses",
         charge: 1,
@@ -74,7 +74,7 @@ describe("canonical Codex ingress", () => {
         legacy: `${CODEX}/v1/realtime/calls?intent=quicksilver&architecture=avas`,
         method: "POST",
         body: realtimeBody,
-        egressUrl: `${EGRESS}/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas`,
+        upstreamUrl: `${CHATGPT}/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas`,
         output: OPAQUE_SSE,
         plan: "codex.realtime_calls",
         charge: 1,
@@ -85,7 +85,7 @@ describe("canonical Codex ingress", () => {
         legacy: `${CODEX}/v1/live?client=selected`,
         method: "POST",
         body: liveBody,
-        egressUrl: `${EGRESS}/backend-api/codex/live?client=selected`,
+        upstreamUrl: `${CHATGPT}/backend-api/codex/live?client=selected`,
         output: OPAQUE_SSE,
         plan: "codex.live",
         charge: 1,
@@ -96,7 +96,7 @@ describe("canonical Codex ingress", () => {
         legacy: `${CODEX}/v1/audio/transcriptions?language=en`,
         method: "POST",
         body: audioBody,
-        egressUrl: `${EGRESS}/backend-api/transcribe?language=en`,
+        upstreamUrl: `${CHATGPT}/backend-api/transcribe?language=en`,
         output: OPAQUE_SSE,
         plan: "codex.audio_transcriptions",
         charge: 1,
@@ -111,12 +111,11 @@ describe("canonical Codex ingress", () => {
         expect(result.response.status, item.plan).toBe(200);
         expect(result.text, item.plan).toBe(item.output);
         expect(result.fetchCount, item.plan).toBe(1);
-        expect(result.call?.url, item.plan).toBe(item.egressUrl);
+        expect(result.call?.url, item.plan).toBe(item.upstreamUrl);
         expect(result.call?.method, item.plan).toBe(item.method);
         expect(result.call?.authorization, item.plan).toBe("Bearer shared_access");
         expect(result.call?.authorization, item.plan).not.toContain(key.api_key);
         expect(result.call?.headers.get("Chatgpt-Account-Id"), item.plan).toBe("acct_shared");
-        expect(result.call?.headers.get("X-Egress-Secret"), item.plan).toBe("egress-secret");
         expect(result.call?.headers.get("X-Future-Codex-Header"), item.plan).toBe("preserve-me");
         expect(result.call?.url, item.plan).not.toContain("api.openai.com");
         expect(result.call?.rawBody, item.plan).toEqual(item.body ?? new Uint8Array());
@@ -159,7 +158,7 @@ describe("canonical Codex ingress", () => {
       user.user.id,
       "GET"
     );
-    expect(mixedCase.call?.url).toBe(`${EGRESS}/backend-api/codex/models?future=keep&client_version=${TEST_IDENTITY_VERSION}`);
+    expect(mixedCase.call?.url).toBe(`${CHATGPT}/backend-api/codex/models?future=keep&client_version=${TEST_IDENTITY_VERSION}`);
     expect(mixedCase.text).toBe(MODELS_BODY);
   });
 
@@ -197,7 +196,7 @@ describe("canonical Codex ingress", () => {
     expect(fixture.fetchCalls).toHaveLength(1);
     const [call] = fixture.fetchCalls;
     expect(call).toMatchObject({
-      url: `${EGRESS}/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas`,
+      url: `${CHATGPT}/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas`,
       method: "POST",
       authorization: "Bearer shared_access"
     });
@@ -458,9 +457,6 @@ function requestBody(bytes: Uint8Array | undefined): ArrayBuffer | undefined {
 function headerRecord(headers: Headers): Record<string, string> {
   const record: Record<string, string> = {};
   for (const [name, value] of headers) {
-    if (name.toLowerCase() === "x-egress-trace-id") {
-      continue;
-    }
     record[name.toLowerCase()] = value;
   }
   return record;

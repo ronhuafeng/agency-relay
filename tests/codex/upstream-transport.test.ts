@@ -1,25 +1,23 @@
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import { codexCredentials } from "../../src/codex/execute";
 import { diagnoseMissingContentType } from "../../src/codex/response-prefix-diagnostic";
 import { forwardTransparentProxy } from "../../src/proxy/adapter";
-import { egressFetch } from "../../src/egress/fetch";
+import { TRANSPORT_TRACE_HEADER } from "../../src/egress/fetch";
 import { MAX_RESPONSE_OBSERVATION_LAG_BYTES, type TransportObservation } from "../../src/proxy/observation";
 import type { UpstreamClientIdentity } from "../../src/plans/execution-plans";
 import type { AppDependencies, RequestContext } from "../../src/types";
 import type { CapturedResponseUsage } from "../../src/usage/types";
 import type { FreshAccessToken } from "../../src/auth/token-records";
-import egressProtocol from "../../deploy/egress-proxy/egress-protocol.json";
 import { REASONING_SUMMARY_SSE } from "../fixtures/codex-protocol";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
-import { createTestD1 } from "../support/sqlite-d1";
 
 // The shared forwarder with the options a Codex Models or Responses plan passes it, over Codex
-// fixtures. These cases own what the forwarder observes and returns; how an attempt settles is
-// owned by tests/proxy/plan-forward.test.ts.
+// fixtures. These cases own what the forwarder sends upstream, observes and returns; each upstream
+// double stands at the fetch seam the router wraps with egress. How an attempt settles is owned by
+// tests/proxy/plan-forward.test.ts.
 const MODELS = "/backend-api/codex/models";
 const RESPONSES = "/backend-api/codex/responses";
-const noDirectFetch: typeof fetch = async () => { throw new Error("ChatGPT HTTP must leave through the egress proxy"); };
 
 /** What the forwarder reports once: at the response headers, or when the observed body ends. */
 interface Terminal {
@@ -59,12 +57,12 @@ async function forwardCodex(
   });
 }
 
-const forwardModels = async (request: Request, env: Env, token: FreshAccessToken, options?: CodexForwardOptions) =>
-  forwardCodex(request, { ...deps(), fetch: egressFetch(env, noDirectFetch) }, MODELS, token, request.body, false, options);
+const forwardModels = async (request: Request, upstream: AppDependencies["fetch"], token: FreshAccessToken, options?: CodexForwardOptions) =>
+  forwardCodex(request, { ...deps(), fetch: upstream }, MODELS, token, request.body, false, options);
 const forwardResponses = async (
-  request: Request, env: Env, deps: AppDependencies, _context: RequestContext,
+  request: Request, upstream: AppDependencies["fetch"], deps: AppDependencies, _context: RequestContext,
   token: FreshAccessToken, body: ReadableStream<Uint8Array> | null, options?: CodexForwardOptions
-) => forwardCodex(request, { ...deps, fetch: egressFetch(env, deps.fetch) }, RESPONSES, token, body, true, options);
+) => forwardCodex(request, { ...deps, fetch: upstream }, RESPONSES, token, body, true, options);
 
 const completedSse = "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\"}}\n\n";
 
@@ -81,15 +79,15 @@ function collectTerminal(
 }
 
 describe("Codex upstream transport", () => {
-  it("projects one Codex fallback identity before signing the egress header manifest", async () => {
+  it("projects one Codex fallback identity onto the upstream request", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toBe(
-        "http://egress-proxy.internal/backend-api/codex/models?future=a%20b&client_version=1.2.3"
+        "https://chatgpt.com/backend-api/codex/models?future=a%20b&client_version=1.2.3"
       );
       const headers = new Headers(init?.headers);
       expect(headers.get("Originator")).toBe("codex_exec");
       expect(headers.get("User-Agent")).toBe(TEST_CODEX_USER_AGENT);
-      expect(JSON.parse(headers.get(egressProtocol.manifestHeader) ?? "[]")).toEqual([
+      expect(sentHeaderNames(headers)).toEqual([
         "authorization",
         "chatgpt-account-id",
         "originator",
@@ -101,7 +99,7 @@ describe("Codex upstream transport", () => {
     await forwardModels(new Request(
       "https://api.trustedtunnel.app/backend-api/codex/models?client_version=broken&future=a%20b",
       { headers: { Originator: "codex_cli_rs", "User-Agent": "third-party/9.0.0" } }
-    ), env({}, fetchMock), token(), {
+    ), fetchMock, token(), {
       upstreamClientIdentity: "codex_cli",
       fallbackIdentityVersion: "1.2.3"
     });
@@ -111,21 +109,21 @@ describe("Codex upstream transport", () => {
     const expected = new TextEncoder().encode('{"models":[{"slug":"future-model"}]}');
     const outcomes: Terminal[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(input)).toBe("http://egress-proxy.internal/backend-api/codex/models?client_version=0.144.0%2Bdev&channel=future");
+      expect(String(input)).toBe("https://chatgpt.com/backend-api/codex/models?client_version=0.144.0%2Bdev&channel=future");
       expect(init?.method).toBe("GET");
       expect(init?.body ?? null).toBeNull();
       const headers = new Headers(init?.headers);
       expect(headers.get("Authorization")).toBe("Bearer codex_access");
       expect(headers.get("Chatgpt-Account-Id")).toBe("acct_1");
-      expect(headers.get("X-Egress-Secret")).toBe("egress-secret");
-      expect(headers.get(egressProtocol.transportTrace.header)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-      expect(headers.get(egressProtocol.transportTrace.header)).not.toBe("forged-transport-trace");
-      expect(headers.get(egressProtocol.manifestHeader)).toBe(JSON.stringify([
+      // The forwarder marks the request with its own transport trace, never the caller's.
+      expect(headers.get(TRANSPORT_TRACE_HEADER)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(headers.get(TRANSPORT_TRACE_HEADER)).not.toBe("forged-transport-trace");
+      expect(sentHeaderNames(headers)).toEqual([
         "authorization",
         "chatgpt-account-id",
         "originator",
         "x-future-codex-header"
-      ]));
+      ]);
       expect(headers.get("Originator")).toBe("codex-cli");
       expect(headers.get("X-Future-Codex-Header")).toBe("preserve-me");
       expect(headers.get("Cookie")).toBeNull();
@@ -141,7 +139,6 @@ describe("Codex upstream transport", () => {
           "Set-Cookie": "backend-secret=value",
           Authorization: "Bearer backend-secret",
           "Chatgpt-Account-Id": "acct-internal",
-          "X-Egress-Trace-Id": "forged-backend-transport-trace",
           Server: "internal-backend",
           "CF-Ray": "internal-ray"
         }
@@ -158,14 +155,10 @@ describe("Codex upstream transport", () => {
           "CF-Connecting-IP": "127.0.0.1",
           Connection: "keep-alive, X-Hop",
           "X-Hop": "hop-local-value",
-          "X-Egress-Secret": "forged-secret",
-          "X-Egress-Manifest": "[\"forged\"]",
-          "X-Egress-Trace-Id": "forged-transport-trace"
+          [TRANSPORT_TRACE_HEADER]: "forged-transport-trace"
         }
       }
-    ), env({
-      EGRESS_PROXY_SECRET: "egress-secret"
-    }, fetchMock), token(), {
+    ), fetchMock, token(), {
       onTerminal: (outcome) => outcomes.push(outcome)
     });
 
@@ -176,7 +169,6 @@ describe("Codex upstream transport", () => {
     expect(response.headers.get("Set-Cookie")).toBeNull();
     expect(response.headers.get("Authorization")).toBeNull();
     expect(response.headers.get("Chatgpt-Account-Id")).toBeNull();
-    expect(response.headers.get(egressProtocol.transportTrace.header)).toBeNull();
     expect(response.headers.get("Server")).toBe("internal-backend");
     expect(response.headers.get("CF-Ray")).toBe("internal-ray");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(expected);
@@ -200,19 +192,18 @@ describe("Codex upstream transport", () => {
       expect(headers.get("User-Agent")).toBeNull();
       expect(headers.get("Authorization")).toBe("Bearer codex_access");
       expect(headers.get("Chatgpt-Account-Id")).toBe("acct_1");
-      expect(headers.get(egressProtocol.transportTrace.header)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-      expect(headers.get(egressProtocol.manifestHeader)).toBe(JSON.stringify([
+      expect(sentHeaderNames(headers)).toEqual([
         "authorization",
         "chatgpt-account-id",
         "session-id"
-      ]));
+      ]);
       return sseResponse(completedSse);
     });
 
     const response = await forwardResponses(new Request("https://example.test/v1/responses", {
       method: "POST",
       headers: { "session-id": "caller-session" }
-    }), env({}, fetchMock), deps(), requestContext(), token(), stream(expected));
+    }), fetchMock, deps(), requestContext(), token(), stream(expected));
 
     await expect(response.text()).resolves.toBe(completedSse);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -222,7 +213,7 @@ describe("Codex upstream transport", () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
       expect(headers.get("Chatgpt-Account-Id")).toBeNull();
-      expect(headers.get(egressProtocol.manifestHeader)).toBe(JSON.stringify(["authorization"]));
+      expect(sentHeaderNames(headers)).toEqual(["authorization"]);
       return new Response("ok");
     });
     const freshToken = { ...token(), upstream_account_id: undefined };
@@ -231,7 +222,7 @@ describe("Codex upstream transport", () => {
       new Request("https://example.test/v1/models", {
         headers: { "Chatgpt-Account-Id": "forged-client-account" }
       }),
-      env({}, fetchMock),
+      fetchMock,
       freshToken
     );
 
@@ -292,8 +283,6 @@ describe("Codex upstream transport", () => {
       Authorization: "Bearer backend-secret",
       "Chatgpt-Account-Id": "backend-account",
       "Set-Cookie": "backend-cookie=value",
-      [egressProtocol.secretHeader]: "backend-egress-secret",
-      [egressProtocol.manifestHeader]: "[\"forged\"]",
       Connection: "X-Hop",
       "X-Hop": "hop-local"
     });
@@ -307,7 +296,7 @@ describe("Codex upstream transport", () => {
       waitUntil: (promise: Promise<void>) => waits.push(promise)
     };
 
-    const response = await forwardResponses(request(), env({}, fetchMock), deps(), requestContext(), token(), stream(new Uint8Array()), options);
+    const response = await forwardResponses(request(), fetchMock, deps(), requestContext(), token(), stream(new Uint8Array()), options);
 
     expect(response.status).toBe(scenario.status);
     expect(response.statusText).toBe(scenario.statusText);
@@ -320,8 +309,6 @@ describe("Codex upstream transport", () => {
     expect(response.headers.get("Authorization")).toBeNull();
     expect(response.headers.get("Chatgpt-Account-Id")).toBeNull();
     expect(response.headers.get("Set-Cookie")).toBeNull();
-    expect(response.headers.get(egressProtocol.secretHeader)).toBeNull();
-    expect(response.headers.get(egressProtocol.manifestHeader)).toBeNull();
     expect(response.headers.get("Connection")).toBeNull();
     expect(response.headers.get("X-Hop")).toBeNull();
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(scenario.body);
@@ -347,7 +334,7 @@ describe("Codex upstream transport", () => {
     const observations: Array<Record<string, unknown>> = [];
     const waits: Promise<unknown>[] = [];
     const response = await forwardResponses(
-      request(), env({}, vi.fn(async () => sseResponse(REASONING_SUMMARY_SSE))), deps(), requestContext(), token(),
+      request(), vi.fn(async () => sseResponse(REASONING_SUMMARY_SSE)), deps(), requestContext(), token(),
       stream(new TextEncoder().encode('{"model":"gpt-5.4"}')),
       {
         onTerminal: collectTerminal(captured, observations),
@@ -385,7 +372,7 @@ describe("Codex upstream transport", () => {
     const captured: CapturedResponseUsage[] = [];
     const waits: Promise<unknown>[] = [];
     const response = await forwardResponses(
-      request(), env({}, vi.fn(async () => sseResponse(body))), deps(), requestContext(), token(),
+      request(), vi.fn(async () => sseResponse(body)), deps(), requestContext(), token(),
       stream(new Uint8Array()),
       {
         onTerminal: collectTerminal(captured),
@@ -411,7 +398,7 @@ describe("Codex upstream transport", () => {
     const waits: Promise<unknown>[] = [];
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => sseResponse(body))),
+      vi.fn(async () => sseResponse(body)),
       deps(),
       requestContext(),
       token(),
@@ -441,7 +428,7 @@ describe("Codex upstream transport", () => {
     });
     const response = await forwardResponses(
       incoming,
-      env({}, vi.fn(async () => new Response(stream(new TextEncoder().encode(REASONING_SUMMARY_SSE))))),
+      vi.fn(async () => new Response(stream(new TextEncoder().encode(REASONING_SUMMARY_SSE)))),
       deps(),
       requestContext(),
       token(),
@@ -485,7 +472,7 @@ describe("Codex upstream transport", () => {
       }
     });
     const response = await forwardResponses(incoming,
-      env({}, async () => new Response(upstream, { headers: encoding ? { "content-encoding": encoding } : {} })),
+      async () => new Response(upstream, { headers: encoding ? { "content-encoding": encoding } : {} }),
       deps(), requestContext(), token(), null, {
         onTerminal: collectTerminal(captured, observations),
         waitUntil: (promise) => waits.push(promise)
@@ -531,7 +518,7 @@ describe("Codex upstream transport", () => {
       headers: { Accept: 'text/event-stream, application/json;profile="synthetic-private-parameter", text/x-synthetic-private-type' }
     });
     try {
-      const response = await forwardResponses(incoming, env({}, async () => new Response(upstream)),
+      const response = await forwardResponses(incoming, async () => new Response(upstream),
         deps(), requestContext(), token(), null);
       expect(response.status).toBe(200);
       expect(response.headers.has("content-type")).toBe(false);
@@ -559,7 +546,7 @@ describe("Codex upstream transport", () => {
     const fullBody = `<!doctype html><p>${"x".repeat(4096)}</p> Too many requests`;
     const upstream = () => new Response(stream(new TextEncoder().encode(fullBody)));
     try {
-      const response = await forwardResponses(request(), env({}, async () => upstream()),
+      const response = await forwardResponses(request(), async () => upstream(),
         deps(), requestContext(), token(), null);
       await expect(response.text()).resolves.toBe(fullBody);
       expect(prefixEvents(logSpy.mock.calls)).toEqual([expect.objectContaining({
@@ -579,7 +566,7 @@ describe("Codex upstream transport", () => {
       cancel
     }, { highWaterMark: 0 });
     try {
-      const response = await forwardResponses(request(), env({}, async () => new Response(upstream)),
+      const response = await forwardResponses(request(), async () => new Response(upstream),
         deps(), requestContext(), token(), null);
       const reader = response.body!.getReader();
       expect(await reader.read()).toEqual({ value: prefix, done: false });
@@ -603,8 +590,8 @@ describe("Codex upstream transport", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const bytes = gzipSync("Too many requests");
     try {
-      const response = await forwardResponses(request(), env({}, async () =>
-        new Response(stream(bytes), { status, headers })), deps(), requestContext(), token(), null);
+      const response = await forwardResponses(request(), async () =>
+        new Response(stream(bytes), { status, headers }), deps(), requestContext(), token(), null);
       expect(response.status).toBe(status);
       await expect(response.arrayBuffer()).resolves.toEqual(
         bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
@@ -622,10 +609,10 @@ describe("Codex upstream transport", () => {
     });
     const response = await forwardResponses(
       incoming,
-      env({}, vi.fn(async () => new Response(
+      vi.fn(async () => new Response(
         stream(new TextEncoder().encode("rejected")),
         { status: 422 }
-      ))),
+      )),
       deps(),
       requestContext(),
       token(),
@@ -644,7 +631,7 @@ describe("Codex upstream transport", () => {
     const waits: Promise<unknown>[] = [];
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => new Response(body, { headers: { "Content-Type": "application/json" } }))),
+      vi.fn(async () => new Response(body, { headers: { "Content-Type": "application/json" } })),
       deps(),
       requestContext(),
       token(),
@@ -686,7 +673,7 @@ describe("Codex upstream transport", () => {
     const waits: Promise<unknown>[] = [];
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => new Response(body, { headers: { "Content-Type": "application/json" } }))),
+      vi.fn(async () => new Response(body, { headers: { "Content-Type": "application/json" } })),
       deps(),
       requestContext(),
       token(),
@@ -741,12 +728,12 @@ describe("Codex upstream transport", () => {
     const waits: Promise<unknown>[] = [];
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => new Response(stream(scenario.compressed), {
+      vi.fn(async () => new Response(stream(scenario.compressed), {
         headers: {
           "Content-Type": scenario.contentType,
           "Content-Encoding": scenario.encoding
         }
-      }))),
+      })),
       deps(),
       requestContext(),
       token(),
@@ -819,7 +806,7 @@ describe("Codex upstream transport", () => {
     }
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => new Response(stream(scenario.body), { headers }))),
+      vi.fn(async () => new Response(stream(scenario.body), { headers })),
       deps(),
       requestContext(),
       token(),
@@ -846,10 +833,10 @@ describe("Codex upstream transport", () => {
     const observations: Array<Record<string, unknown>> = [];
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => new Response(null, {
+      vi.fn(async () => new Response(null, {
         status: 204,
         headers: { "Content-Type": "application/json" }
-      }))),
+      })),
       deps(),
       requestContext(),
       token(),
@@ -874,7 +861,7 @@ describe("Codex upstream transport", () => {
     const observations: Array<Record<string, unknown>> = [];
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => new Response(stream(body), { headers: { "Content-Type": "application/json" } }))),
+      vi.fn(async () => new Response(stream(body), { headers: { "Content-Type": "application/json" } })),
       deps(),
       requestContext(),
       token(),
@@ -900,7 +887,7 @@ describe("Codex upstream transport", () => {
       error: { message: "unavailable", type: "upstream_error", code: "unavailable" }
     }, { status: 503 }));
     const unavailableResponse = await forwardResponses(
-      request(), env({}, unavailable), deps(), requestContext(), token(), stream(new Uint8Array())
+      request(), unavailable, deps(), requestContext(), token(), stream(new Uint8Array())
     );
     expect(unavailableResponse.status).toBe(503);
     await expect(unavailableResponse.json()).resolves.toEqual({
@@ -916,13 +903,13 @@ describe("Codex upstream transport", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       await expect(forwardResponses(
-        request(), env({}, transport), deps(), requestContext(), token(), stream(new Uint8Array())
+        request(), transport, deps(), requestContext(), token(), stream(new Uint8Array())
       )).rejects.toMatchObject({
         status: 502,
         type: "api_error",
         code: "provider_upstream_transport_error"
       });
-      const sentTrace = new Headers(transport.mock.calls[0]![1]?.headers).get(egressProtocol.transportTrace.header);
+      const sentTrace = new Headers(transport.mock.calls[0]![1]?.headers).get(TRANSPORT_TRACE_HEADER);
       expect(sentTrace).toMatch(/^[0-9a-f-]{36}$/);
       expect(errorSpy.mock.calls.map(([line]) => JSON.parse(line))).toEqual([{
         event: "provider_upstream_transport_error", stage: "upstream_fetch", transport_trace_id: sentTrace, vpc_error: null
@@ -939,14 +926,14 @@ describe("Codex upstream transport", () => {
     const waits: Promise<unknown>[] = [];
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
+      vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
         start(controller) {
           controller.enqueue(new TextEncoder().encode("event: response.created\ndata: {}\n\n"));
         },
         cancel(reason) {
           upstreamCancel(reason);
         }
-      }), { headers: { "Content-Type": "text/event-stream" } }))),
+      }), { headers: { "Content-Type": "text/event-stream" } })),
       deps(),
       requestContext(),
       token(),
@@ -974,7 +961,7 @@ describe("Codex upstream transport", () => {
     const waits: Promise<unknown>[] = [];
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => sseResponse(completedSse))),
+      vi.fn(async () => sseResponse(completedSse)),
       deps(),
       requestContext(),
       token(),
@@ -991,7 +978,7 @@ describe("Codex upstream transport", () => {
   it("keeps a completed client stream intact when waitUntil registration fails", async () => {
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => sseResponse(completedSse))),
+      vi.fn(async () => sseResponse(completedSse)),
       deps(),
       requestContext(),
       token(),
@@ -1007,12 +994,12 @@ describe("Codex upstream transport", () => {
     const registerWaitUntil = vi.fn(() => { throw new Error("registration failed"); });
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
+      vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
         pull(controller) {
           controller.enqueue(new TextEncoder().encode("data: partial\n\n"));
         },
         cancel: upstreamCancel
-      }), { headers: { "Content-Type": "text/event-stream" } }))),
+      }), { headers: { "Content-Type": "text/event-stream" } })),
       deps(),
       requestContext(),
       token(),
@@ -1033,11 +1020,11 @@ describe("Codex upstream transport", () => {
     const observations: Array<Record<string, unknown>> = [];
     const response = await forwardResponses(
       request(),
-      env({}, vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
+      vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
         pull(controller) {
           controller.error(new Error("upstream body failed"));
         }
-      }), { headers: { "Content-Type": "text/event-stream" } }))),
+      }), { headers: { "Content-Type": "text/event-stream" } })),
       deps(),
       requestContext(),
       token(),
@@ -1077,7 +1064,7 @@ describe("Codex upstream transport", () => {
         "OpenAI-Beta": "responses_websockets=2026-02-06",
         "X-OpenAI-Subagent": "compact"
       }
-    }), env({}, fetchMock), deps(), requestContext(), token(), stream(new Uint8Array()));
+    }), fetchMock, deps(), requestContext(), token(), stream(new Uint8Array()));
     expect(response.headers.get("X-Codex-Turn-State")).toBe("turn-state-out");
     await response.text();
   });
@@ -1115,36 +1102,18 @@ function token(): FreshAccessToken {
   };
 }
 
-// A proxied origin leaves only through the EGRESS_PROXY VPC binding, the external seam these
-// tests replace. Global fetch must never carry it.
+// Each case passes its upstream double to the forwarder; nothing else may fetch.
 function deps(): AppDependencies {
-  return { fetch: unexpectedGlobalFetch, now: () => new Date("2026-07-12T00:00:00.000Z") };
+  return { fetch: unexpectedFetch, now: () => new Date("2026-07-12T00:00:00.000Z") };
 }
 
-function unexpectedGlobalFetch(): Promise<Response> {
-  throw new Error("Proxied egress must not use global fetch");
+function unexpectedFetch(): Promise<Response> {
+  throw new Error("Only the case's upstream double may fetch");
 }
 
-/** Migrated and empty: no administrator override, so each origin takes its table default. */
-const policy = createTestD1();
-afterAll(() => policy.close());
-
-function env(overrides: Partial<Env> = {}, proxyFetch?: AppDependencies["fetch"]): Env {
-  return {
-    EGRESS_PROXY: proxyFetch ? ({ fetch: proxyFetch } as unknown as Fetcher) : undefined,
-    EGRESS_PROXY_SECRET: "egress-secret",
-    TOKEN_ENCRYPTION_KEY_V1: "secret",
-    API_KEY_HASH_PEPPER: "pepper",
-    ADMIN_SECRET: "admin",
-    ADMIN_DASHBOARD_HOST: "admin.example.test",
-    CONSOLE_EMAIL_DOMAIN: "example.com",
-    FEISHU_APP_ID: "cli_test",
-    FEISHU_APP_SECRET: "test-secret",
-    REQUEST_AUDIT_RETENTION_DAYS: "30",
-    DB: policy.binding,
-    TOKEN_AUTHORITY: undefined as unknown as Env["TOKEN_AUTHORITY"],
-    ...overrides
-  } as Env;
+/** The headers the forwarder sent upstream, excluding its own transport trace mark. */
+function sentHeaderNames(headers: Headers): string[] {
+  return [...headers.keys()].filter((name) => name !== TRANSPORT_TRACE_HEADER.toLowerCase()).sort();
 }
 
 function sseResponse(body: string): Response {

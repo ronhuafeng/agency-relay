@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { TRANSPORT_TRACE_HEADER } from "../../src/egress/fetch";
 import { handleRequest } from "../../src/router";
 import { createKey, createUser, importSharedCredential, makeFixture, type Fixture } from "../router/fixture";
 
@@ -21,18 +22,17 @@ describe("router transport observability", () => {
       `event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"${output}"}\n\n`,
       `event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp_observation","model":"gpt-5.4","usage":{"input_tokens":2,"output_tokens":3,"total_tokens":5}}}\n\n`
     ];
-    let forwardedTraceId: string | null = null;
+    let forwardedTraceId: unknown = null;
     let logSpy: ReturnType<typeof spyOnLog> | undefined;
-    const { fixture, apiKey, userId, keyId } = await codexFixture(async (_input, init) => {
-      const forwardedHeaders = new Headers(init?.headers);
-      forwardedTraceId = forwardedHeaders.get("x-egress-trace-id");
+    const { fixture, apiKey, userId, keyId } = await codexFixture(async () => {
+      // The dispatch is recorded before its upstream request starts.
+      forwardedTraceId = dispatchedTrace(logSpy!.mock.calls);
       expect(recordedEvents(logSpy!.mock.calls, "plan_upstream_dispatch")).toEqual([{
         event: "plan_upstream_dispatch",
         transport_trace_id: forwardedTraceId,
         plan_id: "codex.responses",
         ingress_at_ms: arrival
       }]);
-      expect(forwardedHeaders.get("x-egress-manifest")).not.toContain("x-egress-trace-id");
       return new Response(new ReadableStream({
         start(controller) {
           for (const chunk of chunks) {
@@ -44,7 +44,7 @@ describe("router transport observability", () => {
         status: 200,
         headers: {
           "Content-Type": "text/event-stream",
-          "X-Egress-Trace-Id": prohibitedValues[7]
+          [TRANSPORT_TRACE_HEADER]: prohibitedValues[7]
         }
       });
     });
@@ -65,7 +65,7 @@ describe("router transport observability", () => {
           "X-Test-Refresh": prohibitedValues[2],
           "X-Test-Id-Token": prohibitedValues[3],
           "X-Client-Request-Id": "caller-controlled-request-id",
-          "X-Egress-Trace-Id": prohibitedValues[6]
+          [TRANSPORT_TRACE_HEADER]: prohibitedValues[6]
         },
         body: JSON.stringify({
           model: "gpt-5.4",
@@ -82,7 +82,7 @@ describe("router transport observability", () => {
       }), fixture.env, fixture.ctx, fixture.deps);
 
       expect(response.status).toBe(200);
-      expect(response.headers.get("X-Egress-Trace-Id")).toBeNull();
+      expect(response.headers.get(TRANSPORT_TRACE_HEADER)).toBeNull();
       now += 60_000;
       expect(fixture.db.audit).toHaveLength(0);
       await expect(response.text()).resolves.toBe(chunks.join(""));
@@ -312,15 +312,16 @@ describe("router transport observability", () => {
   });
 
   it("counts local denials in the same ingress cohort as completed and failed dispatches", async () => {
-    const tracesAtEgress: string[] = [];
-    const { fixture, apiKey } = await codexFixture(async (_input, init) => {
-      tracesAtEgress.push(new Headers(init?.headers).get("x-egress-trace-id")!);
-      if (tracesAtEgress.length === 2) throw new Error("Synthetic egress transport failure");
+    const tracesAtUpstream: unknown[] = [];
+    let logSpy: ReturnType<typeof spyOnLog> | undefined;
+    const { fixture, apiKey } = await codexFixture(async () => {
+      tracesAtUpstream.push(dispatchedTrace(logSpy!.mock.calls));
+      if (tracesAtUpstream.length === 2) throw new Error("Synthetic upstream transport failure");
       return new Response('data: {"type":"response.completed","response":{"status":"completed"}}\n\n', {
         headers: { "Content-Type": "text/event-stream" }
       });
     });
-    const logSpy = spyOnLog();
+    logSpy = spyOnLog();
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const body = JSON.stringify({ model: "gpt-6.2-sol" });
     const send = (path: string, key = apiKey) => handleRequest(new Request(`https://api.trustedtunnel.app${path}`, {
@@ -357,7 +358,7 @@ describe("router transport observability", () => {
       expect((await send("/v1/responses/compact")).status).toBe(404);
 
       // Every plan has its own cohort; this one is the Responses plan's.
-      const responses = (event: string) => recordedEvents(logSpy.mock.calls, event)
+      const responses = (event: string) => recordedEvents(logSpy!.mock.calls, event)
         .filter((row) => row.plan_id === "codex.responses");
       const ingress = responses("plan_ingress");
       const dispatch = responses("plan_upstream_dispatch");
@@ -366,8 +367,8 @@ describe("router transport observability", () => {
       expect(ingress).toHaveLength(4);
       const arrivals = ingress.map((row) => row.transport_trace_id);
       expect(new Set(arrivals).size).toBe(4);
-      expect(dispatch.map((row) => row.transport_trace_id)).toEqual(tracesAtEgress);
-      expect(tracesAtEgress).toEqual([arrivals[0], arrivals[2]]);
+      expect(dispatch.map((row) => row.transport_trace_id)).toEqual(tracesAtUpstream);
+      expect(tracesAtUpstream).toEqual([arrivals[0], arrivals[2]]);
       expect(localRejections).toEqual([{
         event: "plan_local_rejection",
         transport_trace_id: arrivals[1],
@@ -381,7 +382,7 @@ describe("router transport observability", () => {
         ingress_at_ms: ingress[3]!.ingress_at_ms,
         http_status: 400
       }]);
-      expect(terminal.map((row) => row.transport_trace_id)).toEqual(tracesAtEgress);
+      expect(terminal.map((row) => row.transport_trace_id)).toEqual(tracesAtUpstream);
       const confirmed = terminal.filter((row) => row.terminal_event === "response.completed");
       expect(confirmed.map((row) => row.transport_trace_id)).toEqual([arrivals[0]]);
       expect(confirmed.length / ingress.length).toBe(0.25);
@@ -463,6 +464,11 @@ function spyOnLog() {
 function recordedEvents(calls: readonly unknown[][], event: string): Record<string, unknown>[] {
   return calls.map(([value]) => JSON.parse(String(value)) as Record<string, unknown>)
     .filter((row) => row.event === event);
+}
+
+/** The trace of the most recent upstream dispatch, which is recorded before its request starts. */
+function dispatchedTrace(calls: readonly unknown[][]): unknown {
+  return recordedEvents(calls, "plan_upstream_dispatch").at(-1)?.transport_trace_id;
 }
 
 function onlyAttemptOutcome(calls: readonly unknown[][]): Record<string, unknown> {

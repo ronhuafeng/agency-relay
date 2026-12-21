@@ -61,12 +61,11 @@ it("discovers each member's catalog and forwards two stateless turns to that sam
   f.deps.fetch = async (url, init) => {
     const headers = new Headers(init?.headers);
     const isModels = new URL(String(url)).pathname === "/backend-api/codex/models";
-    expect(new URL(String(url)).origin).toBe("http://egress-proxy.internal");
+    expect(new URL(String(url)).origin).toBe("https://chatgpt.com");
     expect(new URL(String(url)).pathname).toBe(isModels ? "/backend-api/codex/models" : "/backend-api/codex/responses");
     expect(headers.get("chatgpt-account-id")).toBe("account_connection_" + expectedOwner);
     expect(headers.get("Originator")).toBe("codex_exec");
     expect(headers.get("User-Agent")).toBe(TEST_CODEX_USER_AGENT);
-    expect(headers.get("x-egress-secret")).toBe("egress-secret");
     expect(headers.has("cookie")).toBe(false);
     expect(headers.get("authorization")).toBe("Bearer fixture_connection_" + expectedOwner);
     if (isModels) {
@@ -149,7 +148,7 @@ it.each([undefined, new Uint8Array()])("accepts an empty personal voice PATCH (c
   await response.text();
   await f.ctx.flush();
   expect(f.fetchCalls[0]).toMatchObject({
-    method: "PATCH", url: "http://egress-proxy.internal/backend-api" + path, authorization: "Bearer fixture_" + connection,
+    method: "PATCH", url: "https://chatgpt.com/backend-api" + path, authorization: "Bearer fixture_" + connection,
     rawBody: new Uint8Array()
   });
 });
@@ -213,7 +212,7 @@ it("preserves a provider payload rejection as one charged attempt without fallba
   let dispatches = 0;
   f.deps.fetch = async (url, init) => {
     dispatches++;
-    expect(String(url)).toBe("http://egress-proxy.internal/backend-api/codex/responses");
+    expect(String(url)).toBe("https://chatgpt.com/backend-api/codex/responses");
     expect(await new Response(init?.body).json()).toEqual(invalid);
     return Response.json(error, { status: 400 });
   };
@@ -245,7 +244,7 @@ it("uses the member credential for personal room, content and public API paths",
     if (path.endsWith("client_secrets")) expect(response.headers.get("cache-control")).toBe("no-store");
     await response.arrayBuffer();
     const url = path.startsWith("/v1/") ? "https://api.openai.com" + path
-      : "http://egress-proxy.internal" + path.replace("/?", "?");
+      : "https://chatgpt.com" + path.replace("/?", "?");
     expect(f.fetchCalls.at(-1)).toMatchObject({ url, method, authorization: "Bearer fixture_" + connection });
   }
   await f.ctx.flush();
@@ -270,7 +269,7 @@ it("forwards personal Dot operations with the owner's token and preserves messag
       expect(response.status, path).toBe(200);
       expect(response.headers.get("cache-control")).toBe("no-store");
       await response.arrayBuffer();
-      expect(f.fetchCalls.at(-1)).toMatchObject({method, url:"http://egress-proxy.internal/backend-api" + path,
+      expect(f.fetchCalls.at(-1)).toMatchObject({method, url:"https://chatgpt.com/backend-api" + path,
         authorization: "Bearer fixture_" + connection});
       if (body) expect(new TextDecoder().decode(f.fetchCalls.at(-1)?.rawBody)).toBe(body);
     }
@@ -301,9 +300,9 @@ it("keeps subscriber and device bearers separate on personal control, MCP and re
     const url = method === "WS" ? "https://chatgpt.com" + remote
       : path === "/v2/models" ? "https://codex-cloud-backend.chatgpt.com/v2/models"
       : path.includes("/analytics/") ? "https://api.chatgpt.com" + path
-      : path.startsWith("/v1/memories") ? "http://egress-proxy.internal/backend-api/codex/memories/trace_summarize"
+      : path.startsWith("/v1/memories") ? "https://chatgpt.com/backend-api/codex/memories/trace_summarize"
       : path.startsWith("/v1/") ? "https://api.openai.com" + path
-      : "http://egress-proxy.internal" + path;
+      : "https://chatgpt.com" + path;
     const call = f.fetchCalls.at(-1)!;
     expect(call, path).toMatchObject({ url, authorization: device ? "Bearer device.fixture" : "Bearer fixture_" + connection });
     expect(call.headers.has("x-agency-remote-token")).toBe(false);
@@ -336,7 +335,7 @@ it("forwards account and workspace mutations only to their native personal backe
       expect(result.status, suffix).toBe(200);
       await result.arrayBuffer();
       expect(f.fetchCalls.at(-1)).toMatchObject({
-        method, url: "http://egress-proxy.internal/backend-api/" + suffix, authorization: "Bearer fixture_" + connection
+        method, url: "https://chatgpt.com/backend-api/" + suffix, authorization: "Bearer fixture_" + connection
       });
     }
   }
