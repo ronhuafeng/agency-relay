@@ -1,0 +1,88 @@
+/* The member console: page heading with its tabs, the service rows with their allowance meter,
+   the record filters and the key settings sheets. Shared sheet, timeline and attention geometry
+   comes from object-pages.css. */
+
+.member-page { display:flex; flex-direction:column; gap:var(--space-page); min-width:0; }
+.member-heading { display:flex; flex-direction:column; gap:var(--space-compact); }
+.member-body>*,.member-scope-bar { max-width:1128px; }
+.member-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--space-content); }
+.member-head h1 { margin:0; font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); }
+.member-head p { margin:var(--space-micro) 0 0; color:var(--color-muted-foreground); }
+.member-tabs { display:flex; gap:var(--space-micro); box-shadow:inset 0 -1px 0 var(--color-border); overflow-x:auto; }
+.member-tabs a { display:flex; align-items:center; min-height:var(--control-target); padding:0 var(--space-roomy); color:var(--color-muted-foreground); text-decoration:none; white-space:nowrap; border-bottom:3px solid transparent; }
+.member-tabs a[aria-current] { color:var(--color-foreground); font-weight:var(--typography-label-font-weight); border-bottom-color:var(--color-primary); }
+
+.page-grid>.span-7 { grid-column:span 7; }
+.page-grid>.span-5 { grid-column:span 5; }
+@container console-main (max-width:900px) {
+  .page-grid>:is(.span-7,.span-5) { grid-column:1/-1; }
+}
+.page-grid>[role=alert] { margin:0; }
+
+.two-line { display:flex; flex-direction:column; min-width:0; }
+.two-line>strong { font-weight:var(--typography-label-font-weight); }
+.attention-body h2 { margin:0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
+
+/* Service rows: service, state now, this month's allowance, the next step. */
+.member-services { list-style:none; margin:0; padding:0; }
+.member-services>li { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,4fr) minmax(0,3fr) 176px; align-items:center; gap:var(--space-micro) var(--space-content); min-height:64px; padding:var(--space-control) var(--space-section); border-top:1px solid var(--color-line-soft); }
+.member-services>li:first-child { border-top:0; }
+.member-services>li.member-services-head { min-height:0; background:var(--color-secondary); font:var(--typography-caption); color:var(--color-muted-foreground); }
+.member-services>li>:last-child { justify-self:start; }
+.member-services [data-slot=button] { width:100%; }
+.member-meter { display:block; height:8px; margin-top:var(--space-micro); background:var(--color-line-soft); }
+.member-meter>i { display:block; height:8px; background:var(--color-ring); }
+.member-meter[data-full]>i { background:var(--color-destructive); }
+@container console-main (max-width:900px) {
+  .member-services>li { grid-template-columns:minmax(0,1fr); padding:var(--space-roomy) var(--space-content); }
+  .member-services>li.member-services-head { display:none; }
+  .member-services [data-slot=button] { width:auto; }
+}
+
+/* Record filters: the key, the result and the request identifier. */
+.member-key-filter,.member-request-search { display:flex; flex-direction:column; gap:var(--space-inset); flex:0 1 320px; min-width:0; }
+.member-key-filter label,.member-request-search label { font-weight:var(--typography-label-font-weight); }
+.member-key-filter-row { display:flex; gap:var(--space-related); min-width:0; }
+.member-key-filter-row [data-slot=native-select-wrapper] { flex:1; min-width:0; width:auto; }
+.member-key-filter-row [data-slot=native-select] { width:100%; }
+.member-key-filter-row [data-slot=input] { flex:1; min-width:0; }
+.member-filter-note { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); margin:0; color:var(--color-muted-foreground); }
+@container console-main (max-width:900px) {
+  .member-key-filter,.member-request-search { flex-basis:100%; }
+}
+
+.member-request-table :is(th,td):first-child { padding-left:var(--space-section); }
+.member-request-table :is(th,td):last-child { padding-right:var(--space-section); }
+.member-request-table .numeric { text-align:right; white-space:nowrap; }
+.member-request-table tr[aria-selected] td { background:var(--color-accent); }
+.member-request-table tr[aria-selected] td:first-child { box-shadow:inset 3px 0 0 var(--color-primary); }
+.member-request-table time { white-space:nowrap; }
+.member-request-reason { display:block; }
+.sheet>[data-slot=table-container] { border:0; }
+
+/* Key settings: the key list in a sheet, client setup beside the rules. */
+.member-key-inventory.sheet { display:block; }
+.member-key-inventory.sheet>[data-slot=table-container] { border:0; border-radius:0; background:transparent; }
+.member-key-inventory .sheet-foot .member-bulk-actions { margin:0; }
+@container member-workspace (min-width:721px) {
+  .member-key-inventory .member-keys-table :is(th,td):first-child { padding-left:var(--space-section); }
+  .member-key-inventory .member-keys-table :is(th,td):last-child { padding-right:var(--space-section); }
+}
+.member-request-table td>a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+.member-request-table td:nth-child(3) { white-space:nowrap; }
+/* On a narrow page each request is one block: time and duration, operation, key and result. */
+@container console-main (max-width:640px) {
+  .member-request-table,.member-request-table tbody { display:block; }
+  .member-request-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .member-request-table tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-micro) var(--space-compact); padding:var(--space-compact) var(--space-content); border-top:1px solid var(--color-line-soft); }
+  .member-request-table tbody tr>td:nth-child(n) { display:block; padding:0; border:0; white-space:normal; }
+  .member-request-table td:nth-child(2) { grid-column:1/-1; grid-row:2; }
+  .member-request-table td:nth-child(3) { grid-row:3; }
+  .member-request-table td:nth-child(4) { grid-row:3; grid-column:2; }
+  .member-request-table td:nth-child(5) { grid-row:1; grid-column:2; }
+  .member-request-table tr[aria-selected] { background:var(--color-accent); box-shadow:inset 3px 0 0 var(--color-primary); }
+  .member-request-table tr[aria-selected] td:first-child { box-shadow:none; }
+}
+.member-body { display:flex; flex-direction:column; gap:var(--space-page); min-width:0; }
+.member-body>div:empty { display:none; }
+.member-recent { overflow:hidden; }

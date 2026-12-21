@@ -15,7 +15,6 @@
 .usage-detail-table .record-subline { font-size:var(--typography-caption-font-size); }
 .usage-detail-table .mobile-field-label { display:none; }
 /* The date and the range selector govern the report, including empty states. */
-.page-head + .usage-page { padding-block-start:var(--space-compact); }
 .usage-page { container:usage-page / inline-size; grid-template-columns:minmax(0,1fr); gap:var(--space-compact); }
 .usage-page .usage-trends { grid-template-columns:minmax(0,1fr); gap:var(--space-related); }
 .usage-query { display:contents; align-items:center; }

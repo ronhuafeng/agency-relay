@@ -138,6 +138,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     }
     seedLedgers(db.sqlite, now);
     seedCatalog(db.sqlite, now);
+    seedMemberSpace(db.sqlite, now);
     db.sqlite.prepare(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at)
       VALUES ('member',?,'grok.responses','grok-4.6',3,3,800,2,5944000,2,?)`).run(stamp.slice(0,10),stamp);
   }
@@ -194,4 +195,29 @@ function seedCatalog(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Dat
   sqlite.prepare("INSERT INTO egress_selections (upstream,origin,selection,seq,updated_at) VALUES ('xai','https://api.x.ai','proxy',1,?) ON CONFLICT(upstream) DO UPDATE SET selection='proxy', seq=1, updated_at=excluded.updated_at").run(ago(60 * 40));
   sqlite.prepare(`INSERT INTO control_changes (id,at,actor_kind,actor_email,actor_user_id,actor_role,action,result,meta,subjects) VALUES ('chg_preview_egress',?,'console','admin@example.test','admin','admin','egress.set','ok',?,?)`)
     .run(ago(60 * 40), JSON.stringify({ origin: "https://api.x.ai", previous: "direct", selection: "proxy", effective: "proxy" }), JSON.stringify([["upstream", "xai"]]));
+}
+
+/**
+ * The member's own space as the member console shows it: a second key that expires soon and is
+ * bound to the shared xAI connection that needs reauthorization, refusals on it, this month's Codex
+ * allowance used up, allowance admissions for two of the member's requests, and a managed service account.
+ */
+function seedMemberSpace(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Date): void {
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+  const day = now.toISOString().slice(0, 10);
+  const period = `${day.slice(0, 7)}-01`;
+  sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,last_used_at,created_at) VALUES ('member-ci-key','member','display_member_ci','invalid-preview-hash','CI','member-ci-family',?,?,?)`)
+    .run(new Date(now.getTime() + 12 * 86_400_000).toISOString(), ago(40), ago(78 * 24 * 60));
+  // The member also manages the active build service account.
+  sqlite.prepare("INSERT INTO service_account_owners (service_user_id,owner_user_id,revision,updated_at) VALUES ('service-build','member',1,?)").run(ago(3000));
+  sqlite.prepare("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('member','preview-xai',?)").run(ago(3000));
+  for (const [grant, credential] of [["surface:codex", "preview-codex"], ["surface:xai", "preview-xai"]]) {
+    sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('member-ci-key',?,?,?,?)`).run(grant, credential, ago(3000), ago(3000));
+  }
+  sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at) VALUES (?,'member-ci-key','member','surface:xai','preview-xai','reauth_required',3,?,?)`).run(day, ago(50), ago(12));
+  sqlite.prepare(`INSERT INTO user_surface_credit_usage (user_id,surface_grant,period_start,consumed_credits) VALUES ('member','surface:codex',?,100)`).run(period);
+  for (const id of ["preview-request-04", "preview-request-08"]) {
+    const at = (sqlite.prepare("SELECT created_at FROM request_audit WHERE id = ?").get(id) as { created_at: string } | undefined)?.created_at;
+    if (at) sqlite.prepare(`INSERT INTO credit_admissions (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at,terminal_confirmed) VALUES (?,'member','member-key','surface:codex',?,'codex.responses',1,?,1)`).run(id, period, at);
+  }
 }

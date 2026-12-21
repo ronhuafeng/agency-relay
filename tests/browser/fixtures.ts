@@ -101,10 +101,10 @@ export const LAYOUT_ROUTES = {
     home: '/admin?area=me&view=home',
     keys: '/admin?area=me&view=keys',
     'key-detail': '/admin?area=me&view=keys&key=member-key',
-    credits: '/admin?area=me&view=credits',
-    usage: '/admin?area=me&view=usage',
-    setup: '/admin?area=me&view=setup',
-    'setup-key': '/admin?area=me&view=setup&key=member-key'
+    catalog: '/admin?area=me&view=catalog',
+    timeline: '/admin?area=me&view=timeline',
+    requests: '/admin?area=me&view=requests',
+    usage: '/admin?area=me&view=usage'
   }
 } as const;
 

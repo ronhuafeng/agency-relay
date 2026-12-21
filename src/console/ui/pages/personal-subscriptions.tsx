@@ -16,9 +16,8 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
   const connect = <Card className="subscription-connect">
     <CardContent><p>连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p>
       <form method="post" action="/me/credentials/connect"><Button type="submit" variant={connected ? "outline" : "default"}>连接 ChatGPT</Button></form></CardContent></Card>;
-  // The Settings tab names this page; the heading stays for assistive navigation.
+  // The settings heading and its 个人订阅 tab name this page.
   return <div className="view-stack">
-    <h1 className="sr-only">我的订阅</h1>
     {!connected && connect}
     {connected && <p className="caption" data-plan-allowance="unavailable">这里只统计经 Relay 的请求。ChatGPT 订阅剩余额度：上游未提供。</p>}
     {[...model.connections].sort((a,b)=>Number(b.status==="reauth_required")-Number(a.status==="reauth_required")).map(connection => {

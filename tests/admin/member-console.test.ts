@@ -3,7 +3,7 @@ import { JSDOM } from "jsdom";
 import { handleRequest } from "../../src/router";
 import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedCredential, seedCreditUsage, seedKey } from "../support/rows";
+import { seedCredential, seedCreditUsage, seedKey, setAllowance } from "../support/rows";
 
 describe("role-aware console", () => {
   it("keeps local configuration available when key, quota, binding and task metadata cannot be read", async () => {
@@ -19,19 +19,19 @@ describe("role-aware console", () => {
       DROP TABLE user_surface_credit_policies;
       DROP TABLE organization_surface_credit_defaults;
       DROP TABLE credentials;`);
-    const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=setup", {
+    const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=keys", {
       headers:{Cookie:`__Host-agency-console=${cookie}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     const doc = new JSDOM(await response.text()).window.document;
-    const setup = doc.querySelector('[data-member-view="setup"]')!;
+    const setup = doc.querySelector('[data-member-view="keys"] #member-client-setup')!;
     expect(setup.querySelector('form[data-local-config-sync] input[name="existing_key"]')).not.toBeNull();
     expect(setup.querySelectorAll('[popover]')).toHaveLength(1);
     expect(setup.querySelector('[popover]')?.getAttribute('aria-label')).toBe('安装与排错');
-    expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual(['/admin?area=me&view=keys','/admin?area=me&view=credits']);
+    expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual(['/admin?area=me&view=requests','/admin?area=me&view=usage']);
     expect(setup.querySelector('[role="alert"]')).toBeNull();
-    expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe('/admin?area=me&view=setup');
+    expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe('/admin?area=me&view=keys');
   });
 
   // Personal pages display one-time keys. Wrong: serving them without the framing, script
@@ -81,6 +81,7 @@ describe("role-aware console", () => {
     const cookie = await consoleCookie(fixture, "exact-task@example.com");
     const at = fixture.deps.now().toISOString();
     seedCredential(db,{id:'exact-task-codex',at});
+    setAllowance(db,10,{user_id:owner.user.id,surface_grant:'surface:codex',at});
     for (const id of ['selected-key','other-key']) seedKey(db,{id,user_id:owner.user.id,key_prefix:`display-${id}`,key_hash:`invalid-${id}`,name:id,family_id:`family:${id}`,at,bindings:{'surface:codex':'exact-task-codex'}});
     const insertTask = db.sqlite.prepare(`INSERT INTO request_audit
       (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at)
@@ -102,21 +103,18 @@ describe("role-aware console", () => {
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(home.status).toBe(200);
     const homeDoc = new JSDOM(await home.text()).window.document;
-    expect(homeDoc.querySelector('[data-surface="codex"] .service-activity a')?.getAttribute('href')).toBe('/admin?area=me&view=keys&key=selected-key');
-    const result=homeDoc.querySelector('[data-surface="codex"] .service-activity')!;
-    expect(result.querySelector('[data-request-result="failed"]')?.getAttribute('data-tone')).toBe('bad');
-    expect(result.querySelector('time')?.getAttribute('datetime')).toBe(at);
-    expect([...result.querySelectorAll('[data-request-result]')].map(node => node.getAttribute('data-request-result'))).toEqual(['failed']);
-    expect(homeDoc.querySelector('[data-surface="grok"] .service-activity')).toBeNull();
-    expect(homeDoc.querySelector('[data-surface="grok"] .service-activity time')).toBeNull();
+    // The service row states the latest own result: here the failure, never a success.
+    expect(homeDoc.querySelector('[data-surface="codex"]')?.textContent).toContain('最近失败');
+    expect(homeDoc.querySelector('[data-surface="codex"]')?.textContent).not.toContain('最近成功');
+    expect(homeDoc.querySelector('[data-surface="grok"]')?.textContent).not.toContain('最近');
     db.sqlite.exec('DROP TABLE request_audit');
     const unread=await handleRequest(new Request('https://admin.example.test/admin?area=me&view=home',{
       headers:{Cookie:`__Host-agency-console=${cookie}`}
     }),fixture.env,fixture.ctx,fixture.deps);
     expect(unread.status).toBe(200);
     const unreadDoc=new JSDOM(await unread.text()).window.document;
-    expect(unreadDoc.querySelector('[data-surface="codex"] .service-activity [data-read-state="unknown"]')).not.toBeNull();
-    expect(unreadDoc.querySelector('[data-surface="codex"] .service-activity [data-request-result]')).toBeNull();
+    expect(unreadDoc.querySelector('[data-surface="codex"]')?.textContent).toContain('最近结果无法读取');
+    expect(unreadDoc.querySelector('[data-surface="codex"]')?.textContent).not.toContain('最近失败');
   });
 
   it("lets an exhausted member create a key without refilling their allowance", async () => {
@@ -139,18 +137,14 @@ describe("role-aware console", () => {
       body: new URLSearchParams({name: "Next month", surfaces: "codex", submission_id: keys.querySelector<HTMLInputElement>('input[name="submission_id"]')!.value})
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(created.status).toBe(200);
-    const quota = new JSDOM(await (await open("/admin?area=me&view=credits")).text()).window.document;
-    expect(quota.querySelector('[data-surface="codex"]')?.getAttribute("data-credit-mode")).toBe("limited");
-    const codex = quota.querySelector('[data-surface="codex"]')!;
-    expect(codex.querySelector('[data-credit-remaining] strong')?.textContent).toBe("0");
-    expect(codex.querySelector('[data-credit-remaining] [data-credit-detail]')?.getAttribute("data-credit-detail")).toBe("exhausted");
-    expect(codex.querySelector('time')?.dateTime).toBe('2026-07-01T00:00:00.000Z');
-    expect(codex.querySelector('.credit-used')?.textContent).toContain('1 / 1');
-    expect(quota.querySelector('main a[href="/admin?area=me&view=usage"]')?.textContent).toContain('用量');
-    const remainingBar = codex.querySelector('[data-credit-remaining] [role="progressbar"]');
-    expect(remainingBar?.getAttribute('aria-valuenow')).toBe('0');
-    expect(remainingBar?.getAttribute('aria-valuetext')).toBe('0 / 1 credits');
-    expect(codex.querySelector('.credit-used [role="progressbar"]')).toBeNull();
+    // Creating the key did not refill the allowance: 用量与额度 still shows it used up.
+    const quota = new JSDOM(await (await open("/admin?area=me&view=usage")).text()).window.document;
+    const codex = quota.querySelector('[data-member-quota] [data-surface="codex"]')!;
+    expect(codex.getAttribute("data-credit-mode")).toBe("limited");
+    expect(codex.querySelector('[data-credit-remaining]')?.textContent).toContain("0");
+    expect(codex.textContent).toContain('1 / 1');
+    expect(codex.textContent).toContain('本月额度已用完');
+    expect(quota.querySelector('[data-member-quota]')?.closest('section')?.textContent).toContain('2026-07-01');
   });
 
   it("shows a member only their own pages and usage", async () => {
@@ -173,9 +167,7 @@ describe("role-aware console", () => {
     const home = await open("/admin");
     expect(home.status).toBe(200);
     const homeHtml = await home.text();
-    expect(homeHtml).toContain("设置");
-    expect(homeHtml).toContain("使用分析");
-    expect(homeHtml).toContain("我的额度");
+    expect([...new JSDOM(homeHtml).window.document.querySelectorAll('[data-member-nav] .primary-nav a')].map(link => link.textContent)).toEqual(["首页", "接口", "记录", "设置"]);
     expect(homeHtml).toContain('data-sign-out="true"');
     expect(homeHtml).toContain('id="console-dialog-root"');
     expect(homeHtml).toContain('data-console-bootstrap=""');
@@ -190,7 +182,7 @@ describe("role-aware console", () => {
     expect(ownHtml).toContain('data-member-view="credentials"');
     expect(ownHtml).not.toContain("shared_default");
 
-    const quota = await open("/admin?area=me&view=credits");
+    const quota = await open("/admin?area=me&view=usage");
     const quotaHtml = await quota.text();
     expect(quotaHtml).toContain('data-member-quota="true"');
     expect(quotaHtml).toContain("codex");

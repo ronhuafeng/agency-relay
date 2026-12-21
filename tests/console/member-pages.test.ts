@@ -1,0 +1,169 @@
+import { JSDOM } from "jsdom";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { createConsoleSession } from "../../src/auth/console-session";
+import { commitServiceAccount } from "../../src/auth/service-accounts";
+import { commitServiceOwner } from "../../src/auth/service-delegation";
+import { readMemberRequests } from "../../src/console/member-requests";
+import { handleRequest } from "../../src/router";
+import { makeFixture } from "../router/fixture";
+import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
+import { createTestD1 } from "../support/sqlite-d1";
+
+const at = "2026-06-24T12:00:00.000Z";
+const hour = (h: number) => `2026-06-24T${String(h).padStart(2, "0")}:00:00.000Z`;
+const operator = { actorKind: "admin_secret" as const, userId: null, email: null, role: null, requestId: "setup" };
+const query = { key: null, result: null, day: null, request: null, record: null, before: null };
+
+/** Two members share one connection; each has their own key, requests and refusals. */
+function fixture() {
+  const db = createTestD1(); onTestFinished(() => db.close());
+  const f = makeFixture({ env: { DB: db.binding } });
+  for (const id of ["member", "other"]) seedUser(db, { id, email: `${id}@example.com`, at });
+  setAllowance(db, 100);
+  seedCredential(db, { id: "team-codex", label: "Team connection label", at: "t" });
+  setDefaultCredential(db, "surface:codex", "team-codex", "t");
+  seedKey(db, { id: "mine", user_id: "member", key_prefix: "display_mine", key_hash: "invalid-hash-mine", name: "Desk", family_id: "family-mine",
+    expires_at: "2026-09-01T00:00:00.000Z", at, bindings: { "surface:codex": "team-codex" } });
+  seedKey(db, { id: "theirs", user_id: "other", key_prefix: "display_theirs", key_hash: "invalid-hash-theirs", name: "Their laptop", family_id: "family-theirs",
+    expires_at: "2026-09-01T00:00:00.000Z", at, bindings: { "surface:codex": "team-codex" } });
+  const request = db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,credential_id,status,upstream_status,latency_ms,created_at)
+    VALUES (?,?,'codex.responses',?,?,'team-codex',?,?,?,?)`);
+  const open = async (path: string, identity = "member", status = 200) => {
+    const session = await createConsoleSession(f.env, { id: identity, email: `${identity}@example.com`, sessionEpoch: 0 }, new Date(at));
+    const response = await handleRequest(new Request(`https://admin.example.test${path}`, { headers: { Cookie: `__Host-agency-console=${session}`, Accept: "text/html" } }),
+      f.env, f.ctx, { ...f.deps, now: () => new Date(at) });
+    expect(response.status).toBe(status);
+    const html = await response.text();
+    return { html, doc: new JSDOM(html).window.document };
+  };
+  return { db, f, request, open };
+}
+
+describe("member console pages", () => {
+  it("names four sections and marks the section of a tab as the current location", async () => {
+    const { open } = fixture();
+    const nav = (doc: Document) => [...doc.querySelectorAll("[data-member-nav] .primary-nav a")].map(link => [link.textContent, link.getAttribute("aria-current")]);
+    expect(nav((await open("/admin?area=me&view=home")).doc)).toEqual([["首页", "page"], ["接口", null], ["记录", null], ["设置", null]]);
+    // 我的请求 is a tab of 记录, so 记录 is the current location rather than the current page.
+    const requests = (await open("/admin?area=me&view=requests")).doc;
+    expect(nav(requests)).toEqual([["首页", null], ["接口", null], ["记录", "location"], ["设置", null]]);
+    expect([...requests.querySelectorAll(".member-tabs a")].map(link => [link.textContent, link.getAttribute("aria-current")]))
+      .toEqual([["时间线", null], ["我的请求", "page"], ["用量与额度", null]]);
+    expect([...(await open("/admin?area=me&view=keys")).doc.querySelectorAll(".member-tabs a")].map(link => link.getAttribute("href")))
+      .toEqual(["/admin?area=me&view=keys", "/admin?area=me&view=credentials", "/admin?area=me&view=integrations"]);
+    // The retired pages are not pages any more.
+    for (const view of ["setup", "credits"]) await open(`/admin?area=me&view=${view}`, "member", 404);
+  });
+
+  it("puts the member's blocked service first with its start, own refusals and a step that is not a key change", async () => {
+    const { db, open } = fixture();
+    db.sqlite.prepare("UPDATE credentials SET status='reauth_required', updated_at=? WHERE id='team-codex'").run(hour(9));
+    const deny = db.sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at)
+      VALUES ('2026-06-24',?,?,'surface:codex','team-codex','reauth_required',?,?,?)`);
+    deny.run("mine", "member", 3, hour(10), hour(11));
+    deny.run("theirs", "other", 40, hour(10), hour(11));
+    const { html, doc } = await open("/admin?area=me&view=home");
+    const item = doc.querySelector('[data-member-attention] [data-attention="service_unavailable"]')!;
+    expect(item.textContent).toContain("09:00 UTC 起");
+    expect(item.textContent).toContain("至少 3 次");
+    expect(item.textContent).not.toContain("43");
+    expect(item.querySelector("a")?.getAttribute("href")).toBe("/admin?area=me&view=timeline&kind=denials&window=1d");
+    expect(doc.querySelector('[data-surface="codex"]')?.getAttribute("data-service-reason")).toBe("binding-unavailable");
+    // A member never learns which shared connection serves them, nor another person's key.
+    for (const hidden of ["Team connection label", "team-codex", "Their laptop", "display_theirs"]) expect(html).not.toContain(hidden);
+  });
+
+  it("reads requests of the owner only, in SQL, including cursor, record and charge", async () => {
+    const { db, f, request } = fixture();
+    // The same client identifier is reused by another person: only the owner's row may answer it.
+    // Admissions precede their request records, as the data plane writes them.
+    const admit = db.sqlite.prepare(`INSERT INTO credit_admissions (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at)
+      VALUES (?,?,?,'surface:codex','2026-06-01','codex.responses',?,?)`);
+    admit.run("own-ok", "member", "mine", 2, hour(10));
+    admit.run("their-ok", "other", "theirs", 5, hour(12));
+    request.run("own-ok", "shared-correlation", "member", "mine", "ok", 200, 640, hour(10));
+    request.run("own-error", "own-correlation", "member", "mine", "error", 502, null, hour(11));
+    request.run("their-ok", "shared-correlation", "other", "theirs", "ok", 200, 10, hour(12));
+    db.sqlite.prepare("UPDATE request_audit SET is_probe=1 WHERE id='own-error'").run();
+    request.run("own-later", null, "member", "mine", "ok", 200, 50, hour(12));
+
+    const page = await readMemberRequests(f.env, "member", query);
+    // A probe is the console's own check, not one of the member's requests.
+    expect(page.rows.map(row => row.id)).toEqual(["own-later", "own-ok"]);
+    expect(page.keys.map(key => key.id)).toEqual(["mine"]);
+    expect((await readMemberRequests(f.env, "member", { ...query, request: "shared-correlation" })).rows.map(row => row.id)).toEqual(["own-ok"]);
+    expect((await readMemberRequests(f.env, "other", { ...query, request: "shared-correlation" })).rows.map(row => row.id)).toEqual(["their-ok"]);
+    // Another person's record, cursor or key never opens anything for this owner.
+    expect((await readMemberRequests(f.env, "member", { ...query, record: "their-ok" })).detail).toBeNull();
+    expect((await readMemberRequests(f.env, "member", { ...query, key: "theirs" })).rows).toEqual([]);
+    expect((await readMemberRequests(f.env, "member", { ...query, before: "their-ok" })).rows).toEqual([]);
+    expect((await readMemberRequests(f.env, "member", { ...query, before: "own-later" })).rows.map(row => row.id)).toEqual(["own-ok"]);
+    // The charge is the owner's admission of this very request; an uncharged request says so.
+    const counted = (await readMemberRequests(f.env, "member", { ...query, record: "own-ok" })).detail!;
+    expect(counted.charge).toEqual({ credits: 2, confirmed: true });
+    expect(counted.via).toBe("team");
+    expect((await readMemberRequests(f.env, "member", { ...query, record: "own-later" })).detail!.charge).toBeNull();
+    expect((await readMemberRequests(f.env, "member", { ...query, result: "error" })).rows).toEqual([]);
+  });
+
+  it("pages requests in a stable order when they share an instant", async () => {
+    const { f, request } = fixture();
+    for (let i = 0; i < 27; i++) request.run(`same-${String(i).padStart(2, "0")}`, null, "member", "mine", "ok", 200, 1, hour(10));
+    const first = await readMemberRequests(f.env, "member", query);
+    expect(first.rows).toHaveLength(25);
+    const second = await readMemberRequests(f.env, "member", { ...query, before: first.next });
+    expect(second.next).toBeNull();
+    expect(new Set([...first.rows, ...second.rows].map(row => row.id)).size).toBe(27);
+  });
+
+  it("renders the request list and detail for the owner and states whether it was counted", async () => {
+    const { db, request, open } = fixture();
+    db.sqlite.prepare(`INSERT INTO credit_admissions (attempt_id,user_id,key_id,surface_grant,period_start,plan_id,credit_charge,admitted_at)
+      VALUES ('own-ok','member','mine','surface:codex','2026-06-01','codex.responses',1,?)`).run(hour(10));
+    request.run("own-ok", "client-correlation", "member", "mine", "ok", 200, 640, hour(10));
+    request.run("their-ok", "their-correlation", "other", "theirs", "ok", 200, 10, hour(11));
+    const { html, doc } = await open("/admin?area=me&view=requests&record=own-ok");
+    expect([...doc.querySelectorAll("[data-request-record]")].map(row => row.getAttribute("data-request-record"))).toEqual(["own-ok"]);
+    expect(doc.querySelector("[data-request-charge]")?.getAttribute("data-request-charge")).toBe("counted");
+    expect(html).toContain("client-correlation");
+    for (const hidden of ["their-correlation", "Their laptop", "team-codex"]) expect(html).not.toContain(hidden);
+    expect((await open("/admin?area=me&view=requests&record=their-ok")).doc.querySelector("[data-request-charge]")).toBeNull();
+  });
+
+  it("keeps the timeline to the member's own subjects and explains a refusal of their own key", async () => {
+    const { db, open } = fixture();
+    const deny = db.sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at)
+      VALUES ('2026-06-24',?,?,'surface:codex','team-codex','surface_credit_exhausted',?,?,?)`);
+    deny.run("mine", "member", 4, hour(9), hour(10));
+    deny.run("theirs", "other", 9, hour(9), hour(11));
+    const { html, doc } = await open("/admin?area=me&view=timeline&kind=denials");
+    const rows = [...doc.querySelectorAll(".timeline-row")];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.textContent).toContain("至少 4 次");
+    // The latest refusal is explained beside the list, from the owner's rows only.
+    const aside = doc.querySelector('[aria-labelledby="member-denial-title"], .member-denial, aside')!;
+    expect(aside.textContent).toContain("surface_credit_exhausted");
+    expect(aside.textContent).toContain("至少 4 次");
+    for (const hidden of ["Their laptop", "至少 9 次", "Team connection label"]) expect(html).not.toContain(hidden);
+  });
+
+  it("keeps a delegated service's settings to its keys and its records to its own requests", async () => {
+    const { db, f, request, open } = fixture();
+    const service = await commitServiceAccount(f.env, operator, "Nightly automation", new Date(at));
+    await commitServiceOwner(f.env, operator, service.id, { owner_user_id: "member", expected_revision: 0 }, new Date(at));
+    seedKey(db, { id: "service-key", user_id: service.id, key_prefix: "display_service", key_hash: "invalid-hash-service", name: "Build", family_id: "family-service",
+      expires_at: "2026-09-01T00:00:00.000Z", at, bindings: { "surface:codex": "team-codex" } });
+    request.run("service-ok", null, service.id, "service-key", "ok", 200, 5, hour(10));
+    request.run("own-ok", null, "member", "mine", "ok", 200, 5, hour(10));
+    const prefix = `/me/service-accounts/${service.id}`;
+    const keys = (await open(`${prefix}?view=keys`)).doc;
+    expect(keys.querySelector(".member-tabs")).toBeNull();
+    expect(keys.querySelector("#member-client-setup [data-local-config-sync]")).not.toBeNull();
+    for (const view of ["credentials", "integrations"]) await open(`${prefix}?view=${view}`, "member", 404);
+    const requests = (await open(`${prefix}?view=requests`)).doc;
+    expect([...requests.querySelectorAll("[data-request-record]")].map(row => row.getAttribute("data-request-record"))).toEqual(["service-ok"]);
+    const personal = (await open("/admin?area=me&view=requests")).doc;
+    expect([...personal.querySelectorAll("[data-request-record]")].map(row => row.getAttribute("data-request-record"))).toEqual(["own-ok"]);
+    await open(`${prefix}?view=requests`, "other", 404);
+  });
+});

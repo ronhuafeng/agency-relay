@@ -47,7 +47,7 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
   test.use({ viewport: { width, height: 900 } });
   test('script arrival preserves shell and task geometry', async ({ page, context, worker }) => {
     worker.seedAdminLayouts();
-    for (const [view, identity] of [['view=people&person=other', 'admin'], ['view=setup', 'admin'], ['view=requests', 'admin'], ['view=routes', 'admin'], ['view=routes#route-upstream-openai', 'admin'], ['area=me&view=setup', 'member']] as const) {
+    for (const [view, identity] of [['view=people&person=other', 'admin'], ['view=setup', 'admin'], ['view=requests', 'admin'], ['view=routes', 'admin'], ['view=routes#route-upstream-openai', 'admin'], ['area=me&view=keys', 'member']] as const) {
       // Each first-paint case needs a new document. A fragment-only transition
       // within the previous page does not request another enhancement runtime.
       await page.goto('about:blank');

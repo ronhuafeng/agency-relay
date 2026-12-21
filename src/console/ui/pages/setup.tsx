@@ -101,7 +101,7 @@ function SetupDetail({model,closeHref,held}: {readonly model: SetupPageModel; re
 }
 export function SyncTask({recoveryHref,newKeyHref,client,available}: ConfigurationHelpProps & {newKeyHref?:(client:ProductAccessId)=>string;available?:string[];client?:ProductAccessId}) {
   const newKey = newKeyHref && Object.fromEntries((Object.keys(PRODUCT_ACCESS) as ProductAccessId[]).map(id => [id, newKeyHref(id)])) as Record<ProductAccessId, string>;
-  return <SetupWorkbenchIsland control={{id:"setup-workbench",initialClient:client,existing:!!available,localFiles:localFiles().filter(file=>!available||available.includes(file.client)),recovery:recoveryHref&&newKey?{keys:recoveryHref("keys"),credits:recoveryHref("credits"),newKey}:undefined}}/>;
+  return <SetupWorkbenchIsland control={{id:"setup-workbench",initialClient:client,existing:!!available,localFiles:localFiles().filter(file=>!available||available.includes(file.client)),recovery:recoveryHref&&newKey?{requests:recoveryHref("requests"),usage:recoveryHref("usage"),newKey}:undefined}}/>;
 }
 export function SetupPage({model}: {readonly model: SetupPageModel}) {
   const query = new URL(model.canonicalUrl,"https://dashboard.invalid").searchParams;

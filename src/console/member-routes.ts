@@ -8,9 +8,7 @@ export const MEMBER_KEY_ROUTES = {
   "revoke-all": {method: "POST", key: false, suffix: "/revoke-all", write: true},
   rename: {method: "POST", key: true, suffix: "/rename", write: true},
   revoke: {method: "POST", key: true, suffix: "/revoke", write: true},
-  replace: {method: "POST", key: true, suffix: "/replace", write: true},
-  // A lookup by request identifier: POST keeps the identifier out of the address.
-  receipts: {method: "POST", key: true, suffix: "/receipts", write: false}
+  replace: {method: "POST", key: true, suffix: "/replace", write: true}
 } as const satisfies Record<string, {method: "GET" | "POST"; key: boolean; suffix: string; write: boolean}>;
 export type MemberKeyOperation = keyof typeof MEMBER_KEY_ROUTES;
 
@@ -23,7 +21,7 @@ export interface MemberKeyCommand {
   serviceSegment?: string;
 }
 
-const address = /^\/me(?:\/service-accounts\/([^/]+))?\/keys(?:\/([^/]+))?(\/(?:rename|revoke|replace|receipts))?$/;
+const address = /^\/me(?:\/service-accounts\/([^/]+))?\/keys(?:\/([^/]+))?(\/(?:rename|revoke|replace))?$/;
 
 /** The member key command a request names; null when the address or method names none. */
 export function memberKeyCommand(pathname: string, method: string): MemberKeyCommand | null {

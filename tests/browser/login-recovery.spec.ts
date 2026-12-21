@@ -98,7 +98,7 @@ for (const identity of ['member', 'admin'] as const) {
     test.use({identity});
     test('expired session retains exact target through Agency Relay login and mocked IdP callback', async ({page, worker}) => {
       worker.expireSessions(); worker.loginAs(identity);
-      const target = identity === 'member' ? '/admin?area=me&view=setup&key=member-key#content' : '/admin?view=people&person=other#credits';
+      const target = identity === 'member' ? '/admin?area=me&view=keys&key=member-key#content' : '/admin?view=people&person=other#credits';
       await page.goto(target);
       await expect.poll(() => page.evaluate(() => location.pathname === '/login')).toBe(true);
       await page.getByRole('button', {name: '使用飞书继续'}).click({noWaitAfter: true});
@@ -182,7 +182,7 @@ test('callback recovery identifies who can resolve the failure and preserves the
   await expect(page.getByRole('alert')).toHaveAttribute('data-error-code', 'restart');
   await expect(page.getByRole('button', {name:'使用飞书继续'})).toBeVisible();
 
-  const target = '/admin?area=me&view=credits';
+  const target = '/admin?area=me&view=usage';
   await page.goto('/login?' + new URLSearchParams({error:'user_inactive', return:target}));
   await expect(page.getByRole('heading', {name:'需要管理员处理'})).toBeVisible();
   await expect(page.getByRole('alert')).toHaveAttribute('data-error-code', 'user_inactive');
