@@ -1,4 +1,5 @@
 import type { Subject, SubjectType } from "../auth/changes";
+import { statedRetentionDays } from "../usage/queries";
 import { readTimeline, type TimelineEntry, type TimelineKind, type TimelineViewer, type Timeline } from "../timeline/timeline";
 import { describeActor, describeChange, labelSubjects, readSubjects, type SubjectLabels, type SubjectLinks } from "../timeline/describe";
 import type { TimelineWindow } from "./admin-location";
@@ -42,9 +43,11 @@ export interface TimelinePageModel {
   totals: Timeline["totals"];
   more: boolean;
   selection: TimelineSelection | null;
+  /** How long requests, denials and connection tests are kept: the deployment's request window. */
+  retentionDays: number | null;
 }
 
-/** "全部变更" reads every change ever recorded and nothing else: the other ledgers keep 30 days. */
+/** "全部变更" reads every change ever recorded and nothing else: the other ledgers keep the request window. */
 function kindsFor(kind: TimelineKind | null, window: TimelineWindow): ReadonlySet<TimelineKind> | undefined {
   if (window === "all") return new Set(["change"]);
   return kind ? new Set([kind]) : undefined;
@@ -77,7 +80,8 @@ export async function loadTimelinePage(env: Env, viewer: TimelineViewer, input: 
     days: timelineDays(timeline.entries, { labels, now, member, entryHref: input.entryHref }),
     totals: timeline.totals,
     more: timeline.more,
-    selection: input.entry ? selection(timeline.entries, input.entry, labels, links) : null
+    selection: input.entry ? selection(timeline.entries, input.entry, labels, links) : null,
+    retentionDays: statedRetentionDays(env)
   };
 }
 

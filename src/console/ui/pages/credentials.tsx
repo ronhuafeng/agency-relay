@@ -104,7 +104,7 @@ function ConnectionRows({ model, now }: { readonly model: CredentialsPageModel; 
       const caption = stateCaption(connection, summary, now);
       return <TableRow key={connection.key} data-credential-key={connection.key}>
         <TableCell><span className="two-line">
-          <a href={`${credentialDashboardUrl(model.canonicalUrl, connection.key)}#${SECTION.credentialDetail}`} data-dashboard-link="" data-task-link="">{presentText(connection.label)}</a>
+          <a href={credentialDashboardUrl(model.canonicalUrl, connection.key)} data-dashboard-link="" data-task-link="">{presentText(connection.label)}</a>
           <span className="caption">{kindLabel(connection.capability_source)}{disambiguation(connection, model.credentials)}</span>
         </span></TableCell>
         <TableCell><span className="two-line"><ConnectionState projection={connection.projection} /><PausedMark connection={connection} />{caption ? <span className="caption">{caption}</span> : null}</span></TableCell>
@@ -161,7 +161,7 @@ function ConnectionList({ model, now }: { readonly model: CredentialsPageModel; 
   return <>
     <div className="connections-intro">
       <p className="page-intro">Relay 用来向上游发请求的共享连接，以及新密钥默认绑定到哪一条。</p>
-      <Button asChild variant={model.credentials.length ? "outline" : "default"}><a href={adminHref("credentials", { task: "add-credential" }, SECTION.credentialDetail)} data-dashboard-link="" data-task-link=""><Icon name="plus" />添加上游连接</a></Button>
+      <Button asChild variant={model.credentials.length ? "outline" : "default"}><a href={adminHref("credentials", { task: "add-credential" })} data-dashboard-link="" data-task-link=""><Icon name="plus" />添加上游连接</a></Button>
     </div>
     <div className="page-grid">
       <section className="sheet span-12" id={SECTION.credentialsList} tabIndex={-1} aria-labelledby="connections-title">
@@ -467,7 +467,7 @@ function Timeline({ connection, facts }: { readonly connection: Connection; read
     <div className="sheet-head"><h2 id="timeline-title">时间线</h2><a className="text-link" href={adminHref("timeline", { subject })} data-dashboard-link="">完整时间线<Icon name="arrow" /></a></div>
     <TimelineList days={facts.timeline.days} empty="最近 7 天没有这条连接的记录。" />
     <div className="sheet-foot">
-      <span className="caption">变更长期保留；请求、被拒与连接测试保留 30 天。</span>
+      <span className="caption">变更长期保留{facts.timeline.retentionDays ? `；请求、被拒与连接测试保留 ${facts.timeline.retentionDays} 天` : ""}。</span>
       <a className="text-link" href={adminHref("timeline", { subject, window: "30d" })} data-dashboard-link="">更早的记录<Icon name="arrow" /></a>
     </div>
   </section>;

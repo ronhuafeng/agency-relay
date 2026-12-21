@@ -1,4 +1,5 @@
 /** Read-only projection of retained request metadata. Never consult live routing authority. */
+import { statedRetentionDays } from "../usage/queries";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { planLabels, planOkEvidence } from "./plan-labels";
 import { operationOfPlan } from "../catalog/catalog";
@@ -85,8 +86,7 @@ export interface RequestHistoryModel {
 }
 
 export function requestHistoryFilterOptions(env: Env): Pick<RequestHistoryModel, "retentionDays" | "services"> {
-  const retention = Number(env.REQUEST_AUDIT_RETENTION_DAYS);
-  return {retentionDays: Number.isInteger(retention) && retention >= 1 && retention <= 3650 ? retention : null,
+  return {retentionDays: statedRetentionDays(env),
     services: plans.map(plan => ({id: plan.id, label: `${planLabels(plan.id).usageLabel} · ${plan.method} ${plan.path}`}))};
 }
 

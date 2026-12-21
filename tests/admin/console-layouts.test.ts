@@ -39,7 +39,7 @@ describe('task-oriented console layouts',()=>{
     const connections=await search('Display');
     expect(peopleFailure.fired).toBeGreaterThan(0);
     expect(connections.querySelector('[aria-label="账号"] [role=alert]')).not.toBeNull();
-    expect(connections.querySelector('a[href*="credential=chatgpt%3Alayout-account"]')?.getAttribute('href')).toMatch(/#credential-detail$/);
+    expect(connections.querySelector('a[href*="credential=chatgpt%3Alayout-account"]')?.getAttribute('href')).not.toContain('#');
     peopleFailure.restore();
     f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,credential_id,status,created_at) VALUES ('trace-001','codex.responses','member','first','layout-account','error',?)").run(at);
     const trace=await search('trace-001');
