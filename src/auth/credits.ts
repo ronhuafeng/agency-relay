@@ -45,8 +45,6 @@ export interface SurfaceCreditState {
   period_start: string;
   reset_at: string;
   consumed_credits: number;
-  admitted_attempts: number;
-  last_seen_at: string | null;
   remaining_credits: number | null;
   /** The period's admission records. Their credits sum to `consumed_credits`. */
   reconciliation: {
@@ -130,8 +128,6 @@ export async function listSurfaceCreditStates(
      SELECT
        resolved.surface_grant, resolved.mode, resolved.monthly_allowance, resolved.source,
        COALESCE(usage.consumed_credits, 0) AS consumed_credits,
-       COALESCE(usage.admitted_attempts, 0) AS admitted_attempts,
-       usage.last_seen_at AS last_seen_at,
        COALESCE(admissions.credits, 0) AS recorded_admission_credits,
        COALESCE(admissions.confirmed_credits, 0) AS terminal_confirmed_credits,
        COALESCE(admissions.attempts, 0) AS charged_admissions,
@@ -147,8 +143,6 @@ export async function listSurfaceCreditStates(
     monthly_allowance: number | null;
     source: CreditSource | null;
     consumed_credits: number;
-    admitted_attempts: number;
-    last_seen_at: string | null;
     recorded_admission_credits: number;
     terminal_confirmed_credits: number;
     charged_admissions: number;
@@ -169,8 +163,6 @@ export async function listSurfaceCreditStates(
       period_start: periodStart,
       reset_at: resetAt,
       consumed_credits: consumed,
-      admitted_attempts: finiteAllowance(row.admitted_attempts),
-      last_seen_at: row.last_seen_at,
       remaining_credits: row.mode === "limited" && allowance !== null ? Math.max(0, allowance - consumed) : null,
       reconciliation: {
         recorded_admission_credits: recorded,
@@ -413,9 +405,9 @@ export async function consumeSurfaceCredits(
   ).bind(input.attempt_id, input.lookup_hash, timestamp)] : [];
   const [admission, receipt] = await env.DB.batch([env.DB.prepare(
     `INSERT INTO user_surface_credit_usage
-       (user_id, surface_grant, period_start, consumed_credits, admitted_attempts, last_seen_at)
-     SELECT ?1, ?2, ?3, ?4, 1, ?5
-     WHERE ${protectedSurface ? accessSql("?6", "?7", "?8", "?9") + " AND " : ""}(${RESOLVED_MODE} = 'unlimited'
+       (user_id, surface_grant, period_start, consumed_credits)
+     SELECT ?1, ?2, ?3, ?4
+     WHERE ${protectedSurface ? accessSql("?5", "?6", "?7", "?8") + " AND " : ""}(${RESOLVED_MODE} = 'unlimited'
         OR (
           ${RESOLVED_MODE} = 'limited'
           AND ?4 <= ${RESOLVED_ALLOWANCE} - COALESCE((
@@ -424,9 +416,7 @@ export async function consumeSurfaceCredits(
           ), 0)
         ))
      ON CONFLICT(user_id, surface_grant, period_start) DO UPDATE SET
-       consumed_credits = user_surface_credit_usage.consumed_credits + excluded.consumed_credits,
-       admitted_attempts = user_surface_credit_usage.admitted_attempts + 1,
-       last_seen_at = excluded.last_seen_at
+       consumed_credits = user_surface_credit_usage.consumed_credits + excluded.consumed_credits
      WHERE ${RESOLVED_MODE} = 'unlimited'
         OR user_surface_credit_usage.consumed_credits + excluded.consumed_credits <= ${RESOLVED_ALLOWANCE}`
   ).bind(
@@ -434,7 +424,6 @@ export async function consumeSurfaceCredits(
     input.surface_grant,
     periodStart,
     input.credit_charge,
-    timestamp,
     ...(protectedSurface ? bound : [])
   ), env.DB.prepare(
     `INSERT INTO credit_admissions

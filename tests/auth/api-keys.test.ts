@@ -121,10 +121,7 @@ describe("own API key families", () => {
     expect(fixture.db.apiKeys.get(replacedBody.key.id)?.key_hash)
       .toBe(fixture.db.apiKeys.get(replacedBody.key.id)?.key_hash);
 
-    seedCreditUsage(fixture.db, { user_id: owner.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 3,
-      admitted_attempts: 1,
-      last_seen_at: NOW.toISOString()
-    });
+    seedCreditUsage(fixture.db, { user_id: owner.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 3 });
     const revoked = await call("owner@example.com", `/me/keys/${createdBody.key.id}/revoke`, "POST");
     expect(revoked.status).toBe(200);
     const credits = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits`, { method: "GET" });

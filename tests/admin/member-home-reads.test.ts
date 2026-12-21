@@ -22,7 +22,7 @@ async function homeFixture(options: Parameters<typeof createTestD1>[0] = {}) {
   seedKey(db, {id: "home-key", user_id: owner.user.id, key_prefix: "display-home", key_hash: "invalid-home-hash", name: "Personal desk", family_id: "family:home", at, bindings: {"surface:codex": "home-codex"}});
   seedKey(db, {id: "foreign-key", user_id: foreign.user.id, key_prefix: "display-foreign", key_hash: "invalid-foreign-hash", name: "Foreign-only key", family_id: "family:foreign", at, bindings: {"surface:codex": "home-codex"}});
   setAllowance(db, 40, {user_id: owner.user.id, surface_grant: "surface:codex", at});
-  seedCreditUsage(db, {user_id: owner.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 9, admitted_attempts: 1, last_seen_at: at});
+  seedCreditUsage(db, {user_id: owner.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 9});
   db.sqlite.prepare(`INSERT INTO request_audit
     (id,request_id,plan_id,user_id,key_id,status,upstream_status,created_at)
     VALUES ('home-task','home-correlation','codex.responses',?,'home-key','ok',200,?)`).run(owner.user.id, at);

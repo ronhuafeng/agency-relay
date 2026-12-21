@@ -605,7 +605,7 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   seedCredential(db, { id: "account_b", label: "ChatGPT B", expires_at: "2099-01-01T00:00:00.000Z", at: "t" });
   seedCredential(db, { id: "grok_a", capability_source: "grok", label: "Grok A", at: "t" });
   setAllowance(db, 40, { user_id: "owner", surface_grant: CODEX, at: "t" });
-  seedCreditUsage(db, { user_id: "owner", surface_grant: CODEX, period_start: "2026-09-01", consumed_credits: 7, admitted_attempts: 7, last_seen_at: "2026-09-05T00:00:00.000Z" });
+  seedCreditUsage(db, { user_id: "owner", surface_grant: CODEX, period_start: "2026-09-01", consumed_credits: 7 });
   db.sqlite.exec(`INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,total_tokens,last_seen_at)
       VALUES ('owner','2026-09-05','codex.responses','synthetic-model',7,7,100,'2026-09-05T00:00:00.000Z');`);
   if (!options.migrations) db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('owner','grok_a','t')");

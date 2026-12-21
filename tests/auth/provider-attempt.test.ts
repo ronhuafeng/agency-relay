@@ -25,14 +25,14 @@ describe("Provider Attempt gate", () => {
   it("rolls back the debit if its admission fact cannot commit", async () => {
     const { env, sqlite } = fixture();
     seedCreditUsage(sqlite, { user_id: "user_provider_attempt", surface_grant: "surface:grok", period_start: "2026-08-01",
-      consumed_credits: 1, admitted_attempts: 1, last_seen_at: "2026-08-01" });
+      consumed_credits: 1 });
     sqlite.exec(`
       CREATE TRIGGER reject_admission BEFORE INSERT ON credit_admissions
       BEGIN SELECT RAISE(ABORT, 'synthetic_fact_failure'); END;
     `);
     await expect(admit(env)).rejects.toThrow("synthetic_fact_failure");
-    expect(sqlite.prepare("SELECT consumed_credits, admitted_attempts FROM user_surface_credit_usage").get())
-      .toEqual({ consumed_credits: 1, admitted_attempts: 1 });
+    expect(sqlite.prepare("SELECT consumed_credits FROM user_surface_credit_usage").get())
+      .toEqual({ consumed_credits: 1 });
     expect(sqlite.prepare("SELECT count(*) AS count FROM credit_admissions").get()).toEqual({ count: 0 });
   });
 
@@ -152,9 +152,8 @@ describe("Provider Attempt gate", () => {
       credentialId: "grok_connection"
     });
     expect(sqlite.prepare(`
-      SELECT consumed_credits, admitted_attempts
-      FROM user_surface_credit_usage
-    `).get()).toEqual({ consumed_credits: 1, admitted_attempts: 1 });
+      SELECT consumed_credits FROM user_surface_credit_usage
+    `).get()).toEqual({ consumed_credits: 1 });
     const readCredit = async () => (await listSurfaceCreditStates(env, COMPLETED_AT, "user_provider_attempt"))
       .find(({ surface_grant }) => surface_grant === plan!.surfaceGrant)!.reconciliation;
     expect(await readCredit()).toEqual({

@@ -681,10 +681,7 @@ describe("admin pages, credentials, and audit", () => {
     const html = await access.text();
     expect([...new JSDOM(html).window.document.querySelectorAll('[data-credit-surface="grok"] td:nth-child(3), [data-credit-surface="grok"] td:nth-child(4) strong, [data-credit-surface="grok"] td:nth-child(5) strong')].map(node=>node.textContent)).toEqual(['2','0','2']);
 
-    seedCreditUsage(fixture.db, { user_id: user.user.id, surface_grant: "surface:grok", period_start: "2026-06-01", consumed_credits: 1,
-      admitted_attempts: 1,
-      last_seen_at: "2026-06-24T10:01:00.000Z"
-    });
+    seedCreditUsage(fixture.db, { user_id: user.user.id, surface_grant: "surface:grok", period_start: "2026-06-01", consumed_credits: 1 });
     const usedAccess = await admin(
       fixture,
       `https://admin.example.test/admin?view=people&person=${user.user.id}`,

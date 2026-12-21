@@ -81,7 +81,7 @@ describe("inherited surface allowances", () => {
       monthly_allowance: 4,
       consumed_credits: 2,
       remaining_credits: 2,
-      last_seen_at: LATER.toISOString()
+      reconciliation: { charged_admissions: 2, recorded_admission_credits: 2 }
     });
     await assign(env, { mode: "limited", monthly_allowance: 1 });
     const lowered = (await listSurfaceCreditStates(env, LATER, "sop-plus"))
@@ -181,8 +181,8 @@ describe("inherited surface allowances", () => {
       expect(results.filter((result) => result.ok)).toHaveLength(1);
       expect(results.some((result) => result.code === "surface_credit_exhausted")).toBe(true);
       const read = createTestD1({ file, migrations: "none" });
-      expect(read.sqlite.prepare("SELECT consumed_credits, admitted_attempts FROM user_surface_credit_usage").all())
-        .toEqual([{ consumed_credits: 1, admitted_attempts: 1 }]);
+      expect(read.sqlite.prepare("SELECT consumed_credits FROM user_surface_credit_usage").all())
+        .toEqual([{ consumed_credits: 1 }]);
       expect(read.sqlite.prepare("SELECT count(*) AS count, sum(credit_charge) AS credits FROM credit_admissions").get())
         .toEqual({ count: 1, credits: 1 });
       read.close();

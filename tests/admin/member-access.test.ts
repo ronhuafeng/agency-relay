@@ -70,7 +70,7 @@ it.each(["missing-default","disabled","zero","exhausted","unlimited"])("keeps %s
     if(mode==="missing-default")db.sqlite.exec("DELETE FROM organization_surface_credit_defaults WHERE surface_grant='surface:codex'");
     if(mode==="disabled"||mode==="unlimited")setAllowance(db,mode,{user_id:"owner",surface_grant:"surface:codex",at:"t"});
     if(mode==="zero")setAllowance(db,0,{surface_grant:"surface:codex"});
-    if(mode==="exhausted")seedCreditUsage(db,{user_id:"owner",surface_grant:"surface:codex",period_start:"2026-10-01",consumed_credits:100,admitted_attempts:1,last_seen_at:"t"});
+    if(mode==="exhausted")seedCreditUsage(db,{user_id:"owner",surface_grant:"surface:codex",period_start:"2026-10-01",consumed_credits:100});
     const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);const fact=model.surfaces[0]!;
     expect(fact.entitlement).toBe(mode==="unlimited"||mode==="exhausted"?"eligible":mode==="missing-default"?"unknown":mode);
     expect(fact.existing).toMatchObject({known:true,value:{live:1}});

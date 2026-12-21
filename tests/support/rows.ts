@@ -160,13 +160,11 @@ export type CreditUsageSeed = Row & {
   surface_grant: string;
   period_start: string;
   consumed_credits?: number;
-  admitted_attempts?: number;
-  last_seen_at?: string;
 };
 
 /** A member's consumed credits in one monthly period. */
 export function seedCreditUsage(db: Database, seed: CreditUsageSeed): void {
-  insert(db, "user_surface_credit_usage", { last_seen_at: `${seed.period_start}T00:00:00.000Z`, ...defined(seed) });
+  insert(db, "user_surface_credit_usage", defined(seed));
 }
 
 export type PersonalConnectionSeed = Row & {

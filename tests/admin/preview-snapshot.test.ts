@@ -30,7 +30,7 @@ it("queries only the selected account and required defaults, preserving report c
     for (const id of ["target", "foreign"]) {
       seedKey(source, { id: `${id}-key`, user_id: id, key_prefix: `${id}-prefix`, key_hash: "excluded-hash", at: stamp, bindings: { "surface:codex": `${id}-auth` } });
       setAllowance(source, 100, { user_id: id, surface_grant: "surface:codex", at: stamp });
-      seedCreditUsage(source, { user_id: id, surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7, admitted_attempts: 9, last_seen_at: stamp });
+      seedCreditUsage(source, { user_id: id, surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7 });
       source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(id, stamp);
       source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','grok.videos_generations','video_generation',3,2,2,2,0,0,?)").run(id, stamp);
       source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request',?)").run(`${id}-request`, id, `${id}-key`, stamp);
@@ -47,7 +47,7 @@ it("queries only the selected account and required defaults, preserving report c
     expect(snapshot.tables.request_audit[0]).not.toHaveProperty("request_id");
     importSnapshot(local.sqlite, snapshot);
     expect(local.sqlite.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
-    expect(local.sqlite.prepare("SELECT consumed_credits,admitted_attempts FROM user_surface_credit_usage").get()).toEqual({ consumed_credits: 7, admitted_attempts: 9 });
+    expect(local.sqlite.prepare("SELECT consumed_credits FROM user_surface_credit_usage").get()).toEqual({ consumed_credits: 7 });
     expect(local.sqlite.prepare("SELECT requests,token_measurements,cost_measurements FROM usage_daily").get()).toEqual({ requests: 11, token_measurements: 8, cost_measurements: 1 });
     expect(local.sqlite.prepare("SELECT output_measurements,duration_measurements,cost_measurements FROM media_usage_daily").get()).toEqual({ output_measurements: 2, duration_measurements: 0, cost_measurements: 0 });
     expect(local.sqlite.prepare("SELECT request_id FROM request_audit").get()).toEqual({ request_id: null });
@@ -75,7 +75,7 @@ it("imports the entire organization with real roles, service ownership and compl
     setAllowance(source, "unlimited", { user_id: "service", surface_grant: "surface:grok", at: stamp });
     for (const owner of ["member", "service"]) {
       seedKey(source, { id: `${owner}-key`, user_id: owner, key_prefix: `excluded-${owner}-prefix`, key_hash: "excluded-hash", family_id: `${owner}-family`, at: stamp, bindings: { "surface:codex": "auth" } });
-      seedCreditUsage(source, { user_id: owner, surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7, admitted_attempts: 9, last_seen_at: stamp });
+      seedCreditUsage(source, { user_id: owner, surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7 });
       source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(owner, stamp);
       source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request',?)").run(`${owner}-request`, owner, `${owner}-key`, stamp);
     }
@@ -160,7 +160,7 @@ it("rolls back earlier inventory, report rows and default replacement when the f
     snapshot.tables.users = [{ id: "member", email: "member@example.test", role: "user", status: "active", account_kind: "human", display_name: null, created_at: stamp, updated_at: stamp }];
     snapshot.tables.api_keys = [{ id: "key", user_id: "member", expires_at: "2099-01-01T00:00:00.000Z", last_used_at: null, created_at: stamp, revoked_at: null, name: "Synthetic review", family_id: "family" }];
     snapshot.tables.organization_surface_credit_defaults = [{ surface_grant: "surface:codex", monthly_allowance: 100, created_at: stamp, updated_at: stamp }];
-    snapshot.tables.user_surface_credit_usage = [{ user_id: "member", surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7, admitted_attempts: 9, last_seen_at: stamp }];
+    snapshot.tables.user_surface_credit_usage = [{ user_id: "member", surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7 }];
     snapshot.tables.request_audit = [{ id: "invalid-record", user_id: "member", plan_id: "codex.responses", response_model: "N/A", status: null, created_at: stamp }];
     expect(() => importSnapshot(db.sqlite, snapshot)).toThrow();
     expect(db.sqlite.prepare("SELECT count(*) AS n FROM users").get()?.n).toBe(0);

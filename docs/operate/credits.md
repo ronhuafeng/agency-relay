@@ -96,8 +96,9 @@ periods are deleted by the same cleanup. A terminal confirmation therefore
 lasts as long as its admission fact, not beyond it.
 
 `charged_admissions` counts receipt records; `recorded_admission_credits` sums
-their frozen charges. `admitted_attempts` is the existing monthly counter and
-can include history without receipts. None of these counts is a provider token
+their frozen charges. The period counter keeps only `consumed_credits`, the
+atomic cap guard; every positive debit writes its receipt in the same batch, so
+counts and times come from the receipts. None of these counts is a provider token
 measurement or a monetary charge. Confirmation counts a persisted terminal
 outcome, including provider rejection or transport error, not just success.
 

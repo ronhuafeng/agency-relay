@@ -2,6 +2,9 @@
 --   writes, so every reader compares it as text against the current instant. A row in
 --   another form is rewritten to that instant; a row with no readable instant stops the
 --   migration (the NOT NULL column refuses it) before anything is replaced.
+-- user_surface_credit_usage: every positive debit writes exactly one credit_admissions row in
+--   the same batch, so the period's admission count and latest admission time are read
+--   from those rows. The counter keeps only consumed_credits, the cap it guards.
 
 -- A CHECK needs a new api_keys table. Dropping the old one would delete the bindings that
 -- reference it by cascade, so they are set aside and put back unchanged. The rules on
@@ -93,3 +96,6 @@ WHEN NEW.surface_grant = 'surface:xai' AND NOT EXISTS (
   SELECT 1 FROM api_keys k JOIN xai_connection_access g ON g.user_id = k.user_id
   WHERE k.id = NEW.api_key_id AND g.credential_id = NEW.credential_id AND g.granted = 1)
 BEGIN SELECT RAISE(ABORT, 'xai_access_denied'); END;
+
+ALTER TABLE user_surface_credit_usage DROP COLUMN admitted_attempts;
+ALTER TABLE user_surface_credit_usage DROP COLUMN last_seen_at;
