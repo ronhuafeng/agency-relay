@@ -72,10 +72,13 @@ export type KeySeed = Record<string, Value | readonly string[] | Record<string, 
   user_id: string;
   /** `status` is derived from `revoked_at`; "revoked" without `revoked_at` revokes at creation. */
   status?: "active" | "revoked";
-  /** A JSON array as stored, or the grants it lists. Defaults to the bound surfaces. */
-  scopes?: string | readonly string[];
-  /** surface_grant → credential id, written as api_key_surface_credentials rows. */
+  /**
+   * surface_grant → credential id, written as api_key_surface_credentials rows. These rows are
+   * the key's grants; a key seeded without them grants no surface.
+   */
   bindings?: Record<string, string>;
+  /** A key has no grant list of its own; its bindings are its grants. */
+  scopes?: never;
 };
 
 /**
@@ -83,9 +86,8 @@ export type KeySeed = Record<string, Value | readonly string[] | Record<string, 
  * synthetic); a test that authenticates with the key passes its real prefix and hash.
  */
 export function seedKey(db: Database, seed: KeySeed): void {
-  const { at, bindings = {}, scopes, status, ...columns } = seed;
+  const { at, bindings = {}, status, ...columns } = seed;
   const row = defined(columns as Row & { id: string });
-  const grants = scopes ?? (Object.keys(bindings).length > 0 ? Object.keys(bindings) : ["surface:codex"]);
   const createdAt = row.created_at ?? at ?? SEEDED_AT;
   insert(db, "api_keys", {
     key_prefix: `prefix_${row.id}`,
@@ -93,7 +95,6 @@ export function seedKey(db: Database, seed: KeySeed): void {
     expires_at: "2099-01-01T00:00:00.000Z",
     ...row,
     revoked_at: status === "revoked" ? row.revoked_at ?? createdAt : row.revoked_at,
-    scopes: typeof grants === "string" ? grants : JSON.stringify(grants),
     created_at: createdAt
   });
   for (const [surfaceGrant, credentialId] of Object.entries(bindings)) {

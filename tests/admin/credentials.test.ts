@@ -36,16 +36,15 @@ function fixture(failure?: string) {
 const detail = (html: string) => new JSDOM(html).window.document.querySelector('.account-detail')?.outerHTML ?? "";
 const linkedSection = (html: string) => new JSDOM(html).window.document.getElementById('credential-keys')?.outerHTML ?? "";
 
-function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { person?: string; email?: string; status?: "active" | "revoked"; expires?: string; personStatus?: "active" | "disabled"; grants?: string[]; rawScopes?: string; source?: "chatgpt" | "grok"; credential?: string; bound?: string[] } = {}) {
+function seedLinkedKey(f: ReturnType<typeof fixture>, id: string, input: { person?: string; email?: string; status?: "active" | "revoked"; expires?: string; personStatus?: "active" | "disabled"; grants?: string[]; source?: "chatgpt" | "grok"; credential?: string } = {}) {
   const person = input.person ?? `Person ${id}`;
   const grants = input.grants ?? ["surface:grok", "surface:xai"];
   const at = "2026-09-12T09:00:00.000Z";
   seedUser(f.db, { id: person, ...(input.email ? { email: input.email } : {}), status: input.personStatus ?? "active", at });
   const credential = input.credential ?? (input.source === "chatgpt" ? "collision" : "twin");
-  const bound = input.bound ?? grants;
-  if (bound.includes("surface:xai")) f.db.sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES(?,?,?)").run(person, credential, at);
-  seedKey(f.db, { id, user_id: person, key_hash: `private_hash_${id}`, status: input.status ?? "active", scopes: input.rawScopes ?? grants,
-    expires_at: input.expires ?? "2099-01-01T00:00:00.000Z", at, bindings: Object.fromEntries(bound.map(grant => [grant, credential])) });
+  if (grants.includes("surface:xai")) f.db.sqlite.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES(?,?,?)").run(person, credential, at);
+  seedKey(f.db, { id, user_id: person, key_hash: `private_hash_${id}`, status: input.status ?? "active",
+    expires_at: input.expires ?? "2099-01-01T00:00:00.000Z", at, bindings: Object.fromEntries(grants.map(grant => [grant, credential])) });
 }
 
 describe("credential linked access", () => {
@@ -126,9 +125,7 @@ describe("credential linked access", () => {
 
   it.each([
     [{}, "有效"], [{ status: "revoked" }, "已撤销"], [{ expires: "2026-09-12T12:00:00.000Z" }, "已过期"],
-    [{ personStatus: "disabled" }, "已暂停 — 账号已停用"],
-    [{ rawScopes: "surface:grok" }, "Grok — 未授予"],
-    [{ grants: ["surface:grok"], bound: ["surface:grok", "surface:xai"] }, "xAI API — 未授予"]
+    [{ personStatus: "disabled" }, "已暂停 — 账号已停用"]
   ] as const)("keeps access state explicit: %j", async (input, label) => {
     const f = fixture();
     seedLinkedKey(f, "state-key", input as Parameters<typeof seedLinkedKey>[2]);

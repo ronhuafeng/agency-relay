@@ -4,7 +4,7 @@ import { createConsoleSession } from "../../src/auth/console-session";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
 import { handleRequest } from "../../src/router";
-import { seedKey, seedUser, setAllowance } from "../support/rows";
+import { seedCredential, seedKey, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-06T12:00:00.000Z");
@@ -114,7 +114,8 @@ it("never turns a creation task into an unchanged acknowledgement", async () => 
 it("does not acknowledge an administrator page as unchanged once a displayed key has expired", async () => {
   const f = await fixture();
   const expiry = new Date(now.getTime() + 60_000);
-  seedKey(f.db, {id: "expiring-key", user_id: "member-a", key_prefix: "display-expiring", key_hash: "invalid-expiring", name: "Expiring", family_id: "family:expiring", at: now.toISOString(), expires_at: expiry.toISOString()});
+  seedCredential(f.db, {id: "expiring-codex", at: now.toISOString()});
+  seedKey(f.db, {id: "expiring-key", user_id: "member-a", key_prefix: "display-expiring", key_hash: "invalid-expiring", name: "Expiring", family_id: "family:expiring", at: now.toISOString(), expires_at: expiry.toISOString(), bindings: {"surface:codex": "expiring-codex"}});
   const path = "/admin?view=people&person=member-a";
   const initial = await model(await f.read(path));
   const stillValid = await f.read(initial.path, "admin-a", initial.revision, new Date(expiry.getTime() - 1_000));

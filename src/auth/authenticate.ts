@@ -52,7 +52,7 @@ export async function authenticateEndUser(
     throw new HttpError(401, "API key expired", "authentication_error", "api_key_expired");
   }
 
-  if (!parseApiKeyScopes(candidate.apiKey.scopes).includes(authorization.requiredSurfaceGrant)) {
+  if (!candidate.apiKey.scopes.includes(authorization.requiredSurfaceGrant)) {
     throw new HttpError(403, "API key scope denied", "authentication_error", "scope_denied");
   }
 
@@ -101,17 +101,3 @@ function bearerToken(request: Request): string | undefined {
   const match = /^Bearer\s+(.+)$/i.exec(header.trim());
   return match?.[1]?.trim() || undefined;
 }
-
-/** A key's surface grants, as the JSON array its bindings project. */
-export function parseApiKeyScopes(raw: string): string[] {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (Array.isArray(parsed)) {
-      return parsed.filter((scope): scope is string => typeof scope === "string");
-    }
-  } catch {
-    return [];
-  }
-  return [];
-}
-

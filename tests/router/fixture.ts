@@ -209,30 +209,22 @@ export async function createUser(fixture: Fixture, email: string): Promise<{ use
   return response.json();
 }
 
+/** Issues a key through the operator seam with one binding per grant: the shared fixture connection of each provider. */
 export async function createKey(fixture: Fixture, userId: string, scopes: string[]): Promise<{ api_key: string; key: { id: string; key_prefix: string; key_hash?: string } }> {
-  // Issuance accepts surface:<surface> only. For negative-path tests that
-  // store non-issuable scopes, mint a valid key then overwrite the stored grant list.
-  const surfaceGrant = /^surface:[a-z0-9_-]+$/;
-  const issuable = scopes.length > 0 && scopes.every((s) => surfaceGrant.test(s));
-  const bodyScopes = issuable ? scopes : ["surface:codex"];
-  fixture.db.ensureCredentialsForScopes(bodyScopes);
-  if (bodyScopes.includes("surface:xai")) {
+  fixture.db.ensureCredentialsForScopes(scopes);
+  if (scopes.includes("surface:xai")) {
     await fixture.env.DB.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES (?, 'sub_grok_test', ?)").bind(userId, fixture.deps.now().toISOString()).run();
   }
-  const credential_bindings = bodyScopes.map((scope) => ({
+  const credential_bindings = scopes.map((scope) => ({
     surface_grant: scope,
     credential_id: scope === "surface:codex" ? SHARED_CREDENTIAL_ID : "sub_grok_test"
   }));
   const response = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${userId}/keys`, {
     method: "POST",
-    body: { name: "Fixture key", scopes: bodyScopes, credential_bindings }
+    body: { name: "Fixture key", scopes, credential_bindings }
   });
   expect(response.status).toBe(201);
-  const key = await response.json() as { api_key: string; key: { id: string; key_prefix: string; key_hash?: string } };
-  if (!issuable || JSON.stringify(bodyScopes) !== JSON.stringify(scopes)) {
-    fixture.db.updateApiKeyScopes(key.key.id, scopes);
-  }
-  return key;
+  return response.json() as Promise<{ api_key: string; key: { id: string; key_prefix: string; key_hash?: string } }>;
 }
 
 
@@ -294,7 +286,6 @@ export async function makeGrokFixture(
     user_id: "user_grok",
     key_prefix: keyPrefix(GROK_RELAY_KEY),
     key_hash: await hmacSha256Hex(fixture.env.API_KEY_HASH_PEPPER, GROK_RELAY_KEY),
-    scopes,
     last_used_at: at,
     at,
     bindings: Object.fromEntries(grokSurfaces.map((scope) => [scope, "sub_grok_prod"]))
@@ -658,9 +649,10 @@ export class RouterTestDatabase {
     );
   }
 
-  updateApiKeyScopes(id: string, scopes: readonly string[]): void {
-    this.sqlite.prepare("UPDATE api_keys SET scopes = ? WHERE id = ?")
-      .run(JSON.stringify(scopes), id);
+  /** A key's grants: its binding rows, in grant order. */
+  keyGrants(id: string): string[] {
+    return (this.sqlite.prepare("SELECT surface_grant FROM api_key_surface_credentials WHERE api_key_id = ? ORDER BY surface_grant")
+      .all(id) as Array<{ surface_grant: string }>).map(row => row.surface_grant);
   }
 
   ensureCredentialsForScopes(scopes: readonly string[]): void {

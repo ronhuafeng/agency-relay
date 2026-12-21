@@ -18,7 +18,8 @@ export interface ApiKeyRow {
   key_hash: string;
   /** Derived from `revoked_at`. */
   status: "active" | "revoked";
-  scopes: string;
+  /** The key's surface grants: its binding rows, in grant order. */
+  scopes: string[];
   name?: string | null;
   family_id?: string;
   expires_at: string;

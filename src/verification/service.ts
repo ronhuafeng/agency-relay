@@ -1,6 +1,6 @@
 import { fetchManualProvider } from "../proxy/adapter";
 import { getApiKeyById, getUser } from "../auth/access-store";
-import { parseApiKeyScopes, verifyConsoleAccess } from "../auth/authenticate";
+import { verifyConsoleAccess } from "../auth/authenticate";
 import type { ConsolePrincipal } from "../auth/principal";
 import { executeCodexPlan } from "../codex/execute";
 import { executeGrokPlan } from "../grok/execute";
@@ -27,7 +27,7 @@ async function connections(env: Env, user: ConsolePrincipal, now: Date) {
   const rows = await env.DB.prepare(
     `SELECT c.id AS connection,c.label,c.kind,
     COALESCE(CAST(p.credential_generation AS TEXT),c.updated_at) AS generation,
-    b.surface_grant AS 'grant',k.id AS keyId,k.scopes FROM api_keys k
+    b.surface_grant AS 'grant',k.id AS keyId FROM api_keys k
     JOIN api_key_surface_credentials b ON b.api_key_id=k.id JOIN credentials c ON c.id=b.credential_id
     LEFT JOIN usable_personal_codex_connections p ON p.credential_id=c.id AND p.owner_user_id=k.user_id
     WHERE k.user_id=? AND k.status='active' AND k.expires_at>? AND k.revoked_at IS NULL
@@ -37,14 +37,8 @@ async function connections(env: Env, user: ConsolePrincipal, now: Date) {
       WHERE g.user_id=k.user_id AND g.credential_id=c.id AND g.granted=1)) ORDER BY k.created_at`,
   )
     .bind(user.id, now.toISOString(), user.role)
-    .all<Connection & { scopes: string }>();
-  return [
-    ...new Map(
-      rows.results
-        .filter((r) => parseApiKeyScopes(r.scopes).includes(r.grant))
-        .map((r) => [r.connection + r.grant, r]),
-    ).values(),
-  ];
+    .all<Connection>();
+  return [...new Map(rows.results.map((r) => [r.connection + r.grant, r])).values()];
 }
 
 export async function verification(
@@ -208,7 +202,7 @@ export async function verification(
         apiKey.user_id !== actor.id ||
         apiKey.status !== "active" ||
         apiKey.expires_at <= deps.now().toISOString() ||
-        !parseApiKeyScopes(apiKey.scopes).includes(choice.grant)
+        !apiKey.scopes.includes(choice.grant)
       )
         throw forbidden();
       context.verification = {

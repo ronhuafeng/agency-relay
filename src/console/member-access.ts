@@ -28,7 +28,7 @@ export interface MemberKeyFact {
   key: PublicApiKey;
   bindings: Array<{ surface: MemberSurface; state: "not-granted" | "ready" | "paused" | "missing" | "unavailable" | "personal-reauth" | "unknown" }>;
   preflight: Array<{surface: MemberSurface; entitlement: Entitlement; replaceable: boolean | null; xaiAllowed: boolean | null}>;
-  replacement: { allowed: boolean | null; reason: "permission" | "revoked" | "scope" | "policy" | "binding" | "family" | "capacity" | "unknown" | null };
+  replacement: { allowed: boolean | null; reason: "permission" | "revoked" | "policy" | "binding" | "family" | "capacity" | "unknown" | null };
   family: { id: string | null; liveSecrets: number; relatives: Array<{ id: string; prefix: string; state: KeyLifecycle["state"] }> };
   tasks: ReadFact<KeyClientVerificationRow[]>;
 }
@@ -148,7 +148,6 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     const liveSecrets = relatives.filter(other => keyIsLive(other, now.getTime())).length;
     let reason: MemberKeyFact["replacement"]["reason"] = null;
     if (key.status !== "active") reason = "revoked";
-    else if (!key.scopes.length || keySurfaces.some(surface => surface === null)) reason = "scope";
     else if (keySurfaces.some(surface => serviceFacts.find(fact => fact.id === surface)?.entitlement === "unknown")) reason = "unknown";
     else if (keySurfaces.some(surface => serviceFacts.find(fact => fact.id === surface)?.entitlement !== "eligible")) reason = "policy";
     else if (conditions.some(condition => condition.selectable === null) || key.family_id === null) reason = "unknown";

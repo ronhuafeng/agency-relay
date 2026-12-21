@@ -180,18 +180,19 @@ describe("Credential admin APIs", () => {
 });
 
 describe("Grok credential authority path", () => {
-  it("fails locally without a Grok credential and does not read a Worker secret", async () => {
+  it("fails locally without Grok credential material and does not read a Worker secret", async () => {
     const fetchMock = vi.fn(async () => new Response("should-not-run"));
     const fixture = makeFixture();
     fixture.deps.fetch = fetchMock;
     const plaintext = "cfwd_test_grok_key_aaaaaaaaaaaaaaaaaa";
     seedUser(fixture.db, { id: "user_1", email: "u@example.com" });
+    seedCredential(fixture.db, { id: "sub_grok_empty", capability_source: "grok", label: "grok-empty", expires_at: "2099-01-01T00:00:00.000Z" });
     seedKey(fixture.db, {
       id: "key_1",
       user_id: "user_1",
       key_prefix: keyPrefix(plaintext),
       key_hash: await hmacSha256Hex(fixture.env.API_KEY_HASH_PEPPER, plaintext),
-      scopes: ["surface:grok"]
+      bindings: { "surface:grok": "sub_grok_empty" }
     });
 
     const response = await handleRequest(new Request("https://grok.trustedtunnel.app/v1/responses", {
@@ -229,7 +230,6 @@ describe("Grok credential authority path", () => {
       user_id: "user_1",
       key_prefix: keyPrefix(plaintext),
       key_hash: await hmacSha256Hex(fixture.env.API_KEY_HASH_PEPPER, plaintext),
-      scopes: ["surface:grok"],
       bindings: { "surface:grok": "sub_grok" }
     });
     await fixture.env.TOKEN_AUTHORITY.get(

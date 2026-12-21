@@ -9,7 +9,7 @@ it("imports only display metadata and substitutes unusable local key material", 
     const stamp = "2026-10-04T00:00:00.000Z";
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys({ ...snapshotColumns, ...reportSnapshotColumns }).map(name=>[name, []])) };
     snapshot.tables.users = [{ id: "member", email: "member@example.test", account_kind: "human", role: "user", status: "active", display_name: null, created_at: stamp, updated_at: stamp }];
-    snapshot.tables.api_keys = [{ id: "key", user_id: "member", scopes: "[]", name: "Work", family_id: "family", expires_at: "2099-01-01T00:00:00.000Z", created_at: stamp, key_hash: "must-not-import", key_prefix: "must-not-import" }];
+    snapshot.tables.api_keys = [{ id: "key", user_id: "member", name: "Work", family_id: "family", expires_at: "2099-01-01T00:00:00.000Z", created_at: stamp, key_hash: "must-not-import", key_prefix: "must-not-import" }];
     importSnapshot(db.sqlite, snapshot);
     const key = db.sqlite.prepare("SELECT key_prefix, key_hash, user_id FROM api_keys").get();
     expect(key).toEqual({ key_prefix: "preview_0", key_hash: "invalid-preview-hash-0", user_id: "member" });
@@ -158,7 +158,7 @@ it("rolls back earlier inventory, report rows and default replacement when the f
     const defaults = db.sqlite.prepare("SELECT * FROM organization_surface_credit_defaults ORDER BY surface_grant").all();
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys({ ...snapshotColumns, ...reportSnapshotColumns }).map(name => [name, []])) };
     snapshot.tables.users = [{ id: "member", email: "member@example.test", role: "user", status: "active", account_kind: "human", display_name: null, created_at: stamp, updated_at: stamp }];
-    snapshot.tables.api_keys = [{ id: "key", user_id: "member", scopes: "[]", expires_at: "2099-01-01T00:00:00.000Z", last_used_at: null, created_at: stamp, revoked_at: null, name: "Synthetic review", family_id: "family" }];
+    snapshot.tables.api_keys = [{ id: "key", user_id: "member", expires_at: "2099-01-01T00:00:00.000Z", last_used_at: null, created_at: stamp, revoked_at: null, name: "Synthetic review", family_id: "family" }];
     snapshot.tables.organization_surface_credit_defaults = [{ surface_grant: "surface:codex", monthly_allowance: 100, created_at: stamp, updated_at: stamp }];
     snapshot.tables.user_surface_credit_usage = [{ user_id: "member", surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7, admitted_attempts: 9, last_seen_at: stamp }];
     snapshot.tables.request_audit = [{ id: "invalid-record", user_id: "member", plan_id: "codex.responses", response_model: "N/A", status: null, created_at: stamp }];

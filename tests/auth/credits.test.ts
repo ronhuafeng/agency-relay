@@ -290,12 +290,15 @@ describe("member and operator allowance routes", () => {
     expect(xaiBody.shared_provider_authority).toContain("provider team");
     fixture.db.ensureCredentialsForScopes(["surface:codex"]);
     const key = await createKey(fixture, owner.user.id, ["surface:codex"]);
-    const scopesBefore = fixture.db.apiKeys.get(key.key.id)?.scopes;
+    const keyBindings = () => fixture.db.sqlite.prepare(
+      "SELECT surface_grant, credential_id FROM api_key_surface_credentials WHERE api_key_id = ? ORDER BY surface_grant"
+    ).all(key.key.id);
+    const grantsBefore = keyBindings();
     await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/codex`, {
       method: "PUT",
       body: { monthly_allowance: 1 }
     });
-    expect(fixture.db.apiKeys.get(key.key.id)?.scopes).toBe(scopesBefore);
+    expect(keyBindings()).toEqual(grantsBefore);
     expect(fixture.db.operatorMutationAudit.some((row) => row.action === "credit_default.set" && row.result === "ok")).toBe(true);
     const failed = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${owner.user.id}/credits/missing`, {
       method: "PUT",

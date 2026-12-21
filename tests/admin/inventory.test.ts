@@ -18,17 +18,24 @@ function inventoryFixture(populated = true) {
   const person = (id: string, email: string | null = null, created = instant) => seedUser(db, {
     id, email, account_kind: email ? "human" : "service", display_name: email ? null : id, at: created
   });
-  const key = (id: string, owner: string, client: string, created = instant) =>
-    seedKey(db, { id, user_id: owner, key_hash: `private_hash_${id}`, scopes: [`surface:${client}`], at: created });
+  // A key's grant is its binding, so every seeded key is bound to one of these connections.
+  seedCredential(db, { id: "seeded-codex", label: "Seeded Codex", at: instant });
+  seedCredential(db, { id: "seeded-grok", capability_source: "grok", label: "Seeded Grok", at: instant });
+  const key = (id: string, owner: string, client: string, created = instant) => {
+    if (client === "xai") db.sqlite.prepare(`INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at)
+      VALUES (?, 'seeded-grok', ?)`).run(owner, created);
+    seedKey(db, { id, user_id: owner, key_hash: `private_hash_${id}`, at: created,
+      bindings: { [`surface:${client}`]: client === "codex" ? "seeded-codex" : "seeded-grok" } });
+  };
   if (populated) {
     for (let i = 0; i < 101; i++) person(`person-${String(i).padStart(3, "0")}`, `person${i}@example.test`, i ? instant : "2020-01-01T00:00:00.000Z");
     for (let i = 0; i < 201; i++) key(`key-${String(i).padStart(3, "0")}`, i ? "person-100" : "person-000", i > 1 ? "grok" : "codex", i > 1 ? instant : "2020-01-01T00:00:00.000Z");
   }
   const enableCodexSetup = () => {
     seedCredential(db, { id: "inventory-codex", label: "Inventory Codex", at: "2026-01-01" });
-    // key-000 already exists; its binding is added later than the key itself.
-    db.sqlite.exec(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
-      VALUES ('key-000','surface:codex','inventory-codex','2026-01-01','2026-01-01')`);
+    // key-000 already exists; its binding moves to this connection later than the key itself.
+    db.sqlite.exec(`UPDATE api_key_surface_credentials SET credential_id='inventory-codex', updated_at='2026-01-01'
+      WHERE api_key_id='key-000' AND surface_grant='surface:codex'`);
     setDefaultCredential(db, "surface:codex", "inventory-codex", "2026-01-01");
     setAllowance(db, 20, { surface_grant: "surface:codex" });
   };
@@ -150,7 +157,8 @@ describe("complete dashboard inventories", () => {
 
   it("shows every provider's choices as unknown when the credential inventory is unread, keeping key operations available", async () => {
     const f = inventoryFixture();
-    f.db.sqlite.exec(`UPDATE api_keys SET scopes='["surface:codex","surface:grok"]' WHERE id='key-000'`);
+    f.db.sqlite.exec(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
+      VALUES ('key-000','surface:grok','seeded-grok','2020-01-01','2020-01-01')`);
     const prepare = f.db.binding.prepare.bind(f.db.binding);
     vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
       if (sql.includes(CREDENTIAL_READ)) throw new Error("synthetic credential inventory failure");
@@ -177,7 +185,8 @@ describe("complete dashboard inventories", () => {
   it("keeps a known provider's binding confirmed like a default change", async () => {
     const f = inventoryFixture();
     seedCredential(f.db, { id: "grok-known", capability_source: "grok", label: "Known Grok", at: "2026-09-12T12:00:00.000Z" });
-    f.db.sqlite.exec(`UPDATE api_keys SET scopes='["surface:grok"]' WHERE id='key-000'`);
+    f.db.sqlite.exec(`UPDATE api_key_surface_credentials SET surface_grant='surface:grok', credential_id='grok-known'
+      WHERE api_key_id='key-000'`);
     const doc = new JSDOM((await f.render("view=people&person=person-000&key=key-000")).html).window.document;
     const binding = doc.querySelector('[data-action="credential-binding-set"][action*="/grok"]');
     expect(binding).not.toBeNull();
@@ -308,7 +317,7 @@ describe("complete dashboard inventories", () => {
     }
   });
 
-  // Earlier list reads also read api_keys; only the exact key read joins its bindings and their connections.
+  // Every key read projects its bindings; only the exact key read also joins their connections.
   it.each(["api_key_surface_credentials", "credentials"])("reports unavailable when exact key data cannot be read: %s", async table => {
     const f = inventoryFixture();
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);

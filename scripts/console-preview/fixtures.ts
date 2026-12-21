@@ -108,7 +108,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','preview-codex',?,?)`).run(stamp, stamp);
     db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=100 WHERE surface_grant='surface:codex'");
     for (const id of ["member", "person-01", "person-02", "service-build"]) {
-      db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,scopes,name,family_id,expires_at,created_at) VALUES (?,?,?,'invalid-preview-hash','["surface:codex"]',?,?,?,?)`).run(`${id}-key`, id, `display_${id}`, "工作电脑", `${id}-family`, new Date(now.getTime()+30*86400000).toISOString(), stamp);
+      db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,created_at) VALUES (?,?,?,'invalid-preview-hash',?,?,?,?)`).run(`${id}-key`, id, `display_${id}`, "工作电脑", `${id}-family`, new Date(now.getTime()+30*86400000).toISOString(), stamp);
       db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex','preview-codex',?,?)`).run(`${id}-key`,stamp,stamp);
     }
     if (scenario === "long") {

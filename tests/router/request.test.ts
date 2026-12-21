@@ -8,8 +8,7 @@ import {
   createKey,
   createUser,
   importSharedCredential,
-  makeFixture,
-  type Fixture
+  makeFixture
 } from "./fixture";
 import { seedCreditUsage } from "../support/rows";
 
@@ -27,12 +26,12 @@ describe("router admission", () => {
     expect(fixture.fetchCalls).toHaveLength(0);
   });
 
-  it("authorizes the Codex profile with its exact grant and rejects wildcard or cross-profile grants", async () => {
+  it("authorizes the Codex profile with its exact grant and rejects cross-profile grants", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "request-plan@example.com");
     const exact = await createKey(fixture, user.user.id, ["surface:codex"]);
-    const wildcard = await createKeyWithStoredGrants(fixture, user.user.id, ["*"]);
-    const crossProfile = await createKeyWithStoredGrants(fixture, user.user.id, ["surface:grok"]);
+    const grok = await createKey(fixture, user.user.id, ["surface:grok"]);
+    const xai = await createKey(fixture, user.user.id, ["surface:xai"]);
     await importSharedCredential(fixture);
 
     const exactResponse = await handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
@@ -49,7 +48,7 @@ describe("router admission", () => {
       plan_id: "codex.models"
     }));
 
-    for (const deniedKey of [wildcard, crossProfile]) {
+    for (const deniedKey of [grok, xai]) {
       const denied = await handleRequest(new Request("https://api.trustedtunnel.app/v1/models", {
         headers: { Authorization: `Bearer ${deniedKey.api_key}` }
       }), fixture.env, fixture.ctx, fixture.deps);
@@ -102,13 +101,11 @@ describe("router admission", () => {
     expect(response.status).toBe(404);
   });
 
-  it("rejects non-profile and wrong-profile grants on every Codex route", async () => {
+  it("rejects wrong-profile grants on every Codex route", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "bounded-bridge@example.com");
-    const models = await createKeyWithStoredGrants(fixture, user.user.id, ["models"]);
-    const responses = await createKeyWithStoredGrants(fixture, user.user.id, ["responses"]);
-    const wildcard = await createKeyWithStoredGrants(fixture, user.user.id, ["*"]);
-    const crossProfile = await createKeyWithStoredGrants(fixture, user.user.id, ["surface:grok"]);
+    const grok = await createKey(fixture, user.user.id, ["surface:grok"]);
+    const xai = await createKey(fixture, user.user.id, ["surface:xai"]);
 
     const routes = [
       { url: "https://api.trustedtunnel.app/backend-api/codex/models", method: "GET", websocket: false },
@@ -128,7 +125,7 @@ describe("router admission", () => {
       { url: "https://api.trustedtunnel.app/v1/live", method: "GET", websocket: true },
       { url: "https://api.trustedtunnel.app/v1/live/rtc_test", method: "GET", websocket: true }
     ];
-    for (const deniedKey of [models, responses, wildcard, crossProfile]) {
+    for (const deniedKey of [grok, xai]) {
       for (const route of routes) {
         const denied = await handleRequest(new Request(route.url, {
           method: route.method,
@@ -350,9 +347,3 @@ describe("router admission", () => {
     expect(fixture.db.sqlite.prepare("SELECT COUNT(*) AS n FROM user_surface_credit_usage").get()).toEqual({ n: 0 });
   });
 });
-
-async function createKeyWithStoredGrants(fixture: Fixture, userId: string, scopes: string[]): Promise<{ api_key: string; key: { id: string; key_prefix: string; key_hash?: string } }> {
-  const key = await createKey(fixture, userId, ["surface:codex"]);
-  fixture.db.updateApiKeyScopes(key.key.id, scopes);
-  return key;
-}

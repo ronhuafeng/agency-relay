@@ -10,7 +10,7 @@ function seed(db: ReturnType<typeof createTestD1>) {
   for (const id of ["old","new"]) seedCredential(db,{id,label:"Synthetic",at:"t"});
   setDefaultCredential(db,"surface:codex","new","t");
   seedKey(db,{id:"key",user_id:"owner",key_prefix:"display",key_hash:"hash",name:"Work",family_id:"family:key",expires_at:"2026-12-01T00:00:00.000Z",at:"t",bindings:{"surface:codex":"old"}});
-  seedKey(db,{id:"foreign",user_id:"other",key_prefix:"private-other",key_hash:"hash-other",scopes:["surface:codex"],name:"Other",family_id:"family:foreign",at:"t"});
+  seedKey(db,{id:"foreign",user_id:"other",key_prefix:"private-other",key_hash:"hash-other",bindings:{"surface:codex":"old"},name:"Other",family_id:"family:foreign",at:"t"});
 }
 it("preserves the old binding when a new default is unavailable and never reads credentials", async () => {
   const sql: string[]=[]; const db=createTestD1({onPrepare: s=>sql.push(s)});
@@ -57,7 +57,7 @@ it("marks inventory failure unknown instead of empty while preserving quota",asy
 it("projects expired raw-active keys and deduplicates account metadata across replacements",async()=>{
   const reads:string[]=[];const db=createTestD1({onBind:(s,v)=>{if(s.startsWith("SELECT status, capability_source, kind, admission_state"))reads.push(String(v[0]));}});
   try{seed(db);db.sqlite.exec("UPDATE api_keys SET expires_at='2026-10-01T00:00:00.000Z' WHERE id='key'");
-    seedKey(db,{id:"replacement",user_id:"owner",key_prefix:"display-new",key_hash:"hash-new",scopes:["surface:codex"],family_id:"family:key",expires_at:"2026-12-01T00:00:00.000Z",at:"u"});
+    seedKey(db,{id:"replacement",user_id:"owner",key_prefix:"display-new",key_hash:"hash-new",family_id:"family:key",expires_at:"2026-12-01T00:00:00.000Z",at:"u"});
     db.sqlite.exec("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('replacement','surface:codex','old','t','t')");
     const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);expect(reads.sort()).toEqual(["new","old"]);expect(model.capacity).toBe("available");expect(model.keys.known&&model.keys.value[0]).toMatchObject({key:{status:"active",lifecycle:{state:"expired"}},family:{liveSecrets:1},replacement:{allowed:true}});expect(model.surfaces[0]?.existing).toMatchObject({value:{total:2,live:1,metadataReady:1}});
   }finally{db.close();}
@@ -86,7 +86,8 @@ it("distinguishes an expired key blocked by other live families from overlapping
   try {
     seed(db);
     db.sqlite.exec("UPDATE api_keys SET expires_at='2026-10-01T00:00:00.000Z' WHERE id='key'");
-    for (let i = 0; i < 5; i++) seedKey(db, {id:`group-${i}`,user_id:"owner",key_prefix:`display-${i}`,key_hash:`invalid-${i}`,scopes:["surface:grok"],family_id:`family-${i}`,at:"t"});
+    seedCredential(db, {id:"grok",capability_source:"grok",label:"Synthetic",at:"t"});
+    for (let i = 0; i < 5; i++) seedKey(db, {id:`group-${i}`,user_id:"owner",key_prefix:`display-${i}`,key_hash:`invalid-${i}`,bindings:{"surface:grok":"grok"},family_id:`family-${i}`,at:"t"});
     const read = () => readMemberAccess({DB:db.binding} as Env, "owner", now);
     const target = (model: Awaited<ReturnType<typeof read>>) => model.keys.known && model.keys.value.find(item => item.key.id === "key");
     const full = await read();

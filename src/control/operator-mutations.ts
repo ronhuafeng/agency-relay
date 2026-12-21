@@ -15,7 +15,7 @@ import {
 } from "../auth/api-keys";
 import { defaultCredentialProbe, selectIssuanceDefaults, type OrganizationSurface } from "../auth/credential-defaults";
 import { tokenAuthority } from "../auth/token-authority-stub";
-import { assertIssuableSurfaceGrants, parseApiKeyScopes } from "../auth/authenticate";
+import { assertIssuableSurfaceGrants } from "../auth/authenticate";
 import {
   codexTokenFromParsedSession,
   parseCodexSessionArtifact
@@ -26,7 +26,6 @@ import { readTokenResult } from "../auth/token-result";
 import { completeGrokOAuth } from "../grok/oauth";
 import { CODEX_OAUTH, GROK_OAUTH, beginOAuth } from "../auth/oauth";
 import {
-  listApiKeySurfaceCredentials,
   replaceApiKeySurfaceCredential,
   type SurfaceCredentialSelection
 } from "../auth/bindings";
@@ -84,7 +83,6 @@ export async function issueApiKey(
   const selections = input.credential_bindings === undefined
     ? await selectIssuanceDefaults(ctx.env, grants as OrganizationSurface[], defaultCredentialProbe(ctx.env), input.user_id)
     : input.credential_bindings;
-  if (input.credential_bindings) assertCompleteCredentialSelections(grants, selections);
   return commitIssuedKey(ctx.env, ctx.actor, {
     user_id: input.user_id,
     name,
@@ -124,17 +122,6 @@ export async function issueReplacementApiKey(
   if (!user) {
     throw userNotFound();
   }
-  const grants = assertIssuableSurfaceGrants(parseApiKeyScopes(existing.scopes));
-  const existingBindings = await listApiKeySurfaceCredentials(ctx.env, existing.id);
-  if (existingBindings.length !== grants.length
-    || grants.some((grant) => !existingBindings.some((binding) => binding.surface_grant === grant))) {
-    throw new HttpError(
-      409,
-      "Existing key does not have a complete credential binding set",
-      "invalid_request_error",
-      "incomplete_credential_bindings"
-    );
-  }
   const replacement = await commitReplacement(ctx.env, ctx.actor, existing, expiresAt, ctx.now);
   return {
     replacement,
@@ -159,29 +146,10 @@ export async function setApiKeyCredentialBinding(
   if (key.status !== "active") {
     throw new HttpError(409, "Only an active key can be rebound", "invalid_request_error", "key_not_active");
   }
-  const grants = assertIssuableSurfaceGrants(parseApiKeyScopes(key.scopes));
-  if (!grants.includes(input.surface_grant)) {
+  if (!key.scopes.includes(input.surface_grant)) {
     throw new HttpError(400, "API key does not grant this Surface", "invalid_request_error", "surface_not_granted");
   }
   return replaceApiKeySurfaceCredential(ctx.env, input, ctx.actor, ctx.now);
-}
-
-function assertCompleteCredentialSelections(
-  grants: readonly string[],
-  selections: readonly SurfaceCredentialSelection[]
-): void {
-  const selected = selections.map((selection) => selection.surface_grant);
-  const unique = new Set(selected);
-  if (unique.size !== selected.length
-    || selected.length !== grants.length
-    || grants.some((grant) => !unique.has(grant as SurfaceCredentialSelection["surface_grant"]))) {
-    throw new HttpError(
-      400,
-      "Provide exactly one credential binding for every Surface Grant",
-      "invalid_request_error",
-      "invalid_credential_bindings"
-    );
-  }
 }
 
 export async function revokeApiKey(

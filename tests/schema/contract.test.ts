@@ -59,8 +59,8 @@ describe("current D1 schema", () => {
     onTestFinished(close);
     db.exec(`INSERT INTO users (id, email, status, account_kind, created_at, updated_at)
       VALUES ('usr', 'user@example.com', 'active', 'human', 't', 't');
-      INSERT INTO api_keys (id, user_id, key_prefix, key_hash, scopes, expires_at, created_at)
-      VALUES ('key', 'usr', 'prefix', 'hash', '["surface:grok"]', '2027-01-01T00:00:00.000Z', 't');`);
+      INSERT INTO api_keys (id, user_id, key_prefix, key_hash, expires_at, created_at)
+      VALUES ('key', 'usr', 'prefix', 'hash', '2027-01-01T00:00:00.000Z', 't');`);
     const status = () => db.prepare("SELECT status FROM api_keys WHERE id = 'key'").get();
     expect(status()).toEqual({ status: "active" });
     db.prepare("UPDATE api_keys SET revoked_at = 'r' WHERE id = 'key'").run();

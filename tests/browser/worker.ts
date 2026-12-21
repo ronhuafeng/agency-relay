@@ -142,8 +142,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
   db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance = 100 WHERE surface_grant = 'surface:codex'");
   // Invalid display-only key material: these rows cannot authenticate a client.
   for (const owner of ["member", "other"]) {
-    db.sqlite.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, scopes, name, family_id, expires_at, created_at)
-      VALUES (?, ?, ?, 'not-a-key-hash', '["surface:codex"]', ?, ?, '2026-09-01T00:00:00.000Z', ?)`)
+    db.sqlite.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, family_id, expires_at, created_at)
+      VALUES (?, ?, ?, 'not-a-key-hash', ?, ?, '2026-09-01T00:00:00.000Z', ?)`)
       .run(`${owner}-key`, owner, `display_${owner}`, `${owner} workstation`, `${owner}-family`, NOW);
     db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id, surface_grant, credential_id, created_at, updated_at)
       VALUES (?, 'surface:codex', 'fixture-codex', ?, ?)`).run(`${owner}-key`, NOW, NOW);
@@ -351,8 +351,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       for (const surface of ['grok','xai']) db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults
         (surface_grant,credential_id,created_at,updated_at) VALUES (?,'task-old',?,?)`).run(`surface:${surface}`,NOW,NOW);
       for (const id of ['task-move','task-keep']) {
-        db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,scopes,name,family_id,created_at,expires_at)
-          VALUES (?,'member',?,'not-a-key-hash','["surface:grok","surface:xai"]',?,?,?,'2099-01-01T00:00:00.000Z')`).run(id,`display_${id}`,id,`family-${id}`,NOW);
+        db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,created_at,expires_at)
+          VALUES (?,'member',?,'not-a-key-hash',?,?,?,'2099-01-01T00:00:00.000Z')`).run(id,`display_${id}`,id,`family-${id}`,NOW);
         for (const surface of ['grok','xai']) db.sqlite.prepare(`INSERT INTO api_key_surface_credentials
           (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,?,'task-old',?,?)`).run(id,`surface:${surface}`,NOW,NOW);
       }
@@ -398,7 +398,9 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     servicePolicy(id: string) { return db.sqlite.prepare("SELECT surface_grant, monthly_allowance FROM user_surface_credit_policies WHERE user_id = ? AND mode = 'limited'").all(id); },
     status(id: string) { return db.sqlite.prepare("SELECT status FROM users WHERE id = ?").get(id)?.status; },
     keyMetadata(owner: string = "member") { return db.sqlite.prepare("SELECT id, name, family_id, status, expires_at FROM api_keys WHERE user_id = ? ORDER BY created_at, id").all(owner); },
-    keyGrants(id: string): string[] { return JSON.parse(String(db.sqlite.prepare("SELECT scopes FROM api_keys WHERE id = ?").get(id)?.scopes ?? "[]")) as string[]; },
+    keyGrants(id: string): string[] {
+      return (db.sqlite.prepare("SELECT surface_grant FROM api_key_surface_credentials WHERE api_key_id = ? ORDER BY surface_grant").all(id) as Array<{ surface_grant: string }>).map(row => row.surface_grant);
+    },
     seedUsageTrends(owner: string = "member") {
       const response = db.sqlite.prepare(`INSERT INTO usage_daily
         (user_id, day, plan_id, response_model, requests, ok_requests, error_requests,
@@ -428,8 +430,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       // Same-name overlapping family, with invalid display-only key material.
       for (const suffix of ['old','new']) {
         const id = `${owner}-setup-${suffix}`;
-        db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,scopes,name,family_id,expires_at,created_at)
-          VALUES (?,?,?,?,'["surface:codex"]',?,?,'2026-09-01T00:00:00.000Z',?)`)
+        db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,created_at)
+          VALUES (?,?,?,?,?,?,'2026-09-01T00:00:00.000Z',?)`)
           .run(id,owner,`display_${owner === "member" ? "member" : "service"}_${suffix}`,`invalid-setup-${id}`,name,`${owner}-setup-family`,NOW);
         db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
           VALUES (?,'surface:codex','fixture-codex',?,?)`).run(id,NOW,NOW);

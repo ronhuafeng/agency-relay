@@ -4,7 +4,7 @@ import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
 import { handleRequest } from "../../src/router";
 import { consoleCookie, createUser, makeFixture } from "../router/fixture";
-import { seedCreditUsage, seedKey, setAllowance } from "../support/rows";
+import { seedCredential, seedCreditUsage, seedKey, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const origin = "https://admin.example.test";
@@ -18,8 +18,9 @@ async function homeFixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const foreign = await createUser(fixture, "foreign-home@example.com");
   const cookie = await consoleCookie(fixture, "home-owner@example.com");
   const at = fixture.deps.now().toISOString();
-  seedKey(db, {id: "home-key", user_id: owner.user.id, key_prefix: "display-home", key_hash: "invalid-home-hash", name: "Personal desk", family_id: "family:home", at});
-  seedKey(db, {id: "foreign-key", user_id: foreign.user.id, key_prefix: "display-foreign", key_hash: "invalid-foreign-hash", name: "Foreign-only key", family_id: "family:foreign", at});
+  seedCredential(db, {id: "home-codex", at});
+  seedKey(db, {id: "home-key", user_id: owner.user.id, key_prefix: "display-home", key_hash: "invalid-home-hash", name: "Personal desk", family_id: "family:home", at, bindings: {"surface:codex": "home-codex"}});
+  seedKey(db, {id: "foreign-key", user_id: foreign.user.id, key_prefix: "display-foreign", key_hash: "invalid-foreign-hash", name: "Foreign-only key", family_id: "family:foreign", at, bindings: {"surface:codex": "home-codex"}});
   setAllowance(db, 40, {user_id: owner.user.id, surface_grant: "surface:codex", at});
   seedCreditUsage(db, {user_id: owner.user.id, surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 9, admitted_attempts: 1, last_seen_at: at});
   db.sqlite.prepare(`INSERT INTO request_audit
