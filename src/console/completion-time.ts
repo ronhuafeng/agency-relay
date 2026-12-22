@@ -14,7 +14,7 @@ export const COMPLETION_BUCKETS = [
   { id: 3, label: "≥4,000" }
 ] as const;
 
-export type CompletionBucketId = (typeof COMPLETION_BUCKETS)[number]["id"];
+type CompletionBucketId = (typeof COMPLETION_BUCKETS)[number]["id"];
 
 export interface CompletionWindow {
   start: string;
@@ -43,7 +43,7 @@ export type CompletionTimeModel =
 type Applicability = "ready" | "needs-plan" | "result" | "request";
 
 /** Incompatible filters win over a missing Responses plan, so the page does not imply that choosing a plan would chart them. */
-export function completionApplicability(query: Pick<RequestHistoryQuery, "plan" | "result" | "request" | "recordId">): Applicability {
+function completionApplicability(query: Pick<RequestHistoryQuery, "plan" | "result" | "request" | "recordId">): Applicability {
   if (query.result === "error" || query.result === "unknown") return "result";
   if (query.request || query.recordId) return "request";
   const plan = listExecutionPlans().find(item => item.id === query.plan);
@@ -51,7 +51,7 @@ export function completionApplicability(query: Pick<RequestHistoryQuery, "plan" 
 }
 
 /** Selected UTC dates, capped at 48 hours from the end. One date anchors a 48-hour window. No dates use the last 24 UTC hours. */
-export function completionWindow(query: Pick<RequestHistoryQuery, "from" | "to">, now: Date): CompletionWindow {
+function completionWindow(query: Pick<RequestHistoryQuery, "from" | "to">, now: Date): CompletionWindow {
   if (!query.from && !query.to) {
     return { start: new Date(now.getTime() - RECENT_WINDOW_MS).toISOString(), end: now.toISOString(), capped: false, source: "recent" };
   }

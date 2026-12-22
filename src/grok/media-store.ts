@@ -1,7 +1,7 @@
 import { d1ChangeCount, utcDay } from "../records";
 import { nowIso } from "../crypto";
 
-export interface VideoJobRow {
+interface VideoJobRow {
   request_id_hash: string;
   user_id: string;
   plan_id: string;
@@ -112,7 +112,7 @@ export async function cleanupVideoJobs(env: Env, cutoffIso: string): Promise<num
   return d1ChangeCount(result);
 }
 
-export interface XaiFileOwnerRow {
+interface XaiFileOwnerRow {
   file_id_hash: string;
   user_id: string;
   source: "upload" | "image_output" | "video_output";

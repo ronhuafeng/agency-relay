@@ -21,7 +21,7 @@ const OBSERVATION_FIELDS = [
   "content_encoding"
 ] as const satisfies readonly (keyof TransportObservation)[];
 
-export interface ProviderAttemptOutcomeRecord {
+interface ProviderAttemptOutcomeRecord {
   requestContext: RequestContext;
   planId: string;
   userId: string;

@@ -109,23 +109,23 @@ type DashboardLoadModel = AdminDashboardPageModelBase & (
   | { view: Exclude<DashboardViewKey, RangedDashboardView> }
 );
 
-export interface AdminDashboardInboxModel extends AdminDashboardPageModelBase {
+interface AdminDashboardInboxModel extends AdminDashboardPageModelBase {
   view: "inbox";
   range: DashboardRange;
   inbox: InboxModel;
 }
 
-export interface AdminDashboardCatalogModel extends AdminDashboardPageModelBase {
+interface AdminDashboardCatalogModel extends AdminDashboardPageModelBase {
   view: "catalog";
   catalog: CatalogPageModel;
 }
 
-export interface AdminDashboardTimelineModel extends AdminDashboardPageModelBase {
+interface AdminDashboardTimelineModel extends AdminDashboardPageModelBase {
   view: "timeline";
   timeline: TimelinePageModel;
 }
 
-export interface AdminDashboardUsageModel extends AdminDashboardPageModelBase {
+interface AdminDashboardUsageModel extends AdminDashboardPageModelBase {
   view: "usage";
   range: DashboardRange;
   search: string;
@@ -156,7 +156,7 @@ export interface AdminDashboardPeopleModel extends AdminDashboardPageModelBase, 
   view: "people";
 }
 
-export interface AdminDashboardRequestsModel extends AdminDashboardPageModelBase {
+interface AdminDashboardRequestsModel extends AdminDashboardPageModelBase {
   view: "requests";
   history: RequestHistoryModel;
   completion: CompletionTimeModel;

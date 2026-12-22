@@ -14,7 +14,7 @@ const ADDITIONAL_RATE_LIMIT_DISPLAY_LIMIT = 50;
 const ACCOUNT_RESOURCE_TIMEOUT_MS = 5_000;
 
 /** ChatGPT account reads. No Execution Plan serves them; they follow the ChatGPT egress policy. */
-export type CodexAccountReadPath =
+type CodexAccountReadPath =
   | "/backend-api/wham/usage"
   | "/backend-api/wham/profiles/me"
   | "/backend-api/wham/rate-limit-reset-credits";
@@ -37,7 +37,7 @@ export async function fetchCodexAccountResource(
   }));
 }
 
-export type CodexAccountRead<T> =
+type CodexAccountRead<T> =
   | { status: "available"; data: T }
   | { status: "unavailable" };
 
@@ -47,7 +47,7 @@ export interface CodexAccountSnapshot {
   resetCredits: CodexAccountRead<CodexResetCredits>;
 }
 
-export interface CodexUsage {
+interface CodexUsage {
   planType: string | null;
   rateLimit: CodexRateLimit | null;
   credits: CodexCredits | null;
@@ -57,7 +57,7 @@ export interface CodexUsage {
   resetCreditAvailableCount: number | null;
 }
 
-export interface CodexRateLimit {
+interface CodexRateLimit {
   allowed: boolean | null;
   limitReached: boolean | null;
   primaryWindow: CodexRateLimitWindow | null;
@@ -93,7 +93,7 @@ export function readCodexLongAllowance(usage: CodexUsage, now: Date): CodexLongA
   return { seconds, resetsAt, usedBps: Math.round(percent * 100) };
 }
 
-export interface CodexCredits {
+interface CodexCredits {
   hasCredits: boolean | null;
   unlimited: boolean | null;
   balance: string | null;
@@ -101,12 +101,12 @@ export interface CodexCredits {
   approxCloudMessagesReported: number | undefined;
 }
 
-export interface CodexSpendControl {
+interface CodexSpendControl {
   reached: boolean | null;
   individualLimit: CodexSpendControlLimit | null;
 }
 
-export interface CodexSpendControlLimit {
+interface CodexSpendControlLimit {
   source: string | null;
   limit: string | null;
   used: string | null;
@@ -123,7 +123,7 @@ export interface CodexAdditionalRateLimit {
   rateLimit: CodexRateLimit | null;
 }
 
-export interface CodexTokenActivity {
+interface CodexTokenActivity {
   lifetimeTokens: number | null;
   peakDailyTokens: number | null;
   longestRunningTurnSeconds: number | null;
@@ -132,17 +132,17 @@ export interface CodexTokenActivity {
   dailyUsage: CodexDailyTokenUsage[];
 }
 
-export interface CodexDailyTokenUsage {
+interface CodexDailyTokenUsage {
   date: string;
   tokens: number;
 }
 
-export interface CodexResetCredits {
+interface CodexResetCredits {
   availableCount: number;
   credits: CodexResetCredit[];
 }
 
-export interface CodexResetCredit {
+interface CodexResetCredit {
   id: string;
   resetType: string;
   status: string;

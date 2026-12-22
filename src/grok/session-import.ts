@@ -8,7 +8,7 @@ import { HttpError, requiredTrimmedString } from "../errors";
 import { rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../session-import";
 import type { GrokTokenMaterial } from "../auth/token-records";
 
-export interface ParsedGrokSession extends GrokTokenMaterial {
+interface ParsedGrokSession extends GrokTokenMaterial {
   oidc_client_id: string;
   import_source: "grok_session" | "access_token_only";
   warnings: string[];

@@ -18,7 +18,7 @@ type ChannelIdentity = "codex_cli" | "grok_build";
 type ReadFailure = { kind: "http_error"; status: number } | { kind: "invalid_response" } | { kind: "fetch_failed" };
 type ChannelRead = { version: string } | ReadFailure;
 /** `adopted` stored a new version, `unchanged` read the stored one, `read_failed` kept it without a reading. */
-export type ChannelAdoption = { result: "adopted" | "unchanged" } | ({ result: "read_failed" } & ReadFailure);
+type ChannelAdoption = { result: "adopted" | "unchanged" } | ({ result: "read_failed" } & ReadFailure);
 
 /** Return the stored fallback version, or null when no fallback is needed. Fail before credit admission. */
 export async function requireFallbackIdentityVersion(

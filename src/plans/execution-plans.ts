@@ -24,7 +24,7 @@ export const XAI_FILE_ID_PATTERN = `file_${XAI_OBJECT_ID}`;
  * - file_upload/file_owner: owner-bound xAI Files operations
  * A plan with `upgrade: "websocket"` is the opaque bidirectional WebSocket relay.
  */
-export type ExecutionMode =
+type ExecutionMode =
   | "transparent"
   | "file_upload"
   | "file_owner"
@@ -32,7 +32,7 @@ export type ExecutionMode =
   | "video_poll";
 
 /** The executor module that runs a plan: Codex, or the Grok executor that also serves xAI. */
-export type PlanExecutor = "codex" | "grok";
+type PlanExecutor = "codex" | "grok";
 
 /**
  * What a plan's recorded usage is valued by.
@@ -40,26 +40,26 @@ export type PlanExecutor = "codex" | "grok";
  * - provider_reported: the amount the provider reports for the request.
  * - none: the plan records no valued usage.
  */
-export type CostBasis = "openai_standard" | "provider_reported" | "none";
+type CostBasis = "openai_standard" | "provider_reported" | "none";
 
 export type ImageCapability = "image_generation" | "image_edit";
 export type VideoCapability = "video_generation" | "video_edit" | "video_extension";
 /** The capability a media ledger row records. */
-export type MediaCapability = ImageCapability | VideoCapability;
+type MediaCapability = ImageCapability | VideoCapability;
 const VIDEO_CAPABILITIES: readonly MediaCapability[] = ["video_generation", "video_edit", "video_extension"];
 
 export function isVideoCapability(capability: MediaCapability | undefined): capability is VideoCapability {
   return capability !== undefined && VIDEO_CAPABILITIES.includes(capability);
 }
 export type UsageObserver = "responses" | "image" | "video" | "none";
-export type CreditCharge = 0 | 1;
+type CreditCharge = 0 | 1;
 export type UpstreamClientIdentity = "codex_cli" | "grok_build" | "none";
 /**
  * When a plan's Provider Attempt records its terminal outcome.
  * - headers: when the upstream response headers or WebSocket handshake arrive; the body stays opaque.
  * - body: when the response body ends, after any response observer and plan-owned safety effect.
  */
-export type AttemptTerminal = "headers" | "body";
+type AttemptTerminal = "headers" | "body";
 
 /** Path omitted: the upstream path is the plan's canonical path. */
 type UpstreamDeclaration = Omit<UpstreamTarget, "path"> & { readonly path?: string };
@@ -72,7 +72,7 @@ const GROK_CLI: UpstreamDeclaration = { id: "grok_cli" };
 const XAI: UpstreamDeclaration = { id: "xai" };
 
 /** An owner-bound media resource a request names: a `{name}` segment of the plan path, or the `call_id` query. */
-export type OwnedResource =
+type OwnedResource =
   | { readonly kind: "file" | "call"; readonly segment: string }
   | { readonly kind: "call"; readonly query: "call_id" };
 
@@ -134,7 +134,7 @@ export interface ExecutionPlan {
 type SegmentGrammar = Readonly<Record<string, string>>;
 
 /** One writable declaration of the facts shared by every operation on a surface. */
-export interface ProviderRelayProfile {
+interface ProviderRelayProfile {
   readonly id: "codex" | "grok" | "xai";
   readonly hostname: string;
   readonly surfaceGrant: `surface:${string}`;

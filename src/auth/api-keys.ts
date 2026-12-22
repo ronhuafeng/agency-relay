@@ -80,7 +80,7 @@ export function resolveKeyExpiry(value: string | null | undefined, now: Date): s
   return new Date(instant).toISOString();
 }
 
-export function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now = new Date(), ownerStatus?: string | null): PublicApiKey {
+function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now = new Date(), ownerStatus?: string | null): PublicApiKey {
   return {
     lifecycle: keyLifecycle(row, ownerStatus, now.getTime()),
     id: row.id,
@@ -352,7 +352,7 @@ export async function revokeKey(
 }
 
 /** The grants for a member request's surface ids (`codex`, `grok`, `xai`), as the console sends them. */
-export function memberSurfaces(values: readonly string[]): OrganizationSurface[] {
+function memberSurfaces(values: readonly string[]): OrganizationSurface[] {
   if (values.length === 0) {
     throw new HttpError(400, "Choose at least one surface.", "invalid_request_error", "missing_surface_grants");
   }

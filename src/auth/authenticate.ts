@@ -8,7 +8,7 @@ import { operatorSecretActor, type Actor } from "./actor";
 import { readConsoleSessionPrincipal } from "./console-session";
 import type { ConsolePrincipal } from "./principal";
 
-export interface EndUserAuthorization {
+interface EndUserAuthorization {
   /** Exact surface grant required by the resolved Execution Plan. */
   requiredSurfaceGrant: string;
   /** Told whose key this is as soon as its secret matches, before any other check can refuse it. */

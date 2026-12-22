@@ -14,7 +14,7 @@ export type TimelineKind = "change" | "probe" | "requests" | "denials";
 /** Who reads: an administrator reads everything; a member reads their own account and the service accounts they manage. */
 export type TimelineViewer = { role: "admin" } | { role: "member"; userIds: readonly string[] };
 
-export interface TimelineQuery {
+interface TimelineQuery {
   subject?: Subject;
   kinds?: ReadonlySet<TimelineKind>;
   /** Inclusive start and exclusive end, ISO-8601 UTC. */
@@ -29,21 +29,21 @@ export interface TimelineChange {
   actor: { kind: string; userId: string | null; email: string | null; role: string | null };
   meta: Record<string, unknown>; subjects: Subject[];
 }
-export interface ProbeEntry {
+interface ProbeEntry {
   kind: "probe"; id: string; at: string; finished: string | null; actor: string; operation: string;
   upstream: string; connection: string; egress: string; outcome: string; status: number | null;
 }
-export interface RequestsEntry {
+interface RequestsEntry {
   kind: "requests"; day: string; at: string; from: string; to: string;
   total: number; failed: number; bySurface: Record<string, number>;
 }
-export interface DenialsEntry {
+interface DenialsEntry {
   kind: "denials"; day: string; at: string; from: string; to: string; reason: string;
   /** '' when the refusal came before a connection was chosen; '' too when the reader may not see the connection. */
   credentialId: string; count: number; users: number; keys: number;
 }
 /** A shared connection's system event, as a member sees it: which service it affected, not which connection. */
-export interface ServiceImpactEntry {
+interface ServiceImpactEntry {
   kind: "service_impact"; id: string; at: string; action: string; surfaceGrants: string[];
 }
 export type TimelineEntry = TimelineChange | ProbeEntry | RequestsEntry | DenialsEntry | ServiceImpactEntry;

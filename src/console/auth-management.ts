@@ -20,7 +20,7 @@ export type AuthManagementAction =
   | "save_redirect"
   | "cancel";
 
-export interface OAuthPendingInput {
+interface OAuthPendingInput {
   session_id: string;
   authorize_url: string;
 }

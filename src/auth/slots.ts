@@ -11,7 +11,7 @@ import { CREDENTIAL_COLUMNS, type CredentialRow } from "./credentials";
 import { personalGrantVault, tokenAuthority } from "./token-authority-stub";
 import { readTokenResult } from "./token-result";
 
-export interface SlotCredentialMetadata {
+interface SlotCredentialMetadata {
   status: string;
   admission_state?: "enabled" | "paused";
   capability_source?: string;
@@ -30,7 +30,7 @@ export function assertSlotCredentialMetadata(source: CapabilitySource, credentia
   }
 }
 
-export interface ResolvedSlotCredential {
+interface ResolvedSlotCredential {
   accessToken: string;
   personalCredentialGeneration?: number;
   /** The provider's account id the token belongs to. */

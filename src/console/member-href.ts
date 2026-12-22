@@ -18,8 +18,8 @@ export const MEMBER_SECTIONS = {
 export type MemberSection = keyof typeof MEMBER_SECTIONS;
 
 /** Every personal page field, in the order a location is written after `view`. */
-export const MEMBER_FIELDS = ["key", "client", "connection", "kind", "window", "entry", "result", "day", "request", "record", "before", "range", "surface", "q", "show", "op", "installation", "section", "consent"] as const;
-export type MemberField = typeof MEMBER_FIELDS[number];
+const MEMBER_FIELDS = ["key", "client", "connection", "kind", "window", "entry", "result", "day", "request", "record", "before", "range", "surface", "q", "show", "op", "installation", "section", "consent"] as const;
+type MemberField = typeof MEMBER_FIELDS[number];
 
 /** The personal pages, in display order: the section that contains each, its title (also its tab
  * within the section), the fields it accepts besides `view` (and `area` outside a service scope)

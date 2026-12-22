@@ -33,7 +33,7 @@ import { SECTION } from "../../sections";
  * and its timeline. Every task posts to the same credential endpoints as before.
  */
 
-export type CredentialsPageModel = AdminDashboardCredentialsModel;
+type CredentialsPageModel = AdminDashboardCredentialsModel;
 type Connection = CredentialsPageModel["credentials"][number];
 const TONE: Record<StatusTone, Tone> = { ok: "ok", warn: "warn", bad: "bad", neutral: "no" };
 

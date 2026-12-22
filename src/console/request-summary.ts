@@ -13,7 +13,7 @@ import type { RequestHistoryQuery } from "./request-history-query";
 
 const DAY_MS = 86_400_000;
 /** The trend covers at most the retained month; a longer selection shows its latest 30 days. */
-export const SUMMARY_DAYS_MAX = 30;
+const SUMMARY_DAYS_MAX = 30;
 const RECENT_DAYS = 7;
 const FAILING_LIMIT = 5;
 const KEY_CHOICES = 50;
@@ -21,7 +21,7 @@ const KEY_CHOICES = 50;
 const utcDay = (millis: number) => new Date(millis).toISOString().slice(0, 10);
 const dayMillis = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
 
-export interface SummaryPeriod {
+interface SummaryPeriod {
   days: string[];
   /** `range` follows the selected dates; `recent` is the last 7 days when none are selected. */
   source: "range" | "recent";
@@ -30,7 +30,7 @@ export interface SummaryPeriod {
 }
 
 /** The selected dates, their latest 30 days when longer; the last 7 days when none are selected. */
-export function summaryPeriod(query: Pick<RequestHistoryQuery, "from" | "to">, now: Date): SummaryPeriod {
+function summaryPeriod(query: Pick<RequestHistoryQuery, "from" | "to">, now: Date): SummaryPeriod {
   const today = utcDay(now.getTime());
   const to = query.to || (query.from && query.from > today ? query.from : today);
   let from = query.from || utcDay(dayMillis(to) - (RECENT_DAYS - 1) * DAY_MS);
@@ -41,9 +41,9 @@ export function summaryPeriod(query: Pick<RequestHistoryQuery, "from" | "to">, n
   return { days, source: query.from || query.to ? "range" : "recent", capped };
 }
 
-export interface DailyRequests { day: string; observed: number; failed: number }
-export interface RequestResults { all: number; ok: number; error: number; unknown: number }
-export interface DenialReasonCount { reason: string; count: number; keys: number; lastAt: string }
+interface DailyRequests { day: string; observed: number; failed: number }
+interface RequestResults { all: number; ok: number; error: number; unknown: number }
+interface DenialReasonCount { reason: string; count: number; keys: number; lastAt: string }
 
 export interface RequestSummary {
   period: SummaryPeriod;

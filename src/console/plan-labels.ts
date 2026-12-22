@@ -1,7 +1,7 @@
 import { executionPlanById, profileForSurfaceGrant, type UsageObserver } from "../plans/execution-plans";
 import { PRODUCT_ACCESS, serviceLabel, type ProductAccessId } from "./client-setup";
 
-export interface PlanLabels {
+interface PlanLabels {
   /** The client surface of a catalog plan; null for an id outside the catalog. */
   profile: ProductAccessId | null;
   clientLabel: (typeof PRODUCT_ACCESS)[ProductAccessId]["label"] | "Client";

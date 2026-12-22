@@ -4,7 +4,7 @@ import type { AppDependencies } from "../types";
 import type { CapabilitySource } from "./credential-policy";
 
 /** Everything that differs between two providers' authorization-code flows for a public CLI client with PKCE. */
-export interface OAuthProvider {
+interface OAuthProvider {
   readonly id: CapabilitySource;
   readonly name: string;
   readonly authorizeUrl: string;
@@ -42,9 +42,9 @@ export const GROK_OAUTH: OAuthProvider = {
   nonce: true
 };
 
-export const OAUTH_PENDING_TTL_MS = 30 * 60 * 1000;
+const OAUTH_PENDING_TTL_MS = 30 * 60 * 1000;
 
-export interface OAuthChallenge {
+interface OAuthChallenge {
   id: string;
   state: string;
   code_verifier: string;
@@ -77,7 +77,7 @@ export interface OAuthTokenFields {
   error?: string;
 }
 
-export type OAuthTokenResponse = OAuthTokenFields & { access_token: string };
+type OAuthTokenResponse = OAuthTokenFields & { access_token: string };
 
 /** A state, a PKCE verifier and the authorization URL that carries them. The caller decides where the challenge is kept. */
 export async function createOAuthChallenge(

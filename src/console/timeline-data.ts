@@ -14,7 +14,7 @@ import { formatOperatorInstant } from "./format";
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS: Record<Exclude<TimelineWindow, "all">, number> = { "1d": 1, "7d": 7, "30d": 30 };
 /** The default window of the timeline page. */
-export const DEFAULT_TIMELINE_WINDOW: TimelineWindow = "7d";
+const DEFAULT_TIMELINE_WINDOW: TimelineWindow = "7d";
 /** How many records an object page shows before its link to the full timeline. */
 export const OBJECT_TIMELINE_LIMIT = 8;
 
@@ -24,11 +24,11 @@ export function parseSubject(value: string | undefined): Subject | undefined {
   return [value.slice(0, colon) as SubjectType, value.slice(colon + 1)];
 }
 
-export function timelineWindowSince(window: TimelineWindow, now: Date): string {
+function timelineWindowSince(window: TimelineWindow, now: Date): string {
   return window === "all" ? "0000-01-01T00:00:00.000Z" : new Date(now.getTime() - WINDOW_DAYS[window] * DAY_MS).toISOString();
 }
 
-export interface TimelineSelection {
+interface TimelineSelection {
   id: string; at: string; title: string; kind: "change" | "probe";
   facts: Array<[string, string]>;
   /** Every object the record names, with its page. */

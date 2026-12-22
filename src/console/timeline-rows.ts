@@ -41,7 +41,7 @@ export interface TimelineRow {
 
 export interface TimelineDay { label: string; rows: TimelineRow[] }
 
-export interface TimelineRowContext {
+interface TimelineRowContext {
   labels: SubjectLabels;
   now: Date;
   /** A member reads their own records: no connection names, no organization links. */
@@ -63,7 +63,7 @@ function changeStatus(entry: Extract<TimelineEntry, { kind: "change" }>): Timeli
   return { tone: "ok", label: "已生效" };
 }
 
-export function timelineRow(entry: TimelineEntry, context: TimelineRowContext): TimelineRow {
+function timelineRow(entry: TimelineEntry, context: TimelineRowContext): TimelineRow {
   const row = rowOf(entry, context);
   return { ...row, action: entry.kind === "change" ? entry.action : null, title: spaceMixed(row.title), when: formatRecentInstant(row.at, context.now, ""), sortAt: row.sortAt ?? row.at };
 }

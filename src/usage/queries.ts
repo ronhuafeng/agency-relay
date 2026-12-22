@@ -225,7 +225,7 @@ export async function queryUsageDaily(env: Env, input: UsageSummaryQuery): Promi
   return { responses: (responses?.results ?? []) as UsageDailyPoint[], media: (media?.results ?? []) as MediaUsageDailyPoint[] };
 }
 
-export interface RequestAttemptStateRow {
+interface RequestAttemptStateRow {
   plan_id: string;
   request_count: number;
   ok_count: number;

@@ -1,11 +1,11 @@
 import { formatNumber } from "../format";
 import { DashLink } from "./chrome";
 
-export interface DailyRequestCount { readonly day: string; readonly observed: number; readonly failed: number }
+interface DailyRequestCount { readonly day: string; readonly observed: number; readonly failed: number }
 /** The request list of a span of UTC days, optionally only its explicit failures. */
-export type RequestTrendHref = (filters: { readonly from: string; readonly to: string; readonly failed?: boolean }) => string;
+type RequestTrendHref = (filters: { readonly from: string; readonly to: string; readonly failed?: boolean }) => string;
 
-export function failureRate(errors: number, count: number): string {
+function failureRate(errors: number, count: number): string {
   if (!count) return "—";
   const rounded = Number((errors * 100 / count).toFixed(1));
   if (errors > 0 && rounded === 0) return "<0.1%";

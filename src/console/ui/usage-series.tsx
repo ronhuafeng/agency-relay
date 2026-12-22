@@ -1,5 +1,5 @@
 /** A summary fact; `coverage` counts the opportunities that recorded it. */
-export interface UsageSeriesMetric {
+interface UsageSeriesMetric {
   readonly key: string;
   readonly label: string;
   readonly value: string;

@@ -15,14 +15,14 @@ export const TIMELINE_WINDOWS = ["1d", "7d", "30d", "all"] as const;
 export type TimelineWindow = typeof TIMELINE_WINDOWS[number];
 export const TIMELINE_KINDS = ["change", "probe", "requests", "denials"] as const;
 /** The objects a timeline can be about, as `type:id`. */
-export const TIMELINE_SUBJECT_TYPES = ["user", "api_key", "credential", "upstream", "operation", "tool", "policy"] as const;
-export function isTimelineSubject(value: string): boolean {
+const TIMELINE_SUBJECT_TYPES = ["user", "api_key", "credential", "upstream", "operation", "tool", "policy"] as const;
+function isTimelineSubject(value: string): boolean {
   const colon = value.indexOf(":");
   return colon > 0 && (TIMELINE_SUBJECT_TYPES as readonly string[]).includes(value.slice(0, colon))
     && value.length - colon - 1 >= 1 && value.length <= 256 && !CONTROL.test(value);
 }
 /** The catalog's record filter: the latest record through the chosen connection. */
-export const CATALOG_RECORD_STATES = ["ok", "failed", "denied", "none"] as const;
+const CATALOG_RECORD_STATES = ["ok", "failed", "denied", "none"] as const;
 export const DASHBOARD_PEOPLE_PAGE_SIZES = [10, 20, 40] as const;
 
 /** Every page field, in the order a location is written after `view`. */
@@ -36,14 +36,14 @@ export const DASHBOARD_NAV_GROUPS = {
 export type DashboardNavGroup = keyof typeof DASHBOARD_NAV_GROUPS;
 
 /** The task panels a page opens, with the page that owns each and its document title. */
-export const DASHBOARD_TASKS = {
+const DASHBOARD_TASKS = {
   "add-person": { view: "people", title: "添加成员" },
   "add-service": { view: "people", title: "创建服务账号" },
   "give-access": { view: "people", title: "创建密钥" },
   "configure-client": { view: "people", title: "配置客户端" },
   "add-credential": { view: "credentials", title: "添加上游连接" }
 } as const satisfies Record<string, { view: string; title: string }>;
-export type DashboardTask = keyof typeof DASHBOARD_TASKS;
+type DashboardTask = keyof typeof DASHBOARD_TASKS;
 
 interface DashboardViewDefinition {
   readonly title: string;

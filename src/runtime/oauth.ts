@@ -15,10 +15,10 @@ export interface RuntimeMemberModel {
   activity:Array<RuntimeTransportFacts&{installation:string;authority_revision:number;client_authorization_id:string;started_at:string;finished_at:string}>;
 }
 type RuntimeMemberReply={status:number;body:RuntimeMemberModel|{error:string}};
-export interface OAuthReply {status:number;body:Record<string,string|number|string[]|ClientConsentView[]>;location?:string}
+interface OAuthReply {status:number;body:Record<string,string|number|string[]|ClientConsentView[]>;location?:string}
 export type RuntimeAdmission=RuntimeAuthority&{client_authorization_id:string;lease_id:string;lease_expires_at:number};
 export type RuntimeTransportError="runtime_profile_unavailable"|"upstream_credential_unavailable"|"upstream_redirect_rejected"|"upstream_transport_failed"|"client_request_aborted"|"runtime_transport_unsupported"|"request_too_large"|"stream_idle_timeout"|"lease_expired"|"lark_user_authorization_required"|"lark_mcp_invalid_request"|"lark_mcp_tool_unavailable";
-export interface RuntimeTransportFacts {
+interface RuntimeTransportFacts {
   attempted:boolean;upstream_status:number|null;terminal:"completed"|"cancelled"|"error";
   error:RuntimeTransportError|null;duration_ms:number;headers_ms:number|null;
   request_bytes_observed:number;response_bytes_observed:number;

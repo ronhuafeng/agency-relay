@@ -45,7 +45,7 @@ export interface CapabilityDeclaration {
   readonly operations: readonly OperationDeclaration[];
 }
 
-export interface GroupDeclaration {
+interface GroupDeclaration {
   readonly id: string;
   readonly name: string;
   readonly capabilities: readonly CapabilityDeclaration[];

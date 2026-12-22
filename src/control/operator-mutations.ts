@@ -251,7 +251,7 @@ export async function beginCredentialOAuth(
   };
 }
 
-export interface OAuthCompletionInput {
+interface OAuthCompletionInput {
   session_id?: string | null;
   state?: string | null;
   code?: string | null;
@@ -286,7 +286,7 @@ export async function completeCredentialOAuth(
   return { credential, refresh_available: Boolean(token.refresh_token) };
 }
 
-export interface CredentialImportInput {
+interface CredentialImportInput {
   session?: string | null;
   content?: string | null;
   access_token?: string | null;
@@ -299,7 +299,7 @@ export interface CredentialImportInput {
   email?: string | null;
 }
 
-export interface CredentialImportResult {
+interface CredentialImportResult {
   credential: CredentialRow;
   diagnostics: {
     expires_at_defaulted: boolean;

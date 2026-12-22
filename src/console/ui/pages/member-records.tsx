@@ -215,7 +215,7 @@ function remaining(state: SurfaceCreditState): string {
 }
 
 /** This month's allowance per service: the one place a member reads their quota. */
-export function MemberQuota({ states }: { readonly states: ReadFact<SurfaceCreditState[]> }) {
+function MemberQuota({ states }: { readonly states: ReadFact<SurfaceCreditState[]> }) {
   const scope = useMemberScope();
   return <section className="sheet" aria-labelledby="member-quota" data-member-quota="true">
     <div className="sheet-head"><h2 id="member-quota">本月额度</h2>{states.known && states.value[0] ? <span className="caption">UTC · {states.value[0].reset_at.slice(0, 10)} 重置</span> : null}</div>

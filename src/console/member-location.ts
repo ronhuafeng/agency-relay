@@ -49,7 +49,7 @@ export interface MemberLocation {
 
 /** `missing`: no such page (404). `invalid`: malformed page state (400).
  * `range`: a usage page outside the supported recent ranges (400). */
-export type MemberLocationError = "missing" | "invalid" | "range";
+type MemberLocationError = "missing" | "invalid" | "range";
 
 const has = <T extends string>(values: readonly T[], value: string): value is T => (values as readonly string[]).includes(value);
 

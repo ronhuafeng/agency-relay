@@ -15,7 +15,7 @@ import { runtimeInstallations } from "../runtime/profiles";
  * the change ledger and the denial ledger.
  */
 
-export type AttentionCondition =
+type AttentionCondition =
   // Connections
   | "reauth_required" | "expired" | "refresh_failing" | "paused" | "retiring" | "authorization_incomplete"
   // Services
@@ -31,7 +31,7 @@ export type AttentionCondition =
   // Service accounts
   | "no_manager";
 
-export type AttentionObject =
+type AttentionObject =
   | { type: "credential"; id: string; label: string; personal: boolean; source: CapabilitySource }
   | { type: "service"; id: string }
   | { type: "tool"; id: string; label: string }
@@ -53,13 +53,13 @@ export interface AttentionItem {
   impact: { keys?: number; users?: number; denials?: number; earliest?: string };
 }
 
-export interface AttentionChecked {
+interface AttentionChecked {
   credentials: number; services: number; upstreams: number; tools: number; users: number; keys: number; serviceAccounts: number;
 }
 
 export interface Attention { items: AttentionItem[]; checked: AttentionChecked }
 
-export type AttentionViewer = { role: "admin" } | { role: "member"; userIds: readonly string[] };
+type AttentionViewer = { role: "admin" } | { role: "member"; userIds: readonly string[] };
 
 const DAY_MS = 86_400_000;
 const EXPIRY_HORIZON_MS = KEY_EXPIRY_HORIZON_DAYS * DAY_MS;

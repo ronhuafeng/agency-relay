@@ -26,7 +26,7 @@ export async function larkAuthorizeUrl(appId: string, redirect: string, state: s
 type TokenRequest = {grant_type:"authorization_code";code:string;redirect_uri:string;code_verifier:string}
   | {grant_type:"refresh_token";refresh_token:string};
 
-export class LarkUserOAuthError extends Error {
+class LarkUserOAuthError extends Error {
   constructor(readonly reason:"provider_rejected"|"token_shape"|"refresh_unavailable"|"missing_scopes"|"identity_unavailable",
     readonly status?:number,readonly providerCode?:number) {super(reason);}
 }

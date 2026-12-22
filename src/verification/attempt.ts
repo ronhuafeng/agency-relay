@@ -13,7 +13,7 @@ export interface Scope {
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /** A probe aborts at 8 seconds; one still unfinished after this long never will, and reads as timed out. */
-export const PROBE_RUNNING_MS = 15_000;
+const PROBE_RUNNING_MS = 15_000;
 
 /** A probe's outcome as of now: `running` while it can still finish, `timeout` once it cannot. */
 export function probeOutcomeAt(probe: { at: string; finished: string | null; outcome: string }, now: Date): string {

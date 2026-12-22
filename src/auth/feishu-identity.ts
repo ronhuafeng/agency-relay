@@ -8,13 +8,13 @@ const TOKEN_URL = "https://accounts.feishu.cn/oauth/v3/token";
 const USER_INFO_URL = "https://open.feishu.cn/open-apis/authen/v1/user_info";
 const SCOPE = "contact:user.email:readonly contact:user.employee:readonly";
 
-export interface FeishuConfig {
+interface FeishuConfig {
   appId: string;
   secret: string;
   domain: string;
 }
 
-export interface FeishuProfile {
+interface FeishuProfile {
   email: unknown;
   enterprise: unknown;
   tenant: unknown;

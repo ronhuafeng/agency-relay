@@ -35,7 +35,7 @@ function requestOutcomeReason(row: { readonly status: string; readonly errorCode
   return {kind: "unrecorded", text: row.status === "error" ? "Relay 记录为失败；具体原因未记录" : "没有记录可确认的失败原因"};
 }
 
-export interface RequestOutcome {
+interface RequestOutcome {
   status: "ok" | "error" | "unknown";
   /** Only a real HTTP status (100..599) the upstream returned. */
   upstreamStatus: number | null;

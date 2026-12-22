@@ -4,7 +4,7 @@ import type { MemberView } from "./member-href";
 
 type ReadStage = "dispatch" | "initial_session" | "view" | "render" | "final_authority";
 /** An organization view, a personal page (`me:<view>` once its location is parsed) or neither. */
-export type ConsoleReadView = DashboardViewKey | "personal" | `me:${MemberView}` | "unknown";
+type ConsoleReadView = DashboardViewKey | "personal" | `me:${MemberView}` | "unknown";
 
 const CATEGORIES: Readonly<Record<ErrorKind, "schema_unavailable" | "transient_storage" | "database_error" | "read_failed">> = {
   d1_schema: "schema_unavailable",

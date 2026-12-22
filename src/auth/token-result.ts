@@ -1,7 +1,7 @@
 import { HttpError } from "../errors";
 
 /** An expected TokenAuthority failure, carried across the Durable Object boundary as data. */
-export interface TokenAuthorityError {
+interface TokenAuthorityError {
   status: 400 | 401 | 409 | 500 | 502;
   type: string;
   code: string;

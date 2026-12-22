@@ -24,8 +24,8 @@ import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, type TimelinePageModel } from 
  * account or key the address names.
  */
 
-export const PEOPLE_KINDS = ["everyone", "human", "admin", "service", "denied"] as const;
-export type PeopleKind = typeof PEOPLE_KINDS[number];
+const PEOPLE_KINDS = ["everyone", "human", "admin", "service", "denied"] as const;
+type PeopleKind = typeof PEOPLE_KINDS[number];
 
 /** One account in the list, with what it did today (UTC). */
 export interface PeopleRow {
@@ -35,7 +35,7 @@ export interface PeopleRow {
   requests: number; failed: number; denied: number; denial_reasons: number; top_reason: string | null; keys: number;
 }
 
-export interface PeopleCounts { everyone: number; human: number; admin: number; service: number; denied: number }
+interface PeopleCounts { everyone: number; human: number; admin: number; service: number; denied: number }
 
 /** What one account or one key did today through one service, and the connections it uses there. */
 export interface SurfaceToday {

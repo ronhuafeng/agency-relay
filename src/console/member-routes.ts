@@ -2,7 +2,7 @@
  * delegated `/me/service-accounts/{service}`. The request classifier, the server
  * dispatcher, the expired-session outcome and the enhanced forms all read this table.
  * Each command answers a console form with HTML and any other caller with JSON. */
-export const MEMBER_KEY_ROUTES = {
+const MEMBER_KEY_ROUTES = {
   list: {method: "GET", key: false, suffix: "", write: false},
   create: {method: "POST", key: false, suffix: "", write: true},
   "revoke-all": {method: "POST", key: false, suffix: "/revoke-all", write: true},

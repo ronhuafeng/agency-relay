@@ -42,7 +42,7 @@ type ObservedContentEncoding =
   | "multiple"
   | "unsupported";
 
-export interface UpstreamErrorObservation {
+interface UpstreamErrorObservation {
   code: string | null;
   type: string | null;
   retry_after_ms: number | null;
@@ -87,7 +87,7 @@ const UPSTREAM_ERROR_TYPES = new Set([
   "rate_limit_error", "server_error", "service_unavailable_error", "upstream_error"
 ]);
 
-export class ResponseObservationError extends Error {
+class ResponseObservationError extends Error {
   constructor(
     readonly code: ObservationErrorCode,
     readonly stage: TransportObservation["observation_stage"]

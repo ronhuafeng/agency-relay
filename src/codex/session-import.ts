@@ -8,7 +8,7 @@ import { asRecord, firstString, looksLikeJson } from "../records";
 import { codexJwtClaims } from "./oauth";
 import type { CredentialTokenInput } from "../auth/token-records";
 
-export interface ParsedCodexSession {
+interface ParsedCodexSession {
   access_token: string;
   refresh_token?: string;
   id_token?: string;

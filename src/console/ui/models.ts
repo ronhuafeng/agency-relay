@@ -19,7 +19,7 @@ export interface FieldControl {
 }
 
 
-export interface SelectOption {
+interface SelectOption {
   readonly value: string;
   readonly label: string;
   readonly disabled: boolean;
@@ -69,7 +69,7 @@ export interface AccessChoiceControl {
   readonly description: string;
 }
 
-export interface SearchField {
+interface SearchField {
   readonly name: string;
   readonly value: string;
 }

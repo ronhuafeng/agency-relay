@@ -8,8 +8,8 @@ import { Icon } from "./icon";
 import { capabilitySourceLabel as sourceLabel, surfaceSource } from "../../auth/credential-policy";
 import { adminHref } from "./href";
 
-export type SetupResult = Extract<DashboardMutationFlash, {kind: "key_created" | "key_replacement_created"}>;
-export function SetupPackage({result}: {readonly result: SetupResult}) {
+type SetupResult = Extract<DashboardMutationFlash, {kind: "key_created" | "key_replacement_created"}>;
+function SetupPackage({result}: {readonly result: SetupResult}) {
   const files = buildClientSetupFiles({token: result.token, scopes: result.scopes});
   return <section className="setup-package mutation-flash" data-mutation-flash={result.kind} data-one-time-key="true">
     <div className="panel-head"><h2>安装包已准备好</h2></div>

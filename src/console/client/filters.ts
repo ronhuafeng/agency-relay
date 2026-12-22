@@ -1,7 +1,7 @@
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Whether a concrete request path fits a declared path template, where `{name}` stands for one segment's value. */
-export function pathTemplateMatches(template: string, path: string): boolean {
+function pathTemplateMatches(template: string, path: string): boolean {
   const pattern = template.split("/").map(segment => segment.split(/\{[a-z_]+\}/i).map(escapeRegExp).join("[^/]+")).join("/");
   return new RegExp(`^${pattern}/?$`, "i").test(path);
 }

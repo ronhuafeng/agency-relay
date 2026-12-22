@@ -52,7 +52,7 @@ export function sharedCredentialSql(source: CapabilitySource, alias?: string): s
  * Usable: may become a default, a replacement or an xAI grant target.
  * This reads metadata only; it is not a token or provider probe.
  */
-export function credentialUsable(status: string | null): boolean {
+function credentialUsable(status: string | null): boolean {
   return status === "active";
 }
 

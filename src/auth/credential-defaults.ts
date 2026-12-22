@@ -17,7 +17,7 @@ export const PROVIDER_RESOURCE_BOUNDARY =
 
 export type OrganizationSurface = SurfaceCredentialSelection["surface_grant"];
 
-export interface ServiceAvailability {
+interface ServiceAvailability {
   surface: keyof typeof PROVIDER_RELAY_PROFILES;
   available: boolean;
 }

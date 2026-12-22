@@ -11,7 +11,7 @@ import type { AppDependencies } from "../types";
 import { CODEX_OAUTH, createOAuthChallenge } from "../auth/oauth";
 import { exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenExpiry } from "./oauth";
 
-export interface PersonalConnectionView {
+interface PersonalConnectionView {
   id: string; label: string; status: "active" | "disconnected" | "reauth_required";
   activeKeys: { id: string; name: string; key_prefix: string }[];
   usage: { keyId: string; keyName: string | null; requests: number; measured: number; totalTokens: number | null }[];

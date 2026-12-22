@@ -9,7 +9,7 @@ import { parseRequestHistoryQuery, type RequestHistoryQuery } from "./request-hi
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
 import { normalizeOutcome, recognizedErrorCode, type OutcomeReasonKind } from "./request-outcome";
 
-export const REQUEST_HISTORY_PAGE_SIZE = 25;
+const REQUEST_HISTORY_PAGE_SIZE = 25;
 const plans = listExecutionPlans();
 const safeId = (value: unknown): string | null => typeof value === "string" && isSafePublicId(value) ? value : null;
 

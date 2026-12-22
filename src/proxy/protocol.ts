@@ -1,7 +1,7 @@
 import { bytesToHex } from "../crypto";
 import type { AuthenticatedUser } from "../auth/types";
 
-export type RoutePolicyReason =
+type RoutePolicyReason =
   | "method_not_allowed"
   | "path_not_allowed"
   | "query_credential_not_allowed";

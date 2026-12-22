@@ -11,10 +11,10 @@ import { listExecutionPlans } from "../plans/execution-plans";
 import { queryClientVerification, type KeyClientVerificationRow } from "../usage/queries";
 
 export type ReadFact<T> = { known: true; value: T } | { known: false };
-export type MemberSurface = CreditSurfaceId;
-export type Entitlement = "eligible" | "zero" | "disabled" | "unknown";
-export type DefaultCondition = "not-granted" | "configured" | "missing" | "unavailable" | "unknown";
-export interface MemberSurfaceFact {
+type MemberSurface = CreditSurfaceId;
+type Entitlement = "eligible" | "zero" | "disabled" | "unknown";
+type DefaultCondition = "not-granted" | "configured" | "missing" | "unavailable" | "unknown";
+interface MemberSurfaceFact {
   id: MemberSurface;
   quota: ReadFact<SurfaceCreditState>;
   entitlement: Entitlement;
@@ -50,9 +50,9 @@ const grant = (surface: MemberSurface): OrganizationSurface => `surface:${surfac
 const surfaceOf = (scope: string): MemberSurface | null => surfaces.find(surface => scope === grant(surface)) ?? null;
 const unknown = { known: false } as const;
 /** The optional reads a member page shows as unknown instead of failing the document. */
-export type MemberAccessRead = "keys" | "task_evidence" | "quotas" | "defaults" | "bindings" | "credential_metadata" | "xai_access" | "personal_connections";
+type MemberAccessRead = "keys" | "task_evidence" | "quotas" | "defaults" | "bindings" | "credential_metadata" | "xai_access" | "personal_connections";
 /** Records that an optional read failed and the page shows it as unknown (ConsoleRead.degraded). */
-export type DegradedRead = (read: MemberAccessRead, error: unknown) => void;
+type DegradedRead = (read: MemberAccessRead, error: unknown) => void;
 function entitlement(state: SurfaceCreditState | undefined): Entitlement {
   if (!state) return "unknown";
   if (state.mode === "disabled") return "disabled";

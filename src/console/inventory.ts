@@ -8,7 +8,7 @@ import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./admin
 export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "grants" | "expires_at" | "last_used_at" | "created_at"> & { readonly name: string; readonly personal_codex_bound?: 0 | 1 };
 export type DashboardAccessKey = Pick<ApiKeyRow, "user_id" | "grants" | "expires_at">;
 export interface DashboardPage<T> { rows: T[]; page: number; hasNext: boolean }
-export type DashboardCredentialKey = DashboardKey & { user_status: string | null; user_email: string | null; bound_grants: string[] };
+type DashboardCredentialKey = DashboardKey & { user_status: string | null; user_email: string | null; bound_grants: string[] };
 
 /** A selected row whose grants are still the JSON projection. */
 type Projected<T extends { grants: string[] }> = Omit<T, "grants"> & { grants: string };
@@ -17,7 +17,7 @@ const slots = (ids: readonly string[]) => ids.length ? ids.map(() => "?").join("
 const USER_ROW_COLUMNS = "id, email, role, status, account_kind, display_name, created_at, updated_at";
 const pageResult = <T>(rows: T[], page: number): DashboardPage<T> => ({ rows: rows.slice(0, DASHBOARD_PAGE_SIZE), page, hasNext: rows.length > DASHBOARD_PAGE_SIZE });
 
-export interface DashboardPerson extends UserRow {
+interface DashboardPerson extends UserRow {
   owner_user_id: string | null;
   owner_email: string | null;
   owner_status: string | null;

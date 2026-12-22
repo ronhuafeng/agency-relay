@@ -3,7 +3,7 @@ import { Button } from "./components/button";
 import { Card } from "./components/card";
 
 export type RecoveryState = "login" | "authority" | "unavailable" | "reopen";
-export interface RecoveryPageProps {
+interface RecoveryPageProps {
   readonly state: RecoveryState;
   readonly description: string;
   readonly href: string;

@@ -28,7 +28,7 @@ import type { AdminQuery } from "./admin-location";
  * the components hold no policy.
  */
 
-export type CatalogBy = "capability" | "source";
+type CatalogBy = "capability" | "source";
 /** The latest-record states the page filters by; "HTTP 已接受" counts as a success. */
 export type RecordState = "ok" | "failed" | "denied" | "none";
 export type Tone = "ok" | "bad" | "warn" | "no";
@@ -65,9 +65,9 @@ export interface CatalogCapabilityRow {
   operations: CatalogOperationRow[];
 }
 
-export interface CatalogGroupView { id: string; name: string; capabilities: CatalogCapabilityRow[] }
+interface CatalogGroupView { id: string; name: string; capabilities: CatalogCapabilityRow[] }
 
-export interface CatalogSourceGroup {
+interface CatalogSourceGroup {
   id: UpstreamId | "none";
   label: string;
   /** "HTTP 经代理", "直连". */
@@ -76,7 +76,7 @@ export interface CatalogSourceGroup {
   operations: CatalogOperationRow[];
 }
 
-export interface EgressTestView { tone: Tone; label: string }
+interface EgressTestView { tone: Tone; label: string }
 
 export interface CatalogSourceRow {
   id: UpstreamId;
@@ -94,9 +94,9 @@ export interface CatalogSourceRow {
   change: { action: "switch" | "restore"; egress: UpstreamEgress; label: string; confirmation: string } | null;
 }
 
-export interface ConnectionChoice { value: string; label: string }
+interface ConnectionChoice { value: string; label: string }
 
-export interface ConnectionHeader {
+interface ConnectionHeader {
   value: string;
   label: string;
   /** The connection's state when it does not serve requests now. */
@@ -107,7 +107,7 @@ export interface ConnectionHeader {
   retest: { surface: CatalogSurface } | { blocked: string };
 }
 
-export interface CatalogSelection {
+interface CatalogSelection {
   id: string;
   name: string;
   routes: string[];
@@ -152,10 +152,10 @@ export interface CatalogPageModel {
   actions: { test: string; egress: string; egressTest: string } | null;
 }
 
-export type CatalogPageFields = Partial<Record<"credential" | "by" | "q" | "state" | "op" | "coverage", string | null>>;
+type CatalogPageFields = Partial<Record<"credential" | "by" | "q" | "state" | "op" | "coverage", string | null>>;
 
 /** The addresses and form actions of one reader's catalog. */
-export interface CatalogLinks {
+interface CatalogLinks {
   page: (fields: CatalogPageFields) => string;
   timeline: (subject: string) => string;
   requests: (planId: string) => string | null;
@@ -163,7 +163,7 @@ export interface CatalogLinks {
 }
 
 /** What a member's live keys can do with one service's operations now, and why not when they cannot. */
-export interface CatalogAccess {
+interface CatalogAccess {
   /** The member home's service reason code, or `personal-required` for an operation only a personal subscription serves. */
   code: string;
   tone: Tone; label: string; cause: string | null;
@@ -183,7 +183,7 @@ export interface MemberCatalogService {
   personalReauth: boolean;
 }
 
-export type CatalogViewer =
+type CatalogViewer =
   | { role: "admin"; principal: Pick<ConsolePrincipal, "id" | "role"> }
   /** A member's own space or a delegated service account's: `ownerId` owns the keys and records. */
   | { role: "member"; ownerId: string; services: readonly MemberCatalogService[] };
@@ -500,7 +500,7 @@ export interface MemberCatalogRow {
   selected: boolean;
 }
 
-export interface MemberCatalogSelection {
+interface MemberCatalogSelection {
   id: string;
   name: string;
   routes: string[];
@@ -535,10 +535,10 @@ export interface MemberCatalogPageModel {
   keysHref: string;
 }
 
-export interface MemberCatalogQuery { surface: string | null; q: string; show: "all" | null; op: string | null }
+interface MemberCatalogQuery { surface: string | null; q: string; show: "all" | null; op: string | null }
 
 /** The addresses of one member space's catalog and the pages it links to. */
-export interface MemberCatalogLinks {
+interface MemberCatalogLinks {
   page: (fields: { surface: string | null; q: string | null; show: string | null; op: string | null }) => string;
   /** The filter form's action and the fields that name the page. */
   form: { action: string; fields: Record<string, string> };

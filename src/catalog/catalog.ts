@@ -18,10 +18,10 @@ export type { CapabilityEvidence, CatalogSurface, ProbeScenario } from "./taxono
  * and the only source of every fact a plan holds.
  */
 
-export type OperationProtocol = "http" | "websocket" | "mcp";
+type OperationProtocol = "http" | "websocket" | "mcp";
 
 /** One accepted ingress of a connected operation, as its plan declares it. */
-export interface CatalogRoute {
+interface CatalogRoute {
   readonly planId: string;
   readonly method: ExecutionPlan["method"];
   readonly path: string;
@@ -29,7 +29,7 @@ export interface CatalogRoute {
 }
 
 /** Where an operation is documented outside Agency Relay. */
-export interface UpstreamReference {
+interface UpstreamReference {
   readonly id: string;
   readonly text: string;
 }
@@ -57,7 +57,7 @@ export interface CatalogOperation {
   readonly references: readonly UpstreamReference[];
 }
 
-export interface CatalogCapability {
+interface CatalogCapability {
   readonly id: string;
   readonly name: string;
   readonly groupId: string;
@@ -66,7 +66,7 @@ export interface CatalogCapability {
   readonly operations: readonly CatalogOperation[];
 }
 
-export interface CatalogGroup {
+interface CatalogGroup {
   readonly id: string;
   readonly name: string;
   readonly capabilities: readonly CatalogCapability[];

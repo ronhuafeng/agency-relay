@@ -19,7 +19,7 @@ import type { AppDependencies, RequestContext } from "../types";
 import { attempt } from "./attempt";
 import { catalog, scenarioFor } from "./catalog";
 
-export type ProbeConnection = {
+type ProbeConnection = {
   connection: string;
   label: string;
   kind: string;

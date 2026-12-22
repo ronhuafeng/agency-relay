@@ -21,7 +21,7 @@ export interface WriteContext {
 }
 
 /** One submission, from pending feedback to a known or unknown outcome. */
-export interface WriteAttempt {
+interface WriteAttempt {
   /** The server answered with a document. "unknown" when it does not confirm or reject this write. */
   document(response: Response, doc: Document, request: AbortSignal): Promise<"known" | "unknown">;
   /** The server rejected the write with an explanation the console can show. */

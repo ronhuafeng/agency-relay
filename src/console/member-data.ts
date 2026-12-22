@@ -48,11 +48,11 @@ export interface MemberSpace {
 const href = <V extends MemberView>(space: MemberSpace, view: V, fields?: Parameters<typeof memberLocationHref<V>>[1]) => memberLocationHref(view, fields, space.service?.id);
 
 /** Connected operations per service: the catalog the member's keys can reach. */
-export function operationCount(surface: string): number {
+function operationCount(surface: string): number {
   return CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === surface).length;
 }
 
-export interface MemberAttentionItem extends AttentionItem { copy: AttentionCopy; action: { label: string; href: string } | null }
+interface MemberAttentionItem extends AttentionItem { copy: AttentionCopy; action: { label: string; href: string } | null }
 
 /** The one action a member can take on an attention item in their own space. */
 function memberAction(space: MemberSpace, item: AttentionItem): MemberAttentionItem["action"] {
@@ -66,7 +66,7 @@ function memberAction(space: MemberSpace, item: AttentionItem): MemberAttentionI
   return { label: "查看被拒", href: href(space, "timeline", { kind: "denials", window: "1d" }) };
 }
 
-export interface MemberServiceRow {
+interface MemberServiceRow {
   id: "codex" | "grok" | "xai";
   /** The access model's reason code for this service. */
   reason: string;
@@ -81,7 +81,7 @@ export interface MemberServiceRow {
   next: { label: string; href: string; primary: boolean };
 }
 
-export interface MemberKeyRow { id: string; name: string; caption: string; state: KeyStateWord }
+interface MemberKeyRow { id: string; name: string; caption: string; state: KeyStateWord }
 
 export interface MemberHomeModel {
   attention: MemberAttentionItem[] | null;

@@ -24,7 +24,7 @@ interface SetupVerification {
   readonly readState: "unavailable" | null;
   readonly text: string;
 }
-export interface SetupWorkbenchKey {
+interface SetupWorkbenchKey {
   readonly id: string;
   readonly owner: string;
   readonly name: string;

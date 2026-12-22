@@ -10,10 +10,10 @@ import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../recor
 import { normalizeOutcome } from "./request-outcome";
 import { serviceLabel } from "./client-setup";
 
-export const MEMBER_REQUEST_PAGE_SIZE = 25;
+const MEMBER_REQUEST_PAGE_SIZE = 25;
 const plans = new Map(listExecutionPlans().map(plan => [plan.id, plan]));
 
-export interface MemberRequestQuery {
+interface MemberRequestQuery {
   key: string | null;
   result: "ok" | "error" | null;
   day: string | null;
@@ -24,7 +24,7 @@ export interface MemberRequestQuery {
   op?: string | null;
 }
 
-export interface MemberRequest {
+interface MemberRequest {
   id: string;
   at: string;
   requestId: string | null;

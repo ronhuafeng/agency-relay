@@ -8,7 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./component
 import { InputGroup, InputGroupAddon, InputGroupInput } from "./components/input-group";
 import { NativeSelect, NativeSelectOption } from "./components/native-select";
 
-export interface FeishuChoice {
+interface FeishuChoice {
   name: string;
   title: string;
   description?: string;

@@ -6,7 +6,7 @@ export const LARK_REQUEST_LIMIT=1024*1024;
 const TOOL_LIST_LIMIT=256*1024;
 
 type McpId=string|number;
-export interface LarkMcpRequest {
+interface LarkMcpRequest {
   bytes:ArrayBuffer;
   id:McpId|null;
   method:"protocol"|"list"|"call";

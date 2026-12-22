@@ -43,7 +43,7 @@ export function unprobedReason(p: ExecutionPlan): string | undefined {
   return unprobed[p.id];
 }
 
-export interface TestItem {
+interface TestItem {
   /** The plan id. */
   id: string;
   upstream: UpstreamId;

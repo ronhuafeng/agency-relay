@@ -7,7 +7,7 @@ import type { RequestContext } from "../types";
  * its isolate is not recovered, so a stored count is a lower bound: the console says "at least".
  * A write never changes the response the client already has.
  */
-export const DENIAL_WINDOW_MS = 5000;
+const DENIAL_WINDOW_MS = 5000;
 
 interface PendingDenial {
   day: string; keyId: string; userId: string; surfaceGrant: string; credentialId: string; reason: string;

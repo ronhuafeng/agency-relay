@@ -163,7 +163,7 @@ export async function insertBoundApiKey(
 }
 
 /** Exactly one credential selection for every grant, and none for another surface. */
-export function assertCompleteCredentialSelections(
+function assertCompleteCredentialSelections(
   grants: readonly string[],
   selections: readonly SurfaceCredentialSelection[]
 ): void {
@@ -236,7 +236,7 @@ export function replacementBindingsUnavailable(): HttpError {
 /** An owner holds at most this many key families with a live secret. */
 export const KEY_FAMILY_CAP = 5;
 /** A family holds at most this many live secrets: the key and its pending replacement. */
-export const FAMILY_LIVE_SECRET_CAP = 2;
+const FAMILY_LIVE_SECRET_CAP = 2;
 
 /** The capacity rule that refuses one more live secret in `familyId` (null: a new
  * key, which starts its own family), given the family of every live key the owner
@@ -298,7 +298,7 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sou
   return new HttpError(409, "Key inventory changed. Read current keys before submitting again.", "invalid_request_error", "key_inventory_changed");
 }
 
-export function mapKeyWriteError(error: unknown): Error {
+function mapKeyWriteError(error: unknown): Error {
   if (!(error instanceof Error)) return new Error("Key write failed");
   const message = error.message;
   if (message.includes("personal_codex_unavailable")) return personalCodexUnavailable();
@@ -381,7 +381,7 @@ export async function replaceApiKeySurfaceCredential(
   return row;
 }
 
-export async function assertCredentialCompatible(
+async function assertCredentialCompatible(
   env: Env,
   surfaceGrant: SurfaceCredentialSelection["surface_grant"],
   credentialId: string

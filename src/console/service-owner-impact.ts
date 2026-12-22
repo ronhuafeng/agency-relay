@@ -1,6 +1,6 @@
 import { SERVICE_CONTEXT_COLUMNS, type ServiceContext } from "../auth/service-delegation";
 
-export interface ServiceKeyImpact {
+interface ServiceKeyImpact {
   id: string;
   name: string;
   key_prefix: string;

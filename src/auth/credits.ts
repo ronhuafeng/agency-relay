@@ -13,17 +13,17 @@ import { XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied, xaiGranted
 export type CreditSurfaceId = keyof typeof PROVIDER_RELAY_PROFILES;
 /** Every issuable surface, in the order of the provider relay profiles. */
 export const CREDIT_SURFACE_IDS = Object.keys(PROVIDER_RELAY_PROFILES) as CreditSurfaceId[];
-export type SurfaceGrant = ExecutionPlan["surfaceGrant"];
+type SurfaceGrant = ExecutionPlan["surfaceGrant"];
 /** Regular-expression alternation of the surface ids, for route grammars. */
 export const CREDIT_SURFACE_PATTERN = CREDIT_SURFACE_IDS.join("|");
 export function isCreditSurfaceId(value: string): value is CreditSurfaceId {
   return Object.hasOwn(PROVIDER_RELAY_PROFILES, value);
 }
 export const CREDIT_SURFACE_GRANTS: SurfaceGrant[] = CREDIT_SURFACE_IDS.map(id => PROVIDER_RELAY_PROFILES[id].surfaceGrant);
-export type CreditSource = "personal" | "organization";
-export type CreditMode = "unlimited" | "limited" | "disabled";
+type CreditSource = "personal" | "organization";
+type CreditMode = "unlimited" | "limited" | "disabled";
 
-export interface SurfaceCreditPolicyRow {
+interface SurfaceCreditPolicyRow {
   user_id: string;
   surface_grant: SurfaceGrant;
   mode: CreditMode;
@@ -456,11 +456,11 @@ export function monthlyPeriodStart(now: Date): string {
   return `${now.toISOString().slice(0, 7)}-01`;
 }
 
-export function monthlyResetAt(now: Date): string {
+function monthlyResetAt(now: Date): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
 }
 
-export function assertMonthlyAllowance(value: number): void {
+function assertMonthlyAllowance(value: number): void {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new HttpError(
       400,
