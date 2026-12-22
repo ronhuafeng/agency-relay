@@ -20,7 +20,7 @@ export function egressProxyTo(upstream: UpstreamDouble): Pick<Env, "EGRESS_PROXY
     fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const proxied = new URL(input instanceof Request ? input.url : String(input));
       const headers = new Headers(init?.headers);
-      const origin = headers.get(egressProtocol.controlHeaders.origin);
+      const origin = headers.get(egressProtocol.originHeader);
       if (!origin) throw new Error("The egress proxy stand-in received a request without an upstream origin");
       for (const name of EGRESS_CONTROL_HEADERS) headers.delete(name);
       return upstream(`${origin}${proxied.pathname}${proxied.search}`, { ...init, headers });

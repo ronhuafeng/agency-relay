@@ -47,7 +47,7 @@ export function logProviderAttemptOutcome(record: ProviderAttemptOutcomeRecord):
   console.log(JSON.stringify({
     event: "provider_attempt_outcome",
     // Joins the egress events of the same transport trace, so it shares their schema version.
-    schema_version: egressProtocol.transportTraceSchemaVersion,
+    schema_version: egressProtocol.transportTrace.schemaVersion,
     transport_trace_id: observation?.transport_trace_id ?? context.traceId ?? null,
     request_id: context.requestId,
     plan_id: record.planId,

@@ -1,9 +1,9 @@
 {
-  "controlHeaders": {
-    "manifest": "x-egress-manifest",
-    "secret": "x-egress-secret",
-    "origin": "x-egress-origin",
-    "transportTrace": "x-egress-trace-id"
-  },
-  "transportTraceSchemaVersion": 2
+  "manifestHeader": "x-egress-manifest",
+  "secretHeader": "x-egress-secret",
+  "originHeader": "x-egress-origin",
+  "transportTrace": {
+    "header": "x-egress-trace-id",
+    "schemaVersion": 2
+  }
 }
