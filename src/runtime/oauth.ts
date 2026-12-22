@@ -78,9 +78,6 @@ export class RuntimeOAuth extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS refresh_consent ON refresh_tokens(consent);
       CREATE INDEX IF NOT EXISTS access_consent ON access_tokens(consent);
       CREATE INDEX IF NOT EXISTS access_expires ON access_tokens(expires);`);
-    // One-time: clients stored under the former placeholder take their callback host's name. Removed once the organization object has run it.
-    for(const row of ctx.storage.sql.exec<{id:string;redirect:string}>("SELECT id,redirect FROM clients WHERE name='MCP client'").toArray())
-      ctx.storage.sql.exec("UPDATE clients SET name=? WHERE id=?",callbackClientName(row.redirect),row.id);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS relay_leases (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,subject TEXT NOT NULL,
       installation TEXT NOT NULL,consent TEXT NOT NULL,authority_revision INTEGER NOT NULL,
