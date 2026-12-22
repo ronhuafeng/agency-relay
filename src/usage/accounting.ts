@@ -1,3 +1,4 @@
+import type { ProviderAttemptErrorCode } from "../proxy/provider-attempt";
 import type { TransportObservation } from "../proxy/observation";
 import type { CapturedProviderUsage, CapturedResponseUsage } from "./types";
 import { nowIso } from "../crypto";
@@ -10,11 +11,11 @@ interface RequestAuditSubject {
   request_id?: string | null;
   plan_id: string;
   user_id: string;
-  key_id?: string | null;
+  key_id: string;
   /** The credential the attempt used; null when it stopped before one was selected. */
   credential_id?: string | null;
   upstream_status?: number | null;
-  error_code?: string | null;
+  error_code?: ProviderAttemptErrorCode | null;
   latency_ms?: number | null;
   terminal_event?: TransportObservation["terminal_event"];
 }
@@ -25,7 +26,7 @@ function prepareAuditInsert(
     id: string;
     usage_observer: UsageObserver;
     response_model?: string | null;
-    status: string;
+    status: "ok" | "error";
     usage?: CapturedProviderUsage | null;
     apiEquivalentUsdTicks?: number | null;
   },
@@ -43,7 +44,7 @@ function prepareAuditInsert(
     input.request_id ?? null,
     input.plan_id,
     input.user_id,
-    input.key_id ?? null,
+    input.key_id,
     input.credential_id ?? null,
     modelIdOrNA(input.response_model),
     input.status,

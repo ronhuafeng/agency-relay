@@ -24,7 +24,7 @@ it("splits a service's daily model by execution identity without changing the or
   const {env, sqlite} = database();
   const record = (id: string, credential: string, tokens: number | null) =>
     commitProviderAttemptAccounting(env, {
-      user_id: "user-a", audit_id: id, status: tokens == null ? "error" : "ok",
+      user_id: "user-a", key_id: "key-a", audit_id: id, status: tokens == null ? "error" : "ok",
       plan_id: "codex.responses", usage_observer: "responses",
       credential_id: credential, upstream_status: tokens == null ? 500 : 200,
       terminal_event: tokens == null ? null : "response.completed",

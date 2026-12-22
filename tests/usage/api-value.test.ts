@@ -90,7 +90,7 @@ describe("OpenAI Standard API-equivalent USD", () => {
     fixture.db.seedUsage({user_id: "reserve-user", day: "2026-12-14", plan_id: "codex.responses", requests: 1});
     for (const plan of ["codex.responses", "grok.responses"]) {
       await commitProviderAttemptAccounting(fixture.env, {
-        audit_id: plan, plan_id: plan, user_id: "reserve-user", status: "ok",
+        audit_id: plan, plan_id: plan, user_id: "reserve-user", key_id: "reserve-key", status: "ok",
         usage_observer: "responses", usage_capture: {model: "gpt-reserve", usage: pricedUsage}
       }, new Date("2026-12-15T08:00:00Z"));
       const expectCodex = plan === "codex.responses";
@@ -114,7 +114,7 @@ describe("OpenAI Standard API-equivalent USD", () => {
     fixture.db.seedUsage({ user_id: "priced-user", day: "2026-10-06", plan_id: "codex.responses", requests: 1 });
     const commit = (id: string, plan: string, model: string, overrides: Partial<CapturedProviderUsage> = {}) =>
       commitProviderAttemptAccounting(fixture.env, {
-        audit_id: id, plan_id: plan, user_id: "priced-user", status: "ok", upstream_status: 200,
+        audit_id: id, plan_id: plan, user_id: "priced-user", key_id: "priced-key", status: "ok", upstream_status: 200,
         usage_observer: "responses", usage_capture: {model, usage: {...usage, ...overrides}}
       }, new Date("2026-10-07T08:00:00Z"));
     await commit("priced-short", "codex.responses", "gpt-5.5");
