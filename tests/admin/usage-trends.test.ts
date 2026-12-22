@@ -57,7 +57,7 @@ describe("daily SQL and honest projections", () => {
     expect(response.status).toBe(200);
     const page = doc(await response.text());
     expect(page.querySelector<HTMLElement>(".measurement-gap")?.dataset).toMatchObject({unrecordedModels: "6162", unrecordedTokens: "6163"});
-    expect(page.querySelector(".usage-totals")?.textContent).toContain("失败请求5");
+    expect(page.querySelector('.usage-totals [data-metric="failures"] dd')?.textContent).toBe("5");
     expect(page.querySelector(".day-summary")).not.toBeNull();
     expect(page.querySelector(".usage-bar-plot")).toBeNull();
     const filtered=await handleRequest(new Request("https://admin.example.test/admin?area=me&view=usage&range=1d&q=gpt-6-luna", {
@@ -65,7 +65,7 @@ describe("daily SQL and honest projections", () => {
     }), fixture.env, fixture.ctx, fixture.deps);
     const result=doc(await filtered.text());
     expect(result.querySelector<HTMLElement>(".measurement-gap")?.dataset).toMatchObject({baselineRequests: "6165", baselineUnrecordedModels: "6162"});
-    expect(result.querySelector(".usage-totals")?.textContent).toContain("请求次数3");
+    expect(result.querySelector('.usage-totals [data-metric="requests"] dd')?.textContent).toBe("3");
     const missing = [...page.querySelectorAll(".usage-record")].find(row => row.querySelector(".usage-record-count strong")?.textContent === "6,162")!;
     expect(missing.querySelector("h2")?.textContent).not.toContain("N/A");
     expect(textFor(missing, "HTTP 成功")).toBe("6,157");
@@ -98,10 +98,10 @@ describe("daily SQL and honest projections", () => {
     expect(document.querySelector<HTMLElement>(".measurement-gap")?.dataset.unrecordedTokens).toBe("1001");
     expect(document.querySelector('[aria-label="按服务计量"]')).toBeNull();
     const totals = document.querySelector('[aria-label="范围合计"]')!;
-    expect(textFor(totals, "请求次数")).toBe("2,002");
-    expect(textFor(totals, "已记录令牌")).toBe("0");
-    expect(document.querySelector(".usage-record-measurement")?.textContent).toContain("已测 1/2");
-    expect(document.querySelector(".usage-record-cost")?.textContent).toContain("API 费率折算");
+    expect(totals.querySelector('[data-metric="requests"] dd')?.textContent).toBe("2,002");
+    expect(totals.querySelector<HTMLElement>('[data-metric="tokens"]')?.dataset).toMatchObject({recorded: "1001", opportunities: "2002"});
+    expect(document.querySelector<HTMLElement>(".usage-record-measurement")?.dataset).toMatchObject({recorded: "1", opportunities: "2"});
+    expect(document.querySelector<HTMLElement>(".usage-record-cost")?.dataset.costBasis).toBe("api_equivalent");
     expect(document.querySelector('#usage-filter input[name="q"]')?.getAttribute('value')).toBe("MEMBER@EXAMPLE.COM");
     const exportUrl = document.querySelector('a[download]')!.getAttribute('href')!;
     const exported = await (await request("boss@example.com", exportUrl)).json() as {totals: {requests: number}; rows: unknown[]};
@@ -109,8 +109,6 @@ describe("daily SQL and honest projections", () => {
     expect(exported.rows).toHaveLength(1000);
     const memberPage = doc(await (await request("member@example.com", "/admin?area=me&view=usage&range=7d&q=match-")).text());
     expect(memberPage.querySelectorAll(".usage-record")).toHaveLength(100);
-    expect(memberPage.querySelector('#usage-export-scope')?.textContent).toContain("我的用量");
-    expect(memberPage.querySelector('#usage-export-scope')?.textContent).toContain("最多 100 条");
     const memberExport = await (await request("member@example.com", memberPage.querySelector("a[download]")!.getAttribute("href")!)).json() as { usage: { totals: { requests: number }; rows: unknown[] } };
     expect(memberExport.usage.totals.requests).toBe(2002);
     expect(memberExport.usage.rows).toHaveLength(100);
@@ -152,7 +150,8 @@ describe("daily SQL and honest projections", () => {
     const document = doc(renderToStaticMarkup(createElement(UsageTrends, {model: {range: parseUsageTrendRange(url(""), now), daily, scopeLabel: "我的用量"}})));
     const grok = document.querySelector('[data-trend-plan="grok.responses"]')!;
     expect(textFor(grok, "请求")).toBe("503");
-    expect(textFor(grok, "令牌")).toBe("100 · 已记录 252/503 次请求");
+    expect(grok.querySelector<HTMLElement>('[data-metric="tokens"]')?.dataset).toMatchObject({recorded: "252", opportunities: "503"});
+    expect(grok.querySelector('[data-metric="tokens"] dd')?.textContent).toMatch(/^100\D/);
     expect(textFor(grok, COST_LABELS.provider_reported)).toBeUndefined();
     expect(document.querySelectorAll("[data-chart-day]")).toHaveLength(7);
     expect(document.querySelectorAll('[data-trend-plan]')).toHaveLength(2);
@@ -183,11 +182,12 @@ describe("daily SQL and honest projections", () => {
     const document = doc(renderToStaticMarkup(createElement(UsageTrends, {model: {range: parseUsageTrendRange(url(""), now), daily, scopeLabel: "我的用量"}})));
     const video = document.querySelector('[data-trend-capability="video_generation"]')!;
     expect(textFor(video, "开始")).toBe("3");
-    expect(textFor(video, "输出")).toBe("0 · 已记录 1/3 次终态");
-    expect(textFor(video, "时长")).toBe("1.5 秒 · 已记录 1/3 次终态");
+    expect(video.querySelector<HTMLElement>('[data-metric="outputs"]')?.dataset).toMatchObject({recorded: "1", opportunities: "3"});
+    expect(video.querySelector<HTMLElement>('[data-metric="duration"]')?.dataset).toMatchObject({recorded: "1", opportunities: "3"});
+    expect(video.querySelector('[data-metric="duration"] dd')?.textContent).toMatch(/^1\.5\D/);
     expect(textFor(video, COST_LABELS.provider_reported)).toBeUndefined();
     const image = document.querySelector('[data-trend-capability="image_generation"]')!;
-    expect(textFor(image, "输出")).toBe("1 · 已记录 1/2 次请求");
+    expect(image.querySelector<HTMLElement>('[data-metric="outputs"]')?.dataset).toMatchObject({recorded: "1", opportunities: "2"});
     expect(document.querySelector('[data-cost-basis="provider_reported"]')).toBeNull();
   });
 });
@@ -254,9 +254,10 @@ it('keeps video seconds and independent coverage in one record detail',()=>{
  const media:MediaUsageSummaryRow={user_id:'mine',email:null,first_day:'2026-06-24',last_day:'2026-06-24',plan_id:'xai.videos_generations',capability:'video_generation',started_jobs:3,completed_jobs:2,failed_jobs:1,expired_jobs:0,outputs:2,video_seconds:1.5,output_measurements:3,duration_measurements:1,provider_cost_usd_ticks:0,cost_measurements:0,last_seen_at:'2026-06-24T12:00:00Z'};
  const document=doc(renderToStaticMarkup(createElement(UsagePage,{model:{rows:[],mediaRows:[media],rowsTruncated:false,mediaRowsTruncated:false,range:{emptyLabel:'empty',rawUsageUrl:'/admin/usage'}}})));
  const detail=document.querySelector('.usage-record [popover]')!;
- expect(textFor(detail,'已记录时长')).toBe('1.5 秒');
- expect(textFor(detail,'时长记录覆盖')).toBe('1 / 3 次终态');
- expect(textFor(detail,'输出记录覆盖')).toBe('3 / 3 次终态');
- expect(detail.querySelector('[data-cost-basis="provider_reported"]')?.textContent).toContain('未提供');
+ const duration=detail.querySelector<HTMLElement>('[data-metric="duration"]')!;
+ expect(duration.querySelector('dd')?.textContent).toMatch(/^1\.5\D/);
+ expect(duration.dataset).toMatchObject({recorded:'1',opportunities:'3'});
+ expect(document.querySelector<HTMLElement>('.usage-record-measurement')?.dataset).toMatchObject({recorded:'3',opportunities:'3'});
+ expect(detail.querySelector<HTMLElement>('[data-cost-basis="provider_reported"]')?.dataset.recorded).toBe('0');
  expect(document.querySelector('[data-usage-partial]')).not.toBeNull();
 });

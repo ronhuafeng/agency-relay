@@ -106,7 +106,7 @@ export interface MemberKeyFormModel {
 }
 
 export interface UsageFact {
-  readonly metric?: "count" | "measurement" | "failure" | "cost";
+  readonly metric?: "count" | "measurement" | "failure" | "cost" | "duration";
   readonly coverage?: {readonly recorded:number; readonly total:number};
   readonly basis?: "api_equivalent" | "provider_reported";
   readonly explanation?: string;

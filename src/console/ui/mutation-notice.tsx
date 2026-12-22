@@ -17,7 +17,7 @@ export function SetupPackage({result}: {readonly result: SetupResult}) {
     <p className="panel-caption">新密钥前缀：<code>{result.key_prefix}</code></p>
     <p className="panel-caption">这些文件包含新密钥。离开这个页面后不会再提供。</p>
     {result.kind === "key_replacement_created" ? <p className="panel-caption" data-replacement-overlap={result.old_key_remains_active ? "true" : "false"}>上一个密钥 {result.previous_key_url ? <a data-dashboard-link="" href={result.previous_key_url}><code>{result.previous_key_prefix}</code></a> : <code>{result.previous_key_prefix}</code>} {result.old_key_remains_active ? "在到期或撤销前仍然有效。确认新的安装可用后，再撤销旧密钥。" : "不会因为这次更换恢复有效。请单独验证新密钥的安装。"}</p> : null}
-    {files.length ? <ul className="setup-downloads">{files.map((file) => <li key={file.client} data-client-setup={file.client}><div><strong>{file.clientLabel}</strong><p className="caption">安装到 <code>{file.installTarget}</code></p></div>
+    {files.length ? <ul className="setup-downloads">{files.map((file) => <li key={file.client} data-client-setup={file.client}><div><strong>{file.clientLabel}</strong><p className="caption">安装到 <code data-install-target>{file.installTarget}</code></p></div>
       <Button asChild variant="outline"><a href={`data:text/plain;charset=utf-8,${encodeURIComponent(file.content)}`} download={file.filename}>下载 {file.filename}</a></Button></li>)}</ul> : <p className="empty">没有选择客户端。</p>}
     <DisclosureIsland control={{id: "one-time-secret", title: "手动复制密钥", token: result.token}} />
   </section>;

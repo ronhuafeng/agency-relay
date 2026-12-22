@@ -74,6 +74,8 @@ export interface MemberServiceRow {
   via: string | null;
   state: { tone: Tone; label: string };
   caption: string;
+  /** Which latest own result the caption states. */
+  latest: LatestResult["state"];
   quota: SurfaceCreditState | null;
   /** The next step this row asks for, or the service's operations. */
   next: { label: string; href: string; primary: boolean };
@@ -108,8 +110,10 @@ const BLOCKED: Readonly<Record<string, { tone: Tone; label: string; caption: str
   "binding-unknown": { tone: "no", label: "状态无法读取", caption: "稍后重新读取" }
 };
 
+interface LatestResult { state: "failure" | "success" | "unknown" | "none"; text: string }
+
 /** The latest recorded result of the owner's keys on one service, or why it cannot be told. */
-function latestResult(model: MemberAccessModel, surface: string, now: Date): string {
+function latestResult(model: MemberAccessModel, surface: string, now: Date): LatestResult {
   let ok: string | null = null, failed: string | null = null, unknown = !model.keys.known;
   // A revoked key's results describe a credential that no longer works: only live keys count.
   for (const item of model.keys.known ? model.keys.value.filter(fact => fact.key.status === "active") : []) {
@@ -120,9 +124,9 @@ function latestResult(model: MemberAccessModel, surface: string, now: Date): str
       if (task.last_failure_at && (!failed || task.last_failure_at > failed)) failed = task.last_failure_at;
     }
   }
-  if (failed && (!ok || failed > ok)) return `最近失败 ${formatRecentInstant(failed, now)}`;
-  if (ok) return `最近成功 ${formatRecentInstant(ok, now)}`;
-  return unknown ? "最近结果无法读取" : "尚无请求";
+  if (failed && (!ok || failed > ok)) return { state: "failure", text: `最近失败 ${formatRecentInstant(failed, now)}` };
+  if (ok) return { state: "success", text: `最近成功 ${formatRecentInstant(ok, now)}` };
+  return unknown ? { state: "unknown", text: "最近结果无法读取" } : { state: "none", text: "尚无请求" };
 }
 
 /** Where the owner's live keys reach one service: a team connection, their own subscriptions by name. */
@@ -145,7 +149,7 @@ function serviceRows(space: MemberSpace, model: MemberAccessModel, attention: re
   return model.surfaces.map(fact => {
     const { unavailable, personalReauth, state } = serviceState(model, attention, fact);
     const quota = fact.quota.known ? fact.quota.value : null;
-    const last = latestResult(model, fact.id, now);
+    const latest = latestResult(model, fact.id, now), last = latest.text;
     const caption = unavailable ? `管理员需要重新连接 · ${last}` : personalReauth ? last
       : fact.reason === "exhausted" ? quota ? `${quota.reset_at.slice(0, 10)} 重置 · ${last}` : last
       : fact.reason === "metadata-ready" ? last : BLOCKED[fact.reason]!.caption;
@@ -156,7 +160,7 @@ function serviceRows(space: MemberSpace, model: MemberAccessModel, attention: re
     const next = personalReauth && !space.service ? { label: "重新授权", href: href(space, "credentials"), primary: true }
       : (fact.reason === "no-key" || fact.reason === "expired") && canIssue ? { label: "创建密钥", href: `${href(space, "keys", { client: fact.id })}#member-key-form`, primary: true }
       : { label: `${formatNumber(operations)} 个操作`, href: href(space, "catalog"), primary: false };
-    return { id: fact.id, reason: unavailable ? "binding-unavailable" : fact.reason, via: through, state, caption, quota, next };
+    return { id: fact.id, reason: unavailable ? "binding-unavailable" : fact.reason, via: through, state, caption, latest: latest.state, quota, next };
   });
 }
 

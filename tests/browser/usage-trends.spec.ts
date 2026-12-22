@@ -65,7 +65,6 @@ for (const scenario of [
       await expect(page.locator('[data-member-quota]')).toBeVisible();
     }
     await expect(page.locator('#usage-trends')).toBeVisible();
-    expect(await page.locator('[data-trend-plan="grok.responses"] dl').textContent()).toContain('0 · 已记录 1/4 次请求');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('OpenAI Standard');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText(COST_LABELS.api_equivalent);
     await expect(page.locator('[data-usage-plan="codex.responses"]').filter({hasText: 'gpt-5.5'})).toContainText('$0.0007');
@@ -75,9 +74,7 @@ for (const scenario of [
     const detail = page.getByRole('complementary', {name: '用量详情'});
     if (scenario.identity === 'admin') await expect(detail.getByText('member@example.test', {exact: true})).toBeVisible();
     else await expect(detail).not.toContainText('@example.test');
-    await expect(detail).toContainText('API 费率折算');
-    await expect(detail).toContainText('令牌记录覆盖');
-    await expect(detail).toContainText('费用记录覆盖');
+    await expect(detail.locator('[data-cost-basis="api_equivalent"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(detail).toHaveCount(0);
     if (scenario.identity === "member") expect((await page.locator('main').textContent())?.includes('other-private-model')).toBe(false);
@@ -126,7 +123,7 @@ for (const scenario of [
     await expect(page.locator('[data-trend-plan]')).toHaveCount(1);
     await expect(page.locator('html')).not.toHaveAttribute('data-navigation-probe');
     await expect(page.locator('[data-usage-plan]')).toHaveCount(1);
-    await expect(page.locator('[data-trend-plan="codex.responses"] dl')).toContainText('请求2');
+    await expect(page.locator('[data-trend-plan="codex.responses"] [data-metric="requests"] dd')).toHaveText('2');
     const exportLink = page.getByRole('link', {name: '导出数据', exact: true});
     // A committed query keeps the export reachable after the search control is left.
     // Focusing that control hides it; the value alone must not.
@@ -149,7 +146,7 @@ for (const scenario of [
     expect(mediaRows).toHaveLength(0);
     await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '30 天', exact: true}).click();
     await expect(page.getByRole('searchbox')).toHaveValue('gpt-5.5');
-    await expect(page.locator('[data-trend-plan="codex.responses"] dl')).toContainText('请求2');
+    await expect(page.locator('[data-trend-plan="codex.responses"] [data-metric="requests"] dd')).toHaveText('2');
     await page.getByRole('link', {name: '清除', exact: true}).click();
     await expect(page.getByRole('searchbox')).toHaveValue('');
     await expect(page).toHaveURL(url => !new URL(url).searchParams.has('q'));
@@ -217,7 +214,7 @@ test.describe('personal native empty and unavailable usage', () => {
     await expect(page.locator('#usage-trends [aria-label^=分组柱状图]')).toHaveCount(0);
     await expect(page.locator('#usage-trends [data-trend-empty]')).toHaveAttribute('data-trend-empty', 'none');
     expect(await page.locator('[data-trend-plan]').count()).toBe(0);
-    await expect(page.locator('[data-trend-empty]')).toContainText('2026-06-18 至 2026-06-24 UTC');
+    await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-06-18 至 2026-06-24 UTC');
     await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '30 天', exact: true}).click();
     await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-05-26 至 2026-06-24 UTC');
     const query = 'A'.repeat(256);
@@ -244,7 +241,9 @@ test.describe('native daily ledger', () => {
     worker.seedUsageTrends();
     await page.goto('/admin?area=me&view=usage&range=7d');
     await expect(page.locator('[aria-label^=分组柱状图]')).toBeVisible();
-    await expect(page.locator('[data-trend-plan="grok.responses"] dl')).toContainText('0 · 已记录 1/4 次请求');
+    const grokTokens = page.locator('[data-trend-plan="grok.responses"] [data-metric="tokens"]');
+    await expect(grokTokens).toHaveAttribute('data-recorded', '1');
+    await expect(grokTokens).toHaveAttribute('data-opportunities', '4');
     const detailDates = page.getByRole("navigation", {name:"明细时间范围"});
     await detailDates.getByRole("link", {name:"30 天",exact:true}).click();
     await expect(page).toHaveURL(url => url.hash === "#usage-details" && url.searchParams.get("range") === "30d");

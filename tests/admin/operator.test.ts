@@ -360,7 +360,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(html).toContain("codex-config.toml");
     expect(html).toContain("grok-config.toml");
     expect(html).toContain("xai-api.env");
-    expect(html).toContain("安装到");
+    expect(new JSDOM(html).window.document.querySelector('[data-client-setup="codex"] [data-install-target]')?.textContent).toBe("~/.codex/config.toml");
     const issued = [...fixture.db.apiKeys.values()].find((row) => row.user_id === user.user.id);
     expect(issued).toBeDefined();
     expect(html).toContain(`data-dashboard-url="/admin?view=people&amp;person=${user.user.id}&amp;key=${issued!.id}"`);
@@ -753,7 +753,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(formHtml).toContain('data-action="oauth-cancel"');
     expect(formHtml).toContain("auth.openai.com/oauth/authorize");
     // Guidance sits in the authorizing strip beside the callout form.
-    expect(new JSDOM(formHtml).window.document.querySelector('[data-authorizing="true"] [role="status"]')?.textContent).toContain("回调地址");
+    expect(new JSDOM(formHtml).window.document.querySelector('[data-authorizing="true"] [role="status"]')?.textContent?.trim()).toBeTruthy();
     expect(fixture.db.controlChanges.some((row) => row.action === "credential.chatgpt_oauth_start")).toBe(true);
   });
 

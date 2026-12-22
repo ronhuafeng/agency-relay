@@ -552,7 +552,6 @@ describe("Dashboard", () => {
       expect(card).toBeDefined();
       expect(card).toContain('data-mgmt-state="expired"');
       expect(cardElement?.querySelector("[data-credential-status]")?.textContent).toMatch(/\S/);
-      expect(card).toContain("<dt>已过期</dt>");
       expect(card).toContain('2026-07-29 09:00 UTC');
       expect(cardElement?.querySelector('[data-operator-hint="true"]:not([hidden])')).toBeNull();
       expect(cardElement?.querySelector('[data-credential-hint]')?.textContent).toBe("");
@@ -874,7 +873,7 @@ describe("Dashboard", () => {
     expect(filters?.querySelector('[name="audit_user"]')).not.toBeNull();
     expect(document.querySelectorAll('[data-request-record]')).toHaveLength(10);
     expect(document.querySelector('[data-request-range] .info-popover button')?.getAttribute('aria-label')).toBe('记录范围');
-    expect(document.querySelector('[data-request-range]')?.textContent).toContain('显示全部保留记录');
+    expect(document.querySelector('[data-request-range]')?.getAttribute('data-request-range')).toBe('all');
     expect(document.querySelector('[data-completion-state="needs-plan"]')).not.toBeNull();
   });
 

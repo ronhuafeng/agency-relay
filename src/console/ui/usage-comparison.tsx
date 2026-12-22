@@ -3,7 +3,7 @@ import { Label } from "./components/label";
 import { NativeSelect, NativeSelectOption } from "./components/native-select";
 import { Button } from "./components/button";
 import { useEnhanced } from "./use-enhanced";
-import type { UsageSeriesControl } from "./usage-series";
+import { coverageData, type UsageSeriesControl } from "./usage-series";
 import { formatNumber } from "../format";
 
 export interface UsageComparisonControl {
@@ -70,7 +70,7 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
       </div> : <p className="usage-chart-context" data-usage-chart-context="">{metricLabels[metric]}{!control.initialMetric && " · UTC"}</p>}
       <div className="usage-chart-legend" aria-label="显示的服务">{control.series.map(series => <div key={series.id} className={compatible.includes(series) ? "usage-legend-item" : "sr-only"} aria-hidden={!compatible.includes(series) || undefined} data-trend-plan={series.plan} data-trend-capability={series.capability}>
         {compatible.includes(series) ? <Button type="button" variant="ghost" disabled={!enhanced} aria-pressed={!hidden.includes(series.id)} onClick={() => setHidden(hidden.includes(series.id) ? hidden.filter(id => id !== series.id) : [...hidden, series.id])}><svg viewBox="0 0 12 12" className="usage-series-swatch" aria-hidden="true"><rect width="12" height="12" data-series-color={colors.get(series.id)}/></svg>{series.title}</Button> : <span>{series.title}</span>}
-        <dl className="sr-only usage-metrics">{series.metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
+        <dl className="sr-only usage-metrics">{series.metrics.map(metric => <div key={metric.key} data-metric={metric.key} {...coverageData(metric.coverage)}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
       </div>)}</div>
     </div>
     {days.length && visible.length ? <div className="usage-chart-frame" onKeyDown={event => {

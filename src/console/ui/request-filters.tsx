@@ -95,7 +95,7 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
         </div></Field>
         <Field><FieldLabel htmlFor="request-from">开始日期（UTC）</FieldLabel><Input id="request-from" type="date" name="audit_from" defaultValue={q.from} max="9998-12-31" aria-invalid={dateOrderError || undefined} aria-describedby={dateOrderError ? "request-date-error" : undefined} /></Field>
         <Field><FieldLabel htmlFor="request-to">结束日期（UTC）</FieldLabel><Input id="request-to" type="date" name="audit_to" defaultValue={q.to} max="9998-12-31" aria-invalid={dateOrderError || undefined} aria-describedby={dateOrderError ? "request-date-error" : undefined} />{dateOrderError ? <FieldError id="request-date-error">结束日期不能早于开始日期。</FieldError> : null}</Field>
-        <div className="request-range" data-request-range="">{q.from && q.to && q.from > q.to ? null : <span className="caption">{appliedRange(q.from, q.to)}</span>}<RequestScope retentionDays={control.retentionDays}/></div>
+        <div className="request-range" data-request-range={q.from || q.to ? `${q.from}/${q.to}` : "all"}>{q.from && q.to && q.from > q.to ? null : <span className="caption">{appliedRange(q.from, q.to)}</span>}<RequestScope retentionDays={control.retentionDays}/></div>
         {q.result ? <input type="hidden" name="audit_result" value={q.result}/> : null}
       </div>
       <div className="request-filter-actions">

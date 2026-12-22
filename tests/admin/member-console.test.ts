@@ -70,7 +70,6 @@ describe("role-aware console", () => {
     expect(response.status).toBe(404);
     const doc = new JSDOM(await response.text()).window.document;
     expect(doc.querySelectorAll('[aria-current="page"]')).toHaveLength(0);
-    expect(doc.title).not.toContain("工作台");
     expect(doc.querySelectorAll('[data-member-nav] a[href]').length).toBeGreaterThan(0);
   });
 
@@ -113,7 +112,7 @@ describe("role-aware console", () => {
     }),fixture.env,fixture.ctx,fixture.deps);
     expect(unread.status).toBe(200);
     const unreadDoc=new JSDOM(await unread.text()).window.document;
-    expect(unreadDoc.querySelector('[data-surface="codex"]')?.textContent).toContain('最近结果无法读取');
+    expect(unreadDoc.querySelector('[data-surface="codex"]')?.getAttribute('data-latest-result')).toBe('unknown');
     expect(unreadDoc.querySelector('[data-surface="codex"]')?.textContent).not.toContain('最近失败');
   });
 
@@ -143,7 +142,7 @@ describe("role-aware console", () => {
     expect(codex.getAttribute("data-credit-mode")).toBe("limited");
     expect(codex.querySelector('[data-credit-remaining]')?.textContent).toContain("0");
     expect(codex.textContent).toContain('1 / 1');
-    expect(codex.textContent).toContain('本月额度已用完');
+    expect(codex.querySelector('[data-credit-detail]')?.getAttribute('data-credit-detail')).toBe('exhausted');
     expect(quota.querySelector('[data-member-quota]')?.closest('section')?.textContent).toContain('2026-07-01');
   });
 

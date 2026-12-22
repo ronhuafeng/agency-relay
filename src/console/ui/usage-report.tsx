@@ -1,6 +1,7 @@
 import { Button } from "./components/button";
 import type { UsageRecord, UsageReportControl } from "./models";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "./components/table";
+import { coverageData } from "./usage-series";
 
 function costFact(record: UsageRecord) {
   return record.metrics.find(metric => metric.metric === "cost");
@@ -27,11 +28,11 @@ function Record({record, costColumn, own}: {readonly record: UsageRecord; readon
         <header>
           <div><h2>{record.service} · {title}</h2>{owner ? <span className="record-subline">{owner}</span> : null}</div>
           <Button type="button" variant="ghost" popoverTarget={detailId} popoverTargetAction="hide">关闭</Button>
-        </header>{cost ? <p data-cost-basis={cost.basis}><strong>{cost.label}</strong> · {cost.value}<br/>{cost.explanation}</p> : null}<dl className="usage-facts">{record.details.map((fact,index)=><div key={index}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl></aside>{record.note ? <span className="record-subline">{record.note}</span> : null}</TableCell>
+        </header>{cost ? <p data-cost-basis={cost.basis} {...coverageData(cost.coverage)}><strong>{cost.label}</strong> · {cost.value}<br/>{cost.explanation}</p> : null}<dl className="usage-facts">{record.details.map((fact,index)=><div key={index} data-metric={fact.metric} {...coverageData(fact.coverage)}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl></aside>{record.note ? <span className="record-subline">{record.note}</span> : null}</TableCell>
       <TableCell role="cell" className="number usage-record-count"><span className="mobile-field-label">{count?.label === "请求" ? "次请求" : count?.label}</span><strong>{count?.value ?? "—"}</strong></TableCell>
-      <TableCell role="cell" className="number usage-record-measurement"><span className="mobile-field-label">{measured?.label}</span><strong>{measured?.value ?? "未记录"}</strong>{measured?.coverage && measured.coverage.recorded>0 && measured.coverage.recorded<measured.coverage.total ? <small className="record-subline">已测 {measured.coverage.recorded}/{measured.coverage.total}</small> : null}</TableCell>
+      <TableCell role="cell" className="number usage-record-measurement" {...coverageData(measured?.coverage)}><span className="mobile-field-label">{measured?.label}</span><strong>{measured?.value ?? "未记录"}</strong>{measured?.coverage && measured.coverage.recorded>0 && measured.coverage.recorded<measured.coverage.total ? <small className="record-subline">已测 {measured.coverage.recorded}/{measured.coverage.total}</small> : null}</TableCell>
       <TableCell role="cell" className="number usage-record-failure"><span className="mobile-field-label">失败</span><span data-tone={failed && failed.value !== "0" ? "bad" : undefined}>{failed?.value ?? "—"}</span></TableCell>
-      {costColumn ? <TableCell role="cell" className="number usage-record-cost"><span className="mobile-field-label">参考费用</span><strong>{cost?.value ?? "—"}</strong>{cost ? <small className="record-subline">{cost.label}{cost.coverage ? ` · ${cost.coverage.recorded}/${cost.coverage.total}` : ""}</small> : null}</TableCell> : null}
+      {costColumn ? <TableCell role="cell" className="number usage-record-cost" data-cost-basis={cost?.basis} {...coverageData(cost?.coverage)}><span className="mobile-field-label">参考费用</span><strong>{cost?.value ?? "—"}</strong>{cost ? <small className="record-subline">{cost.label}{cost.coverage ? ` · ${cost.coverage.recorded}/${cost.coverage.total}` : ""}</small> : null}</TableCell> : null}
     </TableRow>
   );
 }

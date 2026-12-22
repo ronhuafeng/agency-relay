@@ -86,7 +86,7 @@ function mediaRecord(row: MediaUsageSummaryRow, index: number): UsageRecord {
     id: `media-${index}`, authority: source.authority, service: source.label, plan: row.plan_id,
     owner: usageOwner(row), title: titles[row.capability], metrics, note: null,
     details: [
-      ...(row.capability.startsWith("video") ? [{label:"已记录时长",value:row.duration_measurements > 0 ? formatUsageSeconds(row.video_seconds) : "未记录",coverage:{recorded:row.duration_measurements,total:opportunities}}] : []),
+      ...(row.capability.startsWith("video") ? [{metric:"duration" as const,label:"已记录时长",value:row.duration_measurements > 0 ? formatUsageSeconds(row.video_seconds) : "未记录",coverage:{recorded:row.duration_measurements,total:opportunities}}] : []),
       {label: "已完成", value: formatNumber(row.completed_jobs)}, {metric:"failure",label: "失败", value: formatNumber(row.failed_jobs)}, {label: "已过期", value: formatNumber(row.expired_jobs)},
       {label: "输出记录覆盖", value: `${formatNumber(row.output_measurements)} / ${formatNumber(opportunities)} 次${row.capability.startsWith("video") ? "终态" : "请求"}`}, ...(row.capability.startsWith("video") ? [{label: "时长记录覆盖", value: `${formatNumber(row.duration_measurements)} / ${formatNumber(opportunities)} 次终态`}] : []),
       {label: "费用记录覆盖", value: `${formatNumber(row.cost_measurements)} / ${formatNumber(opportunities)} 次${row.capability.startsWith("video") ? "终态" : "请求"}`},

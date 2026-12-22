@@ -57,7 +57,7 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
         <div className="sheet-head"><h2 id="member-services">{scope.service ? "服务" : "我的服务"}</h2>{model.resetAt ? <span className="caption">本月 · UTC · {model.resetAt.slice(0, 10)} 重置</span> : null}</div>
         <ul className="member-services">
           <li className="member-services-head" aria-hidden="true"><span>服务</span><span>现在</span><span>本月额度</span><span>下一步</span></li>
-          {model.services.map(row => <li key={row.id} data-surface={row.id} data-service-reason={row.reason}>
+          {model.services.map(row => <li key={row.id} data-surface={row.id} data-service-reason={row.reason} data-latest-result={row.latest}>
             <span className="two-line"><strong>{serviceLabel(row.id)}</strong><span className="caption">{row.via ? `经 ${row.via}` : "没有有效密钥"}</span></span>
             <span className="two-line"><StateWord {...row.state} /><span className="caption">{row.caption}</span></span>
             <span className="two-line"><span className="member-credit-value"><span className="sr-only">已用 / 上限：</span>{row.quota ? allowanceUsed(row.quota) : "无法读取"}</span>{row.quota?.mode === "limited" ? <Meter used={row.quota.consumed_credits} cap={row.quota.monthly_allowance} label={`${serviceLabel(row.id)} 本月额度`} /> : null}</span>
