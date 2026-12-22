@@ -153,4 +153,12 @@ describe("timeline", () => {
     expect(titles.some(title => title?.includes("额度改为每月 50"))).toBe(true);
     expect(titles.some(title => title?.includes("转为需要重新连接"))).toBe(false);
   });
+
+  it("answers an object that does not exist as missing", async () => {
+    const { env } = setup();
+    const response = await adminDashboardResponse({ env, url: new URL("https://admin.example.test/admin?view=timeline&subject=user:nobody"), identity: IDENTITY, now: NOW, requestId: "req_inbox",
+      loadCodexAccount: async () => { throw new Error("The timeline never reads a Codex account"); } });
+    expect(response.status).toBe(404);
+    expect(text(new JSDOM(await response.text()).window.document.querySelector(".timeline-subject strong"))).toBe("没有这个对象");
+  });
 });

@@ -96,8 +96,10 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
     trace.stage = "render";
     // Selected upstream snapshots can read providers; only local inventories and
     // ledgers participate in periodic console updates. Write results stay put.
-    // A selection that names no declared tool service is a missing object: answered once, never polled.
-    const missing = model.view === "runtime" && model.selectedId !== null && !model.installations.some(row => row.id === model.selectedId);
+    // A selection that names no declared tool service, or a timeline object that does not exist, is a
+    // missing object: answered once, never polled.
+    const missing = model.view === "runtime" && model.selectedId !== null && !model.installations.some(row => row.id === model.selectedId)
+      || model.view === "timeline" && model.timeline.subject !== null && model.timeline.subjectLabel === null;
     const revision = !input.mutationFlash && !query.task && !missing && !(view === "credentials" && query.credential !== undefined)
       ? await consoleDataRevision(model, input.now.getTime()) : undefined;
     const unchanged = unchangedConsoleRead(input.unchangedRevision, revision, input.identity.userId);

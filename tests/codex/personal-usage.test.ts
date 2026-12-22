@@ -10,7 +10,7 @@ import { createTestD1 } from "../support/sqlite-d1";
 const RESPONSES = "codex.responses";
 const OTHER_PLANS = ["codex.models", "grok.responses"] as const;
 
-interface AuditRow { id: string; plan_id: string; user_id: string; key_id: string | null; credential_id: string | null; total_tokens: number | null }
+interface AuditRow { id: string; plan_id: string; user_id: string; key_id: string; credential_id: string | null; total_tokens: number | null }
 
 function fixture() {
   let explained: { sql: string; values: readonly unknown[] } | null = null;
@@ -32,12 +32,10 @@ function fixture() {
       .run(stored.id, stored.plan_id, stored.user_id, stored.key_id, stored.credential_id, stored.total_tokens, `2026-12-${String(10 + rows.length % 10).padStart(2, "0")}T00:00:00.000Z`);
   };
   // Counterexamples: another owner's request on alice's connection, a shared connection, other
-  // routes, an unkeyed request (kept, without a key) and a revoked key (kept, with its name).
+  // routes and a revoked key (kept, with its name).
   add({ plan_id: RESPONSES, user_id: "bob", key_id: "b1", credential_id: "pa1", total_tokens: 7 });
   add({ plan_id: RESPONSES, user_id: "alice", key_id: "a1", credential_id: "shared", total_tokens: 7 });
   add({ plan_id: "codex.models", user_id: "alice", key_id: "a1", credential_id: "pa1", total_tokens: 7 });
-  add({ plan_id: RESPONSES, user_id: "alice", key_id: null, credential_id: "pa2", total_tokens: 5 });
-  add({ plan_id: RESPONSES, user_id: "alice", key_id: null, credential_id: "pa2", total_tokens: null });
   add({ plan_id: RESPONSES, user_id: "alice", key_id: "a3", credential_id: "pa1", total_tokens: null });
   // A deterministic spread. A request is recorded under its own key's owner, so the owner of a
   // spread row follows its key.
@@ -53,14 +51,14 @@ function fixture() {
   return { env: { DB: db.binding } as Env, db, rows, principal, explained: () => explained };
 }
 
-/** The contract stated directly: per owned connection and key (or no key), the owner's own
+/** The contract stated directly: per owned connection and key, the owner's own
  * Responses requests, how many carried a token count, and their tokens. */
 function expected(rows: readonly AuditRow[], owner: string, connections: readonly string[], names: Record<string, string>) {
-  const groups = new Map<string, { connection: string; keyId: string | null; keyName: string | null; requests: number; measured: number; totalTokens: number | null }>();
+  const groups = new Map<string, { connection: string; keyId: string; keyName: string; requests: number; measured: number; totalTokens: number | null }>();
   for (const row of rows) {
     if (row.user_id !== owner || row.plan_id !== RESPONSES || !row.credential_id || !connections.includes(row.credential_id)) continue;
     const id = `${row.credential_id}|${row.key_id}`;
-    const group = groups.get(id) ?? { connection: row.credential_id, keyId: row.key_id, keyName: row.key_id ? names[row.key_id] ?? null : null, requests: 0, measured: 0, totalTokens: null };
+    const group = groups.get(id) ?? { connection: row.credential_id, keyId: row.key_id, keyName: names[row.key_id]!, requests: 0, measured: 0, totalTokens: null };
     group.requests++;
     if (row.total_tokens !== null) { group.measured++; group.totalTokens = (group.totalTokens ?? 0) + row.total_tokens; }
     groups.set(id, group);
@@ -77,19 +75,16 @@ it("counts each owned connection's Responses requests per key from the owner's o
   const names = { a1: "key a1", a2: "key a2", a3: "key a3", b1: "key b1" };
   expect(usageOf(await readPersonalSubscriptions(f.env, f.principal("alice")))).toEqual(expected(f.rows, "alice", ["pa1", "pa2"], names));
   expect(usageOf(await readPersonalSubscriptions(f.env, f.principal("bob")))).toEqual(expected(f.rows, "bob", ["pb1"], names));
-  const unkeyed = (await readPersonalSubscriptions(f.env, f.principal("alice"))).connections.find(connection => connection.id === "pa2")!.usage
-    .filter(row => row.keyId === null);
-  expect(unkeyed).toEqual([{ keyId: null, keyName: null, requests: 2, measured: 1, totalTokens: 5 }]);
 });
 
-it("seeks the owner's keys and the unkeyed range instead of walking every Responses request", async () => {
+it("seeks the owner's keys instead of walking every Responses request", async () => {
   const f = fixture();
   await readPersonalSubscriptions(f.env, f.principal("alice"));
   const statement = f.explained();
   expect(statement).not.toBeNull();
   const plan = (f.db.sqlite.prepare(`EXPLAIN QUERY PLAN ${statement!.sql}`).all(...statement!.values as never[]) as { detail: string }[]).map(row => row.detail);
   const auditAccess = plan.filter(detail => /^(?:SEARCH|SCAN) (?:request_audit|r)\b/.test(detail));
-  expect(auditAccess).toHaveLength(2);
+  expect(auditAccess).toHaveLength(1);
   for (const detail of auditAccess) expect(detail).toMatch(/^SEARCH r USING (?:COVERING )?INDEX \w+ \(key_id=\? AND plan_id=\?\)/);
   expect(plan).toContainEqual(expect.stringMatching(/^SEARCH k USING (?:COVERING )?INDEX \w+ \(user_id=\?/));
 });

@@ -287,16 +287,16 @@ export async function loadMemberTimeline(env: Env, space: MemberSpace, location:
 async function readDenialDetail(env: Env, ownerId: string, day: string, reason: string, key: string | null): Promise<MemberDenialDetail | null> {
   const rows = (await env.DB.prepare(`SELECT d.key_id, k.name, MAX(d.surface_grant) AS surface_grant, SUM(d.denials) AS n,
       MIN(d.first_at) AS first, MAX(d.last_at) AS last
-    FROM admission_denials d LEFT JOIN api_keys k ON k.id = d.key_id AND k.user_id = d.user_id
+    FROM admission_denials d JOIN api_keys k ON k.id = d.key_id AND k.user_id = d.user_id
     WHERE d.user_id = ? AND d.day = ? AND d.reason = ?${key ? " AND d.key_id = ?" : ""} GROUP BY d.key_id ORDER BY n DESC`)
     .bind(ownerId, day, reason, ...(key ? [key] : []))
-    .all<{ key_id: string; name: string | null; surface_grant: string; n: number; first: string; last: string }>()).results;
+    .all<{ key_id: string; name: string; surface_grant: string; n: number; first: string; last: string }>()).results;
   if (!rows.length) return null;
   return {
     reason: denialReason(reason), code: reason, surface: serviceLabel(rows[0]!.surface_grant.split(":")[1] ?? ""),
     count: rows.reduce((sum, row) => sum + row.n, 0),
     from: rows.map(row => row.first).sort()[0]!, to: rows.map(row => row.last).sort().at(-1)!,
-    keys: rows.map(row => ({ label: row.name ?? "已删除的密钥", count: row.n }))
+    keys: rows.map(row => ({ label: row.name, count: row.n }))
   };
 }
 

@@ -7,7 +7,7 @@ import { REAL_TASK_EXECUTION_PLAN_IDS } from "../plans/execution-plans";
 
 /** Each ledger carries the credential as a dimension. The plain report sums
  * over it; the credential report groups by the shared credential it names. An
- * empty, personal or unrecognized id has no public identity. */
+ * empty or personal id has no public identity. */
 function detailSource(alias: "ud" | "mu", byCredential?: boolean) {
   if (!byCredential) return { fields: "", joins: "", grouping: "" };
   return {

@@ -1,6 +1,5 @@
 /** The one owner of how the console reads a retained request's outcome and explains its failure. */
 import type { ProviderAttemptErrorCode } from "../proxy/provider-attempt";
-import { nonNegativeIntegerOrNull } from "../records";
 
 /** One reason per code a Provider Attempt records; the type admits exactly the writers' codes. */
 const reasons: Readonly<Record<ProviderAttemptErrorCode, string>> = {
@@ -18,37 +17,24 @@ const reasons: Readonly<Record<ProviderAttemptErrorCode, string>> = {
   video_job_binding_failed: "记录了视频任务归属保存失败"
 };
 
-export const recognizedErrorCode = (code: string | null): code is ProviderAttemptErrorCode => code !== null && Object.hasOwn(reasons, code);
-
 /** An upstream HTTP rejection is its own reason: a Provider Attempt records no code for it. */
 const upstreamRejection = (status: number | null): string | null =>
-  status !== null && status >= 400 && status <= 599 ? `上游返回 HTTP ${status}` : null;
+  status !== null && status >= 400 ? `上游返回 HTTP ${status}` : null;
 
 /** `kind` is the stable `data-outcome-reason` hook; `text` is copy. */
-export type OutcomeReasonKind = "error-code" | "unrecognized-code" | "upstream-status" | "unrecorded";
+export type OutcomeReasonKind = "error-code" | "upstream-status" | "unrecorded";
 
-function requestOutcomeReason(row: { readonly status: string; readonly errorCode: string | null; readonly upstreamStatus: number | null }): { kind: OutcomeReasonKind; text: string } {
-  if (recognizedErrorCode(row.errorCode)) return {kind: "error-code", text: reasons[row.errorCode]};
-  if (row.errorCode) return {kind: "unrecognized-code", text: "错误原因未能安全识别"};
-  const rejection = row.status === "error" ? upstreamRejection(row.upstreamStatus) : null;
+/** The outcome columns as the request recorder writes them. */
+export interface StoredOutcome {
+  readonly status: "ok" | "error";
+  readonly error_code: ProviderAttemptErrorCode | null;
+  readonly upstream_status: number | null;
+}
+
+/** Why a retained request failed, or that no failure was recorded. */
+export function outcomeReason(row: StoredOutcome): { kind: OutcomeReasonKind; text: string } {
+  if (row.error_code) return {kind: "error-code", text: reasons[row.error_code]};
+  const rejection = row.status === "error" ? upstreamRejection(row.upstream_status) : null;
   if (rejection) return {kind: "upstream-status", text: rejection};
   return {kind: "unrecorded", text: row.status === "error" ? "Relay 记录为失败；具体原因未记录" : "没有记录可确认的失败原因"};
-}
-
-interface RequestOutcome {
-  status: "ok" | "error" | "unknown";
-  /** Only a real HTTP status (100..599) the upstream returned. */
-  upstreamStatus: number | null;
-  reason: { kind: OutcomeReasonKind; text: string };
-}
-
-/** A retained row's outcome as every console page reads it. */
-export function normalizeOutcome(row: { readonly status: string; readonly error_code: string | null; readonly upstream_status: unknown }): RequestOutcome {
-  const stored = nonNegativeIntegerOrNull(row.upstream_status);
-  const upstreamStatus = stored !== null && stored >= 100 && stored <= 599 ? stored : null;
-  return {
-    status: row.status === "ok" || row.status === "error" ? row.status : "unknown",
-    upstreamStatus,
-    reason: requestOutcomeReason({ status: row.status, errorCode: row.error_code, upstreamStatus })
-  };
 }

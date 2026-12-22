@@ -1,13 +1,14 @@
 /** Read-only projection of retained request metadata. Never consult live routing authority. */
 import { statedRetentionDays } from "../usage/queries";
-import { listExecutionPlans } from "../plans/execution-plans";
+import { executionPlanById, listExecutionPlans } from "../plans/execution-plans";
 import { planLabels, planOkEvidence } from "./plan-labels";
 import { operationOfPlan } from "../catalog/catalog";
 import { inventoryUrl } from "./ui/href";
 import { isSafePublicId } from "./public-id";
 import { parseRequestHistoryQuery, type RequestHistoryQuery } from "./request-history-query";
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
-import { normalizeOutcome, recognizedErrorCode, type OutcomeReasonKind } from "./request-outcome";
+import { outcomeReason, type OutcomeReasonKind } from "./request-outcome";
+import type { ProviderAttemptErrorCode } from "../proxy/provider-attempt";
 
 const REQUEST_HISTORY_PAGE_SIZE = 25;
 const plans = listExecutionPlans();
@@ -15,9 +16,9 @@ const safeId = (value: unknown): string | null => typeof value === "string" && i
 
 interface StoredRequest {
   id: string; request_id: string | null; plan_id: string;
-  user_id: string; current_email: string | null; service_name: string | null; key_id: string | null; current_key_name: string | null;
-  credential_id: string | null; status: string;
-  upstream_status: number | null; error_code: string | null; latency_ms: number | null;
+  user_id: string; account_label: string; key_id: string; current_key_name: string;
+  credential_id: string | null; status: "ok" | "error";
+  upstream_status: number | null; error_code: ProviderAttemptErrorCode | null; latency_ms: number | null;
   total_tokens: number | null; input_tokens: number | null; cached_input_tokens: number | null;
   output_tokens: number | null; reasoning_tokens: number | null; provider_cost_usd_ticks: number | null; created_at: string;
 }
@@ -25,8 +26,8 @@ interface StoredRequest {
 // Explicit field allowlist. Bodies, raw resource IDs,
 // account provider IDs, key hashes and live credentials never enter this read model.
 const selection = `SELECT a.id, a.request_id, a.plan_id, a.user_id,
-  CASE WHEN length(u.email) > 254 THEN substr(u.email, 1, 253) || '…' ELSE u.email END AS current_email,
-  CASE WHEN u.account_kind = 'service' THEN u.display_name END AS service_name,
+  CASE WHEN u.account_kind = 'service' THEN u.display_name
+    WHEN length(u.email) > 254 THEN substr(u.email, 1, 253) || '…' ELSE u.email END AS account_label,
   a.key_id, CASE WHEN length(k.name) > 256 THEN substr(k.name, 1, 255) || '…' ELSE k.name END AS current_key_name,
   CASE WHEN c.credential_id IS NULL THEN a.credential_id END AS credential_id,
   a.status, a.upstream_status,
@@ -37,41 +38,39 @@ const selection = `SELECT a.id, a.request_id, a.plan_id, a.user_id,
   LEFT JOIN personal_codex_connections c ON c.credential_id = a.credential_id`;
 
 export interface RequestHistoryRecord {
-  id: string; href: string; at: string; requestId: string | null; plan: string | null;
-  service: string; path: string | null; catalogMethod: string | null;
-  /** The catalog operation the plan performs, or the service label for a plan outside the catalog. */
+  id: string; href: string; at: string; requestId: string | null; plan: string;
+  service: string; path: string; catalogMethod: string;
+  /** The catalog operation the plan performs. */
   operation: string;
   /** An ok outcome of a plan that settles at the response headers: the upstream accepted, nothing more. */
   accepted: boolean;
-  userId: string | null; currentEmail: string | null; serviceName: string | null; keyId: string | null; currentKeyName: string | null;
-  credentialKey: string | null; credentialId: string | null; status: "ok" | "error" | "unknown"; upstreamStatus: number | null;
-  errorCode: string | null; unrecognizedError: boolean; latencyMs: number | null;
+  userId: string; account: string; keyId: string; currentKeyName: string;
+  credentialKey: string | null; credentialId: string | null; status: "ok" | "error"; upstreamStatus: number | null;
+  errorCode: ProviderAttemptErrorCode | null; latencyMs: number | null;
   tokens: number | null; inputTokens: number | null; cachedTokens: number | null; outputTokens: number | null; reasoningTokens: number | null; costTicks: number | null;
   reason: string; reasonKind: OutcomeReasonKind;
 }
 
 function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
-  const id = safeId(row.id) ?? "", plan = safeId(row.plan_id), userId = safeId(row.user_id), keyId = safeId(row.key_id);
-  const credentialId = safeId(row.credential_id);
-  const catalog = plans.find(candidate => candidate.id === plan);
-  const errorCode = recognizedErrorCode(row.error_code) ? row.error_code : null;
-  const outcome = normalizeOutcome(row);
+  const plan = executionPlanById(row.plan_id)!;
+  const credentialId = row.credential_id;
+  const reason = outcomeReason(row);
   return {
-    id, href: inventoryUrl(baseUrl, { record: id }, "request-detail"), at: row.created_at, requestId: safeId(row.request_id), plan,
-    service: catalog ? planLabels(catalog.id).usageLabel : "历史服务（当前目录无标签）",
-    path: catalog ? catalog.path : null,
-    operation: (catalog && operationOfPlan(catalog.id)?.name) ?? (catalog ? planLabels(catalog.id).usageLabel : "历史服务（当前目录无标签）"),
-    accepted: Boolean(catalog && row.status === "ok" && planOkEvidence(catalog.id) === "http_acceptance"),
-    catalogMethod: catalog?.method ?? null, userId, currentEmail: row.current_email, serviceName: row.service_name,
-    keyId, currentKeyName: row.current_key_name,
-    credentialKey: credentialId && plan?.startsWith("codex.") ? `chatgpt:${credentialId}`
-      : credentialId && plan?.startsWith("grok.") ? `grok:${credentialId}` : null,
+    id: row.id, href: inventoryUrl(baseUrl, { record: row.id }, "request-detail"), at: row.created_at, requestId: safeId(row.request_id), plan: plan.id,
+    service: planLabels(plan.id).usageLabel,
+    path: plan.path,
+    operation: operationOfPlan(plan.id)!.name,
+    accepted: row.status === "ok" && planOkEvidence(plan.id) === "http_acceptance",
+    catalogMethod: plan.method, userId: row.user_id, account: row.account_label,
+    keyId: row.key_id, currentKeyName: row.current_key_name,
+    credentialKey: credentialId && plan.id.startsWith("codex.") ? `chatgpt:${credentialId}`
+      : credentialId && plan.id.startsWith("grok.") ? `grok:${credentialId}` : null,
     credentialId,
-    status: outcome.status,
-    upstreamStatus: outcome.upstreamStatus,
-    errorCode, unrecognizedError: Boolean(row.error_code && !errorCode), latencyMs: nonNegativeIntegerOrNull(row.latency_ms),
+    status: row.status,
+    upstreamStatus: row.upstream_status,
+    errorCode: row.error_code, latencyMs: nonNegativeIntegerOrNull(row.latency_ms),
     tokens: nonNegativeIntegerOrNull(row.total_tokens), inputTokens: nonNegativeIntegerOrNull(row.input_tokens), cachedTokens: nonNegativeIntegerOrNull(row.cached_input_tokens), outputTokens: nonNegativeIntegerOrNull(row.output_tokens), reasoningTokens: nonNegativeIntegerOrNull(row.reasoning_tokens), costTicks: nonNegativeIntegerOrNull(row.provider_cost_usd_ticks),
-    reason: outcome.reason.text, reasonKind: outcome.reason.kind
+    reason: reason.text, reasonKind: reason.kind
   };
 }
 
@@ -106,7 +105,6 @@ export async function readRequestHistory(env: Env, url: URL): Promise<RequestHis
   if (query.user) { where.push("(a.user_id = ? OR u.email = ?)"); values.push(query.user, query.user); }
   if (query.key) filter("a.key_id = ?", query.key);
   if (query.credential) filter("a.credential_id = ?", query.credential);
-  if (query.result === "unknown") where.push("a.status NOT IN ('ok', 'error')");
   else if (query.result) filter("a.status = ?", query.result);
   if (query.recordId) filter("a.id = ?", query.recordId);
   if (query.request) {

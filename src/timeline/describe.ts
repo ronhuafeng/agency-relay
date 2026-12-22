@@ -10,14 +10,23 @@ import { serviceLabel } from "../console/client-setup";
 
 /**
  * The words for a recorded change: one sentence naming what changed, and who did it. Labels are
- * read now, so a renamed object reads by its current name; an object that no longer exists reads
- * by a neutral word, never by its identifier.
+ * read now, so a renamed object reads by its current name. Accounts, keys and connections are never
+ * deleted, so every one a record names has a label.
  */
 
 export type SubjectLabels = ReadonlyMap<string, string>;
 /** Where an object's page is, for an administrator: its kind's page with it selected. */
 export type SubjectLinks = ReadonlyMap<string, string>;
 const key = (subject: Subject) => `${subject[0]}:${subject[1]}`;
+const STORED: ReadonlySet<Subject[0]> = new Set(["user", "api_key", "credential"]);
+
+/** The current label of a subject a record names. A stored object always has one; a tool the
+ * deployment does not declare has none. */
+export function subjectLabel(labels: SubjectLabels, subject: Subject): string | undefined {
+  const label = labels.get(key(subject));
+  if (label === undefined && STORED.has(subject[0])) throw new Error(`A record names a ${subject[0]} that does not exist.`);
+  return label;
+}
 
 export function serviceName(surfaceGrant: unknown): string {
   const profile = typeof surfaceGrant === "string" ? profileForSurfaceGrant(surfaceGrant) : undefined;
@@ -27,14 +36,14 @@ export function serviceName(surfaceGrant: unknown): string {
 export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | "ADMIN_DASHBOARD_HOST">, subjects: readonly Subject[]): Promise<{ labels: SubjectLabels; links: SubjectLinks }> {
   const ids = (type: Subject[0]) => JSON.stringify([...new Set(subjects.filter(s => s[0] === type).map(s => s[1]))]);
   const [users, keys, credentials] = await Promise.all([
-    env.DB.prepare(`SELECT id, COALESCE(display_name, email, '') AS label FROM users WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("user")).all<{ id: string; label: string }>(),
-    env.DB.prepare(`SELECT id, user_id, COALESCE(NULLIF(name, ''), key_prefix) AS label FROM api_keys WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("api_key")).all<{ id: string; user_id: string; label: string }>(),
+    env.DB.prepare(`SELECT id, COALESCE(display_name, email) AS label FROM users WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("user")).all<{ id: string; label: string }>(),
+    env.DB.prepare(`SELECT id, user_id, name AS label FROM api_keys WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("api_key")).all<{ id: string; user_id: string; label: string }>(),
     env.DB.prepare(`SELECT id, label, capability_source FROM credentials WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("credential")).all<{ id: string; label: string; capability_source: string }>()
   ]);
   const labels = new Map<string, string>();
   const links = new Map<string, string>();
   for (const row of users.results) {
-    if (row.label) labels.set(`user:${row.id}`, row.label);
+    labels.set(`user:${row.id}`, row.label);
     links.set(`user:${row.id}`, adminHref("people", { person: row.id }));
   }
   for (const row of keys.results) {
@@ -61,10 +70,10 @@ export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | 
   return { labels, links };
 }
 
-/** The first subject of a type the change names, with its label. */
-function named(change: TimelineChange, labels: SubjectLabels, type: Subject[0], fallback: string): string {
+/** The label of the first subject of a type the change names; `absent` when it names none. */
+function named(change: TimelineChange, labels: SubjectLabels, type: Subject[0], absent: string): string {
   const subject = change.subjects.find(s => s[0] === type);
-  return subject ? labels.get(key(subject)) ?? fallback : fallback;
+  return subject ? subjectLabel(labels, subject) ?? absent : absent;
 }
 
 const possessive = (name: string) => `${name}的`;
@@ -77,7 +86,7 @@ export function describeChange(change: TimelineChange, labels: SubjectLabels): s
 
 function sentence(change: TimelineChange, labels: SubjectLabels): string {
   const user = () => named(change, labels, "user", "一个账号");
-  const apiKey = () => `密钥「${named(change, labels, "api_key", "已删除的密钥")}」`;
+  const apiKey = () => { const subject = change.subjects.find(s => s[0] === "api_key"); return subject ? `密钥「${subjectLabel(labels, subject)}」` : "一把密钥"; };
   const credential = () => named(change, labels, "credential", "一条上游连接");
   const tool = () => named(change, labels, "tool", "工具服务");
   const upstream = () => named(change, labels, "upstream", "上游来源");
@@ -145,7 +154,7 @@ function sentence(change: TimelineChange, labels: SubjectLabels): string {
     case "runtime.cleanup.completed": return `${tool()}完成凭据清理`;
     case "runtime.access.granted": return `授予 ${user()} ${tool()} 的使用资格`;
     case "runtime.access.revoked": return `撤回 ${user()} ${tool()} 的使用资格`;
-    default: return "管理操作";
+    default: throw new Error(`A change record names an action no code writes: ${change.action}.`);
   }
 }
 
@@ -154,7 +163,7 @@ export function describeActor(change: Pick<TimelineChange, "actor" | "action">, 
   const { actor } = change;
   if (actor.kind === "system") return change.action === "credential.refresh_failed" || change.action === "credential.reauth_required" ? "系统 · 自动刷新被上游拒绝" : "系统";
   if (actor.kind === "admin_secret") return "运维接口";
-  const name = (actor.userId ? labels.get(`user:${actor.userId}`) : undefined) ?? actor.email ?? "已删除的账号";
+  const name = actor.userId ? subjectLabel(labels, ["user", actor.userId])! : actor.email ?? "未登录的账号";
   return actor.role === "admin" ? `${name}（管理员）` : name;
 }
 

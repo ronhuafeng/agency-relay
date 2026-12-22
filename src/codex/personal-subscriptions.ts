@@ -14,7 +14,7 @@ import { exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenEx
 interface PersonalConnectionView {
   id: string; label: string; status: "active" | "disconnected" | "reauth_required";
   activeKeys: { id: string; name: string; key_prefix: string }[];
-  usage: { keyId: string; keyName: string | null; requests: number; measured: number; totalTokens: number | null }[];
+  usage: { keyId: string; keyName: string; requests: number; measured: number; totalTokens: number | null }[];
 }
 /** Binds `login`'s five values: the caller's session is live and its person an organization human. */
 const liveSession = `EXISTS(SELECT 1 FROM console_sessions s JOIN users u ON u.id=s.user_id
@@ -48,16 +48,12 @@ export async function readActivePersonalConnections(env:Env, principal:ConsolePr
 
 /** The owner's Responses requests on each of their personal connections, per key. A request is
  * recorded under the key that authenticated it, and keys are never reassigned or deleted, so the
- * owner's keyed requests are seeks per owned key and their unkeyed requests one seek of the unkeyed
- * range, both on idx_request_audit_key_plan_status_created. CROSS JOIN fixes the outer table and the
+ * owner's requests are seeks per owned key on idx_request_audit_key_plan_status_created. CROSS JOIN fixes the outer table and the
  * unary + keeps the planner off the indexes that walk every request of the route or of the user,
  * with or without table statistics. */
 const personalUsageSql = `WITH requested AS (
     SELECT r.credential_id, r.key_id, r.total_tokens FROM api_keys k CROSS JOIN request_audit r
       WHERE k.user_id=?1 AND r.key_id=k.id AND r.plan_id='codex.responses' AND +r.user_id=?1
-    UNION ALL
-    SELECT r.credential_id, r.key_id, r.total_tokens FROM request_audit r
-      WHERE r.key_id IS NULL AND r.plan_id='codex.responses' AND +r.user_id=?1
   )
   SELECT q.credential_id AS connection,q.key_id AS keyId,k.name AS keyName,count(*) AS requests,
     count(q.total_tokens) AS measured,sum(q.total_tokens) AS totalTokens

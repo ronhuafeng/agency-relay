@@ -99,16 +99,14 @@ describe("retained request SQL projection", () => {
     expect(new Set(await lookup(''))).toEqual(new Set([id,'different-record']));
   });
 
-  it("reads the exact audit record despite duplicate correlations, renamed and deleted objects", async () => {
+  it("reads the exact audit record despite duplicate correlations and renamed objects", async () => {
     const f = setup(); f.seed("audit-a", { latency_ms: 42, total_tokens: 0, provider_cost_usd_ticks: 0 }); f.seed("audit-b", { status: "error", upstream_status: null, error_code: "provider_upstream_transport_error" });
     const detail = await readRequestHistory(f.env, f.url("&record=audit-b&audit_request=request-duplicate"));
     expect(detail.detail).toMatchObject({ id: "audit-b", status: "error", requestId: "request-duplicate", latencyMs: null, credentialId: "saved-account", currentKeyName: "Renamed workstation" });
     expect(detail.rows.map(row => row.id)).toEqual(["audit-b", "audit-a"]);
-    f.db.sqlite.exec("DELETE FROM api_keys WHERE id = 'historical-key'; UPDATE users SET email = 'renamed@example.com' WHERE id = 'other'");
+    f.db.sqlite.exec("UPDATE api_keys SET name = 'Laptop' WHERE id = 'historical-key'; UPDATE users SET email = 'renamed@example.com' WHERE id = 'other'");
     const reread = await readRequestHistory(f.env, f.url("&record=audit-a"));
-    expect(reread.detail).toMatchObject({ keyId: "historical-key", currentKeyName: null, currentEmail: "renamed@example.com", tokens: 0, costTicks: 0 });
-    f.db.sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM users WHERE id = 'other'");
-    expect((await readRequestHistory(f.env, f.url("&record=audit-a"))).detail).toMatchObject({ userId: "other", currentEmail: null });
+    expect(reread.detail).toMatchObject({ keyId: "historical-key", currentKeyName: "Laptop", account: "renamed@example.com", tokens: 0, costTicks: 0 });
     const historyReads = f.reads.filter(sql => /\bFROM request_audit\b/.test(sql));
     expect(historyReads.length).toBeGreaterThanOrEqual(3);
     expect(historyReads.filter(sql => /SELECT \*|credential_defaults|credit_|credentials/.test(sql))).toEqual([]);
@@ -118,29 +116,30 @@ describe("retained request SQL projection", () => {
     const f = setup();
     // A mailbox belongs to one person, so filtering by it never merges two people's rows.
     f.db.sqlite.exec("UPDATE users SET email = 'same@example.com' WHERE id = 'member'");
-    f.seed("audit-member", { user_id: "member", status: "old-verdict", key_id: null, created_at: "2026-06-23T12:00:00.000Z" });
-    f.seed("audit-other", { upstream_status: 101, key_id: "missing-key" });
+    seedKey(f.db, { id: "member-key", user_id: "member", at });
+    f.seed("audit-member", { user_id: "member", status: "error", key_id: "member-key", created_at: "2026-06-23T12:00:00.000Z" });
+    f.seed("audit-other", { upstream_status: 101 });
     expect((await readRequestHistory(f.env, f.url("&audit_user=same@example.com"))).rows.map(row => row.id)).toEqual(["audit-member"]);
     expect((await readRequestHistory(f.env, f.url("&audit_user=other"))).rows.map(row => row.id)).toEqual(["audit-other"]);
     expect((await readRequestHistory(f.env, f.url("&audit_user=member"))).rows.map(row => row.id)).toEqual(["audit-member"]);
-    expect((await readRequestHistory(f.env, f.url("&audit_result=unknown"))).rows[0]?.status).toBe("unknown");
-    expect((await readRequestHistory(f.env, f.url("&audit_from=2026-06-24&audit_result=unknown"))).rows).toEqual([]);
+    expect((await readRequestHistory(f.env, f.url("&audit_result=error"))).rows.map(row => row.id)).toEqual(["audit-member"]);
+    expect((await readRequestHistory(f.env, f.url("&audit_from=2026-06-24&audit_result=error"))).rows).toEqual([]);
     expect((await readRequestHistory(f.env, f.url("&audit_to=2026-06-22"))).rows).toEqual([]);
     const result = await f.open("/admin?view=requests&record=audit-other");
     expect(new JSDOM(await result.text()).window.document.querySelector('[data-request-detail="audit-other"]')).not.toBeNull();
   });
 
-  it("omits forbidden fields and unsafe historical values without inventing missing measurements", async () => {
-    const f = setup(); f.seed("audit-old", { plan_id: "retired.plan", key_id: null, credential_id: null, upstream_status: null, error_code: "secret-error-contents", request_id: "https://temporary.invalid/token", latency_ms: null, input_tokens: 9, total_tokens: null });
+  it("omits forbidden fields and an unsafe correlation without inventing missing measurements", async () => {
+    const f = setup(); f.seed("audit-old", { credential_id: null, upstream_status: null, status: "error", request_id: "https://temporary.invalid/token", latency_ms: null, input_tokens: 9, total_tokens: null });
     const history = await readRequestHistory(f.env, f.url("&record=audit-old"));
-    expect(history.detail).toMatchObject({ path: null, catalogMethod: null, credentialId: null, tokens: null, inputTokens: 9, latencyMs: null, requestId: null, errorCode: null, unrecognizedError: true });
+    expect(history.detail).toMatchObject({ credentialId: null, tokens: null, inputTokens: 9, latencyMs: null, requestId: null, errorCode: null, reasonKind: "unrecorded" });
     expect(JSON.stringify(history)).not.toMatch(/secret-|temporary.invalid|must-not-render/);
     expect(f.reads.find(sql => /\bFROM request_audit\b/.test(sql))).not.toMatch(/key_hash|upstream_account_id/);
   });
 
   it("validates bounds, duplicate parameters, dates, directions and filter scopes before SQL", () => {
     const f = setup();
-    for (const query of ["&audit_from=2026-02-30", "&audit_from=2026-07-01&audit_to=2026-06-01", "&audit_result=anything", "&record=a&record=b", "&audit_cursor=garbage", "&audit_direction=newer", "&audit_request=cfwd_secret", `&audit_user=${"x".repeat(255)}`]) expect(() => parseRequestHistoryQuery(f.url(query))).toThrow();
+    for (const query of ["&audit_from=2026-02-30", "&audit_from=2026-07-01&audit_to=2026-06-01", "&audit_result=anything", "&audit_result=unknown", "&record=a&record=b", "&audit_cursor=garbage", "&audit_direction=newer", "&audit_request=cfwd_secret", `&audit_user=${"x".repeat(255)}`]) expect(() => parseRequestHistoryQuery(f.url(query))).toThrow();
     expect(() => parseRequestHistoryQuery(new URL("https://admin.example.test/admin?view=usage&record=a"))).toThrow();
     expect(parseRequestHistoryQuery(f.url("&audit_from=2024-02-29"))).toMatchObject({ from: "2024-02-29" });
   });

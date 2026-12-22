@@ -130,8 +130,8 @@ export function MemberTimelinePage({ model, location, now }: { readonly model: M
 
 const RESULT_LABEL = { ok: "成功", error: "失败" } as const;
 
-function RequestState({ status }: { readonly status: "ok" | "error" | "unknown" }) {
-  return status === "ok" ? <StateWord tone="ok" label="成功" /> : status === "error" ? <StateWord tone="bad" label="失败" /> : <StateWord tone="no" label="结果未知" />;
+function RequestState({ status }: { readonly status: "ok" | "error" }) {
+  return status === "ok" ? <StateWord tone="ok" label="成功" /> : <StateWord tone="bad" label="失败" />;
 }
 
 function chargeText(charge: MemberRequestDetail["charge"]): string {
@@ -175,8 +175,8 @@ export function MemberRequestsPage({ model, location, now }: { readonly model: M
           <TableHeader><TableRow><TableHead>时间</TableHead><TableHead>操作</TableHead><TableHead>密钥</TableHead><TableHead>结果</TableHead><TableHead className="numeric">耗时</TableHead></TableRow></TableHeader>
           <TableBody>{model.rows.map(row => <TableRow key={row.id} data-request-record={row.id} aria-selected={detail?.id === row.id ? "true" : undefined}>
             <TableCell><a href={href({ record: row.id })}><time dateTime={row.at}>{formatRecentInstant(row.at, now)}</time></a></TableCell>
-            <TableCell><span className="two-line"><span>{row.operation}</span><span className="caption">{row.service}{row.path ? ` · ${row.method} ${row.path}` : ""}</span></span></TableCell>
-            <TableCell>{row.keyLabel ?? "—"}</TableCell>
+            <TableCell><span className="two-line"><span>{row.operation}</span><span className="caption">{row.service} · {row.method} {row.path}</span></span></TableCell>
+            <TableCell>{row.keyLabel}</TableCell>
             <TableCell><RequestState status={row.status} />{row.status !== "ok" ? <span className="caption member-request-reason">{row.reason}</span> : null}</TableCell>
             <TableCell className="numeric">{row.latencyMs === null ? "—" : `${formatNumber(row.latencyMs)} ms`}</TableCell>
           </TableRow>)}</TableBody>
@@ -194,8 +194,8 @@ export function MemberRequestsPage({ model, location, now }: { readonly model: M
           <dt>结果</dt><dd><RequestState status={detail.status} />{detail.status !== "ok" ? <span className="caption"> · {detail.reason}</span> : null}</dd>
           <dt>是否计次</dt><dd data-request-charge={detail.charge === "unavailable" ? "unknown" : detail.charge ? "counted" : "not-counted"}>{chargeText(detail.charge)}</dd>
           <dt>服务</dt><dd>{detail.service}{detail.via ? ` · 经${detail.via === "personal" ? "个人订阅" : "团队连接"}` : ""}</dd>
-          {detail.path ? <><dt>路径</dt><dd className="technical">{detail.method} {detail.path}</dd></> : null}
-          <dt>密钥</dt><dd>{detail.keyLabel ?? "—"}</dd>
+          <dt>路径</dt><dd className="technical">{detail.method} {detail.path}</dd>
+          <dt>密钥</dt><dd>{detail.keyLabel}</dd>
           {detail.upstreamStatus !== null ? <><dt>上游状态</dt><dd>HTTP {detail.upstreamStatus}</dd></> : null}
           <dt>耗时</dt><dd>{detail.latencyMs === null ? "未记录" : `${formatNumber(detail.latencyMs)} ms`}</dd>
           <dt>令牌</dt><dd>{detail.tokens === null ? "未记录" : `${formatNumber(detail.tokens)}${detail.inputTokens !== null && detail.outputTokens !== null ? `（输入 ${formatNumber(detail.inputTokens)}，输出 ${formatNumber(detail.outputTokens)}）` : ""}`}</dd>

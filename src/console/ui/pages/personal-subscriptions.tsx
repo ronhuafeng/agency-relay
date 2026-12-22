@@ -38,7 +38,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
           {connection.usage.length ? <Table aria-label="此连接经 Relay 记录的用量">
             <TableHeader><TableRow><TableHead>密钥</TableHead><TableHead>已记录请求</TableHead><TableHead>已记录 token</TableHead><TableHead>计量覆盖</TableHead></TableRow></TableHeader>
             <TableBody>{connection.usage.map(row => <TableRow key={row.keyId}>
-              <TableCell><a href={memberHref("keys", row.keyId)}>{row.keyName ?? "已删除的密钥"}</a></TableCell>
+              <TableCell><a href={memberHref("keys", row.keyId)}>{row.keyName}</a></TableCell>
               <TableCell>{formatNumber(row.requests)}</TableCell>
               <TableCell data-usage-tokens={row.totalTokens === null ? "unavailable" : "recorded"}>{row.totalTokens === null ? "未取得" : formatNumber(row.totalTokens)}</TableCell>
               <TableCell>{formatNumber(row.measured)} / {formatNumber(row.requests)}</TableCell>

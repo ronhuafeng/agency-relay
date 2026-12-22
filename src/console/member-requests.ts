@@ -7,7 +7,8 @@
 import { operationById, operationOfPlan } from "../catalog/catalog";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
-import { normalizeOutcome } from "./request-outcome";
+import { outcomeReason } from "./request-outcome";
+import type { ProviderAttemptErrorCode } from "../proxy/provider-attempt";
 import { serviceLabel } from "./client-setup";
 
 const MEMBER_REQUEST_PAGE_SIZE = 25;
@@ -30,11 +31,11 @@ interface MemberRequest {
   requestId: string | null;
   operation: string;
   service: string;
-  method: string | null;
-  path: string | null;
-  keyId: string | null;
-  keyLabel: string | null;
-  status: "ok" | "error" | "unknown";
+  method: string;
+  path: string;
+  keyId: string;
+  keyLabel: string;
+  status: "ok" | "error";
   upstreamStatus: number | null;
   reason: string;
   latencyMs: number | null;
@@ -61,14 +62,14 @@ export interface MemberRequestPage {
 }
 
 interface StoredRequest {
-  id: string; request_id: string | null; plan_id: string; key_id: string | null; key_name: string | null; key_prefix: string | null;
-  status: string; upstream_status: number | null; error_code: string | null; latency_ms: number | null;
+  id: string; request_id: string | null; plan_id: string; key_id: string; key_name: string;
+  status: "ok" | "error"; upstream_status: number | null; error_code: ProviderAttemptErrorCode | null; latency_ms: number | null;
   total_tokens: number | null; input_tokens: number | null; cached_input_tokens: number | null; output_tokens: number | null;
   reasoning_tokens: number | null; created_at: string; connection_kind: string | null;
 }
 
 // The owner predicate is bound first in every statement below.
-const SELECTION = `SELECT a.id, a.request_id, a.plan_id, a.key_id, k.name AS key_name, k.key_prefix, a.status, a.upstream_status,
+const SELECTION = `SELECT a.id, a.request_id, a.plan_id, a.key_id, k.name AS key_name, a.status, a.upstream_status,
     a.error_code, a.latency_ms, a.total_tokens, a.input_tokens, a.cached_input_tokens, a.output_tokens, a.reasoning_tokens,
     a.created_at, c.kind AS connection_kind
   FROM request_audit a
@@ -77,16 +78,14 @@ const SELECTION = `SELECT a.id, a.request_id, a.plan_id, a.key_id, k.name AS key
   WHERE a.user_id = ? AND a.is_probe = 0`;
 
 function project(row: StoredRequest): MemberRequest {
-  const plan = plans.get(row.plan_id);
-  const operation = operationOfPlan(row.plan_id);
-  const outcome = normalizeOutcome(row);
+  const plan = plans.get(row.plan_id)!;
   const surface = row.plan_id.slice(0, row.plan_id.indexOf("."));
   return {
     id: row.id, at: row.created_at, requestId: row.request_id,
-    operation: operation?.name ?? "历史操作（当前目录没有）", service: serviceLabel(surface),
-    method: plan?.method ?? null, path: plan?.path ?? null,
-    keyId: row.key_id, keyLabel: row.key_id ? row.key_name ?? "已删除的密钥" : null,
-    status: outcome.status, upstreamStatus: outcome.upstreamStatus, reason: outcome.reason.text,
+    operation: operationOfPlan(row.plan_id)!.name, service: serviceLabel(surface),
+    method: plan.method, path: plan.path,
+    keyId: row.key_id, keyLabel: row.key_name,
+    status: row.status, upstreamStatus: row.upstream_status, reason: outcomeReason(row).text,
     latencyMs: nonNegativeIntegerOrNull(row.latency_ms), tokens: nonNegativeIntegerOrNull(row.total_tokens),
     via: row.connection_kind === "personal" ? "personal" : row.connection_kind ? "team" : null
   };
@@ -122,7 +121,7 @@ export async function readMemberRequests(env: Pick<Env, "DB">, ownerId: string, 
       ...project(selected), inputTokens: nonNegativeIntegerOrNull(selected.input_tokens), cachedTokens: nonNegativeIntegerOrNull(selected.cached_input_tokens),
       outputTokens: nonNegativeIntegerOrNull(selected.output_tokens), reasoningTokens: nonNegativeIntegerOrNull(selected.reasoning_tokens), charge
     } : null,
-    keys: keys.results.map(key => ({ id: key.id, label: key.name ? `${key.name} · ${key.key_prefix}` : key.key_prefix })),
+    keys: keys.results.map(key => ({ id: key.id, label: `${key.name} · ${key.key_prefix}` })),
     operation: query.op ? operationById(query.op)?.name ?? query.op : null
   };
 }

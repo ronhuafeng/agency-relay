@@ -2,7 +2,7 @@ import { probeOutcomeAt } from "../verification/attempt";
 import { connectionTestWord } from "./connections-data";
 import type { Subject } from "../auth/changes";
 import type { TimelineEntry } from "../timeline/timeline";
-import { describeActor, describeChange, serviceName, type SubjectLabels } from "../timeline/describe";
+import { describeActor, describeChange, serviceName, subjectLabel, type SubjectLabels } from "../timeline/describe";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 import { serviceLabel } from "./client-setup";
 import { denialReason } from "./denial-reasons";
@@ -70,7 +70,7 @@ function timelineRow(entry: TimelineEntry, context: TimelineRowContext): Timelin
 
 function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<TimelineRow, "when" | "sortAt" | "action"> & { sortAt?: string } {
   const { labels } = context;
-  const label = (subject: Subject, fallback: string) => labels.get(`${subject[0]}:${subject[1]}`) ?? fallback;
+  const label = (subject: Subject) => subjectLabel(labels, subject)!;
   switch (entry.kind) {
     case "change": {
       const system = entry.actor.kind === "system";
@@ -93,18 +93,18 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
     }
     case "probe": {
       const origin = entry.operation === "L1";
-      const target = origin ? UPSTREAMS[entry.upstream as UpstreamId]?.label ?? "上游来源" : label(["credential", entry.connection], "一条连接");
+      const target = origin ? UPSTREAMS[entry.upstream as UpstreamId]?.label ?? "上游来源" : label(["credential", entry.connection]);
       const outcome = probeOutcomeAt(entry, context.now);
       const status = connectionTestWord({ outcome: outcome === "reached" ? "success" : outcome, current: true });
       return {
         key: entry.id, at: entry.at, time: hm(entry.at), icon: "probe", kind: "probe",
         title: `${target}${origin ? "出口测试" : target.endsWith("连接") ? "测试" : "连接测试"}${status.label === "通过" ? "通过" : outcome === "running" ? "测试中" : "未通过"}`,
-        caption: `${label(["user", entry.actor], "已删除的账号")} · 经${entry.egress === "proxy" ? "代理" : "直连"}出口`,
+        caption: `${label(["user", entry.actor])} · 经${entry.egress === "proxy" ? "代理" : "直连"}出口`,
         status, link: null, merged: false, entryId: entry.id
       };
     }
     case "denials": {
-      const where = entry.credentialId && !context.member ? label(["credential", entry.credentialId], "已删除的连接") : null;
+      const where = entry.credentialId && !context.member ? label(["credential", entry.credentialId]) : null;
       const who = context.member ? [] : [`${formatNumber(entry.users)} 个账号`, `${formatNumber(entry.keys)} 把密钥`];
       return {
         key: `denials:${entry.day}:${entry.reason}:${entry.credentialId}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "revoke", kind: "denials",

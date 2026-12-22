@@ -33,7 +33,7 @@ export function TimelinePage({ timeline }: { readonly timeline: TimelinePageMode
       <div className="timeline-filters span-12">
         {timeline.subject ? <div className="timeline-subject">
           <span className="caption">{subjectKindLabel(timeline.subject[0])}</span>
-          <p><strong>{timeline.subjectLabel ?? "已删除的对象"}</strong><a className="text-link" href={href({ subject: null })} data-dashboard-link="">查看全部对象</a></p>
+          <p><strong>{timeline.subjectLabel ?? "没有这个对象"}</strong><a className="text-link" href={href({ subject: null })} data-dashboard-link="">查看全部对象</a></p>
         </div> : null}
         <nav className="chip-group" aria-label="类型">
           <a href={href({ kind_filter: null })} data-dashboard-link="" aria-current={timeline.kind === null ? "true" : undefined}>全部</a>

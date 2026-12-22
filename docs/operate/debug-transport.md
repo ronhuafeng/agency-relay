@@ -201,11 +201,13 @@ record. Pagination orders by recorded time and internal ID.
 This is a read-only projection of existing `request_audit` rows. Its explicit SQL
 allowlist reads internal audit/request/user/key/credential IDs, the stored plan
 and canonical path, outcome/error/HTTP status, recorded total duration, token
-counts, provider cost ticks and timestamp. Current user email and key name are
-left-joined labels, visibly marked as current; deleted objects retain the stored
-IDs. Method is not stored: the separately labeled current plan-catalog method is
-not historical evidence. Unknown or unsafe identifiers, noncanonical paths and
-unrecognized error text are not exposed. Provider response/resource IDs,
+counts, provider cost ticks and timestamp. The current account and key names are
+joined labels, visibly marked as current; accounts and keys are never deleted, so
+every record has both. Method is not stored: the current plan-catalog method is
+shown beside the plan. Every retained record names a plan the catalog serves, an
+`ok` or `error` outcome and, when it failed inside Relay, a code a Provider
+Attempt writes. A caller-supplied correlation ID that is not a safe identifier is
+not exposed. Provider response/resource IDs,
 session/thread values, raw traffic, token/key hashes and live authority are not
 selected. No export or additional collection is introduced.
 

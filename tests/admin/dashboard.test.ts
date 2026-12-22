@@ -106,6 +106,9 @@ class DashboardTestDatabase {
     for (const row of rows) {
       const userId = row.user_id ?? "usr_dashboard";
       this.ensureUser(userId);
+      // Every request is recorded under the key that authenticated it.
+      const keyId = row.key_id ?? `key_${userId}`;
+      if (this.sqlite.prepare("SELECT 1 FROM api_keys WHERE id = ?").get(keyId) === undefined) seedKey(this, { id: keyId, user_id: userId, at: SEEDED });
       this.auditSequence += 1;
       statement.run(
         `audit_${this.auditSequence}`,
@@ -115,7 +118,7 @@ class DashboardTestDatabase {
         row.status,
         row.upstream,
         row.at,
-        row.key_id ?? null
+        keyId
       );
     }
   }
@@ -844,13 +847,13 @@ describe("Dashboard", () => {
     const { env, db } = dashboardFixture();
     db.seedAudits(
       ...Array.from({ length: 9 }, (_, index) => ({
-        plan: "plan_codex",
+        plan: "codex.models",
         status: "ok" as const,
         upstream: 200,
         at: `2026-07-28T${String(index + 2).padStart(2, "0")}:00:00.000Z`
       })),
       {
-        plan: "plan_codex",
+        plan: "codex.models",
         status: "error",
         upstream: 500,
         at: "2026-07-27T10:00:00.000Z"

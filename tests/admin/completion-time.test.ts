@@ -154,7 +154,7 @@ describe("request completion-time interval", () => {
   it("does not query for another page, a non-Responses plan, or a filter the interval cannot honor", async () => {
     const f = setup();
     f.seed("one");
-    const pages = ["/admin?view=inbox", "/admin?view=usage", "/admin?view=catalog", "/admin?view=requests", "/admin?view=requests&audit_plan=codex.models", "/admin?view=requests&audit_plan=codex.responses&audit_result=error", "/admin?view=requests&audit_plan=codex.responses&audit_result=unknown", "/admin?view=requests&audit_plan=codex.responses&audit_request=request-shared"];
+    const pages = ["/admin?view=inbox", "/admin?view=usage", "/admin?view=catalog", "/admin?view=requests", "/admin?view=requests&audit_plan=codex.models", "/admin?view=requests&audit_plan=codex.responses&audit_result=error", "/admin?view=requests&audit_plan=codex.responses&audit_request=request-shared"];
     const states: Array<string | null> = [];
     for (const path of pages) {
       const response = await f.open(path);
@@ -163,7 +163,7 @@ describe("request completion-time interval", () => {
       states.push(document.querySelector("[data-completion-state]")?.getAttribute("data-completion-state") ?? null);
       if (!path.includes("view=requests")) expect(document.querySelector("[data-request-record], [data-completion-chart]")).toBeNull();
     }
-    expect(states).toEqual([null, null, null, "needs-plan", "needs-plan", null, "not-applicable", "not-applicable"]);
+    expect(states).toEqual([null, null, null, "needs-plan", "needs-plan", null, "not-applicable"]);
     expect(chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_result=error")).text()).querySelector("[data-completion-chart]")).toBeNull();
     expect(chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_request=request-shared")).text()).querySelector("[data-completion-reason]")?.getAttribute("data-completion-reason")).toBe("request");
     expect(f.reads.some(sql => sql.includes("completion_bucket"))).toBe(false);

@@ -1,7 +1,7 @@
 import type { Subject, SubjectType } from "../auth/changes";
 import { statedRetentionDays } from "../usage/queries";
 import { readTimeline, type TimelineEntry, type TimelineKind, type TimelineViewer, type Timeline } from "../timeline/timeline";
-import { describeActor, describeChange, labelSubjects, readSubjects, type SubjectLabels, type SubjectLinks } from "../timeline/describe";
+import { describeActor, describeChange, labelSubjects, readSubjects, subjectLabel, type SubjectLabels, type SubjectLinks } from "../timeline/describe";
 import type { TimelineWindow } from "./admin-location";
 import { timelineDays, type TimelineDay } from "./timeline-rows";
 import { formatOperatorInstant } from "./format";
@@ -94,7 +94,7 @@ export const subjectKindLabel = (type: SubjectType) => SUBJECT_KIND[type];
 function selection(entries: readonly TimelineEntry[], id: string, labels: SubjectLabels, links: SubjectLinks): TimelineSelection | null {
   const entry = entries.find(candidate => (candidate.kind === "change" || candidate.kind === "probe") && candidate.id === id);
   if (!entry) return null;
-  const object = (subject: Subject) => ({ type: subject[0], label: labels.get(`${subject[0]}:${subject[1]}`) ?? "已删除的对象", href: links.get(`${subject[0]}:${subject[1]}`) ?? null });
+  const object = (subject: Subject) => ({ type: subject[0], label: subjectLabel(labels, subject) ?? subjectKindLabel(subject[0]), href: links.get(`${subject[0]}:${subject[1]}`) ?? null });
   if (entry.kind === "change") {
     const title = describeChange(entry, labels);
     return {
@@ -107,7 +107,7 @@ function selection(entries: readonly TimelineEntry[], id: string, labels: Subjec
   if (entry.kind !== "probe") return null;
   return {
     id: entry.id, at: entry.at, title: entry.operation === "L1" ? "出口测试" : "连接测试", kind: "probe",
-    facts: [["时间", formatOperatorInstant(entry.at, "second")], ["发起", labels.get(`user:${entry.actor}`) ?? "已删除的账号"],
+    facts: [["时间", formatOperatorInstant(entry.at, "second")], ["发起", subjectLabel(labels, ["user", entry.actor])!],
       ["出口", entry.egress === "proxy" ? "代理" : "直连"], ["结果", entry.outcome], ...(entry.status === null ? [] : [["上游状态", String(entry.status)] as [string, string]]), ["记录 ID", entry.id]],
     objects: entry.operation === "L1" ? [] : [object(["credential", entry.connection])]
   };
