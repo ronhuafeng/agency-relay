@@ -111,9 +111,12 @@ function sentence(change: ChangeEntry, labels: SubjectLabels): string {
     case "credential.reauth_required": return `${credential()}转为需要重新连接`;
     case "credential.refresh_failed": return `${credential()}自动刷新失败`;
     case "credential.refresh_recovered": return `${credential()}自动刷新恢复`;
+    case "credential.chatgpt_create": case "credential.grok_create": return `添加上游连接 ${credential()}`;
+    case "credential.chatgpt_oauth_start": case "credential.grok_oauth_start": return `开始连接 ${credential()}`;
+    case "credential.chatgpt_refresh": case "credential.grok_refresh": return `刷新连接 ${credential()}`;
     case "credential.chatgpt_oauth_complete": case "credential.grok_oauth_complete": return `${credential()}完成授权`;
     case "credential.chatgpt_import": case "credential.grok_import": return `导入 ${credential()}`;
-    case "credential.chatgpt_pause": case "credential.pause": case "credential.admission.pause": return `${credential()}暂停接收请求`;
+    case "credential.chatgpt_pause": return `${credential()}暂停接收请求`;
     case "credential.chatgpt_resume": return `${credential()}恢复接收请求`;
     case "credential.chatgpt_daily_usage": return `更新 ${credential()} 的每日用量设置`;
     case "credential.retire": return `${credential()}开始退役`;

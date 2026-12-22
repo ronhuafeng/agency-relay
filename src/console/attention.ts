@@ -1,6 +1,7 @@
 import { projectStoredState } from "./auth-management";
 import type { CapabilitySource, CredentialStatus } from "../auth/credential-policy";
 import { readServiceAvailability } from "../auth/credential-defaults";
+import { KEY_EXPIRY_HORIZON_DAYS } from "../auth/key-state";
 import { egressProxyReady } from "../egress/fetch";
 import { effectiveEgress, policySnapshot } from "../egress/settings";
 import { PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
@@ -61,7 +62,7 @@ export interface Attention { items: AttentionItem[]; checked: AttentionChecked }
 export type AttentionViewer = { role: "admin" } | { role: "member"; userIds: readonly string[] };
 
 const DAY_MS = 86_400_000;
-const EXPIRY_HORIZON_MS = 14 * DAY_MS;
+const EXPIRY_HORIZON_MS = KEY_EXPIRY_HORIZON_DAYS * DAY_MS;
 const RECENT_USE_MS = 7 * DAY_MS;
 /** Today's denials that an administrator acts on for an account, and for a key. */
 const ACCOUNT_REASONS = ["surface_credit_exhausted", "surface_disabled", "user_inactive"] as const;
@@ -70,7 +71,7 @@ const KEY_REASONS = ["api_key_expired", "invalid_api_key"] as const;
 const CAUSES: Partial<Record<AttentionCondition, readonly string[]>> = {
   reauth_required: ["credential.reauth_required"],
   refresh_failing: ["credential.refresh_failed"],
-  paused: ["credential.admission.pause", "credential.pause", "credential.chatgpt_pause"],
+  paused: ["credential.chatgpt_pause"],
   retiring: ["credential.retire"]
 };
 
