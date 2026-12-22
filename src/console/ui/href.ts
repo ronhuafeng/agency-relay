@@ -1,6 +1,6 @@
 import type { RuntimeSection } from "../runtime-location";
 import type { ConsoleSection } from "../sections";
-import { adminLocationSearch, ADMIN_FIELDS, isRangedView, type AdminField, type AdminQuery, type DashboardViewField, type DashboardViewKey } from "../admin-location";
+import { adminLocationSearch, ADMIN_FIELDS, isRangedView, type AdminField, type AdminQuery, type DashboardViewField, type DashboardViewKey, type PageSection } from "../admin-location";
 import { memberLocationHref } from "../member-href";
 import { serviceDocumentId } from "../return-target";
 
@@ -41,9 +41,14 @@ export function credentialDashboardUrl(currentUrl: string, credential: string): 
   return inventoryUrl(currentUrl, { credential, task: null, ...(selected !== credential ? { page: null } : {}) });
 }
 
-/** One credential's detail in the credential workspace. */
-export function credentialHref(source: string, credentialId: string, anchor: ConsoleSection | "" = ""): string {
-  return adminHref("credentials", {credential: `${source}:${credentialId}`}, anchor);
+/** One connection's page on one of its tabs; the default tab (impact) is not written. */
+export function credentialHref(source: string, credentialId: string, section: PageSection<"credentials"> = "impact"): string {
+  return adminHref("credentials", {credential: `${source}:${credentialId}`, section: section === "impact" ? null : section});
+}
+
+/** One account's page on one of its tabs; the default tab (credits) is not written. */
+export function accountHref(person: string, section: PageSection<"people"> = "credits"): string {
+  return adminHref("people", {person, section: section === "credits" ? null : section});
 }
 
 /** A page as navigation opens it: a ranged page keeps the current range, default 7d. */

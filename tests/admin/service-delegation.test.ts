@@ -167,11 +167,11 @@ it("requires exact browser origin and allows disabled-service inspection and del
 
 it("admin transfer explicitly warns about unchanged bearers, shows safe affected keys and supports separate revocation",async()=>{
   const f=await fixture();try{
-    await f.create();const page=await f.call(`/admin?view=people&person=${f.service.id}`,{person:f.admin.id,html:true});expect(page.status).toBe(200);
+    await f.create();const page=await f.call(`/admin?view=people&person=${f.service.id}&section=access`,{person:f.admin.id,html:true});expect(page.status).toBe(200);
     const doc=new JSDOM(await page.text()).window.document;const form=doc.querySelector(`form[action$="/${f.service.id}/owner"]`)!;
     expect(form.getAttribute("data-confirmation-details")).toContain("仍可调用 API");expect(form.querySelector('input[name=expected_revision]')?.getAttribute('value')).toBe("1");
     expect(doc.querySelector('a[href="'+f.prefix+'?view=keys"]')).not.toBeNull();expect(doc.querySelector(`#service-owner-keys-${f.service.id}`)?.textContent).toContain("Build");
-    const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",return:`/admin?view=people&person=${f.service.id}`},html:true});expect(transfer.status).toBe(200);
+    const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",return:`/admin?view=people&person=${f.service.id}&section=access`},html:true});expect(transfer.status).toBe(200);
     const result=await transfer.text();expect(result.includes(`<code>${f.service.id}</code>`)).toBe(true);expect(result.includes('data-mutation-flash="service_owner_changed"')).toBe(true);
     const transferDoc = new JSDOM(result).window.document;
     const rotate = transferDoc.querySelector<HTMLAnchorElement>('[data-mutation-flash="service_owner_changed"] a')!;
@@ -230,8 +230,10 @@ it("rejects an omitted owner field instead of removing a disabled human's assign
     const response = await f.call(`/admin/ui/services/${f.service.id}/owner`, {person:f.admin.id, method:"POST", html:true,
       body:{expected_revision:"1", confirm:"1"}});
     expect(response.status).toBe(400);
+    // The page answers on the tab that holds the manager, with the change still to be made.
     const doc=new JSDOM(await response.text()).window.document;
-    expect(doc.querySelector('form[data-dashboard-draft="service-name"] input[name="display_name"]')?.getAttribute('value')).toBe('Nightly automation');
+    expect(doc.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute('data-page-tab')).toBe('access');
+    expect(doc.querySelector(`form[action$="/${f.service.id}/owner"]`)).not.toBeNull();
     expect(f.db.sqlite.prepare("SELECT owner_user_id,revision FROM service_account_owners WHERE service_user_id=?").get(f.service.id)).toEqual({owner_user_id:f.owner.id,revision:1});
     expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action='service.owner.change'").get()).toEqual(audits);
   } finally {f.db.close();}
@@ -240,7 +242,7 @@ it("rejects an omitted owner field instead of removing a disabled human's assign
 it("human offboarding shows assigned service key impact and warns that copied service bearers survive", async () => {
   const f = await fixture(); try {
     const key = await f.create();
-    const response = await f.call(`/admin?view=people&person=${f.owner.id}`, {person:f.admin.id,html:true});
+    const response = await f.call(`/admin?view=people&person=${f.owner.id}&section=access`, {person:f.admin.id,html:true});
     expect(response.status).toBe(200); const doc = new JSDOM(await response.text()).window.document;
     const form = doc.querySelector(`form[action='/admin/ui/users/${f.owner.id}/status']`)!;
     expect(form.getAttribute('data-next-status')).toBe('disabled');
@@ -296,7 +298,7 @@ for(const failure of ['services','keys'] as const) it(`human detail preserves ${
   try {
     await f.create();
     const read=f.db.failReads(failure==='services'?/WHERE assignment\.owner_user_id/:/^SELECT id, name, key_prefix, status, expires_at FROM api_keys/);
-    const response=await f.call(`/admin?view=people&person=${f.owner.id}`,{person:f.admin.id,html:true});expect(response.status).toBe(200);
+    const response=await f.call(`/admin?view=people&person=${f.owner.id}&section=access`,{person:f.admin.id,html:true});expect(response.status).toBe(200);
     const doc=new JSDOM(await response.text()).window.document;
     const impact=doc.querySelector('[data-assigned-service-impact]')!;
     expect(impact.querySelector('[data-service-impact-state="unknown"]')).not.toBeNull();

@@ -78,7 +78,7 @@ test('member creation opens on demand and cancel preserves its safe draft', asyn
 // Wrong: the draft is dropped with a "form options changed" notice although nothing changed,
 // or the service switch shows off while the form still submits that service.
 test('a staged new-key draft returns with the switch showing what the form submits', async ({page, worker}) => {
-  await page.goto('/admin?view=people&person=member&task=give-access');
+  await page.goto('/admin?view=people&person=member&section=keys&task=give-access');
   const form = page.locator('form[data-dashboard-draft=access]');
   const submitted = () => form.evaluate(node=>new FormData(node as HTMLFormElement).getAll('clients'));
   await form.getByRole('switch', {name:'新密钥包含 Codex',exact:true}).click();
@@ -94,7 +94,7 @@ test('a staged new-key draft returns with the switch showing what the form submi
   await expect(page).not.toHaveURL(/task=/);
   await expect(form).toHaveCount(0);
   await page.goBack();
-  await page.waitForURL(/person=member&task=give-access/);
+  await page.waitForURL(/person=member&section=keys&task=give-access/);
 
   await expect(form.getByRole('textbox', {name:'密钥名称',exact:true})).toHaveValue('Reviewed workstation');
   await expect(form.getByRole('switch', {name:'新密钥包含 Codex',exact:true})).toBeChecked();
@@ -106,7 +106,7 @@ test('a staged new-key draft returns with the switch showing what the form submi
 });
 
 test('administrator service switches stage only the reviewed new-key grants', async ({page, worker}) => {
-  await page.goto('/admin?view=people&person=member&task=give-access');
+  await page.goto('/admin?view=people&person=member&section=keys&task=give-access');
   const form = page.locator('form[data-dashboard-draft=access]');
   const codex = form.getByRole('switch', {name:'新密钥包含 Codex',exact:true});
   const grok = form.getByRole('switch', {name:'新密钥包含 Grok',exact:true});

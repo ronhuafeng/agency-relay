@@ -60,7 +60,7 @@ test('changed ledger data waits while a chart control is focused', async ({page,
   await page.clock.install({time: new Date(NOW)});
   worker.seedUsageTrends();
   await page.goto('/admin?view=usage&range=7d');
-  const metric = page.getByRole('searchbox');
+  const metric = page.getByRole('combobox', {name: '图表指标', exact: true});
   await metric.focus();
   const revision = await page.locator('main').getAttribute('data-console-revision');
   worker.recordObservedRequest();

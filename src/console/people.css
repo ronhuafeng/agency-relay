@@ -46,6 +46,8 @@
 .people-object .board-form:not(.sheet-pad) { padding:0; }
 .people-object .sheet-pad .board-form { border-top:1px solid var(--color-line-soft); padding-top:var(--space-content); }
 .people-object .sheet-foot .text-link .ui-icon { width:16px; height:16px; }
+/* The account's 权限 tab: its xAI connection permissions beside its tool eligibility or manager. */
+.account-access { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-page); align-items:start; }
 .service-keys { margin:0; padding:0; list-style:none; display:grid; gap:var(--space-tight); }
 .person-identity-actions { display:flex; flex-wrap:wrap; gap:var(--space-related); }
 .people-object .value-rows>li { min-height:64px; }
@@ -87,10 +89,7 @@
   .people-table :is(th,td):first-child,.person-credit-table :is(th,td):first-child { padding-left:var(--space-content); }
   .people-table :is(th,td):last-child,.person-credit-table :is(th,td):last-child { padding-right:var(--space-content); }
   .credit-editor-row>td { padding-inline:var(--space-content); }
-  /* The account's state, actions and impact come before its timeline, which closes the page. */
-  .people-object>.people-main { display:contents; }
-  .people-object>.people-main>* { grid-column:1/-1; }
-  .people-object>.people-main>.object-timeline { order:1; }
+  .account-access { grid-template-columns:minmax(0,1fr); gap:var(--space-content); }
   .key-bindings>li { grid-template-columns:minmax(0,1fr); }
   .key-binding-form { flex-wrap:wrap; }
 }

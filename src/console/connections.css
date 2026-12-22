@@ -1,6 +1,6 @@
 /* 上游连接: the connection list with each service's new-key default, and one connection's page
-   (state and actions, usage, impact and facts beside its timeline). Shared geometry comes from
-   object-pages.css; this file owns only what these two pages add. */
+   (state, facts and actions above its tabs: impact, usage and limits, connection facts, timeline).
+   Shared geometry comes from object-pages.css; this file owns only what these two pages add. */
 
 .connections .two-line { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-micro); min-width:0; }
 .connections .two-line>* { min-width:0; overflow-wrap:anywhere; }
@@ -39,13 +39,11 @@
 .connection-note:last-child { border-radius:0 0 var(--rounded-container) var(--rounded-container); }
 .object-head>.connection-note { border:0; border-radius:var(--rounded-control); }
 
-/* One connection. */
-.connection-page>.object-crumb { margin-bottom:var(--space-related); }
-/* The side column (impact, facts) comes first in reading order and sits to the right of the timeline. */
+/* One connection. On its impact tab the summary comes first in reading order and sits to the
+   right of the keys bound to the connection. */
 .connection-page .page-grid { grid-auto-flow:row dense; }
 .connection-page .page-grid>.connection-side { grid-column:9/span 4; }
 .connection-page .page-grid>.connection-main { grid-column:1/span 8; }
-.connection-page .page-grid>.span-12>.sheet { min-width:0; }
 
 .connection-identity { display:flex; flex-direction:column; gap:var(--space-tight); min-width:0; }
 .connection-identity:not(:has(>:not([hidden]))) { display:none; }

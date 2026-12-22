@@ -5,12 +5,11 @@ import { CAPABILITY_SOURCES, type CapabilitySource } from "../auth/credential-po
 export const SECTION = {
   content: "content",
   // People
-  peopleList: "people-list", personDetail: "person-detail", personStatus: "person-status", identity: "identity",
-  assignedServices: "assigned-services", credits: "credits", xaiAccess: "xai-access", keys: "keys", keyDetail: "key-detail",
+  peopleList: "people-list", personDetail: "person-detail", personStatus: "person-status", keyDetail: "key-detail",
   addPerson: "add-person", addService: "add-service", giveAccess: "give-access",
   // Credentials
   credentialsList: "credentials-list", credentialDetail: "credential-detail", issuanceDefaults: "issuance-defaults",
-  connectionManagement: "connection-management", dailyUsage: "daily-usage", credentialKeys: "credential-keys", upstreamUsage: "upstream-usage",
+  connectionManagement: "connection-management", credentialKeys: "credential-keys",
   // Client configuration
   syncConfiguration: "sync-configuration",
   // Requests and usage

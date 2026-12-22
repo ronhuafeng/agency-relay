@@ -61,12 +61,19 @@ for (const scenario of [
     worker.seedUsageTrends();
     const path = scenario.identity === "member" ? "/admin?area=me&view=usage&range=7d" : "/admin?view=usage&range=7d";
     await page.goto(path);
+    // The organization report holds its chart and its details on two tabs; the member's report is one page.
+    const tab = async (name: '按服务' | '用量明细') => {
+      if (scenario.identity !== 'admin') return;
+      await page.getByRole('navigation', {name: '用量报告', exact: true}).getByRole('link', {name, exact: true}).click();
+      await expect(page.getByRole('navigation', {name: '用量报告', exact: true}).getByRole('link', {name, exact: true})).toHaveAttribute('aria-current', 'page');
+    };
     if (scenario.identity === 'member') {
       await expect(page.locator('[data-member-quota]')).toBeVisible();
     }
     await expect(page.locator('#usage-trends')).toBeVisible();
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText('OpenAI Standard');
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText(COST_LABELS.api_equivalent);
+    await tab('用量明细');
     await expect(page.locator('[data-usage-plan="codex.responses"]').filter({hasText: 'gpt-5.5'})).toContainText('$0.0007');
     // Personal rows name no account: every row is the member's own.
     const usageDetail = page.getByRole('button', {name: scenario.identity === 'member' ? '查看用量详情：Codex · gpt-5.5' : '查看用量详情：Codex · gpt-5.5 · member@example.test · Synthetic Codex', exact: true});
@@ -81,6 +88,7 @@ for (const scenario of [
     await expectNoPageOverflow(page);
     // The organization groups usage per service and connection: Codex, Grok and xAI through the two seeded connections.
     await expect(page.getByRole('table', {name: scenario.identity === 'member' ? '按服务和模型的用量' : '按账号和服务的用量'})).toHaveCount(scenario.identity === 'member' ? 1 : 3);
+    await tab('按服务');
     const metric = page.getByRole('combobox', {name: '图表指标', exact: true});
     await expect(metric).toHaveValue(scenario.identity === 'member' ? 'count' : 'tokens');
     await metric.selectOption('count');
@@ -118,21 +126,25 @@ for (const scenario of [
     await testInfo.attach('safe usage range', {path: image, contentType: 'image/png'});
 
     // The same server filter changes the complete chart, original details and export.
+    await tab('用量明细');
     await page.evaluate(() => { document.documentElement.dataset.navigationProbe = 'unfiltered-usage'; });
     await page.getByRole('searchbox').fill('gpt-5.5');
     await page.getByRole('button', {name: '搜索', exact: true}).click();
-    await expect(page.locator('[data-trend-plan]')).toHaveCount(1);
     await expect(page.locator('html')).not.toHaveAttribute('data-navigation-probe');
     await expect(page.locator('[data-usage-plan]')).toHaveCount(1);
+    await tab('按服务');
+    await expect(page.locator('[data-trend-plan]')).toHaveCount(1);
     await expect(page.locator('[data-trend-plan="codex.responses"] [data-metric="requests"] dd')).toHaveText('2');
+    await tab('用量明细');
     const exportLink = page.getByRole('link', {name: '导出数据', exact: true});
     // A committed query keeps the export reachable after the search control is left.
     // Focusing that control hides it; the value alone must not.
-    await page.locator('#usage-details').focus();
+    const away = page.locator(scenario.identity === 'admin' ? 'main#content' : '#usage-details');
+    await away.focus();
     await expect(exportLink).toBeVisible();
     await page.getByRole('searchbox').focus();
     await expect(exportLink).toBeHidden();
-    await page.locator('#usage-details').focus();
+    await away.focus();
     await expect(exportLink).toBeVisible();
     await exportLink.click({ trial: true });
     const exportHref = await exportLink.getAttribute('href');
@@ -147,12 +159,16 @@ for (const scenario of [
     expect(mediaRows).toHaveLength(0);
     await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '30 天', exact: true}).click();
     await expect(page.getByRole('searchbox')).toHaveValue('gpt-5.5');
+    await tab('按服务');
     await expect(page.locator('[data-trend-plan="codex.responses"] [data-metric="requests"] dd')).toHaveText('2');
+    await tab('用量明细');
     await page.getByRole('link', {name: '清除', exact: true}).click();
     await expect(page.getByRole('searchbox')).toHaveValue('');
     await expect(page).toHaveURL(url => !new URL(url).searchParams.has('q'));
     await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '7 天', exact: true}).click();
 
+    // The report's period line names the range on either tab.
+    const rangeDates = page.locator('.usage-dates').first();
     const sevenDays = page.getByRole('navigation', {name:'UTC 时间范围'}).getByRole('link', {name:'7 天',exact:true});
     await sevenDays.scrollIntoViewIfNeeded();
     await expect(sevenDays).toBeInViewport();
@@ -180,16 +196,16 @@ for (const scenario of [
       await page.waitForURL(/range=7d/, {waitUntil:'load'});
       await expect.poll(() => firstRequest.failure()).not.toBeNull();
     } finally { stale.release(); }
-    await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-06-18 至 2026-06-24 UTC');
+    await expect(rangeDates).toContainText('2026-06-18 至 2026-06-24 UTC');
     expect((await page.locator('main').textContent())?.includes('older-observation')).toBe(false);
 
     await page.getByRole('navigation', {name: 'UTC 时间范围'}).getByRole('link', {name: '30 天', exact: true}).click();
     await page.waitForURL(/range=30d/, {waitUntil:'load'});
-    await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-05-26 至 2026-06-24 UTC');
+    await expect(rangeDates).toContainText('2026-05-26 至 2026-06-24 UTC');
     expect((await page.locator('main').textContent())?.includes('older-observation')).toBe(true);
     await page.goBack({waitUntil:'load'});
     await reopenRestoredConsolePage(page, sevenDayUrl);
-    await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-06-18 至 2026-06-24 UTC');
+    await expect(rangeDates).toContainText('2026-06-18 至 2026-06-24 UTC');
     worker.failRead('usage');
     const failed = page.waitForResponse(response => response.request().isNavigationRequest()
       && new URL(response.url()).searchParams.get('range') === '30d');
@@ -202,7 +218,7 @@ for (const scenario of [
     expect(worker.readFailures('usage')).toBeGreaterThan(0);
     worker.restoreRead('usage');
     await unavailable.getByRole('link', {name:scenario.identity === 'member' ? '再试一次' : '重试',exact:true}).click();
-    await expect(page.locator('[data-usage-range-label]')).toHaveAttribute('data-usage-range-label', '2026-05-26 至 2026-06-24 UTC');
+    await expect(rangeDates).toContainText('2026-05-26 至 2026-06-24 UTC');
     expect(worker.requests.every(request => request.method === 'GET')).toBe(true);
   });
 });
@@ -274,16 +290,17 @@ for (const identity of ["admin", "member"] as const) test.describe(`Compare ${id
   test.use({identity, viewport: {width: 390, height: 740}});
   test("keeps the period available and returns to the detail task with the selected grouping", async ({page,worker}) => {
     worker.seedUsageTrends(identity === "admin" ? await worker.seedDelegatedService() : "member");
-    await page.goto(identity === "admin" ? "/admin?view=usage&range=7d" : "/admin?area=me&view=usage&range=7d");
-    await expect(page.getByRole("combobox", {name:"图表指标"})).toBeEnabled();
-    const details = page.locator("#usage-details");
+    // The organization's details are its report's 用量明细 tab; the member's follow the chart.
+    await page.goto(identity === "admin" ? "/admin?view=usage&range=7d&section=details" : "/admin?area=me&view=usage&range=7d");
+    if (identity === "member") await expect(page.getByRole("combobox", {name:"图表指标"})).toBeEnabled();
+    const details = page.locator(identity === "admin" ? ".usage-details" : "#usage-details");
     await details.evaluate(element=>element.scrollIntoView());
     const groups = page.getByRole("navigation",{name:"用量明细分组"});
     if (identity === "admin") {
       await groups.getByRole("link", {name:"按使用者"}).click();
       await expect(page.locator("details>summary").filter({hasText:"Nightly build"})).toBeVisible();
-      // Grouping is a native document load to #usage-details. WebKit may re-apply that
-      // fragment until the load ends, so scroll away only after the reader has arrived.
+      // Grouping is a native document load of the same tab; scroll away only after the
+      // reader has arrived.
       await page.waitForLoadState("load");
       await expect(details.getByRole("heading",{name:"用量明细"})).toBeInViewport();
     } else await expect(groups).toHaveCount(0);
@@ -294,7 +311,7 @@ for (const identity of ["admin", "member"] as const) test.describe(`Compare ${id
       await page.evaluate(()=>window.scrollTo(0,0));
       await expect(range).toBeInViewport({ratio:1});
       await range.getByRole("link", {name:"30 天",exact:true}).click();
-      await expect(page).toHaveURL(url => url.searchParams.get("range") === "30d" && url.searchParams.get("group") === "user");
+      await expect(page).toHaveURL(url => url.searchParams.get("range") === "30d" && url.searchParams.get("group") === "user" && url.searchParams.get("section") === "details");
       await expect(groups.getByRole("link", {name:"按使用者"})).toHaveAttribute("aria-current","true");
       await expect(page.locator("[data-usage-plan]").filter({hasText:"older-observation"})).toBeVisible();
       return;

@@ -203,14 +203,14 @@ test('pending admin write, Back and stop waiting never replay the committed oper
   await ready(page);
   // An in-document task step gives Back a same-document entry to try while the write is pending.
   await page.locator('[data-person-detail="other"]').getByRole('link', { name: '创建密钥', exact: true }).click();
-  await expect(page).toHaveURL(/person=other&task=give-access/);
+  await expect(page).toHaveURL(/person=other&section=keys&task=give-access/);
   const held = worker.hold({ method: 'POST', path: '/admin/ui/users/other/status' });
   await page.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole('alertdialog').getByRole('button', { name: '停用账号', exact: true }).click({ clickCount: 2 });
   await held.entered;
   expect(worker.status('other')).toBe('disabled');
   await page.goBack();
-  await expect(page).toHaveURL(/person=other&task=give-access/);
+  await expect(page).toHaveURL(/person=other&section=keys&task=give-access/);
   await page.getByRole('button', { name: '停止等待' }).click();
   await expect(page.locator('[data-dashboard-notice]')).toContainText('操作结果尚未确认');
   await expect(page.locator('form[data-action="user-status"] button[type=submit]')).toBeDisabled();
@@ -402,7 +402,7 @@ test.describe('native HTML without JavaScript', () => {
 test.describe('native administrator issuance recovery',()=>{
   test.use({script:false,viewport:{width:390,height:900}});
   test('creation returns to the issued key without replay or secret recovery',async({page,worker})=>{
-    await page.goto('/admin?view=people&person=member&task=give-access');
+    await page.goto('/admin?view=people&person=member&section=keys&task=give-access');
     const form=page.locator('form[action="/admin/ui/keys"]');
     await form.getByRole('checkbox',{name:'Codex',exact:true}).check();
     await form.getByRole('combobox',{name:'Codex 上游连接',exact:true}).selectOption('fixture-codex');
@@ -457,7 +457,7 @@ test.describe('native administrator issuance recovery',()=>{
     })).toBe(true);
     const writes=worker.requests.filter(r=>r.method!=='GET').length;
     await page.locator('[data-one-time-key]').getByRole('link',{name:'member@example.test',exact:true}).click();
-    await expect.poll(()=>{const url=new URL(page.url());return url.pathname==='/admin' && url.searchParams.get('view') === 'people' && url.searchParams.get('person')==='member' && url.hash==='#keys';}).toBe(true);
+    await expect.poll(()=>{const url=new URL(page.url());return url.pathname==='/admin' && url.searchParams.get('view') === 'people' && url.searchParams.get('person')==='member' && url.searchParams.get('section')==='keys';}).toBe(true);
     await expect.poll(()=>page.locator(`[data-key-id="${issued.id}"]`).isVisible()).toBe(true);
     expect(await page.locator('[data-one-time-key]').count()).toBe(0);
     expect(worker.requests.filter(r=>r.method!=='GET').length).toBe(writes);

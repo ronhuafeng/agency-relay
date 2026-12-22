@@ -2,7 +2,7 @@ import { personLabel } from "./format";
 import type { UsageTrendsModel } from "./ui/usage-trends";
 
 import type { ConsoleRead } from "./read-recovery";
-import { type AdminLocation, type DashboardRange, type DashboardViewKey, type RangedDashboardView } from "./admin-location";
+import { type AdminLocation, type DashboardRange, type DashboardViewKey, type PageSection, type RangedDashboardView } from "./admin-location";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
 import { findRequestRecords, readRequestHistory, type RequestHistoryModel } from "./request-history";
 import { readRequestFilterChoices, readRequestSummary, type RequestFilterChoices, type RequestSummary } from "./request-summary";
@@ -77,7 +77,7 @@ export type DashboardMutationFlash =
   | { kind: "credential_default"; surface_grant: string; credential_id: string }
   | { kind: "credential_migrated"; capability_source: CapabilitySource; credential_id: string; bindings: number; defaults: number }
   | { kind: "credential_disconnected" | "credential_cleanup"; capability_source: CapabilitySource; credential_id: string; token_cleanup: "cleared" | "failed" }
-  | { kind: "credential_task_error"; capability_source?: CapabilitySource; credential_id?: string; surface_grant?: string; section?: "daily-usage"; message: string; error_code?: string }
+  | { kind: "credential_task_error"; capability_source?: CapabilitySource; credential_id?: string; surface_grant?: string; section?: "usage"; message: string; error_code?: string }
   | { kind: "credential_binding"; key_id: string; user_id: string; surface_grant: string };
 
 export interface ConsoleInput {
@@ -128,6 +128,7 @@ interface ConsoleTimelineModel extends ConsolePageModelBase {
 
 interface ConsoleUsageModel extends ConsolePageModelBase {
   view: "usage";
+  section: PageSection<"usage">;
   range: DashboardRange;
   search: string;
   searchUrl: string;
@@ -144,7 +145,10 @@ export interface ConsoleCredentialsModel extends ConsolePageModelBase {
   view: "credentials";
   credentials: Array<{ key: string; id: string; capability_source: CapabilitySource; label: string; defaultEligible: boolean; projection: AuthManagementProjection }>;
   selectedCredentialKey: string | null;
+  /** The selected connection's tab. */
+  section: PageSection<"credentials">;
   snapshot: CodexAccountSnapshot | null;
+  /** The keys bound to the selected connection; read on its impact tab only. */
   linkedKeys: Awaited<ReturnType<typeof dashboardCredentialKeys>> | null;
   issuanceDefaults: Array<{ surface_grant: string; credential_id: string | null }> | null;
   retirement: RetirementPreview | null;
@@ -251,7 +255,7 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
     case "runtime": {
       const installation = query.installation ?? null;
       const [runtime, tool, tools] = await Promise.all([
-        readRuntimeAdmin(input.env,input.identity,installation,query.section??null,query.q??"",Number(query.page??"1"),input.now),
+        readRuntimeAdmin(input.env,input.identity,installation,query.section as PageSection<"runtime">|undefined??null,query.q??"",Number(query.page??"1"),input.now),
         installation ? readToolObject(input.env, installation, input.now) : null,
         installation ? null : readToolList(input.env, input.now)
       ]);
@@ -260,15 +264,20 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
     }
     case "usage": {
     const usageQuery = { ...base.range.query, limit: LEDGER_QUERY_LIMIT };
+    const section: PageSection<"usage"> = query.section as PageSection<"usage"> | undefined ?? "services";
+    // Coverage, totals and the per-service chart read the daily series; the ledger rows only for 用量明细.
+    const details = section === "details";
+    const none = {rows: []};
     const [account, usage, mediaUsage, daily, baseline] = await Promise.all([
       requestedPerson ? readPerson(input.env, requestedPerson) : null,
-      queryUsageSummary(input.env, usageQuery),
-      queryMediaUsageSummary(input.env, usageQuery),
+      details ? queryUsageSummary(input.env, usageQuery) : none,
+      details ? queryMediaUsageSummary(input.env, usageQuery) : none,
       queryUsageDaily(input.env, usageQuery), queryUsageCoverage(input.env,usageQuery).catch(()=>null)
     ]);
     model = {
       ...base,
       view,
+      section,
       searchUrl: base.canonicalUrl,
       search: usageQuery.q ?? "",
       personMissing: requestedPerson !== null && account === null,
@@ -294,14 +303,16 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
     // These reads depend only on the selected connection, so its detail waits for the slowest one, not their sum.
     const selectedRow = selected ? rows.find(row => row.id === selected.id) : undefined;
     const listing = requestedCredential === null && !task;
+    const section: PageSection<"credentials"> = query.section as PageSection<"credentials"> | undefined ?? "impact";
+    // The head's facts read on every tab; the bound keys and the timeline only on the tab that shows them.
     const [linkedKeys, issuanceDefaults, retirement, snapshot, connections, connection] = await Promise.all([
-      selected ? dashboardCredentialKeys(input.env, selected.capability_source, selected.id, Number(query.page ?? 1)) : null,
+      selected && section === "impact" ? dashboardCredentialKeys(input.env, selected.capability_source, selected.id, Number(query.page ?? 1)) : null,
       listing ? readIssuanceDefaults(input.env) : null,
       selected ? readRetirement(input.env, selected.capability_source, selected.id) : null,
       selected?.capability_source === "chatgpt" && selected.projection.admissionState !== "paused" && input.mutationFlash?.kind !== "credential_admission" ? input.loadCodexAccount(selected.id) : null,
       // The list stays usable from the connection rows alone when its facts cannot be read.
       listing ? loadConnectionList(input.env, rows, input.now).catch(error => { trace?.degraded("connection-list", error); return null; }) : null,
-      selectedRow ? loadConnectionDetail(input.env, selectedRow, input.identity.userId, input.now) : null
+      selectedRow ? loadConnectionDetail(input.env, selectedRow, input.identity.userId, input.now, section === "timeline") : null
     ]);
     const allowance = snapshot?.usage.status === "available" ? readCodexLongAllowance(snapshot.usage.data, input.now) : null;
     const dailyUsage = selectedChatGpt ? {
@@ -312,6 +323,7 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
       view,
       credentials,
       selectedCredentialKey: requestedCredential,
+      section,
       linkedKeys,
       snapshot,
       dailyUsage,

@@ -221,7 +221,7 @@ const softFailAccount: CodexAccountSnapshot = {
 describe("Dashboard", () => {
   it.each([
     "view=people&tab=defaults", "view=credentials&task=add-credential", "view=people&task=add-person",
-    "view=people&person=Alex&task=give-access", "view=people&person=Alex&key=key-Alex",
+    "view=people&person=Alex&section=keys&task=give-access", "view=people&person=Alex&key=key-Alex",
     "view=people&person=Sam", "view=people&person=Alex&task=configure-client&key=key-Alex"
   ])("keeps editable drafts out of browser form-state persistence (%s)", async query => {
     const {env, db} = dashboardFixture();
@@ -272,16 +272,20 @@ describe("Dashboard", () => {
     const { env, db } = dashboardFixture();
     seedUser(db, { id: "Alex", email:"alex@example.com", at: SEEDED });
     seedKey(db, { id: "key-alex", user_id: "Alex", key_prefix: "preview_alex", bindings: grantBindings(db, ["surface:codex"]), expires_at, created_at: "2026-07-01T00:00:00.000Z" });
-    for (const view of ["people"]) {
+    const read = async (section: string) => {
       const response = await consoleResponse({
-        env, url: new URL(`https://admin.example.test/admin?view=${view}${view === "people" ? "&person=Alex" : ""}`),
+        env, url: new URL(`https://admin.example.test/admin?view=people&person=Alex${section}`),
         identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
         now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-expiry",
         loadCodexAccount: async () => softFailAccount
       });
       expect(response.status).toBe(200);
-      const html = await response.text();
-      const keyRow = html.match(/<(?:tr|li)[^>]*data-(?:setup-)?key-id="key-alex"[\s\S]*?<\/(?:tr|li)>/)?.[0];
+      return response.text();
+    };
+    // The keys tab states each key's expiry; the default tab, each service's access through them.
+    const [keys, html] = [await read("&section=keys"), await read("")];
+    for (const view of ["people"]) {
+      const keyRow = keys.match(/<(?:tr|li)[^>]*data-(?:setup-)?key-id="key-alex"[\s\S]*?<\/(?:tr|li)>/)?.[0];
       expect(keyRow).toBeDefined();
       if (expired) {
         expect(keyRow).toContain('data-key-state="expired"');
@@ -352,12 +356,12 @@ describe("Dashboard", () => {
       loadCodexAccount: async () => softFailAccount
     })).text();
     const setup = await render(`https://admin.example.test/admin?view=people&person=${encodeURIComponent(person)}&task=configure-client&key=expired-target`);
-    expect(setup).toContain(`href="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;task=give-access#give-access"`);
-    const selected = await render(`https://admin.example.test/admin?view=people&person=${encodeURIComponent(person)}&task=give-access`);
+    expect(setup).toContain(`href="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;section=keys&amp;task=give-access#give-access"`);
+    const selected = await render(`https://admin.example.test/admin?view=people&person=${encodeURIComponent(person)}&section=keys&task=give-access`);
     expect(selected).toContain(`<input type="hidden" name="user_id" value="${person.replaceAll("&", "&amp;")}"/>`);
-    expect(selected).toContain(`data-dashboard-url="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;task=give-access"`);
-    expect(new JSDOM(selected).window.document.querySelector("a[data-discard-draft]")?.getAttribute("href")).toBe(`/admin?view=people&person=${encodeURIComponent(person)}#keys`);
-    const missing = await render("https://admin.example.test/admin?view=people&person=missing&task=give-access");
+    expect(selected).toContain(`data-dashboard-url="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;section=keys&amp;task=give-access"`);
+    expect(new JSDOM(selected).window.document.querySelector("a[data-discard-draft]")?.getAttribute("href")).toBe(`/admin?view=people&person=${encodeURIComponent(person)}&section=keys`);
+    const missing = await render("https://admin.example.test/admin?view=people&person=missing&section=keys&task=give-access");
     expect(missing).toContain('data-person-missing=""');
     expect(missing).not.toContain('name="user_id"');
     expect(missing).not.toContain('data-action="credit-set"');
@@ -382,10 +386,11 @@ describe("Dashboard", () => {
     const selected = await render("&person=Alex");
     const detail = new JSDOM(selected).window.document.querySelector('[data-person-detail="Alex"]')?.outerHTML ?? "";
     expect(detail).toContain('data-access-client="codex" data-access-state="granted"');
-    expect(detail).toContain('person=Alex&amp;task=give-access');
+    expect(detail).toContain('person=Alex&amp;section=keys&amp;task=give-access');
     expect(detail).not.toContain('action="/admin/ui/keys"');
-    expect(detail).toContain('data-key-id="key-Alex"');
-    expect(detail).toContain('key=key-Alex');
+    const keys = new JSDOM(await render("&person=Alex&section=keys")).window.document.querySelector('[data-person-detail="Alex"]')?.outerHTML ?? "";
+    expect(keys).toContain('data-key-id="key-Alex"');
+    expect(keys).toContain('key=key-Alex');
     const keyDetail = await render("&person=Alex&key=key-Alex");
     expect(keyDetail).toContain('action="/admin/ui/keys/key-Alex/revoke"');
     expect(keyDetail).toContain('action="/admin/ui/keys/key-Alex/credential-bindings/codex"');
@@ -394,15 +399,16 @@ describe("Dashboard", () => {
     const creditDoc = new JSDOM(detail).window.document;
     expect([...creditDoc.querySelectorAll('form[data-action="credit-set"] select[name=mode]')].map(select => [...select.querySelectorAll("option")].map(option => option.getAttribute("value")))).toEqual(Array(3).fill(["limited", "unlimited", "disabled"]));
     expect(detail).not.toContain('Morgan');
-    const task = await render("&person=Alex&task=give-access");
+    const task = await render("&person=Alex&section=keys&task=give-access");
     expect(task).toContain('<title>创建密钥 · Agency Relay 控制台</title>');
-    expect(task).toContain('data-dashboard-url="/admin?view=people&amp;person=Alex&amp;task=give-access"');
+    expect(task).toContain('data-dashboard-url="/admin?view=people&amp;person=Alex&amp;section=keys&amp;task=give-access"');
     expect(task).toContain('name="user_id" value="Alex"');
     expect(task).toContain('data-dashboard-draft="access" data-draft-scope="Alex"');
     expect(new JSDOM(task).window.document.querySelector("a[aria-label=\"收起创建密钥\"]")?.getAttribute("href")).toContain("person=Alex");
     expect(new JSDOM(task).window.document.querySelector("a[data-discard-draft]")?.textContent).toBe("取消");
+    // The task opens on the keys tab, beside the keys it adds to, under the account's head.
     expect(new JSDOM(task).window.document.querySelector('[data-key-id="key-Alex"]')).not.toBeNull();
-    expect(new JSDOM(task).window.document.querySelector('[data-action="credit-set"]')).not.toBeNull();
+    expect(new JSDOM(task).window.document.querySelector('[data-action="credit-set"]')).toBeNull();
     expect(new JSDOM(task).window.document.querySelector('[data-action="user-status"]')).not.toBeNull();
     const adding = await render("&task=add-person");
     expect(adding).toContain('action="/admin/ui/users"');
@@ -665,7 +671,7 @@ describe("Dashboard", () => {
 
     const response = await consoleResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=usage&range=7d"),
+      url: new URL("https://admin.example.test/admin?view=usage&range=7d&section=details"),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_v3_usage",
@@ -754,7 +760,7 @@ describe("Dashboard", () => {
     seedUser(db, { id: "Alex", at: SEEDED });
     const response = await consoleResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=people&person=Alex&task=give-access"),
+      url: new URL("https://admin.example.test/admin?view=people&person=Alex&section=keys&task=give-access"),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-08-02T00:00:00.000Z"),
       requestId: "req_access_capabilities",
@@ -821,7 +827,7 @@ describe("Dashboard", () => {
 
     const response = await consoleResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=people&person=usr_a"),
+      url: new URL("https://admin.example.test/admin?view=people&person=usr_a&section=keys"),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_keys_table",
@@ -966,16 +972,21 @@ describe("Dashboard", () => {
       }
     );
 
-    const response = await consoleResponse({
-      env,
-      url: new URL("https://admin.example.test/admin?view=usage&range=7d&model=gpt-5.1-codex"),
-      identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-      now: new Date("2026-07-28T12:00:00.000Z"),
-      requestId: "req_model_filter",
-      loadCodexAccount: async () => softFailAccount
-    });
-    expect(response.status).toBe(200);
-    const html = await response.text();
+    const read = async (section: string) => {
+      const response = await consoleResponse({
+        env,
+        url: new URL(`https://admin.example.test/admin?view=usage&range=7d${section}&model=gpt-5.1-codex`),
+        identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
+        now: new Date("2026-07-28T12:00:00.000Z"),
+        requestId: "req_model_filter",
+        loadCodexAccount: async () => softFailAccount
+      });
+      expect(response.status).toBe(200);
+      return response.text();
+    };
+    // The records are on the 用量明细 tab; the per-service chart on the default tab. Both honour the filter.
+    const html = await read("&section=details");
+    const chart = new JSDOM(await read("")).window.document;
     const doc = new JSDOM(html).window.document;
     const records = doc.querySelectorAll(".usage-record");
     expect(records).toHaveLength(1);
@@ -983,7 +994,7 @@ describe("Dashboard", () => {
     expect(html).not.toContain("gpt-5.2-codex");
     expect(records[0]?.querySelector('.usage-record-count')?.textContent).toContain('2');
     expect(records[0]?.querySelector('.usage-record-measurement')?.textContent).toContain('40');
-    const facts = [...doc.querySelectorAll('[data-trend-plan="codex.responses"] .usage-metrics > div')];
+    const facts = [...chart.querySelectorAll('[data-trend-plan="codex.responses"] .usage-metrics > div')];
     const totals = Object.fromEntries(facts.map(fact => [fact.querySelector("dt")?.textContent, fact.querySelector("dd")?.textContent]));
     expect(totals["请求"]).toBe("2");
     expect(totals["令牌"]).toMatch(/^40(?:\s|$)/);
@@ -996,7 +1007,7 @@ describe("Dashboard", () => {
     const load = vi.fn(async () => softFailAccount);
     const response = await consoleResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=credentials&credential=chatgpt%3Aauth_dashboard"),
+      url: new URL("https://admin.example.test/admin?view=credentials&credential=chatgpt%3Aauth_dashboard&section=usage"),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_soft",

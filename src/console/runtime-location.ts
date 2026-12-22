@@ -1,6 +1,7 @@
+import type { PageSection } from "./admin-location";
 import { memberLocationHref } from "./member-href";
 
-export type RuntimeSection = "settings" | "members" | "tools" | "timeline";
+export type RuntimeSection = PageSection<"runtime">;
 export type RuntimeMemberSection = "configuration" | "clients" | "diagnostics";
 
 export function runtimeMemberHref(id?: string, section: RuntimeMemberSection = "configuration", consent?: string): string {
@@ -19,10 +20,6 @@ export function runtimeInstallationCommand(pathname: string): string | null {
 
 export function isRuntimeMemberSection(value: string): value is RuntimeMemberSection {
   return value === "configuration" || value === "clients" || value === "diagnostics";
-}
-
-export function isRuntimeSection(value: string): value is RuntimeSection {
-  return value === "settings" || value === "members" || value === "tools" || value === "timeline";
 }
 
 /** The one personal Runtime write: a member revokes one of their client authorizations.

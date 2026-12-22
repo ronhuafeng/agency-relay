@@ -3,10 +3,10 @@
 .tool-list table { min-width:44rem; }
 .tool-list td { vertical-align:top; }
 .tool-list code { overflow-wrap:anywhere; }
-/* Crumb to head 8px, head to tabs 24px, tabs to their panel 16px: the tabs belong to the panel. */
+/* Crumb to head 8px, head to the page tabs 24px; the tabs keep their panel 16px below them. */
 .tool-object { display:flex; flex-direction:column; gap:var(--space-content); min-width:0; overflow-wrap:anywhere; }
 .tool-object>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-content)); }
-.tool-object>.tool-tabs { margin-top:var(--space-related); }
+.tool-object>.page-tabs { margin-top:var(--space-related); }
 .tool-head-note { margin:0; border-radius:var(--rounded-control); }
 .tool-facts { display:grid; grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)); gap:var(--space-compact) var(--space-page); margin:0; padding-block-start:var(--space-content); border-top:1px solid var(--color-line-soft); }
 .tool-facts>div { display:flex; flex-direction:column; gap:var(--space-micro); min-width:0; }
@@ -17,10 +17,8 @@
 :is(.tool-facts,.tool-list) a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 .tool-facts dd>[data-runtime-copy] { width:var(--control-target); height:var(--control-target); margin-block:calc(var(--space-related) * -1); }
 .tool-facts dd>[role=status]:empty { display:none; }
-.tool-tabs { overflow-x:auto; border-bottom:1px solid var(--color-border); }
-.tool-tab-count { margin-inline-start:var(--space-micro); color:var(--color-muted-foreground); font:var(--typography-caption); font-variant-numeric:tabular-nums; }
 @container console-main (max-width:900px) {
-  .tool-object>.tool-tabs { margin-top:0; }
+  .tool-object>.page-tabs { margin-top:0; }
   .tool-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @container console-main (max-width:520px) {

@@ -98,7 +98,7 @@ for (const identity of ['member', 'admin'] as const) {
     test.use({identity});
     test('expired session retains exact target through Agency Relay login and mocked IdP callback', async ({page, worker}) => {
       worker.expireSessions(); worker.loginAs(identity);
-      const target = identity === 'member' ? '/admin?area=me&view=keys&key=member-key#content' : '/admin?view=people&person=other#credits';
+      const target = identity === 'member' ? '/admin?area=me&view=keys&key=member-key#content' : '/admin?view=people&person=other&section=keys#person-detail';
       await page.goto(target);
       await expect.poll(() => page.evaluate(() => location.pathname === '/login')).toBe(true);
       await page.getByRole('button', {name: '使用飞书继续'}).click({noWaitAfter: true});

@@ -55,11 +55,11 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     await inspect(page,info,'long-person','admin');
     await expect(page.locator('.object-crumb').getByRole('link',{name:'成员与服务',exact:true})).toHaveAttribute('href','/admin?view=people');
     await page.goBack();await expect(page).toHaveURL(/q=long.person/);await expect(page.locator('tr[data-user-id="layout-long"]')).toBeVisible();
-    await page.goto('/admin?view=people&person=member#keys');
-    expect(await page.locator('section#keys').evaluate(root=>[...root.querySelectorAll('a[data-slot="button"]')].filter(link=>link.checkVisibility()).every(link=>{
+    await page.goto('/admin?view=people&person=member&section=keys');
+    expect(await page.locator('[data-advanced-keys]').evaluate(root=>[...root.querySelectorAll('a[data-slot="button"]')].filter(link=>link.checkVisibility()).every(link=>{
       const rect=link.getBoundingClientRect();return rect.left>=-1&&rect.right<=innerWidth+1&&rect.width>=44&&rect.height>=44;
     }))).toBe(true);
-    await page.locator('#keys [data-key-id="member-key"] a').click();
+    await page.locator('[data-advanced-keys] [data-key-id="member-key"] a').click();
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
     await page.locator('.object-crumb a[href*="person=member"]').click();await expect(page).toHaveURL(/person=member/);await expect(page).not.toHaveURL(/key=/);
     await authenticate(context,worker,'member');
@@ -87,7 +87,7 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
 test.describe('native narrow policy and key controls',()=>{
   test.use({script:false,viewport:{width:320,height:900},colorScheme:'dark'});
   test('native policy form keeps the exact person and acknowledgement',async({page,worker},info)=>{
-    await page.goto('/admin?view=people&person=member#credits');
+    await page.goto('/admin?view=people&person=member');
     await page.locator('[data-credit-user=member][data-credit-surface=codex]').getByRole('button',{name:'调整 Codex 额度',exact:true}).click();
     const policy=page.locator('#credit-policy-member-codex-editor');
     await policy.getByRole('spinbutton').fill('37');

@@ -71,7 +71,7 @@ describe("credential linked access", () => {
       }
     };
     f.load.mockResolvedValueOnce(snapshot);
-    const current = new JSDOM((await f.render("&credential=chatgpt%3Acollision")).html).window.document;
+    const current = new JSDOM((await f.render("&credential=chatgpt%3Acollision&section=usage")).html).window.document;
     const remaining = current.querySelector('[data-subscription-remaining="available"]');
     expect(remaining?.querySelector("strong")?.textContent).toBe("54.75%");
     expect(remaining?.querySelector("time")?.dateTime).toBe("2026-09-17T20:00:00.000Z");
@@ -83,13 +83,13 @@ describe("credential linked access", () => {
       VALUES ('collision','2026-09-12',?,604800,7000,7000,'2026-09-12T09:00:00Z')`).run(weeklyWindow.resetsAt);
     weeklyWindow.usedPercent = 75;
     f.load.mockResolvedValueOnce(snapshot);
-    const updated = new JSDOM((await f.render("&credential=chatgpt%3Acollision")).html).window.document;
+    const updated = new JSDOM((await f.render("&credential=chatgpt%3Acollision&section=usage")).html).window.document;
     expect(updated.querySelector('[data-daily-usage-plan="fits"] strong')?.textContent).toBe("25%");
     expect(updated.querySelector('[data-subscription-remaining] strong')?.textContent).toBe("25%");
 
     weeklyWindow.resetsAt = Date.parse("2026-09-12T11:59:00.000Z") / 1000;
     f.load.mockResolvedValueOnce(snapshot);
-    const expired = new JSDOM((await f.render("&credential=chatgpt%3Acollision")).html).window.document;
+    const expired = new JSDOM((await f.render("&credential=chatgpt%3Acollision&section=usage")).html).window.document;
     expect(expired.querySelector('[data-subscription-remaining="unavailable"]')).not.toBeNull();
     expect(expired.querySelector('[data-subscription-remaining] strong')).toBeNull();
   });
@@ -262,7 +262,8 @@ describe("exact credential tasks", () => {
     expect(new JSDOM(html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials");
     if (source === "chatgpt") {
       expect(f.load.mock.calls).toEqual([["collision"]]);
-      const dossier = new JSDOM(pane).window.document.querySelector('[data-chatgpt-dossier]')!;
+      // The provider's limits are on the connection's 用量与限制 tab.
+      const dossier = new JSDOM(detail((await f.render(`&credential=chatgpt%3Acollision&section=usage`)).html)).window.document.querySelector('[data-chatgpt-dossier]')!;
       expect(dossier.getAttribute('data-upstream-read')).toBe('unavailable');
       expect(dossier.querySelector('[data-slot="badge"]')).not.toBeNull();
     } else expect(f.load).not.toHaveBeenCalled();

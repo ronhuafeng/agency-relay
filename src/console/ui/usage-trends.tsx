@@ -122,6 +122,15 @@ function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"
     rows: rows.map(row => ({day: row.day, current: row.day === range.to, count: row.started_jobs, failure: row.failed_jobs, values: [number(row.started_jobs), `${number(row.completed_jobs)} / ${number(row.failed_jobs)} / ${number(row.expired_jobs)}`, measurement(row.outputs, row.output_measurements, opportunities(row)), ...(video ? [measurement(row.video_seconds, row.duration_measurements, opportunities(row), false, " 秒")] : [])]}))
   };
 }
+/** What every tab of the organization report shares: how completely the range was measured, and its totals. */
+export function UsageOverview({model}: {model: UsageTrendsModel}) {
+  const {daily} = model;
+  return <>
+    <CoverageNotice model={model}/>
+    {daily.responses.length || daily.media.length ? <RangeTotals daily={daily} className="sheet usage-totals"/> : null}
+  </>;
+}
+
 export function UsageTrends({model, visibleSummary = false, sheets = false}: {model: UsageTrendsModel; visibleSummary?: boolean; sheets?: boolean}) {
   const {daily, range} = model;
   const filtered = Boolean(model.search || model.filterLabel);
@@ -140,19 +149,15 @@ export function UsageTrends({model, visibleSummary = false, sheets = false}: {mo
           series: distinctSeries.map(({summary: _summary, ...chart}) => chart)}}/>;
   const empty = <Empty role="status" data-trend-empty={filtered ? "filter" : "none"}><EmptyHeader><EmptyTitle>{filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader></Empty>;
   const attributes = {id: SECTION.usageTrends, tabIndex: -1, "data-usage-range-label": `${range.from} 至 ${range.to} UTC`, "data-usage-search": model.search ?? ""};
-  // The organization report lays the same facts out as sheets: one totals row, then the
-  // per-service chart beside the report's definitions.
-  if (sheets) return <>
-    <CoverageNotice model={model}/>
-    {distinctSeries.length ? <RangeTotals daily={daily} className="sheet span-12 usage-totals"/> : null}
-    <section {...attributes} className="sheet span-8 usage-trends" aria-labelledby="usage-services-title">
+  // The organization report lays the same facts out as sheets: the per-service chart, beside the
+  // report's definitions on its 按服务 tab; coverage and totals stand above the tabs (UsageOverview).
+  if (sheets) return <section {...attributes} className="sheet span-8 usage-trends" aria-labelledby="usage-services-title">
       <div className="sheet-head"><h2 id="usage-services-title">按服务</h2><span className="caption">{range.from === range.to ? range.from : `${range.from} 至 ${range.to}`} UTC</span></div>
       {distinctSeries.length ? <>
         <div className="sheet-pad usage-plot">{chart}</div>
         {distinctSeries.length>1 && <ServiceBreakdown series={[...distinctSeries].sort((a,b)=>b.summary.count-a.summary.count)}/>}
       </> : <div className="sheet-pad">{empty}</div>}
-    </section>
-  </>;
+    </section>;
   return <section {...attributes} className="usage-trends view-stack" aria-label="按日用量趋势">
     <h2 className="sr-only">{model.scopeLabel}</h2>{model.filterLabel && !visibleSummary ? <p className="usage-filter-context">{model.filterLabel}</p> : null}
     {visibleSummary && <CoverageNotice model={model}/>}

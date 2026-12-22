@@ -107,7 +107,7 @@ test.describe('delegated service management', () => {
       await oldConfirmation.locator(`[data-key-detail="${keyId}"]`).getByRole('button', {name:'撤销密钥', exact:true}).click();
       await expect(oldConfirmation.getByRole('alertdialog')).toContainText(id);
       await authenticate(admin, worker, 'admin'); const manager = await admin.newPage();
-      await manager.goto(`/admin?view=people&person=${id}`);
+      await manager.goto(`/admin?view=people&person=${id}&section=access`);
       const form = manager.locator(`form[action="/admin/ui/services/${id}/owner"]`);
       await form.getByRole('combobox', {name: '新的管理人'}).selectOption('user:other');
       await form.getByRole('button', {name: '更新管理人', exact: true}).click();
@@ -139,8 +139,8 @@ test.describe('delegated service management', () => {
       expect(worker.keyMetadata(id)[0]?.name).toBe('Automation key');
       expect(worker.keyMetadata(id)[0]?.status).toBe('active');expect(worker.countKeys(id)).toBe(1);
       expect(worker.requests.filter(request=>request.method==='POST'&&request.path===`${prefix}/keys/${keyId}/rename`)).toHaveLength(1);
-      await manager.goto(`/admin?view=people&person=${id}`);
-      await expect(manager.locator(`#keys [data-key-id="${keyId}"]`)).toBeVisible();
+      await manager.goto(`/admin?view=people&person=${id}&section=keys`);
+      await expect(manager.locator(`[data-advanced-keys] [data-key-id="${keyId}"]`)).toBeVisible();
       await authenticate(admin,worker,'other');
       await manager.goto(prefix + '?view=keys&key=' + keyId);
       await openKeyEditor(manager,'replace');
@@ -227,7 +227,7 @@ test.describe('service owner review regressions', () => {
     await page.locator('[data-action="user-status"]').locator('button[type=submit]').click();
     await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click();
     await expect(page.locator('[data-mutation-flash="user_status"]')).toBeVisible();
-    await page.goto(`/admin?view=people&person=${id}`);
+    await page.goto(`/admin?view=people&person=${id}&section=access`);
     const form=page.locator(`form[action="/admin/ui/services/${id}/owner"]`);
     const result=await form.evaluate(async node=>{
       const form=node as HTMLFormElement; const fields=new FormData(form);
@@ -258,7 +258,7 @@ test.describe('service owner review regressions', () => {
     const id=await worker.seedDelegatedService();const prefix=`/me/service-accounts/${id}`;
     await page.goto(prefix+'?view=keys');await createKey(page);await leaveSecret(page);
     const keyId=String(worker.keyMetadata(id)[0]!.id);
-    await page.goto('/admin?view=people&person=member');
+    await page.goto('/admin?view=people&person=member&section=access');
     const impact=page.locator('[data-assigned-service-impact]');
     await expect(impact).toContainText('Nightly build');await expect(impact).toContainText('Automation key');
     await expectNoPageOverflow(page);
@@ -275,6 +275,8 @@ test.describe('service owner review regressions', () => {
     await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click();
     await expect(page.locator('[data-mutation-flash="user_status"]')).toBeVisible();
     expect(worker.status('member')).toBe('disabled');expect(worker.status(id)).toBe('active');expect(worker.serviceOwner(id)?.owner_user_id).toBe('member');expect(worker.keyMetadata(id)[0]?.status).toBe('active');
+    // A change of account status opens the account's default tab; its managed services stay on 权限.
+    await page.locator('[data-page-tab="access"]').click();
     await impact.getByRole('link',{name:'单独撤销或更换',exact:true}).click();
     await expect(page).toHaveURL(prefix+'?view=keys&key='+keyId);
     await page.locator(`[data-key-detail="${keyId}"]`).getByRole('button',{name:'撤销密钥',exact:true}).click();
@@ -291,7 +293,7 @@ test.describe('native owner removal',()=>{
     await page.goto('/admin?view=people&person=member');
     const status=page.locator('[data-action="user-status"]');await openNativeConfirmation(status);await status.getByRole('checkbox').check();await status.locator('button[type=submit]').click();
     await expect(page.locator('[data-mutation-flash="user_status"]')).toBeVisible();
-    await page.goto(`/admin?view=people&person=${id}`);
+    await page.goto(`/admin?view=people&person=${id}&section=access`);
     const form=page.locator(`form[action="/admin/ui/services/${id}/owner"]`);
     expect(await form.evaluate(node=>(node as HTMLFormElement).checkValidity())).toBe(false);
     await openNativeConfirmation(form);

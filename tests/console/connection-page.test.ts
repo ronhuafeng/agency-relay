@@ -127,10 +127,10 @@ describe("上游连接 list", () => {
 });
 
 describe("one connection", () => {
-  it("shows its state, actions, impact and timeline", async () => {
+  it("shows its state and actions above tabs for impact, usage, facts and timeline", async () => {
     const { render } = await setup();
-    const document = await render("&credential=chatgpt%3Ateam");
-    const page = document.querySelector('[data-credential-detail="chatgpt:team"]')!;
+    const tab = async (section: string) => (await render(`&credential=chatgpt%3Ateam${section ? `&section=${section}` : ""}`)).querySelector('[data-credential-detail="chatgpt:team"]')!;
+    const page = await tab("");
     expect(page.querySelector("#connection-title")?.textContent).toBe("Team Codex");
 
     // 1 状态
@@ -141,18 +141,32 @@ describe("one connection", () => {
     // The viewer holds an active key bound to it, so the test is offered.
     expect(page.querySelector("button[data-connection-test]")?.getAttribute("data-connection")).toBe("team");
 
-    // 2 动作: every task posts to its existing endpoint.
-    const actions = [...page.querySelectorAll("form[data-action]")].map(form => [form.getAttribute("data-action"), form.getAttribute("action")]);
-    expect(actions).toEqual(expect.arrayContaining([
+    // Each tab is an address; the default one, impact, is not written in it.
+    expect([...page.querySelectorAll<HTMLElement>("[data-page-tab]")].map(link => [link.dataset.pageTab, link.getAttribute("href")])).toEqual([
+      ["impact", "/admin?view=credentials&credential=chatgpt%3Ateam"], ["usage", "/admin?view=credentials&credential=chatgpt%3Ateam&section=usage"],
+      ["facts", "/admin?view=credentials&credential=chatgpt%3Ateam&section=facts"], ["timeline", "/admin?view=credentials&credential=chatgpt%3Ateam&section=timeline"]]);
+    expect(page.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute("data-page-tab")).toBe("impact");
+    // The head's daily usage fact opens the tab that controls it, at the control below the provider's limits.
+    expect(page.querySelector('.object-head a[href*="section=usage"]')?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&section=usage#daily-usage");
+
+    // 2 动作: every task posts to its existing endpoint, each on the tab that holds its region.
+    const actions = async (section: string) => [...(await tab(section)).querySelectorAll("form[data-action]")].map(form => [form.getAttribute("data-action"), form.getAttribute("action")]);
+    expect(await actions("")).toEqual(expect.arrayContaining([
       ["refresh-chatgpt", "/admin/ui/credentials/team/refresh"],
       ["oauth-chatgpt-start", "/admin/ui/credentials/team/oauth/start"],
       ["chatgpt-pause", "/admin/ui/credentials/team/pause"],
-      ["chatgpt-daily-usage-schedule", "/admin/ui/credentials/team/daily-usage#daily-usage"],
-      ["credential-migrate", "/admin/ui/credentials/team/migrate"],
-      ["logout-chatgpt", "/admin/ui/credentials/team/logout"]
+      ["credential-migrate", "/admin/ui/credentials/team/migrate"]
     ]));
-    // Disconnect waits until its three live keys move; the replacement offered is the other ChatGPT connection.
+    const usage = await tab("usage");
+    expect(usage.querySelector('form[data-action="chatgpt-daily-usage-schedule"]')?.getAttribute("action")).toBe("/admin/ui/credentials/team/daily-usage");
+    // A daily usage change returns to this tab.
+    expect(usage.querySelector('form[data-action="chatgpt-daily-usage-schedule"] input[name="return"]')?.getAttribute("value")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&section=usage");
+    expect(usage.querySelector("[aria-labelledby='impact-title']")).toBeNull();
+    // Disconnect stays with the impact it ends: it waits until its three live keys move; the
+    // replacement offered is the other ChatGPT connection.
+    expect(page.querySelector('[aria-labelledby="impact-title"] form[data-action="logout-chatgpt"]')?.getAttribute("action")).toBe("/admin/ui/credentials/team/logout");
     expect(page.querySelector<HTMLButtonElement>('[data-action="logout-chatgpt"] button')?.dataset.disconnectBlock).toBe("live-keys");
+    expect((await tab("facts")).querySelector('[data-action="logout-chatgpt"]')).toBeNull();
     expect([...page.querySelectorAll<HTMLOptionElement>("#retirement-replacement option[value]:not([value=''])")].map(option => option.value)).toEqual(["spare"]);
 
     // 3 影响
@@ -166,8 +180,9 @@ describe("one connection", () => {
     expect([...page.querySelectorAll("#credential-keys [data-linked-key]")].map(row => row.getAttribute("data-linked-key")).sort())
       .toEqual(["k-admin", "k-build", "k-old", "k-wang"]);
 
-    // 4 时间线: this connection's records, ending in the full timeline.
-    const timeline = page.querySelector("[aria-labelledby='timeline-title']")!;
+    // 4 时间线: this connection's records, ending in the full timeline, read only on its tab.
+    expect(page.querySelector("[aria-labelledby='timeline-title']")).toBeNull();
+    const timeline = (await tab("timeline")).querySelector("[aria-labelledby='timeline-title']")!;
     expect(timeline.textContent).toContain("09:00");
     expect(timeline.querySelector("a")?.getAttribute("href")).toBe("/admin?view=timeline&subject=credential%3Ateam");
   });
@@ -200,10 +215,15 @@ describe("one connection", () => {
 
     const xai = page.querySelector(".connection-xai")!;
     expect(text(xai)).toContain("1 个账号有 xAI 权限");
-    expect([...xai.querySelectorAll("a")].map(link => link.getAttribute("href"))).toEqual(["/admin?view=people&person=li#xai-access"]);
+    expect([...xai.querySelectorAll("a")].map(link => link.getAttribute("href"))).toEqual(["/admin?view=people&person=li&section=access"]);
     expect(page.querySelector("[aria-labelledby='impact-title']")?.textContent).toContain("xAI API 新密钥的默认连接");
     // No pause for a Grok connection: admission is a ChatGPT control.
     expect(page.querySelector('[data-action^="chatgpt-"]')).toBeNull();
-    expect(page.querySelector("[aria-labelledby='timeline-title']")?.textContent).toContain("10:00");
+    // A Grok connection has no usage and limits tab; asking for it opens the default tab.
+    expect([...page.querySelectorAll<HTMLElement>("[data-page-tab]")].map(link => link.dataset.pageTab)).toEqual(["impact", "facts", "timeline"]);
+    const usage = (await render("&credential=grok%3Agrok-team&section=usage")).querySelector('[data-page-tab][aria-current="page"]');
+    expect(usage?.getAttribute("data-page-tab")).toBe("impact");
+    const timeline = (await render("&credential=grok%3Agrok-team&section=timeline")).querySelector("[aria-labelledby='timeline-title']");
+    expect(timeline?.textContent).toContain("10:00");
   });
 });

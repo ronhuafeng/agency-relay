@@ -69,6 +69,28 @@
   .object-actions .inline-form>[data-slot=button] { flex:1 1 10rem; width:auto; }
 }
 
+/* An object page whose regions are its own: the crumb 8px above the head, then regions 24px
+   (16px on a narrow container) apart. */
+.object-page { display:flex; flex-direction:column; gap:var(--space-page); min-width:0; max-width:1128px; }
+.object-page>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-page)); }
+@container console-main (max-width:900px) {
+  .object-page { gap:var(--space-content); }
+  .object-page>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-content)); }
+}
+
+/* Page tabs: links to one task region each, 16px above that region because they belong to it.
+   What every tab shares stands above them as an ordinary region. The strip scrolls sideways on a
+   narrow container instead of wrapping; the scroll box wraps the list so the list's rule and the
+   current tab's underline are not clipped. */
+.page-tabs { display:flex; flex-direction:column; gap:var(--space-content); min-width:0; }
+.page-tabs-scroll { overflow-x:auto; scrollbar-width:none; }
+.page-tabs-list { flex-wrap:nowrap; width:max-content; min-width:100%; max-width:none; }
+.page-tab-count { color:var(--color-muted-foreground); font:var(--typography-caption); font-variant-numeric:tabular-nums; }
+/* A phone fits five short tabs by tightening their sides; each keeps its 44px target. */
+@container console-main (max-width:480px) {
+  .page-tabs-list>[data-slot=tabs-trigger] { padding-inline:var(--space-related); }
+}
+
 /* Segmented choice of a range: native links, the current one filled. */
 .segmented { display:inline-flex; box-shadow:inset 0 0 0 1px var(--color-border); border-radius:var(--rounded-control); background:var(--color-card); }
 .segmented a { display:flex; align-items:center; min-height:var(--control-target); padding:0 var(--space-compact); color:var(--color-muted-foreground); text-decoration:none; white-space:nowrap; }

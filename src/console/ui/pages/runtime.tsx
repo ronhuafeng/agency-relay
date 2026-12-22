@@ -14,6 +14,7 @@ import {StateWord} from "../state-word";
 import {TimelineList} from "../timeline-list";
 import type {ToolListModel,ToolObjectModel} from "../../dashboard-data";
 import {ObjectCrumb,ObjectHead} from "../object-head";
+import {PageTabs} from "../page-tabs";
 import type {RuntimeAdminModel} from "../../runtime-data";
 import {larkHostedTools,larkToolGroups,larkToolsByName} from "../../../runtime/connectors/lark-doc/profile";
 import {FeishuChangeSummary,NativeFeishuToolTree,type FeishuGroup} from "../feishu-tool-tree";
@@ -593,19 +594,16 @@ export function RuntimeAdminPage({model,tool,tools}:{readonly model:RuntimeAdmin
   return <section className="runtime-admin-workspace tool-object" id="runtime-detail" tabIndex={-1} aria-label={`${selected.label} 管理`}>
     <ObjectCrumb root={root} trail={[{label:selected.label}]}/>
     <ToolHead model={model} selected={selected} tool={tool} editable={editable}/>
-    <nav className="tool-tabs" data-slot="tabs-list" data-variant="line" aria-label="服务管理">
-      {sections.map(section=><TaskLink key={section.id} data-slot="tabs-trigger"
-        aria-current={model.section===section.id?"page":undefined}
-        href={runtimeAdminHref(selected.id,section.id,section.id==="members"?model.search:"",section.id==="members"?model.page:1)}>
-        {section.label}{section.count!==undefined&&section.count!==null?<span className="tool-tab-count" aria-hidden="true">{formatNumber(section.count)}</span>:null}</TaskLink>)}
-    </nav>
-    {model.section==="members"?<ToolMembers model={model} selected={selected} delegated={tool?.delegated}/>:null}
-    {model.section==="settings"?editable?<ToolSettings selected={selected}/>
-      :<p className="caption">{selected.state==="retired"?"服务已退役，配置不能再修改。":selected.state==="unconfigured"?"建立配置后，再绑定上游凭据。":"凭据处理完成后，才能修改配置。"}</p>:null}
-    {model.section==="tools"&&model.openApiDomains?<FeishuToolSelection installation={selected} domains={model.openApiDomains}/>:null}
-    {model.section==="timeline"?<section className="sheet" aria-labelledby="tool-timeline">
-      <div className="sheet-head"><h2 id="tool-timeline">最近变更</h2><a className="text-link" href={adminHref("timeline",{subject:`tool:${selected.id}`,window:"all"})} data-dashboard-link="">完整时间线<Icon name="arrow"/></a></div>
-      {tool?.timeline ? <TimelineList days={tool.timeline} empty="还没有记录到这个服务的变更。"/> : <p className="sheet-pad" role="alert">时间线暂时无法读取。</p>}
-    </section>:null}
+    <PageTabs label="服务管理" current={model.section} tabs={sections.map(section=>({...section,
+      href:runtimeAdminHref(selected.id,section.id,section.id==="members"?model.search:"",section.id==="members"?model.page:1)}))}>
+      {model.section==="members"?<ToolMembers model={model} selected={selected} delegated={tool?.delegated}/>:null}
+      {model.section==="settings"?editable?<ToolSettings selected={selected}/>
+        :<p className="caption">{selected.state==="retired"?"服务已退役，配置不能再修改。":selected.state==="unconfigured"?"建立配置后，再绑定上游凭据。":"凭据处理完成后，才能修改配置。"}</p>:null}
+      {model.section==="tools"&&model.openApiDomains?<FeishuToolSelection installation={selected} domains={model.openApiDomains}/>:null}
+      {model.section==="timeline"?<section className="sheet" aria-labelledby="tool-timeline">
+        <div className="sheet-head"><h2 id="tool-timeline">最近变更</h2><a className="text-link" href={adminHref("timeline",{subject:`tool:${selected.id}`,window:"all"})} data-dashboard-link="">完整时间线<Icon name="arrow"/></a></div>
+        {tool?.timeline ? <TimelineList days={tool.timeline} empty="还没有记录到这个服务的变更。"/> : <p className="sheet-pad" role="alert">时间线暂时无法读取。</p>}
+      </section>:null}
+    </PageTabs>
   </section>;
 }

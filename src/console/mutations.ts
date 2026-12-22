@@ -39,7 +39,7 @@ import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, req
 import { type AppDependencies, type RequestContext } from "../types";
 import { commitOrganizationCreditDefaults, type SurfaceCreditState } from "../auth/credits";
 import { isSurfaceId, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceGrant, type SurfaceId } from "../plans/execution-plans";
-import { adminHref, credentialHref, inventoryUrl } from "./ui/href";
+import { accountHref, adminHref, credentialHref, inventoryUrl } from "./ui/href";
 import { CATALOG_ACTION, catalogMutation, type CatalogAction } from "./catalog-mutations";
 
 /** The body of a console form post. The fields an endpoint declares as `lists` are
@@ -348,7 +348,7 @@ export async function routeConsoleUiMutation(
   if (xaiAccess) {
     const userId = decodeURIComponent(xaiAccess[1]!);
     const credentialId = decodeURIComponent(xaiAccess[2]!);
-    const target = adminHref("people", {person: userId}, "xai-access");
+    const target = accountHref(userId, "access");
     requireConfirmation(body, "xAI connection permission change");
     const action = stringField(body, "action");
     if (action !== "grant" && action !== "revoke") throw new HttpError(400, "Choose a permission action.", "invalid_request_error", "invalid_xai_access");
@@ -420,11 +420,11 @@ export async function routeConsoleUiMutation(
           ? `这次没有保存。到上游重置前计划使用 ${error.plannedPercent}%，上游当前剩余 ${error.remainingPercent}%。请调低每日比例。`
           : consoleError(error.code).message;
         return afterMutation({
-          kind: "credential_task_error", capability_source: "chatgpt", credential_id: credentialId, section: "daily-usage", message, error_code: error.code
+          kind: "credential_task_error", capability_source: "chatgpt", credential_id: credentialId, section: "usage", message, error_code: error.code
         }, error.status);
       }
       if (error instanceof HttpError && error.status < 500) throw error;
-      return consoleUnknownOutcome(`${credentialHref("chatgpt", credentialId)}#daily-usage`, "每日用量设置尚未确认。请打开连接查看当前设置。");
+      return consoleUnknownOutcome(credentialHref("chatgpt", credentialId, "usage"), "每日用量设置尚未确认。请打开连接查看当前设置。");
     }
     await assertCurrentAdmin(env, actor);
     return afterMutation({
@@ -511,14 +511,21 @@ const MUTATION_RESULT_VIEW: Record<DashboardMutationFlash["kind"], DashboardView
   xai_access: "people", xai_access_error: "people"
 };
 
-/** The fields that name a result's object on its page. */
+/** The fields that name a result's object on its page, including the tab that holds the changed
+ * region. A change to what the head shows (account status, connection state) opens the default tab. */
 function mutationObject(flash: DashboardMutationFlash): AdminQuery {
   switch (flash.kind) {
     case "credit_default": case "credit_default_error": return {tab: "defaults"};
     case "user_create_error": return {task: "add-person"};
-    case "service_error": return flash.action === "create" ? {task: "add-service"} : {person: flash.user_id};
+    case "service_error": return flash.action === "create" ? {task: "add-service"} : {person: flash.user_id, section: flash.action === "owner" ? "access" : "identity"};
     case "key_replacement_error": return {person: flash.user_id, key: flash.key_id, task: "configure-client"};
     case "key_revoked": case "credential_binding": return {person: flash.user_id, key: flash.key_id};
+    case "xai_access": case "xai_access_error": case "service_owner_changed": return {person: flash.user_id, section: "access"};
+    case "user_role": case "user_email": return {person: flash.user_id, section: "identity"};
+    case "user_lifecycle_error": return {person: flash.user_id, section: flash.action === "status" ? undefined : "identity"};
+    case "service_changed": return {person: flash.user_id, section: flash.action === "rename" ? "identity" : undefined};
+    case "credential_daily_usage": return {credential: dashboardCredentialForMutation(flash) ?? undefined, section: "usage"};
+    case "credential_task_error": return {credential: dashboardCredentialForMutation(flash) ?? undefined, section: flash.section};
     default: return "user_id" in flash ? {person: flash.user_id} : {credential: dashboardCredentialForMutation(flash) ?? undefined};
   }
 }
@@ -541,7 +548,7 @@ async function dashboardAfterMutation(
     if (flash.kind === "key_replacement_created") {
       // The previous key's own page, without the task the replacement was submitted from.
       const previous = inventoryUrl(consoleResultPage(returnTo, "people", {person: flash.user_id, key: flash.previous_key_id, task: "configure-client"}, now), {task: null});
-      flash = { ...flash, previous_key_url: previous, return_url: inventoryUrl(previous, {key: null}, "keys") };
+      flash = { ...flash, previous_key_url: previous, return_url: inventoryUrl(previous, {key: null, section: "keys"}) };
     }
     // A new key opens on its own page, where its one-time package is shown.
     page = adminHref("people", {person: flash.user_id, key: flash.key_id});

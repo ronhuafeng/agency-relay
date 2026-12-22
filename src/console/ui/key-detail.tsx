@@ -17,7 +17,7 @@ import { Icon } from "./icon";
 import { SetupWorkbenchIsland } from "./islands";
 import { configurationTargets } from "./task-help";
 import type { ConfigurationHelpProps } from "./configuration-instructions";
-import { adminHref, credentialHref } from "./href";
+import { accountHref, adminHref, credentialHref } from "./href";
 import { StateWord } from "./state-word";
 import { ObjectTimeline } from "./people-parts";
 import { ObjectCrumb, ObjectHead } from "./object-head";
@@ -76,19 +76,19 @@ function verificationText(client: ProductAccessId, verifications: readonly KeyCl
 /** The client configuration task: replace the key and download its package, or build files from a held key. */
 function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: ConsolePeopleModel; readonly apiKey: Key; readonly person: Person; readonly keyUrl: string}) {
   const setup = model.setup;
-  const accountUrl = adminHref("people", {person: person.id});
+  const keysUrl = accountHref(person.id, "keys");
   const files = configurationTargets(key.grants);
   const expired = keyIsExpired(key, model.nowMs);
   const word = keyStateWord(keyLifecycle(key, person.status, model.nowMs), key.expires_at, model.nowMs);
   const reason = person.status !== "active" ? "account-disabled" : key.status !== "active" ? "revoked" : setup?.replacement?.reason ?? (!setup?.replacement ? "unknown" : null);
   const blockers = {
-    "account-disabled": ["账号已停用，无法创建或更换密钥。", "核对账号状态", `${accountUrl}#identity`],
-    revoked: ["此密钥已撤销。", "核对账号密钥", `${accountUrl}#keys`],
-    permission: ["此账号缺少原绑定 xAI 连接的访问权限。", "核对 xAI 连接权限", `${accountUrl}#xai-access`],
-    policy: ["当前服务额度政策不允许更换这个密钥。", "核对额度", `${accountUrl}#credits`],
+    "account-disabled": ["账号已停用，无法创建或更换密钥。", "核对账号状态", accountHref(person.id, "identity")],
+    revoked: ["此密钥已撤销。", "核对账号密钥", keysUrl],
+    permission: ["此账号缺少原绑定 xAI 连接的访问权限。", "核对 xAI 连接权限", accountHref(person.id, "access")],
+    policy: ["当前服务额度政策不允许更换这个密钥。", "核对额度", accountHref(person.id)],
     binding: ["原绑定连接当前无法用于更换。", "核对密钥绑定", `${keyUrl}#key-detail`],
-    family: ["此密钥组已有两个有效密钥。", "核对同组密钥", `${accountUrl}#keys`],
-    capacity: ["此账号已达到有效密钥组上限。", "核对账号密钥", `${accountUrl}#keys`],
+    family: ["此密钥组已有两个有效密钥。", "核对同组密钥", keysUrl],
+    capacity: ["此账号已达到有效密钥组上限。", "核对账号密钥", keysUrl],
     unknown: ["暂时无法确认能否更换。", "重新读取", model.canonicalUrl]
   } as const;
   const blocked = reason ? blockers[reason] : null;
@@ -111,8 +111,8 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
     preflight, replacementBlocker: reason && blocked ? {reason, message: blocked[0], action: blocked[1], href: blocked[2]} : undefined,
     state: word.hook, status: word.label, files,
     verifications: files.map(file => ({client: file.client, ...verificationText(file.client, setup?.verifications ?? null, person.id, key.id)})),
-    closeHref: keyUrl, manageHref: `${accountUrl}#keys`,
-    newKeyHref: person.status === "active" && key.status === "active" && expired && setup?.canCreate ? adminHref("people", {person: person.id, task: "give-access"}, "give-access") : undefined,
+    closeHref: keyUrl, manageHref: keysUrl,
+    newKeyHref: person.status === "active" && key.status === "active" && expired && setup?.canCreate ? adminHref("people", {person: person.id, section: "keys", task: "give-access"}, "give-access") : undefined,
     replacement: canReplace ? {action: `/admin/ui/keys/${encodeURIComponent(key.id)}/replace`, returnHref: taskUrl.split("#")[0]!,
       confirmation: `${service ? `服务账号 ${presentText(personLabel(person))}（${person.id}） · ` : ""}为 ${key.key_prefix} 更换密钥并下载配置包？这会创建一个新密钥。`,
       confirmationDetails: "原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
@@ -124,7 +124,7 @@ export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
   const accountUrl = adminHref("people", {person: person.id});
   if (!key) return <><ObjectCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: "没有这个密钥"}]}/>
     <section className="sheet" data-key-missing=""><div className="sheet-pad"><h2>没有这个密钥</h2><p className="caption">这个账号没有这个密钥。</p>
-      <TaskLink className="text-link" href={`${accountUrl}#keys`}>查看这个账号的密钥</TaskLink></div></section></>;
+      <TaskLink className="text-link" href={accountHref(person.id, "keys")}>查看这个账号的密钥</TaskLink></div></section></>;
   const keyUrl = adminHref("people", {person: person.id, key: key.id});
   const lifecycle = keyLifecycle(key, person.status, model.nowMs);
   const word = keyStateWord(lifecycle, key.expires_at, model.nowMs);
@@ -138,7 +138,7 @@ export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
         state={<span className="key-state" data-key-state={lifecycle.state} data-owner-active={String(lifecycle.owner_active)}><StateWord tone={word.tone} label={word.label}/></span>}
         meta={<>密钥 · <code className="technical">{key.key_prefix}</code></>}
         actions={<>
-          {lifecycle.state === "expired" && person.status === "active" ? <Button asChild><TaskLink href={adminHref("people", {person: person.id, task: "give-access"}, "give-access")}><Icon name="plus"/>创建新密钥</TaskLink></Button> : null}
+          {lifecycle.state === "expired" && person.status === "active" ? <Button asChild><TaskLink href={adminHref("people", {person: person.id, section: "keys", task: "give-access"}, "give-access")}><Icon name="plus"/>创建新密钥</TaskLink></Button> : null}
           {lifecycle.state === "active" && !model.configuring && key.personal_codex_bound !== 1 ? <Button asChild><TaskLink href={adminHref("people", {person: person.id, key: key.id, task: "configure-client"}, "sync-configuration")}><Icon name="configure"/>更换或配置客户端</TaskLink></Button> : null}
           {key.status === "active" ? <form className="inline-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(key.id)}/revoke`} data-action="revoke-key" {...confirmationAttributes(revoke)}>
             <ConfirmationFallback message={revoke.primary} details={revoke.details}/><input type="hidden" name="return" value={model.canonicalUrl}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="outline" className="danger-action">撤销密钥</Button></form> : null}

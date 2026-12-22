@@ -106,10 +106,11 @@ export interface ConnectionDetailFacts {
   /** Whether the viewer holds a live key bound to the connection, which the test service requires. */
   testable: boolean;
   created: { at: string; actor: string | null };
-  timeline: TimelinePageModel;
+  /** The latest records; read only for the page's 时间线 tab. */
+  timeline: TimelinePageModel | null;
 }
 
-export async function loadConnectionDetail(env: Env, credential: CredentialRow, viewerId: string | null, now: Date): Promise<ConnectionDetailFacts> {
+export async function loadConnectionDetail(env: Env, credential: CredentialRow, viewerId: string | null, now: Date, withTimeline: boolean): Promise<ConnectionDetailFacts> {
   const id = credential.id;
   const [connections, accounts, xai, testable, created, timeline, policy] = await Promise.all([
     summaries(env, [credential], now),
@@ -128,7 +129,7 @@ export async function loadConnectionDetail(env: Env, credential: CredentialRow, 
       FROM control_change_subjects s JOIN control_changes x ON x.id = s.change_id LEFT JOIN users u ON u.id = x.actor_user_id
       WHERE s.subject_type = 'credential' AND s.subject_id = ? AND x.action IN ('credential.chatgpt_create', 'credential.grok_create')
       ORDER BY s.at ASC LIMIT 1`).bind(id).first<{ at: string; account_kind: AccountKind | null; email: string | null; display_name: string | null }>(),
-    loadTimelinePage(env, { role: "admin" }, { subject: ["credential", id], limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now),
+    withTimeline ? loadTimelinePage(env, { role: "admin" }, { subject: ["credential", id], limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now) : null,
     policySnapshot(env.DB, true)
   ]);
   const target = connectionTestTargets(policy, credential.capability_source)[0];

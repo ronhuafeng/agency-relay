@@ -138,9 +138,10 @@ describe("complete dashboard inventories", () => {
       expect(result.html).not.toContain("data-dashboard-unavailable");
       if (query.includes("person=person-000")) {
         const doc = new JSDOM(result.html).window.document;
-        expect(doc.querySelector('[data-key-id="key-000"]')).not.toBeNull();
         expect(doc.querySelector('[data-action="user-status"]')).not.toBeNull();
         expect(doc.querySelectorAll('[data-credit-surface]')).toHaveLength(3);
+        const keys = new JSDOM((await f.render(`${query}&section=keys`)).html).window.document;
+        expect(keys.querySelector('[data-key-id="key-000"]')).not.toBeNull();
       }
     }
     expect(failure.fired).toBeGreaterThan(0);
@@ -189,7 +190,7 @@ describe("complete dashboard inventories", () => {
     seedCredential(f.db, { id: "grok-known", capability_source: "grok", label: "Known Grok", at });
     setAllowance(f.db, 50, { surface_grant: "surface:grok" });
     const failure = failCredentialInventory(f.db);
-    const result = await f.render("view=people&person=person-000&task=give-access");
+    const result = await f.render("view=people&person=person-000&section=keys&task=give-access");
     expect(result.status).toBe(200);
     const doc = new JSDOM(result.html).window.document;
     const form = doc.querySelector('#give-access form[action="/admin/ui/keys"]')!;
@@ -203,16 +204,17 @@ describe("complete dashboard inventories", () => {
   it("preserves known key coverage while a failed quota read shows no fabricated zero or policy control", async () => {
     const f = inventoryFixture();
     const failure = f.db.failReads("user_surface_credit_policies");
-    const result = await f.render("view=people&person=person-000&task=give-access");
+    const result = await f.render("view=people&person=person-000&section=keys&task=give-access");
     expect(failure.fired).toBeGreaterThan(0);
     expect(result.status).toBe(200);
-    const doc = new JSDOM(result.html).window.document;
-    expect(doc.querySelector('[data-key-id="key-000"]')).not.toBeNull();
-    expect(doc.querySelector('[data-access-client="codex"]')?.getAttribute("data-access-state")).toBe("granted");
-    const form = doc.querySelector('#give-access form[action="/admin/ui/keys"]')!;
+    const task = new JSDOM(result.html).window.document;
+    expect(task.querySelector('[data-key-id="key-000"]')).not.toBeNull();
+    const form = task.querySelector('#give-access form[action="/admin/ui/keys"]')!;
     expect(form.querySelector('button[type="submit"]:disabled')).not.toBeNull();
     const retry = form.querySelector('[data-issuance-read-state="unknown"] a')!.getAttribute("href")!;
-    expect(Object.fromEntries(new URL(retry, "https://admin.example.test").searchParams)).toMatchObject({ view: "people", person: "person-000", task: "give-access" });
+    expect(Object.fromEntries(new URL(retry, "https://admin.example.test").searchParams)).toMatchObject({ view: "people", person: "person-000", section: "keys", task: "give-access" });
+    const doc = new JSDOM((await f.render("view=people&person=person-000")).html).window.document;
+    expect(doc.querySelector('[data-access-client="codex"]')?.getAttribute("data-access-state")).toBe("granted");
     const rows = [...doc.querySelectorAll('[data-credit-surface]')];
     expect(rows).toHaveLength(3);
     for (const row of rows) {
@@ -222,7 +224,7 @@ describe("complete dashboard inventories", () => {
       // An unread policy shows no fabricated usage figure.
       expect(row.querySelector("[data-credit-used]")?.textContent).not.toMatch(/\d/);
     }
-    expect(doc.querySelector('#credits [data-action="credit-set"]')).toBeNull();
+    expect(doc.querySelector('[data-credit-allowances] [data-action="credit-set"]')).toBeNull();
   });
 
   it("retains an exact service key when neighboring owner and quota reads are unavailable", async () => {
@@ -241,13 +243,13 @@ describe("complete dashboard inventories", () => {
 
   it("keeps key rows read-only and opens an exact key beyond the current search and page", async () => {
     const f = inventoryFixture();
-    const list = await f.render("view=people&person=person-100&key_page=5");
+    const list = await f.render("view=people&person=person-100&section=keys&key_page=5");
     const row = new JSDOM(list.html).window.document.querySelector('[data-key-id="key-001"]')?.outerHTML;
     expect(row).toContain('aria-label="key key-001 · prefix_key-001"');
     expect(row).not.toContain("<form");
     expect(row).not.toContain("<button");
     expect(Object.fromEntries(hrefs(row!).find(url => url.searchParams.get("key") === "key-001")!.searchParams)).toEqual({ view: "people", person: "person-100", key: "key-001" });
-    const detail = await f.render("view=people&person=person-100&key=key-001&q=absent&key_q=absent&key_page=5");
+    const detail = await f.render("view=people&person=person-100&key=key-001&q=absent");
     expect(detail.status).toBe(200);
     const doc = new JSDOM(detail.html).window.document;
     expect(doc.querySelector('[data-key-detail="key-001"]')).not.toBeNull();
@@ -316,7 +318,7 @@ describe("complete dashboard inventories", () => {
     const f = inventoryFixture();
     // 101 accounts, and person-100's 200 keys, nearly all created at the same instant.
     for (const [base, field, attribute, size, pages, total] of [
-      ["view=people", "page", "data-user-id", 20, 6, 101], ["view=people&person=person-100", "key_page", "data-key-id", 40, 5, 200]
+      ["view=people", "page", "data-user-id", 20, 6, 101], ["view=people&person=person-100&section=keys", "key_page", "data-key-id", 40, 5, 200]
     ] as const) {
       const all: string[] = [];
       for (let page = 1; page <= pages; page++) {
@@ -342,24 +344,25 @@ describe("complete dashboard inventories", () => {
     expect(ids(html, "data-user-id")).toEqual([]);
     expect(html).toContain('data-person-detail="person-000"');
     expect(html).toContain('data-access-client="codex" data-access-state="paused"');
-    expect(new JSDOM(html).window.document.querySelector('[data-key-id="key-000"] [data-key-state="paused"]')).not.toBeNull();
     expect(html).not.toContain("data-person-missing");
-    const missing = await f.render("view=people&person=missing&task=give-access");
+    const keys = await f.render("view=people&q=person-100&person=person-000&section=keys");
+    expect(new JSDOM(keys.html).window.document.querySelector('[data-key-id="key-000"] [data-key-state="paused"]')).not.toBeNull();
+    const missing = await f.render("view=people&person=missing&section=keys&task=give-access");
     expect(missing.html).toContain('data-person-missing=""');
     expect(missing.html).not.toContain('name="user_id"');
   });
 
-  it("keeps complete grant summaries when the relevant key is on a later page or excluded by search", async () => {
+  it("keeps complete grant summaries apart from the keys tab's page and search", async () => {
     const f = inventoryFixture();
+    const { html } = await f.render("view=people&person=person-100");
+    expect(html).toContain('data-access-client="codex" data-access-state="granted"');
+    expect(html).toContain('data-access-client="grok" data-access-state="granted"');
     for (const suffix of ["", "&key_page=5", "&key_q=absent"]) {
-      const { html } = await f.render(`view=people&person=person-100${suffix}`);
-      expect(html).toContain('data-access-client="codex" data-access-state="granted"');
-      expect(html).toContain('data-access-client="grok" data-access-state="granted"');
-      expect(ids(html, "data-key-id").length).toBeLessThanOrEqual(40);
+      expect(ids((await f.render(`view=people&person=person-100&section=keys${suffix}`)).html, "data-key-id").length).toBeLessThanOrEqual(40);
     }
-    const last = await f.render("view=people&person=person-100&key_page=5");
+    const last = await f.render("view=people&person=person-100&section=keys&key_page=5");
     expect(ids(last.html, "data-key-id")).toContain("key-001");
-    const filtered = await f.render("view=people&person=person-100&key_q=prefix_key-001");
+    const filtered = await f.render("view=people&person=person-100&section=keys&key_q=prefix_key-001");
     expect(ids(filtered.html, "data-key-id")).toEqual(["key-001"]);
   });
 
@@ -370,11 +373,11 @@ describe("complete dashboard inventories", () => {
     f.key("revoked", "person-098", "xai");
     f.db.sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id='expired'").run("2026-09-12T12:00:00.000Z");
     f.db.sqlite.prepare("UPDATE api_keys SET revoked_at='2026-09-12T12:00:00.000Z' WHERE id='revoked'").run();
-    const { html } = await f.render("view=people&person=person-098&key_q=absent");
+    const { html } = await f.render("view=people&person=person-098");
     expect(html).toContain('data-access-client="codex" data-access-state="expired"');
     expect(html).toContain('data-access-client="grok" data-access-state="granted"');
     expect(html).toContain('data-access-client="xai" data-access-state="none"');
-    expect(html).toContain('data-empty="filter"');
+    expect((await f.render("view=people&person=person-098&section=keys&key_q=absent")).html).toContain('data-empty="filter"');
   });
 
   it("offers replacement only for the selected key's own clients and keeps an unreadable request record unverified", async () => {
@@ -464,7 +467,7 @@ describe("complete dashboard inventories", () => {
     f.db.sqlite.prepare("UPDATE api_keys SET name=? WHERE id='literal'").run(literal);
     for (const [query, attribute] of [
       [`view=people&q=${encodeURIComponent(literal)}`, "data-user-id"],
-      [`view=people&person=${encodeURIComponent(literal)}&key_q=${encodeURIComponent(literal)}`, "data-key-id"]
+      [`view=people&person=${encodeURIComponent(literal)}&section=keys&key_q=${encodeURIComponent(literal)}`, "data-key-id"]
     ] as const) {
       const { status, html } = await f.render(query);
       expect(status).toBe(200);
@@ -474,7 +477,7 @@ describe("complete dashboard inventories", () => {
     }
     expect(ids((await f.render("view=people&q=PERSON100@EXAMPLE.TEST")).html, "data-user-id")).toEqual(["person-100"]);
     // A wildcard character matches itself, not every key.
-    expect(ids((await f.render("view=people&person=person-100&key_q=%25")).html, "data-key-id")).toEqual([]);
+    expect(ids((await f.render("view=people&person=person-100&section=keys&key_q=%25")).html, "data-key-id")).toEqual([]);
   });
 
   it("keeps list context in GET search and pagination, and returns a task to its account", async () => {
@@ -489,13 +492,14 @@ describe("complete dashboard inventories", () => {
     expect(searchForm).not.toContain('name="page"');
     const next = hrefs(html).find(url => url.searchParams.get("page") === "3");
     expect(Object.fromEntries(next!.searchParams)).toEqual({ view: "people", kind: "human", q: "person-", page: "3", page_size: "10" });
-    const task = await f.render("view=people&person=person-100&task=give-access&key_q=prefix&key_page=3");
+    const task = await f.render("view=people&person=person-100&section=keys&task=give-access&key_q=prefix&key_page=3");
     const keySearch = task.html.match(/<form class="inventory-search"[\s\S]*?<\/form>/)?.[0];
-    expect(keySearch).toContain('action="/admin#keys"');
+    expect(keySearch).toContain('action="/admin#person-detail"');
+    expect(keySearch).toContain('name="section" value="keys"');
     expect(keySearch).toContain('name="task" value="give-access"');
     const cancel = new JSDOM(task.html).window.document.querySelector("a[data-discard-draft]")?.getAttribute("href");
     if (!cancel) throw new Error("Missing access-task cancel link");
-    expect(Object.fromEntries(new URL(cancel, "https://admin.example.test").searchParams)).toEqual({ view: "people", person: "person-100" });
+    expect(Object.fromEntries(new URL(cancel, "https://admin.example.test").searchParams)).toEqual({ view: "people", person: "person-100", section: "keys" });
   });
 
   it.each([10, 20, 40])("traverses the filtered member inventory at %i per page and exposes a native size form", async pageSize => {
@@ -537,13 +541,13 @@ describe("complete dashboard inventories", () => {
     expect(page.html).toContain("上一页</a>");
     expect(page.html).not.toContain("Next ");
     f.person("lonely", "lonely@example.test");
-    const keys = async (query: string) => new JSDOM((await f.render(`view=people&person=lonely${query}`)).html).window.document.querySelector("#keys [data-empty]")?.getAttribute("data-empty");
+    const keys = async (query: string) => new JSDOM((await f.render(`view=people&person=lonely&section=keys${query}`)).html).window.document.querySelector("[data-advanced-keys] [data-empty]")?.getAttribute("data-empty");
     expect(await keys("")).toBe("none");
     expect(await keys("&key_q=absent")).toBe("filter");
     expect(await keys("&key_page=2")).toBe("page");
   });
 
-  it.each(["view=people&page=0", "view=people&page=1.5", "view=people&page=9999999999999999", "view=people&q=a&q=b", "view=inbox&q=a", "view=people&key_page=2", "view=people&key_q=a", `view=people&q=${"x".repeat(257)}`, "view=people&q=%00", "view=people&key=key-000", "view=people&person=p&key=", "view=people&person=p&task=configure-client", "view=people&task=configure-client&key=k", "view=people&person=p&key=k&task=sync-configuration", "view=setup", "view=setup&person=p&key=k", "view=people&person=p&key=k&task=give-access", "view=people&person=p&key=k&key=j"])("rejects invalid inventory query: %s", async query => {
+  it.each(["view=people&page=0", "view=people&page=1.5", "view=people&page=9999999999999999", "view=people&q=a&q=b", "view=inbox&q=a", "view=people&key_page=2", "view=people&key_q=a", `view=people&q=${"x".repeat(257)}`, "view=people&q=%00", "view=people&key=key-000", "view=people&person=p&key=", "view=people&person=p&task=configure-client", "view=people&task=configure-client&key=k", "view=people&person=p&key=k&task=sync-configuration", "view=setup", "view=setup&person=p&key=k", "view=people&person=p&key=k&task=give-access", "view=people&person=p&key=k&key=j", "view=people&person=p&key_q=a", "view=people&person=p&section=access&key_page=2", "view=people&person=p&task=give-access", "view=people&person=p&section=other"])("rejects invalid inventory query: %s", async query => {
     expect((await inventoryFixture(false).render(query)).status).toBe(400);
   });
 

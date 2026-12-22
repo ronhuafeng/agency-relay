@@ -236,9 +236,10 @@ html:has(.usage-page) {
 .usage-page:has(noscript .usage-period) :is(.usage-query, .usage-query .usage-period) { position:static; }
 html:has(.usage-page noscript .usage-period) { scroll-padding-block-start:var(--space-related); }
 
-/* Organization report: header, totals, per-service chart beside the report's
- * definitions, and the detail ledger as one sheet. The date row is not sticky here. */
+/* Organization report: header, then coverage and totals above its tabs: the per-service chart
+ * beside the report's definitions, or the detail ledger as one sheet. The date row is not sticky here. */
 .usage-organization { display:grid; gap:var(--space-compact); }
+.usage-organization>.usage-report-body { max-width:1128px; }
 .usage-head { max-width:1128px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related) var(--space-content); }
 .usage-head .page-intro { margin:0; }
 .usage-organization :is(.usage-period,.usage-query) { position:static; padding-block:0; background:none; }

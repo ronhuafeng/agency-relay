@@ -2,7 +2,7 @@
  * targets and every href the console renders accept or emit exactly these locations.
  * A new page field is one row in DASHBOARD_VIEWS plus its reader. */
 import type { consolePagePaths } from "./generated/console-styles";
-import { isInstallationId, isRuntimeSection, type RuntimeSection } from "./runtime-location";
+import { isInstallationId } from "./runtime-location";
 import { parseUsageTrendRange, type ParsedUsageQuery, type UsageTrendRange } from "../usage/usage-query";
 import { parseRequestHistoryQuery, REQUEST_HISTORY_FIELDS, RequestHistoryDateRangeError, type RequestHistoryQuery } from "./request-history-query";
 import { isDashboardPageToken } from "./dashboard-page";
@@ -24,8 +24,22 @@ const CATALOG_RECORD_STATES = ["ok", "failed", "denied", "none"] as const;
 export const DASHBOARD_PEOPLE_PAGE_SIZES = [10, 20, 40] as const;
 
 /** Every page field, in the order a location is written after `view`. */
-export const ADMIN_FIELDS = ["range", "window", "subject", "kind_filter", "entry", "by", "op", "state", "coverage", "installation", "section", "person", "task", "key", "credential", "tab", "kind", "q", "page", "page_size", "key_q", "key_page", "plan", "model", "group", ...REQUEST_HISTORY_FIELDS] as const;
+export const ADMIN_FIELDS = ["range", "window", "subject", "kind_filter", "entry", "by", "op", "state", "coverage", "installation", "person", "credential", "section", "task", "key", "tab", "kind", "q", "page", "page_size", "key_q", "key_page", "plan", "model", "group", ...REQUEST_HISTORY_FIELDS] as const;
 export type AdminField = typeof ADMIN_FIELDS[number];
+
+/** The page tabs of the pages that have them, default first. A tab is the `section` field; the
+ * default tab is not written in a location. Each tab holds one task region of its page. */
+export const PAGE_SECTIONS = {
+  runtime: ["settings", "members", "tools", "timeline"],
+  people: ["credits", "keys", "access", "identity", "timeline"],
+  credentials: ["impact", "usage", "facts", "timeline"],
+  usage: ["services", "details"]
+} as const;
+export type PageSectionView = keyof typeof PAGE_SECTIONS;
+export type PageSection<V extends PageSectionView = PageSectionView> = typeof PAGE_SECTIONS[V][number];
+function isPageSection(view: DashboardViewKey, value: string): boolean {
+  return Object.hasOwn(PAGE_SECTIONS, view) && (PAGE_SECTIONS[view as PageSectionView] as readonly string[]).includes(value);
+}
 
 /** The navigation groups, in display order; the first has no heading. */
 export const DASHBOARD_NAV_GROUPS = {
@@ -62,13 +76,13 @@ interface DashboardViewDefinition {
 /** The organization pages, in navigation order. */
 export const DASHBOARD_VIEWS = {
   inbox: { title: "待处理", group: "inbox", fields: ["range"], ranged: true },
-  people: { title: "成员与服务", group: "accounts", fields: ["person", "task", "key", "tab", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"], object: ["person", "key", "task", "tab"] },
-  credentials: { title: "上游连接", group: "upstream", fields: ["credential", "task", "page"], detail: ["credential", "连接详情"], object: ["credential", "task"] },
+  people: { title: "成员与服务", group: "accounts", fields: ["person", "task", "key", "section", "tab", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"], object: ["person", "key", "task", "section", "tab"] },
+  credentials: { title: "上游连接", group: "upstream", fields: ["credential", "task", "section", "page"], detail: ["credential", "连接详情"], object: ["credential", "task", "section"] },
   catalog: { title: "接口目录", group: "upstream", fields: ["credential", "by", "q", "state", "coverage", "op"], detail: ["op", "操作详情"] },
   runtime: { title: "工具服务", group: "upstream", fields: ["installation", "section", "q", "page"], object: ["installation", "section"] },
   timeline: { title: "时间线", group: "records", fields: ["subject", "kind_filter", "window", "entry"] },
   requests: { title: "请求记录", group: "records", fields: REQUEST_HISTORY_FIELDS, styles: ["requests"], detail: ["record", "请求记录详情"] },
-  usage: { title: "用量报告", group: "records", fields: ["range", "person", "plan", "model", "q", "group"], ranged: true, styles: ["usage"] },
+  usage: { title: "用量报告", group: "records", fields: ["range", "section", "person", "plan", "model", "q", "group"], ranged: true, styles: ["usage"] },
   search: { title: "搜索结果", fields: ["q"] }
 } as const satisfies Record<string, DashboardViewDefinition>;
 
@@ -102,7 +116,7 @@ export function dashboardViewStyles(view: DashboardViewKey): readonly (keyof typ
 
 /** Field values exactly as a location is written; an absent field is not part of it. */
 export type AdminQuery = {
-  readonly [F in AdminField]?: F extends "task" ? DashboardTask : F extends "section" ? RuntimeSection : F extends "range" ? UsageTrendRange["key"] : string
+  readonly [F in AdminField]?: F extends "task" ? DashboardTask : F extends "section" ? PageSection : F extends "range" ? UsageTrendRange["key"] : string
 };
 
 export interface DashboardRange {
@@ -156,12 +170,14 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     if (params.getAll(field).length !== 1 || field !== "view" && !accepted.includes(field)) throw invalidDashboardQuery();
   }
   const raw = (field: AdminField): string | undefined => params.get(field) ?? undefined;
-  const task = raw("task"), person = raw("person"), key = raw("key"), credential = raw("credential");
+  const task = raw("task"), person = raw("person"), key = raw("key"), credential = raw("credential"), section = raw("section");
   if (task !== undefined && !(Object.hasOwn(DASHBOARD_TASKS, task) && DASHBOARD_TASKS[task as DashboardTask].view === view)) throw invalidDashboardQuery();
   if (
     view === "search" && !nonblank(raw("q"))
     || raw("installation") !== undefined && !isInstallationId(raw("installation")!)
-    || raw("section") !== undefined && (raw("installation") === undefined || !isRuntimeSection(raw("section")!))
+    // A tab belongs to one object's page (a usage report's to the report); a key page has none.
+    || section !== undefined && (!isPageSection(view, section) || view === "runtime" && raw("installation") === undefined
+      || view === "people" && (person === undefined || key !== undefined) || view === "credentials" && credential === undefined)
     || view === "runtime" && raw("installation") === undefined && (params.has("q") || params.has("page"))
     || raw("kind") !== undefined && !["everyone", "human", "admin", "service", "denied"].includes(raw("kind")!)
     || raw("tab") !== undefined && (raw("tab") !== "defaults" || person !== undefined)
@@ -177,11 +193,11 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     || raw("op") !== undefined && !isOperationId(raw("op")!)
     || view === "usage" && (["person", "plan", "model"] as const).some(field => raw(field) !== undefined && !nonblank(raw(field)))
     || credential !== undefined && (!/^[^:]+:\S/.test(credential) || !isCapabilitySource(credential.slice(0, credential.indexOf(":"))) || CONTROL.test(credential) || task !== undefined)
-    || view === "credentials" && params.has("page") && credential === undefined
+    || view === "credentials" && params.has("page") && (credential === undefined || section !== undefined && section !== "impact")
     || key !== undefined && (!nonblank(person) || !nonblank(key) || task !== undefined && task !== "configure-client")
     || task === "configure-client" && key === undefined
-    || task === "give-access" && !nonblank(person)
-    || (params.has("key_q") || params.has("key_page")) && !nonblank(person)
+    || task === "give-access" && (!nonblank(person) || section !== "keys")
+    || (params.has("key_q") || params.has("key_page")) && (!nonblank(person) || section !== "keys")
   ) throw invalidDashboardQuery();
   for (const field of ["q", "page", "key_q", "key_page"] as const) {
     const value = raw(field);

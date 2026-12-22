@@ -20,13 +20,15 @@ it("returns native role/email outcomes to the exact member and bounded list cont
   seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin" });
   seedUser(fixture.db, { id: "target", email: "target@example.com" });
   const token = await consoleCookie(fixture, "admin@example.com");
-  const returnTo = "/admin?view=people&person=target&q=target&page=2";
+  // Role and email are on the account's 账号信息 tab; their results return there.
+  const returnTo = "/admin?view=people&person=target&section=identity&q=target&page=2";
   for (const [action, input] of [["role", { role: "admin" }], ["email", { email: " Next+Work@Example.com " }]] as const) {
     const response = await form(fixture, token, "target", action, { ...input, return: returnTo });
     expect(response.status).toBe(200);
     const doc = new JSDOM(await response.text()).window.document;
     const destination = new URL(doc.querySelector("main")?.getAttribute("data-dashboard-url") ?? "", host);
     expect(destination.searchParams.get("person")).toBe("target");
+    expect(destination.searchParams.get("section")).toBe("identity");
     expect(destination.searchParams.get("q")).toBe("target");
     expect(destination.searchParams.get("page")).toBe("2");
     expect(doc.querySelector(`[data-mutation-flash="user_${action}"]`)).not.toBeNull();
@@ -39,7 +41,7 @@ it("returns native role/email outcomes to the exact member and bounded list cont
   expect(fixture.db.users.get("target")?.email).toBe("next+work@example.com");
   const outside = await form(fixture, token, "target", "role", { role: "user", return: "https://evil.test/admin?view=people&person=target" });
   const outsideDoc = new JSDOM(await outside.text()).window.document;
-  expect(outsideDoc.querySelector("main")?.getAttribute("data-dashboard-url")).toBe("/admin?view=people&person=target");
+  expect(outsideDoc.querySelector("main")?.getAttribute("data-dashboard-url")).toBe("/admin?view=people&person=target&section=identity");
 });
 
 it("finishes self-demotion without loading a forbidden management page", async () => {

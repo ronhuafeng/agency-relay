@@ -38,7 +38,7 @@ test.describe('native edit disclosures', () => {
     expect(refused).toEqual([]);
   });
   test('email task opens by keyboard and keeps input on collapse', async ({page}) => {
-    await page.goto('/admin?view=people&person=other');
+    await page.goto('/admin?view=people&person=other&section=identity');
     const trigger = page.getByRole('button',{name:'更改登录邮箱',exact:true});
     const email = page.getByRole('textbox',{name:'新的组织邮箱',exact:true});
     await expect(email).toBeHidden();

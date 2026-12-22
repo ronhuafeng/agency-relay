@@ -20,6 +20,8 @@ test('service name conflicts stay with the submitted field and preserve the orig
   const detail = page.locator('[data-person-detail]');
   const id = await detail.getAttribute('data-person-detail');
   expect(worker.serviceIdentity(id!)?.display_name).toBe('Monthly build');
+  // The name is edited on the account's 账号信息 tab.
+  await detail.locator('[data-page-tab="identity"]').click();
   const rename = detail.getByRole('textbox', {name:'服务名称'});
   await rename.fill('Nightly build');
   await detail.getByRole('button', {name:'保存名称'}).click();
@@ -44,8 +46,8 @@ test('admin creates and renames the exact service, then disables and enables it 
   await expect(page.getByRole('button', { name: '设为管理员' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '迁移邮箱' })).toHaveCount(0);
   // A new service account starts with every service quota disabled.
-  await expect(page.locator('#credits [data-credit-surface]')).toHaveCount(3);
-  await expect(page.locator('#credits [data-credit-surface][data-credit-mode="disabled"]')).toHaveCount(3);
+  await expect(page.locator('[data-credit-allowances] [data-credit-surface]')).toHaveCount(3);
+  await expect(page.locator('[data-credit-allowances] [data-credit-surface][data-credit-mode="disabled"]')).toHaveCount(3);
   await page.screenshot({ path: 'tmp/browser-results/service-created-desktop.png', fullPage: true });
   // The selected ID is unchanged while a rename is pending; it cannot prove
   // completion. Hold the real request before dispatch to exercise that boundary.
@@ -55,6 +57,7 @@ test('admin creates and renames the exact service, then disables and enables it 
   const renameRequested = new Promise<void>(resolve => { renameEntered = resolve; });
   const renamePath = `**/admin/ui/services/${id}/name`;
   await page.route(renamePath, async route => { renameEntered(); await pendingRename; await route.continue(); });
+  await page.locator('[data-page-tab="identity"]').click();
   await page.getByRole('textbox', { name: '服务名称', exact: true }).fill('Nightly builds renamed');
   try {
     await page.getByRole('button', { name: '保存名称' }).click();
@@ -117,6 +120,7 @@ test.describe('native service creation', () => {
     expect(worker.serviceCount()).toBe(1);
     const url = new URL(await page.locator('main').getAttribute('data-dashboard-url') ?? '', ORIGIN);
     expect(url.searchParams.get('person')).toBeTruthy();
+    await page.locator('[data-page-tab="identity"]').click();
     worker.expireSessions();
     await page.getByRole('textbox', { name: '服务名称' }).fill('Expired edit');
     await page.getByRole('button', { name: '保存名称' }).click();

@@ -1,5 +1,5 @@
 import type { ConsoleInput } from "./dashboard-data";
-import type { AdminQuery } from "./admin-location";
+import type { AdminQuery, PageSection } from "./admin-location";
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./admin-location";
 import type { ConsoleRead } from "./read-recovery";
 import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
@@ -49,6 +49,8 @@ export interface ToolEligibility { id: string; label: string; configured: boolea
 
 export interface PeopleModel {
   tab: "accounts" | "defaults";
+  /** The account page's tab. */
+  section: PageSection<"people">;
   kind: PeopleKind;
   counts: PeopleCounts | null;
   users: PeopleRow[];
@@ -66,8 +68,11 @@ export interface PeopleModel {
   givingAccess: boolean;
   /** The key's client configuration task is open. */
   configuring: boolean;
+  /** The selected account's key page; read on its 密钥 tab only. */
   keyPage: DashboardPage<DashboardKey> | null;
   keys: DashboardKey[];
+  /** How many of the selected account's keys are live; null when unread. */
+  liveKeys: number | null;
   creditStates: SurfaceCreditState[] | null;
   xaiAccess: Awaited<ReturnType<typeof listXaiAccess>> | null;
   credentials: CredentialRow[] | null;
@@ -90,7 +95,7 @@ export interface PeopleModel {
     preflight: MemberKeyFact["preflight"] | null;
     canCreate: boolean;
   } | null;
-  /** The selected account's or key's latest records. */
+  /** The selected key's latest records, or the account's on its 时间线 tab. */
   timeline: TimelinePageModel | null;
 }
 
@@ -200,6 +205,11 @@ async function readTools(env: Env, userId: string, now: Date): Promise<ToolEligi
   });
 }
 
+async function liveKeyCount(env: Env, userId: string, now: Date): Promise<number> {
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM api_keys k WHERE k.user_id = ? AND ${liveKeySql("k")}`).bind(userId, now.toISOString()).first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
 async function lastRequest(env: Env, userId: string): Promise<string | null> {
   const row = await env.DB.prepare("SELECT MAX(created_at) AS at FROM request_audit WHERE user_id = ?").bind(userId).first<{ at: string | null }>();
   return row?.at ?? null;
@@ -209,6 +219,7 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
   const { env, now } = input;
   const person = query.person ?? null, keyId = query.key ?? null, task = query.task ?? null;
   const tab = query.tab === "defaults" ? "defaults" : "accounts";
+  const section: PageSection<"people"> = query.section as PageSection<"people"> | undefined ?? "credits";
   const kind = (query.kind ?? "everyone") as PeopleKind;
   const pageSize = Number(query.page_size ?? DASHBOARD_PEOPLE_PAGE_SIZE);
   const emptyPage = { rows: [], page: 1, hasNext: false };
@@ -226,10 +237,12 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
   const ids = [...new Set([...page.rows.map(row => row.id), ...(user ? [user.id] : [])])];
   const onKey = Boolean(user && keyId !== null);
   const onAccount = Boolean(user && keyId === null);
-  // Everything that depends only on the selected account or key is read together.
-  const [accessKeys, keyPage, creditStates, selectedKey, serviceIdentity, assignedServiceImpact, xaiAccess, today, tools, last, timeline] = await Promise.all([
+  // Everything that depends only on the selected account or key is read together; the key list and
+  // the timeline only for the tab that shows them.
+  const [accessKeys, keyPage, liveKeys, creditStates, selectedKey, serviceIdentity, assignedServiceImpact, xaiAccess, today, tools, last, timeline] = await Promise.all([
     dashboardAccessKeys(env, ids),
-    onAccount ? dashboardKeyPage(env, { person: user!.id, search: query.key_q ?? "", page: Number(query.key_page ?? 1) }).catch(() => null) : emptyPage,
+    onAccount && section === "keys" ? dashboardKeyPage(env, { person: user!.id, search: query.key_q ?? "", page: Number(query.key_page ?? 1) }).catch(() => null) : emptyPage,
+    onAccount ? liveKeyCount(env, user!.id, now).catch(() => null) : null,
     user ? listSurfaceCreditStates(env, now, user.id).catch(() => null) : [],
     onKey ? dashboardPersonKey(env, user!.id, keyId!) : null,
     onAccount && user!.account_kind === "service" ? Promise.all([
@@ -242,7 +255,7 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
     user ? readToday(env, { userId: user.id, keyId: keyId ?? undefined }, now).catch(() => null) : null,
     onAccount && user!.account_kind === "human" ? readTools(env, user!.id, now).catch(() => null) : [],
     onAccount ? lastRequest(env, user!.id).catch(() => null) : null,
-    user ? loadTimelinePage(env, { role: "admin" }, { subject: keyId !== null ? ["api_key", keyId] : ["user", user.id], window: "30d", limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now).catch(() => null) : null
+    onKey || onAccount && section === "timeline" ? loadTimelinePage(env, { role: "admin" }, { subject: keyId !== null ? ["api_key", keyId] : ["user", user!.id], window: "30d", limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now).catch(() => null) : null
   ]);
   const configuring = Boolean(selectedKey && task === "configure-client");
   const needsCredentials = Boolean(selectedKey || user && task === "give-access");
@@ -254,12 +267,12 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
   const fact = access?.keys.known ? access.keys.value.find(entry => entry.key.id === selectedKey?.id) : null;
   const ownerManaged = selectedKey?.personal_codex_bound === 1;
   return {
-    tab, kind, counts, defaults, impact,
+    tab, section, kind, counts, defaults, impact,
     users: page.rows.map(row => ({ ...row, can_sign_in: isOrganizationLoginUser(env, row) })),
     peoplePage: page, accessKeys,
     selectedPersonId: person, selectedUser: user,
     addingPerson: task === "add-person", addingService: task === "add-service", givingAccess: task === "give-access", configuring,
-    keyPage, keys: keyPage?.rows ?? [], creditStates, xaiAccess, credentials, credentialBindings,
+    keyPage, keys: keyPage?.rows ?? [], liveKeys, creditStates, xaiAccess, credentials, credentialBindings,
     ...(serviceIdentity ? { serviceOwner: serviceIdentity[0], serviceOwnerCandidates: serviceIdentity[1], serviceOwnerKeys: serviceIdentity[2] } : {}),
     ...(assignedServiceImpact ? { assignedServiceImpact } : {}),
     today, tools, lastRequestAt: last,

@@ -128,7 +128,7 @@ it('decides query state with the destination page grammar', () => {
 it('returns a form result only to a console page of its own object', () => {
   const now = new Date('2026-06-24T12:00:00.000Z');
   const key = { person: 'member', key: 'k1' };
-  const listed = '/admin?view=people&person=member&key=k1&key_q=desk&key_page=2';
+  const listed = '/admin?view=people&person=member&key=k1&q=desk&page=2';
   expect(consoleResultPage(listed, 'people', key, now)).toBe(listed);
   for (const forged of [undefined, '', 'https://evil.test/admin?view=people&person=member&key=k1', '//evil.test/admin?view=people&person=member&key=k1',
     '/admin?view=people&person=member&key=k2', '/admin?view=people&person=other&key=k1', '/admin?view=people&person=member',
@@ -141,4 +141,14 @@ it('returns a form result only to a console page of its own object', () => {
   expect(consoleResultPage(task, 'people', { ...key, task: 'configure-client' }, now)).toBe(task);
   expect(consoleResultPage('/admin?view=catalog&q=files', 'catalog', {}, now)).toBe('/admin?view=catalog&q=files');
   expect(consoleResultPage('/admin?view=people', 'catalog', {}, now)).toBe('/admin?view=catalog');
+  // A page tab is part of the object: a result returns to the tab that holds its region, with the
+  // list context, and opens that tab when the form came from another one.
+  const access = { person: 'member', section: 'access' } as const;
+  expect(consoleResultPage('/admin?view=people&person=member&section=access&q=me', 'people', access, now)).toBe('/admin?view=people&person=member&section=access&q=me');
+  for (const other of ['/admin?view=people&person=member', '/admin?view=people&person=member&section=keys', '/admin?view=people&person=other&section=access']) {
+    expect(consoleResultPage(other, 'people', access, now), other).toBe('/admin?view=people&person=member&section=access');
+  }
+  const usage = { credential: 'chatgpt:team', section: 'usage' } as const;
+  expect(consoleResultPage('/admin?view=credentials&credential=chatgpt%3Ateam&section=usage', 'credentials', usage, now)).toBe('/admin?view=credentials&credential=chatgpt%3Ateam&section=usage');
+  expect(consoleResultPage('/admin?view=credentials&credential=chatgpt%3Ateam&section=usage', 'credentials', { credential: 'chatgpt:team' }, now)).toBe('/admin?view=credentials&credential=chatgpt%3Ateam');
 });

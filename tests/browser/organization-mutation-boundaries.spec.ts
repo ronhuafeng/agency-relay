@@ -2,7 +2,8 @@ import { test, expect } from "./fixtures";
 import { NOW } from "./worker";
 
 test("an unknown management result blocks other mounted forms until a fresh authorized read", async ({ page, worker }) => {
-  await page.goto("/admin?view=people&person=other");
+  // The account's 账号信息 tab mounts its email form under the head's status form.
+  await page.goto("/admin?view=people&person=other&section=identity");
   await expect(page.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);
   const write = worker.hold({ method: "POST", path: "/admin/ui/users/other/status" });
   await page.locator('form[data-action="user-status"] button[type=submit]').click();

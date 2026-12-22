@@ -156,6 +156,9 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await page.locator('[data-user-id="other"]').getByRole('link', { name: 'other@example.test', exact: true }).click();
       await expect(page.locator('[data-person-detail="other"]')).toBeVisible();
       await inspect(page, testInfo, 'admin-person', width);
+      // The page tabs are measured targets too; the email task is on 账号信息.
+      await reachable(page.locator('[data-page-tab="identity"]'));
+      await page.locator('[data-page-tab="identity"]').click();
       await page.getByRole('button',{name:'更改登录邮箱',exact:true}).click();
       await reachable(page.getByRole('button', { name: '迁移邮箱', exact: true }));
       const disable = page.locator('form[data-action="user-status"] button[type=submit]');

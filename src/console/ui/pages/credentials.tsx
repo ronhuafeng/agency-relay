@@ -25,7 +25,9 @@ import { Icon } from "../icon";
 import { InventoryPages } from "../inventory";
 import { StateWord, TONE_GLYPH, type Tone } from "../state-word";
 import { TimelineList } from "../timeline-list";
-import { adminHref, credentialDashboardUrl } from "../href";
+import { accountHref, adminHref, credentialDashboardUrl, credentialHref } from "../href";
+import { PageTabs } from "../page-tabs";
+import type { PageSection } from "../../admin-location";
 import { SECTION } from "../../sections";
 import { surfaceOf } from "../../../plans/execution-plans";
 
@@ -267,14 +269,14 @@ function Admission({ connection, retirement, returnHref, canonicalUrl }: { reado
   </form>;
 }
 
-/** Today's daily usage limit in one line; the rules live in the 每日用量控制 section below. */
-function DailyUsageRow({ usage }: { readonly usage: NonNullable<CredentialsPageModel["dailyUsage"]> }) {
+/** Today's daily usage limit in one line; the rules live in 每日用量控制 on the 用量与限制 tab. */
+function DailyUsageRow({ usage, href }: { readonly usage: NonNullable<CredentialsPageModel["dailyUsage"]>; readonly href: string }) {
   const limit = usage.settings?.limit;
   const used = usage.settings?.usedPercent;
   const state = !usage.settings ? "暂时无法读取" : !limit ? "未启用" : `今日上限 ${limit.percent}%${used === null || used === undefined ? "" : ` · 已用 ${used}%`}`;
   return <div className="connection-row">
     <span className="connection-row-label">每日用量</span>
-    <span className="connection-row-value"><span>{state}</span><a className="text-link" href={`#${SECTION.dailyUsage}`}>调整每日用量<Icon name="arrow" /></a></span>
+    <span className="connection-row-value"><span>{state}</span><a className="text-link" href={href} data-dashboard-link="">调整每日用量<Icon name="arrow" /></a></span>
   </div>;
 }
 
@@ -328,7 +330,7 @@ function ConnectionHead({ model, connection, facts, now }: { readonly model: Cre
       </div>
     {authorizing ? <AuthorizingStrip connection={connection} routes={routes} cancelUrl={cancelUrl} returnHref={returnHref} /> : <div className="connection-facts">
       <Admission connection={connection} retirement={model.retirement} returnHref={returnHref} canonicalUrl={cancelUrl} />
-      {connection.capability_source === "chatgpt" && model.dailyUsage !== undefined ? <DailyUsageRow usage={model.dailyUsage} /> : null}
+      {connection.capability_source === "chatgpt" && model.dailyUsage !== undefined ? <DailyUsageRow usage={model.dailyUsage} href={`${credentialHref(connection.capability_source, connection.id, "usage")}#daily-usage`} /> : null}
       {facts ? <ConnectionTest connection={connection} facts={facts} now={now} /> : null}
     </div>}
     {connection.capability_source === "grok" ? <p className="connection-note"><Icon name="attention" /><span>这条连接同时用于 xAI。xAI 的请求由团队内所有获授权的账号共用同一个上游身份，账号之间不隔离。</span></p> : null}
@@ -377,6 +379,12 @@ function Impact({ model, connection, facts }: { readonly model: CredentialsPageM
   const migrating = retirement !== null && retirement.status !== "revoked" && (retirement.live_keys.length > 0 || defaults.length > 0);
   const operations = facts.operations.reduce((total, entry) => total + entry.count, 0);
   const cleanupWarning: Confirmation = { primary: `重试清理 ${connection.label} 的旧凭据？`, details: "此操作不会恢复连接或更改密钥绑定。" };
+  // Disconnecting ends this impact, so it waits here, beside the migration it may need first.
+  const projection = connection.projection;
+  const disconnectable = !authorizing && [...projection.primaryActions, ...projection.secondaryActions].includes("logout");
+  const block = disconnectBlock(retirement);
+  const routes = credentialRoutes(connection);
+  const confirm = `断开 ${capabilitySourceLabel(connection.capability_source)} · ${connection.label}？已绑定的客户端在重新连接之前会失败。`;
   return <section className="sheet" aria-labelledby="impact-title" data-retirement={retirement ? "true" : "unavailable"}>
     <div className="sheet-head"><h2 id="impact-title">影响</h2></div>
     <ul className="value-rows">
@@ -385,7 +393,7 @@ function Impact({ model, connection, facts }: { readonly model: CredentialsPageM
       <li><span className="two-line">{retirement === null ? <span>默认连接暂时无法读取</span> : defaults.length ? <span>{productAccessLabels(defaults).join("、")} 新密钥的默认连接</span> : <span>不是任何服务的新密钥默认连接</span>}<span className="caption">{defaults.length ? "新创建的密钥会绑定到这里" : "已有绑定不受默认连接影响"}</span></span><a className="text-link" href={listHref(SECTION.issuanceDefaults)} data-dashboard-link="">更改</a></li>
       <li><span className="two-line"><a href={adminHref("catalog", { credential: connection.key })} data-dashboard-link="">{formatNumber(operations)} 个操作</a><span className="caption">{facts.operations.map(entry => `${PRODUCT_ACCESS[entry.service].label} ${formatNumber(entry.count)} 个`).join("，")}经这条连接可用</span></span><Icon name="forward" /></li>
       {facts.xaiAccounts ? <li className="connection-xai"><span className="two-line"><span>{formatNumber(facts.xaiAccounts.length)} 个账号有 xAI 权限</span>
-        {facts.xaiAccounts.length ? <span className="connection-names">{facts.xaiAccounts.map((account, index) => <Fragment key={account.id}>{index ? "、" : ""}<a href={adminHref("people", { person: account.id }, SECTION.xaiAccess)} data-dashboard-link="">{presentText(account.label)}</a></Fragment>)}</span> : <span className="caption">还没有账号获准经这条连接使用 xAI</span>}
+        {facts.xaiAccounts.length ? <span className="connection-names">{facts.xaiAccounts.map((account, index) => <Fragment key={account.id}>{index ? "、" : ""}<a href={accountHref(account.id, "access")} data-dashboard-link="">{presentText(account.label)}</a></Fragment>)}</span> : <span className="caption">还没有账号获准经这条连接使用 xAI</span>}
       </span><span /></li> : null}
     </ul>
     {retirement === null ? <p className="sheet-foot" data-read-state="unavailable">迁移与断开的影响暂时无法读取。<a href={model.canonicalUrl} data-dashboard-link="">重新读取</a></p> : null}
@@ -401,17 +409,20 @@ function Impact({ model, connection, facts }: { readonly model: CredentialsPageM
         <div><Button type="submit" variant="outline">重试清理</Button></div>
       </form> : null}
     </div> : null}
+    {disconnectable ? <div className="sheet-foot">
+      <form className="inline-form" method="post" action={routes.logout} data-action={routes.logoutAction} data-confirmation={confirm}>
+        <ReturnField href={returnHref} />
+        {block ? null : <ConfirmationFallback message={confirm} />}
+        <input type="hidden" name="confirm" value="1" />
+        <Button type="submit" variant="outline" className="connection-disconnect" disabled={block !== null} title={block?.message} data-disconnect-block={block?.reason}>{actionButtonLabel("logout")}</Button>
+      </form>
+      <span className="caption">{block ? block.message : "断开后，客户端将无法通过此连接发起请求。"}</span>
+    </div> : null}
   </section>;
 }
 
-function Facts({ model, connection, facts, now }: { readonly model: CredentialsPageModel; readonly connection: Connection; readonly facts: ConnectionDetailFacts; readonly now: Date }) {
+function Facts({ connection, facts, now }: { readonly connection: Connection; readonly facts: ConnectionDetailFacts; readonly now: Date }) {
   const projection = connection.projection;
-  const authorizing = projection.state === "authorizing";
-  const disconnectable = !authorizing && [...projection.primaryActions, ...projection.secondaryActions].includes("logout");
-  const block = disconnectBlock(model.retirement);
-  const routes = credentialRoutes(connection);
-  const returnHref = model.canonicalUrl;
-  const confirm = `断开 ${capabilitySourceLabel(connection.capability_source)} · ${connection.label}？已绑定的客户端在重新连接之前会失败。`;
   const rows: Array<[string, ReactNode]> = [
     ["类型", kindLabel(connection.capability_source)],
     ["归属", "共享，由管理员管理"],
@@ -424,15 +435,6 @@ function Facts({ model, connection, facts, now }: { readonly model: CredentialsP
   return <section className="sheet" aria-labelledby="facts-title">
     <div className="sheet-head"><h2 id="facts-title">连接信息</h2></div>
     <div className="sheet-pad"><dl className="fact-list">{rows.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl></div>
-    {disconnectable ? <div className="sheet-foot">
-      <form className="inline-form" method="post" action={routes.logout} data-action={routes.logoutAction} data-confirmation={confirm}>
-        <ReturnField href={returnHref} />
-        {block ? null : <ConfirmationFallback message={confirm} />}
-        <input type="hidden" name="confirm" value="1" />
-        <Button type="submit" variant="outline" className="connection-disconnect" disabled={block !== null} title={block?.message} data-disconnect-block={block?.reason}>{actionButtonLabel("logout")}</Button>
-      </form>
-      <span className="caption">{block ? block.message : "断开后，客户端将无法通过此连接发起请求。"}</span>
-    </div> : null}
   </section>;
 }
 
@@ -452,13 +454,13 @@ function BoundKeys({ model }: { readonly model: CredentialsPageModel }) {
   </section>;
 }
 
-function Timeline({ connection, facts }: { readonly connection: Connection; readonly facts: ConnectionDetailFacts }) {
+function Timeline({ connection, timeline }: { readonly connection: Connection; readonly timeline: NonNullable<ConnectionDetailFacts["timeline"]> }) {
   const subject = `credential:${connection.id}`;
   return <section className="sheet" aria-labelledby="timeline-title">
     <div className="sheet-head"><h2 id="timeline-title">时间线</h2><a className="text-link" href={adminHref("timeline", { subject })} data-dashboard-link="">完整时间线<Icon name="arrow" /></a></div>
-    <TimelineList days={facts.timeline.days} empty="最近 7 天没有这条连接的记录。" />
+    <TimelineList days={timeline.days} empty="最近 7 天没有这条连接的记录。" />
     <div className="sheet-foot">
-      <span className="caption">{`变更长期保留；请求、被拒与连接测试保留 ${facts.timeline.retentionDays} 天。`}</span>
+      <span className="caption">{`变更长期保留；请求、被拒与连接测试保留 ${timeline.retentionDays} 天。`}</span>
       <a className="text-link" href={adminHref("timeline", { subject, window: "30d" })} data-dashboard-link="">更早的记录<Icon name="arrow" /></a>
     </div>
   </section>;
@@ -468,25 +470,35 @@ function Crumb({ label }: { readonly label: string }) {
   return <ObjectCrumb root={{ label: "上游连接", href: listHref() }} trail={[{ label }]} closes />;
 }
 
+/** One connection: its state, facts and actions above tabs that each hold one task region. */
 function ConnectionPage({ model, connection, now }: { readonly model: CredentialsPageModel; readonly connection: Connection; readonly now: Date }) {
   const facts = model.connection;
   const returnHref = model.canonicalUrl;
   const projection = connection.projection;
   const authorizing = projection.state === "authorizing";
-  return <div className="connection-page" id={SECTION.credentialDetail} tabIndex={-1}
+  const usage = !authorizing && connection.capability_source === "chatgpt" && (model.dailyUsage !== undefined || model.snapshot !== null);
+  const tabs = ([["impact", "影响范围"], ["usage", "用量与限制"], ["facts", "连接信息"], ["timeline", "时间线"]] as const)
+    .filter(([id]) => id !== "usage" || usage)
+    .map(([id, label]) => ({ id, label, href: credentialHref(connection.capability_source, connection.id, id) }));
+  // A tab this connection does not have now (usage while authorizing) opens its default tab.
+  const section: PageSection<"credentials"> = tabs.some(tab => tab.id === model.section) ? model.section : "impact";
+  return <div className="connection-page object-page" id={SECTION.credentialDetail} tabIndex={-1}
     data-credential-detail={connection.key} data-credential-key={connection.key} data-capability-source={connection.capability_source}
     data-credential-id={connection.id} data-credential-retrieve="oauth" data-mgmt-state={projection.state} data-oauth-pending={authorizing ? "true" : undefined}>
     <Crumb label={presentText(connection.label)} />
-    <div className="page-grid">
-      <ConnectionHead model={model} connection={connection} facts={facts} now={now} />
-      {facts ? <div className="page-stack span-4 connection-side"><Impact model={model} connection={connection} facts={facts} /><Facts model={model} connection={connection} facts={facts} now={now} /></div> : null}
-      <div className="page-stack span-8 connection-main">
-        {facts ? <Timeline connection={connection} facts={facts} /> : null}
-        {!authorizing && connection.capability_source === "chatgpt" && model.dailyUsage !== undefined ? <CredentialDailyUsage credentialId={connection.id} {...model.dailyUsage} returnHref={returnHref} /> : null}
-        {!authorizing && model.snapshot ? <AccountDossier credentialId={connection.id} snapshot={model.snapshot} /> : null}
-        <BoundKeys model={model} />
-      </div>
-    </div>
+    <ConnectionHead model={model} connection={connection} facts={facts} now={now} />
+    {facts ? <PageTabs label="连接" current={section} tabs={tabs}>
+      {section === "impact" ? <div className="page-grid">
+        <div className="page-stack span-4 connection-side"><Impact model={model} connection={connection} facts={facts} /></div>
+        <div className="page-stack span-8 connection-main"><BoundKeys model={model} /></div>
+      </div> : null}
+      {section === "usage" ? <div className="page-stack">
+        {model.snapshot ? <AccountDossier credentialId={connection.id} snapshot={model.snapshot} /> : null}
+        {model.dailyUsage !== undefined ? <CredentialDailyUsage credentialId={connection.id} {...model.dailyUsage} returnHref={returnHref} /> : null}
+      </div> : null}
+      {section === "facts" ? <Facts connection={connection} facts={facts} now={now} /> : null}
+      {section === "timeline" && facts.timeline ? <Timeline connection={connection} timeline={facts.timeline} /> : null}
+    </PageTabs> : null}
   </div>;
 }
 
@@ -495,11 +507,11 @@ export function CredentialsPage({ model }: { readonly model: CredentialsPageMode
   const search = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams;
   const selected = model.credentials.find(credential => credential.key === model.selectedCredentialKey);
   let content: ReactNode;
-  if (search.get("task") === "add-credential") content = <div className="connection-page" id={SECTION.credentialDetail} tabIndex={-1}>
+  if (search.get("task") === "add-credential") content = <div className="connection-page object-page" id={SECTION.credentialDetail} tabIndex={-1}>
     <Crumb label="添加上游连接" />
     <section className="sheet connection-create" aria-labelledby="add-title"><div className="sheet-head"><h2 id="add-title">添加上游连接</h2></div><div className="sheet-pad"><AddAccountIsland control={{}} /></div></section>
   </div>;
-  else if (model.selectedCredentialKey !== null && !selected) content = <div className="connection-page" id={SECTION.credentialDetail} tabIndex={-1}>
+  else if (model.selectedCredentialKey !== null && !selected) content = <div className="connection-page object-page" id={SECTION.credentialDetail} tabIndex={-1}>
     <Crumb label="没有这个连接" />
     <section className="sheet" data-credential-missing="" aria-labelledby="missing-title"><div className="sheet-head"><h2 id="missing-title">没有这个连接</h2></div><p className="sheet-pad">这个连接已经不存在，或者它不是共享连接。<a href={listHref()} data-dashboard-link="">返回上游连接</a></p></section>
   </div>;

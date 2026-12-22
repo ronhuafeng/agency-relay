@@ -201,7 +201,7 @@ it.each(["user", "admin"] as const)("keeps an expired %s deep link through one-u
   seedUser(f.db, {id: "viewer", email: "viewer@example.com", role});
   const token = await consoleCookie(f, "viewer@example.com");
   await f.env.DB.prepare("UPDATE console_sessions SET expires_at = '2000-01-01T00:00:00Z'").run();
-  const target = role === "admin" ? "/admin?view=people&person=viewer&q=viewer%40example.com#credits" : "/admin?area=me&view=keys&key=missing-key#content";
+  const target = role === "admin" ? "/admin?view=people&person=viewer&section=keys&q=viewer%40example.com#person-detail" : "/admin?area=me&view=keys&key=missing-key#content";
   const initial = await handleRequest(new Request(`${HOST}${target}`, {headers: {Accept: "text/html", Cookie: `__Host-agency-console=${token}`}}), f.env, f.ctx, f.deps);
   const login = new URL(initial.headers.get("Location")!);
   expect(login.pathname).toBe("/login");

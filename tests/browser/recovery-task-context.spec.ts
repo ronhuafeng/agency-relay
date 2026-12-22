@@ -3,7 +3,7 @@ import { test, expect, openMemberCreate, openKeyEditor, expectNoPageOverflow, RE
 // These are controlled foreground-handler checks with real browser layout and
 // route/SQL behavior. They do not claim OS resume or a persisted BFCache entry.
 test('an email draft stays visible for its exact person and regains focus after a successful authority read',async({page,worker})=>{
-  await page.goto('/admin?view=people&person=other');
+  await page.goto('/admin?view=people&person=other&section=identity');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const form=page.locator('form[action="/admin/ui/users/other/email"]');
   const trigger=page.getByRole('button',{name:'更改登录邮箱',exact:true});
@@ -20,7 +20,7 @@ test('an email draft stays visible for its exact person and regains focus after 
   // Opening another task on this person is an in-document transition; the draft survives
   // returning to this exact person, and is never offered for another person.
   await page.locator('[data-person-detail="other"]').getByRole('link',{name:'创建密钥',exact:true}).click();
-  await expect(page).toHaveURL(/person=other&task=give-access/);
+  await expect(page).toHaveURL(/person=other&section=keys&task=give-access/);
   await expect(page.locator('form[action="/admin/ui/users/member/email"]')).toHaveCount(0);
   await page.goBack();
   await expect(page).not.toHaveURL(/task=/);

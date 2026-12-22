@@ -32,7 +32,8 @@ function RemainingAllowance({ allowance, remainingPercent }: { readonly allowanc
 
 /**
  * The daily usage plan of one ChatGPT connection: what remains upstream, today's limit and the rules
- * that set it. Its region keeps the name 每日用量控制 and the address #daily-usage.
+ * that set it. Its region keeps the name 每日用量控制 and the address #daily-usage on the connection's 用量与限制 tab,
+ * below the provider's limits it is set against.
  */
 export function CredentialDailyUsage({ credentialId, settings, allowance, returnHref }: {
   readonly credentialId: string;
@@ -49,7 +50,7 @@ export function CredentialDailyUsage({ credentialId, settings, allowance, return
     </div>
   </section>;
 
-  const endpoint = `/admin/ui/credentials/${encodeURIComponent(credentialId)}/daily-usage#daily-usage`;
+  const endpoint = `/admin/ui/credentials/${encodeURIComponent(credentialId)}/daily-usage`;
   const fields = <><ReturnField href={returnHref}/><input type="hidden" name="revision" value={settings.revision}/></>;
   const limit = settings.limit;
   const reached = limit !== null && (limit.percent === 0 ||

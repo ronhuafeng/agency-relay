@@ -5,7 +5,7 @@ test("a credential notification updates the open exact detail while retaining it
   worker.seedAdminLayouts();
   let channel: WebSocketRoute | undefined;
   await page.routeWebSocket("**/admin/events/credentials", socket => { channel = socket; socket.send(JSON.stringify({type: "connected"})); });
-  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex");
+  await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex&section=usage");
   const detail = page.locator('[data-credential-detail="chatgpt:fixture-codex"][data-credential-key="chatgpt:fixture-codex"]');
   await expect(detail.locator("[data-credential-status]")).toHaveText("已连接");
   await expect.poll(() => worker.requests.filter(request => request.path === "/admin/credential-status").length).toBeGreaterThan(0);
@@ -14,7 +14,7 @@ test("a credential notification updates the open exact detail while retaining it
   await page.evaluate(() => {
     (window as unknown as {credentialTask: unknown}).credentialTask = {
       main: document.querySelector("main#content"), detail: document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]'),
-      field: document.querySelector('#daily-usage input[type="number"]')
+      field: document.querySelector('[aria-labelledby="daily-usage-title"] input[type="number"]')
     };
   });
   const priorPageReads = worker.requests.filter(request => request.method === "GET" && request.path === "/admin").length;
@@ -30,7 +30,7 @@ test("a credential notification updates the open exact detail while retaining it
   await expect(draft).toHaveValue("35"); await expect(draft).toBeFocused();
   expect(await page.evaluate(() => {
     const task = (window as unknown as {credentialTask: {main: Element; detail: Element; field: Element}}).credentialTask;
-    return task.main === document.querySelector("main#content") && task.detail === document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]') && task.field === document.querySelector('#daily-usage input[type="number"]');
+    return task.main === document.querySelector("main#content") && task.detail === document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]') && task.field === document.querySelector('[aria-labelledby="daily-usage-title"] input[type="number"]');
   })).toBe(true);
   expect(worker.requests.filter(request => request.method === "GET" && request.path === "/admin")).toHaveLength(priorPageReads);
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);

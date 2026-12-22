@@ -54,7 +54,7 @@ for (const width of REVIEW_WIDTHS) test.describe(`semantic typography ${width}px
 test.describe("shared title typography", () => {
   test.use({viewport: {width: 1440, height: 900}});
   test("uses canonical titles in page and section compositions", async ({page}) => {
-    await page.goto("/admin?view=people&person=member&task=give-access");
+    await page.goto("/admin?view=people&person=member&section=keys&task=give-access");
     // The page and the object it opens carry page titles; the task inside it is a section.
     await expectTypography(page.locator("main h1"), "page-title");
     await expectTypography(page.locator('[data-person-detail="member"]').getByRole("heading", {name:"member@example.test",exact:true}), "page-title");

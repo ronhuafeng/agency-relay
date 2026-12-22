@@ -5,7 +5,8 @@ import { createTestD1 } from "../support/sqlite-d1";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
 
 // Members and services as an administrator reads them: the account list ordered by today's refusals,
-// the organization default allowance beside it, one account's state, allowance, keys and timeline,
+// the organization default allowance beside it, one account's state above its tabs (allowance, keys,
+// permissions, identity, timeline),
 // and one key's connections with its client configuration task.
 
 const NOW = new Date("2026-12-21T11:08:00.000Z");
@@ -105,7 +106,7 @@ describe("account list", () => {
 });
 
 describe("one account", () => {
-  it("leads with state and the next action, then allowance, keys, permissions and its own timeline", async () => {
+  it("leads with state and the next action above tabs that each hold one task region", async () => {
     const { env } = setup();
     const doc = await open(env, "&person=wang");
     const head = doc.querySelector(".object-head")!;
@@ -121,51 +122,81 @@ describe("one account", () => {
     expect(doc.querySelector("details#credit-codex")).not.toBeNull();
     expect(head.querySelector<HTMLElement>('[data-action="user-status"]')?.dataset.nextStatus).toBe("disabled");
 
-    const codex = doc.querySelector('#credits [data-credit-surface="codex"]')!;
+    // Each tab is an address; the default one, allowances, is not written in it.
+    const tabs = [...doc.querySelectorAll<HTMLElement>("[data-page-tab]")];
+    expect(tabs.map(tab => [tab.dataset.pageTab, href(tab).search])).toEqual([
+      ["credits", "?view=people&person=wang"], ["keys", "?view=people&person=wang&section=keys"], ["access", "?view=people&person=wang&section=access"],
+      ["identity", "?view=people&person=wang&section=identity"], ["timeline", "?view=people&person=wang&section=timeline"]]);
+    expect(doc.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute("data-page-tab")).toBe("credits");
+    expect(text(doc.querySelector('[data-page-tab="keys"] .page-tab-count'))).toBe("1");
+
+    const codex = doc.querySelector('[data-credit-allowances] [data-credit-surface="codex"]')!;
     expect(text(codex.querySelector('[data-label="连接"]'))).toBe("Team Codex");
     expect(text(codex.querySelector('[data-label="今天"]'))).toBe("至少 17 次被拒 · 额度用完");
     expect(doc.querySelector('#credit-policy-wang-codex-editor form[data-action="credit-set"]')?.getAttribute("action")).toBe("/admin/ui/users/wang/credits/codex");
-    expect([...doc.querySelectorAll("#keys [data-key-id]")].map(key => key.getAttribute("data-key-id"))).toEqual(["k-wang"]);
-    expect(doc.querySelector("#xai-access")).not.toBeNull();
-    expect(doc.querySelector("[data-tool-eligibility]")).not.toBeNull();
-    expect(doc.querySelector("[data-service-manager]")).toBeNull();
+    // Only the open tab's region is on the page.
+    expect(doc.querySelector("[data-advanced-keys]")).toBeNull();
+    expect(doc.querySelector(".object-timeline")).toBeNull();
+
+    const keys = await open(env, "&person=wang&section=keys");
+    expect([...keys.querySelectorAll("[data-advanced-keys] [data-key-id]")].map(key => key.getAttribute("data-key-id"))).toEqual(["k-wang"]);
+    expect(keys.querySelector("[data-credit-allowances]")).toBeNull();
+    const access = await open(env, "&person=wang&section=access");
+    expect(access.querySelector("#xai-access-title")).not.toBeNull();
+    expect(access.querySelector("[data-tool-eligibility]")).not.toBeNull();
+    expect(access.querySelector("[data-service-manager]")).toBeNull();
 
     // The timeline is this account's own: another account's change is not in it.
-    const timeline = doc.querySelector(".object-timeline")!;
+    const timeline = (await open(env, "&person=wang&section=timeline")).querySelector(".object-timeline")!;
     expect(text(timeline)).toContain("50");
     expect(text(timeline)).not.toContain("70");
     expect(Object.fromEntries(href(timeline.querySelector(".sheet-head a")).searchParams)).toEqual({ view: "timeline", subject: "user:wang", window: "30d" });
-    expect(text(doc.querySelector('#identity')?.querySelector(".fact-list"))).toContain("最近请求");
+    expect(text((await open(env, "&person=wang&section=identity")).querySelector("#identity-title")?.closest("section")?.querySelector(".fact-list"))).toContain("最近请求");
+  });
+
+  it("rejects a tab that is not the account's, and a key search outside its keys tab", async () => {
+    const { env } = setup();
+    await open(env, "&person=wang&section=usage", 400);
+    await open(env, "&section=keys", 400);
+    await open(env, "&person=wang&key=k-wang&section=keys", 400);
+    await open(env, "&person=wang&key_q=Laptop", 400);
+    await open(env, "&person=wang&task=give-access", 400);
   });
 
   it("scopes today's figures to the account in SQL", async () => {
     const { env } = setup();
     const li = await open(env, "&person=li");
-    expect(text(li.querySelector('#credits [data-credit-surface="codex"] [data-label="今天"]'))).toBe("2 次请求，1 次失败");
+    expect(text(li.querySelector('[data-credit-allowances] [data-credit-surface="codex"] [data-label="今天"]'))).toBe("2 次请求，1 次失败");
     expect(li.querySelector("[data-denied-today]")).toBeNull();
     expect([...li.querySelectorAll(".object-head .object-actions > a, .object-head .object-actions [type=submit]")].map(text)).toEqual(["创建密钥", "停用账号"]);
     const zhao = await open(env, "&person=zhao");
-    expect(text(zhao.querySelector('#credits [data-credit-surface="codex"] [data-label="今天"]'))).toBe("尚无请求");
+    expect(text(zhao.querySelector('[data-credit-allowances] [data-credit-surface="codex"] [data-label="今天"]'))).toBe("尚无请求");
   });
 
   it("shows a service account's manager and the services a member manages", async () => {
     const { env } = setup();
-    const service = await open(env, "&person=build");
+    const service = await open(env, "&person=build&section=access");
     expect(text(service.querySelector(".object-head .object-meta"))).toMatch(/^服务账号 · /);
     const manager = service.querySelector("[data-service-manager]")!;
     expect(text(manager.querySelector("[data-owner-status]"))).toBe("li@example.test");
-    expect(manager.querySelector('form[action="/admin/ui/services/build/owner"] select[name="owner_selection"]')).not.toBeNull();
+    const owner = manager.querySelector('form[action="/admin/ui/services/build/owner"]')!;
+    expect(owner.querySelector('select[name="owner_selection"]')).not.toBeNull();
+    // A change of manager returns to the tab that shows it.
+    expect(owner.querySelector('input[name="return"]')?.getAttribute("value")).toBe("/admin?view=people&person=build&section=access");
     expect(service.querySelector("[data-tool-eligibility]")).toBeNull();
-    const owner = await open(env, "&person=li");
-    expect(text(owner.querySelector("[data-assigned-service-impact] [data-service-id=build] a"))).toBe("Nightly build");
+    const managed = await open(env, "&person=li&section=access");
+    expect(text(managed.querySelector("[data-assigned-service-impact] [data-service-id=build] a"))).toBe("Nightly build");
   });
 
-  it("opens the key creation task on the account and closes it back to the account", async () => {
+  it("opens the key creation task on the keys tab and closes it back to that tab", async () => {
     const { env } = setup();
-    const doc = await open(env, "&person=wang&task=give-access");
+    const account = await open(env, "&person=wang");
+    expect(Object.fromEntries(href(account.querySelector('.object-actions a[href*="task=give-access"]')).searchParams)).toEqual({ view: "people", person: "wang", section: "keys", task: "give-access" });
+    const doc = await open(env, "&person=wang&section=keys&task=give-access");
     const task = doc.querySelector("#give-access")!;
     expect(task.querySelector('form[action="/admin/ui/keys"] input[name="user_id"]')?.getAttribute("value")).toBe("wang");
-    expect(href(task.querySelector("a[data-discard-draft]")).search).toBe("?view=people&person=wang");
+    expect(href(task.querySelector("a[data-discard-draft]")).search).toBe("?view=people&person=wang&section=keys");
+    expect(doc.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute("data-page-tab")).toBe("keys");
     expect(doc.querySelector('.object-actions a[href*="task=give-access"]')).toBeNull();
   });
 

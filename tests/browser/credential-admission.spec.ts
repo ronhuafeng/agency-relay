@@ -77,8 +77,9 @@ for (const script of [true, false]) test.describe(`credential admission script $
     worker.stubCodexAllowance(70, "2026-06-26T00:00:00Z");
     await page.goto(target);
     await expect(admission(page).getByRole("switch")).toBeVisible();
-    // The state row links to the section holding the rules.
+    // The state row links to the tab holding the rules.
     await page.getByRole("link", {name:"调整每日用量"}).click();
+    await expect(page).toHaveURL(/section=usage/);
     const section = page.getByRole("region", { name: "每日用量控制", exact: true });
     await expect(section).toBeInViewport();
     const state = section.locator("[data-daily-usage-state]");
@@ -139,9 +140,8 @@ for (const script of [true, false]) test.describe(`credential admission script $
     await expectNoPageOverflow(page);
 
     worker.stubCodexAllowance(71, "2026-06-26T00:00:00Z");
-    // The last result already shows this connection's address, so going there is only a fragment
-    // change; reading the page again picks up the new allowance.
-    await page.goto(target + "#daily-usage");
+    // Reading the connection's 用量与限制 tab again picks up the new allowance.
+    await page.goto(target + "&section=usage");
     await page.reload();
     await expect(section.locator('[data-daily-usage-plan="exceeds"]')).toContainText("30%");
     await expect(section.locator('[data-subscription-remaining="available"]')).toContainText("29%");
@@ -178,7 +178,7 @@ test("an uncertain pause blocks replay and reconciles the exact committed accoun
 test("a metadata pause invalidates the stale control and keeps the exact recovery target", async ({page, worker}) => {
   let channel: WebSocketRoute | undefined;
   await page.routeWebSocket("**/admin/events/credentials", socket=>{channel=socket;socket.send(JSON.stringify({type:"connected"}));});
-  await page.goto(target);
+  await page.goto(target + "&section=usage");
   await expect.poll(()=>Boolean(channel)).toBe(true);
   await expect.poll(()=>worker.requests.filter(request=>request.path === "/admin/credential-status").length).toBeGreaterThan(0);
   // An unfinished edit elsewhere on the page survives the status push.

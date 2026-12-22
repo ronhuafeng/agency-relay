@@ -87,8 +87,10 @@ describe("daily SQL and honest projections", () => {
     const request = async (email: string, path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${await consoleCookie(fixture, email)}`}}), fixture.env, fixture.ctx, fixture.deps);
     const page = await request("boss@example.com", "/admin?view=usage&range=7d&q=MEMBER%40EXAMPLE.COM");
     expect(page.status).toBe(200);
-    const document = doc(await page.text());
-    expect(textFor(document.querySelector('[data-trend-plan]')!, "请求")).toBe("2,002");
+    expect(textFor(doc(await page.text()).querySelector('[data-trend-plan]')!, "请求")).toBe("2,002");
+    // The same search on the 用量明细 tab lists the ledger it counted.
+    const details = await request("boss@example.com", "/admin?view=usage&range=7d&section=details&q=MEMBER%40EXAMPLE.COM");
+    const document = doc(await details.text());
     expect(document.querySelectorAll('.usage-record')).toHaveLength(250);
     const scope = document.querySelector('#usage-export-scope')!.textContent;
     expect(scope).toContain("250");
@@ -221,7 +223,8 @@ describe("usage router scope and failure boundaries", () => {
     const filtered = await request("boss@example.com", `/admin?view=usage&range=7d&person=${member.user.id}&plan=codex.responses`);
     const filteredDoc = doc(await filtered.text());
     expect(textFor(filteredDoc.querySelector('[data-trend-plan]')!, "请求")).toBe("2");
-    const exportUrl = filteredDoc.querySelector('a[download]')!.getAttribute('href')!;
+    const filteredDetails = doc(await (await request("boss@example.com", `/admin?view=usage&range=7d&section=details&person=${member.user.id}&plan=codex.responses`)).text());
+    const exportUrl = filteredDetails.querySelector('a[download]')!.getAttribute('href')!;
     const exported = await (await request("boss@example.com", exportUrl)).json() as {totals: {requests: number}};
     expect(exported.totals.requests).toBe(2);
     expect((await request("member@example.com", "/admin/usage?scope=all&limit=100")).status).toBe(403);

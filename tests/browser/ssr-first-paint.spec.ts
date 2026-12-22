@@ -102,7 +102,7 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
   test.describe('without JavaScript', () => {
     test.use({ script: false });
     test('native task disclosure and GET navigation remain usable', async ({ page, worker }) => {
-      await page.goto('/admin?view=people&person=other');
+      await page.goto('/admin?view=people&person=other&section=identity');
       valid(await geometry(page, false));
       const editor = page.getByRole('button', { name: '更改登录邮箱', exact: true });
       await editor.focus(); await page.keyboard.press('Enter');

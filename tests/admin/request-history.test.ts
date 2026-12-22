@@ -315,7 +315,7 @@ it("shows service names across history, grouping and export without widening per
   for (const [connection, tokens] of [["test-a", 50], ["test-b", 20]] as const) {
     f.seed(connection, {user_id:"usr_service_record", key_id:"service-record-key", credential_id:connection, usage_observer:"responses", response_model:"model-a", total_tokens:tokens});
   }
-  const report = "/admin?view=usage&range=7d&q=builds";
+  const report = "/admin?view=usage&range=7d&section=details&q=builds";
   const page = async (path:string) => {
     const response = await f.open(path);
     expect(response.status).toBe(200);

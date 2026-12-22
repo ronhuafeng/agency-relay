@@ -96,7 +96,7 @@ describe('task-oriented console layouts',()=>{
     if (path.startsWith("/admin?view=credentials")) fragments.push("#connection-management", "#credential-detail");
     if (path.endsWith("task=add-service")) fragments.push("#add-service");
     if (path.endsWith("task=configure-client&key=first")) fragments.push("#key-detail", "#sync-configuration");
-    else if (path.startsWith("/admin?view=people&person=")) fragments.push("#credits", "#keys", "#xai-access", "#identity");
+    else if (path.startsWith("/admin?view=people&person=")) fragments.push("#person-detail");
     expect(fragments.length).toBeGreaterThan(0);
     for(const fragment of fragments) {
       expect(doc.querySelector(fragment)).not.toBeNull();
@@ -108,7 +108,8 @@ describe('task-oriented console layouts',()=>{
   it('preserves the selected person, key actions, policy facts and exact filtered parent',async()=>{
     const f=fixture(); const doc=await f.open('/admin?view=people&q=member&person=member');
     const detail=doc.querySelector('[data-person-detail="member"]')!;
-    expect(detail.querySelector('a[aria-label$=" · display_first"]')?.getAttribute('href')).toBe('/admin?view=people&person=member&key=first');
+    const keys=(await f.open('/admin?view=people&q=member&person=member&section=keys')).querySelector('[data-person-detail="member"]')!;
+    expect(keys.querySelector('a[aria-label$=" · display_first"]')?.getAttribute('href')).toBe('/admin?view=people&person=member&key=first');
     // The account is its own page; its path leads back to the list.
     expect(doc.querySelector('.object-crumb a')?.getAttribute('href')).toBe('/admin?view=people');
     expect(doc.querySelectorAll('tr[data-user-id]')).toHaveLength(0);
@@ -216,7 +217,7 @@ describe('task-oriented console layouts',()=>{
   it('finds an account key by its current name through the real SQL inventory',async()=>{
     const f=fixture();
     f.db.sqlite.exec("UPDATE api_keys SET name='Renamed second' WHERE id='second'");
-    const found=async(q:string)=>[...(await f.open('/admin?view=people&person=member&key_q='+q)).querySelectorAll('#keys [data-key-id]')];
+    const found=async(q:string)=>[...(await f.open('/admin?view=people&person=member&section=keys&key_q='+q)).querySelectorAll('[data-advanced-keys] [data-key-id]')];
     // The former name no longer matches; the current one finds exactly that key.
     expect(await found('Workstation%20second')).toHaveLength(0);
     const choices=await found('Renamed%20second');
@@ -268,9 +269,9 @@ describe('task-oriented console layouts',()=>{
     const f=fixture();
     for(const email of ['member@example.com','renamed@example.com']){
       f.db.sqlite.prepare("UPDATE users SET email=? WHERE id='member'").run(email);
-      const doc=await f.open('/admin?view=people&person=member');
+      const doc=await f.open('/admin?view=people&person=member&section=identity');
       expect(doc.querySelector('[data-person-detail="member"] .object-head h1')?.textContent).toBe(email);
-      expect(doc.querySelector('#identity .fact-list')?.textContent).toContain(email);
+      expect(doc.querySelector('[aria-labelledby="identity-title"] .fact-list')?.textContent).toContain(email);
     }
     seedCredential(f.db,{id:'layout-grok',capability_source:'grok',label:'Display only',at});
     setDefaultCredential(f.db,'surface:xai','layout-grok',at);
@@ -325,7 +326,9 @@ describe('task-oriented console layouts',()=>{
     const record=doc.querySelector('[data-request-record="request-one"]')!;
     expect(record.querySelector('a[aria-label="查看请求 request-one"]')?.getAttribute('href')).toContain('record=request-one');
     const personPath=record.querySelector('a[href*="view=people"]')!.getAttribute('href')!;
-    const person=await f.open(personPath);
+    // The account's 账号信息 tab links its request records.
+    const identity=new URL(personPath,'https://console.invalid'); identity.searchParams.set('section','identity');
+    const person=await f.open(identity.pathname+identity.search);
     const requests=person.querySelector('a[href*="audit_user=member"]')!.getAttribute('href')!;
     const related=await f.open(requests);
     expect(related.querySelector('[data-request-record="request-one"]')).not.toBeNull();
@@ -369,7 +372,7 @@ it('keeps an explicit subscription across shared, sole, multiple and stale choic
 it('shows connection ids on demand and separates identical labels',async()=>{
   const {open,db}=fixture();
   const path='/admin?view=credentials&credential=chatgpt%3Alayout-account';
-  const single=await open(path);
+  const single=await open(path+'&section=facts');
   expect(single.querySelector('#connection-title')?.textContent).not.toContain('layout-account');
   expect(single.querySelector('.fact-list code')?.textContent).toBe('layout-account');
   seedCredential(db,{id:'another-sample',label:'Display only',at:'t'});

@@ -21,8 +21,8 @@ test("paused connection keeps comparable dates and maintenance actions aligned, 
   const refresh = management.getByRole("button", {name:"刷新连接", exact:true});
   const reconnect = management.getByRole("button", {name:"重新连接", exact:true});
   const impact = page.getByRole("region", {name:"影响", exact:true});
-  // Disconnect sits with the connection's facts, after the impact that blocks it.
-  await expect(page.getByRole("region", {name:"连接信息", exact:true}).getByRole("button", {name:"断开", exact:true})).toBeDisabled();
+  // Disconnect sits with the impact that blocks it.
+  await expect(impact.getByRole("button", {name:"断开", exact:true})).toBeDisabled();
   const block = impact.locator("[data-retirement-block]");
   await expect(block).toHaveAttribute("data-live-keys", /^[1-9]\d*$/);
   await expect(block).toHaveAttribute("data-default-connections", /^[1-9]\d*$/);

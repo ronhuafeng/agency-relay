@@ -124,7 +124,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(body).not.toContain("ADMIN_SECRET");
 
     const person = await createUser(configuredFixture, "account-choice@example.com");
-    const access = await admin(configuredFixture, `https://admin.example.test/admin?view=people&person=${person.user.id}&task=give-access`, { method: "GET" });
+    const access = await admin(configuredFixture, `https://admin.example.test/admin?view=people&person=${person.user.id}&section=keys&task=give-access`, { method: "GET" });
     const accessBody = await access.text();
     expect(accessBody).toContain('data-view-role="people"');
     const choice = new JSDOM(accessBody).window.document.querySelector<HTMLOptionElement>(`select[name="codex_credential_id"] option[value="${SHARED_CREDENTIAL_ID}"]`);
@@ -279,9 +279,13 @@ describe("admin pages, credentials, and audit", () => {
     expect(keysDoc.querySelector('[data-credit-user][data-credit-surface="codex"] [data-credit-source]')?.getAttribute("data-credit-source")).toBe("organization");
     expect(keysHtml).toContain('task=give-access');
     expect(keysHtml).not.toContain('action="/admin/ui/keys"');
-    expect(keysHtml).toMatch(/revoked|Revoke/i);
-    expect(keysHtml).not.toContain("ADMIN_SECRET");
-    expect(keysHtml).not.toContain(createdBody.token);
+    // The revoked key is listed on the account's keys tab.
+    const keysTab = await (await admin(fixture, `https://admin.example.test/admin?view=people&person=${user.user.id}&section=keys`, { method: "GET" })).text();
+    expect(keysTab).toMatch(/revoked|Revoke|已撤销/i);
+    for (const body of [keysHtml, keysTab]) {
+      expect(body).not.toContain("ADMIN_SECRET");
+      expect(body).not.toContain(createdBody.token);
+    }
   });
 
   it.each([
@@ -425,7 +429,7 @@ describe("admin pages, credentials, and audit", () => {
   });
   it("issues access from the actual rendered native form, including its required key name", async () => {
     const fixture = makeFixture(); const person = await createUser(fixture, "rendered-form@example.com"); await importSharedCredential(fixture);
-    const response = await admin(fixture, `https://admin.example.test/admin?view=people&person=${encodeURIComponent(person.user.id)}&task=give-access`, {method: "GET"});
+    const response = await admin(fixture, `https://admin.example.test/admin?view=people&person=${encodeURIComponent(person.user.id)}&section=keys&task=give-access`, {method: "GET"});
     const page = new JSDOM(await response.text());
     const form = page.window.document.querySelector('form[action="/admin/ui/keys"]');
     const client = page.window.document.querySelector('input[name="clients"][value="codex"]');
@@ -467,7 +471,7 @@ describe("admin pages, credentials, and audit", () => {
     const user = await createUser(fixture, "key-detail@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const person = encodeURIComponent(user.user.id);
-    const returnTo = `/admin?view=people&person=${person}&key=${key.key.id}&q=missing&key_q=missing&key_page=2`;
+    const returnTo = `/admin?view=people&person=${person}&key=${key.key.id}&q=missing`;
     const binding = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex`, new URLSearchParams({ credential_id: SHARED_CREDENTIAL_ID, return: returnTo }));
     expect(binding.status).toBe(200);
     const boundHtml = await binding.text();
@@ -478,7 +482,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(bindingNotice?.querySelector("code")?.textContent).toBe(key.key.id);
     expect(boundHtml).not.toContain('data-mutation-flash="credential_refreshed"');
     expect(boundHtml).not.toContain('range=30d');
-    expect(boundHtml).toContain('key_page=2');
+    expect(boundHtml).toContain('q=missing');
     expect(new JSDOM(boundHtml).window.document.querySelector('select[name="credential_id"] option[selected]')?.getAttribute("value")).toBe(SHARED_CREDENTIAL_ID);
     const revoked = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/revoke`, new URLSearchParams({ confirm: "1", return: returnTo }));
     expect(revoked.status).toBe(200);
@@ -496,13 +500,14 @@ describe("admin pages, credentials, and audit", () => {
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedCredential(fixture);
     const person = encodeURIComponent(user.user.id);
-    const returnTo = `/admin?view=people&person=${person}&task=configure-client&key=${key.key.id}&q=person&key_page=2`;
+    const returnTo = `/admin?view=people&person=${person}&task=configure-client&key=${key.key.id}&q=person`;
     const result = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({ confirm: "1", return: returnTo }));
     expect(result.status).toBe(200);
     const html = await result.text();
     expect(html).toContain('data-dashboard-mutation="key_replacement_created"');
     expect(html).toContain('data-one-time-key');
-    expect(html).toContain(`href="/admin?view=people&amp;person=${person}&amp;q=person&amp;key_page=2#keys"`);
+    // The old key's account opens on its keys tab, keeping the list context.
+    expect(html).toContain(`href="/admin?view=people&amp;person=${person}&amp;section=keys&amp;q=person"`);
     const replacement = [...fixture.db.apiKeys.values()].find(candidate => candidate.user_id === user.user.id && candidate.id !== key.key.id)!;
     expect(html).toContain(`data-dashboard-url="/admin?view=people&amp;person=${person}&amp;key=${replacement.id}"`);
     expect(fixture.db.apiKeys.get(key.key.id)?.status).toBe("active");
@@ -552,12 +557,12 @@ describe("admin pages, credentials, and audit", () => {
     await importSharedCredential(fixture);
     const person = encodeURIComponent(user.user.id);
     // The replacement form submits the configure-client task address of the old key.
-    const context = new URL(`https://admin.example.test/admin?view=people&person=${person}&task=configure-client&key=${key.key.id}&key_q=absent&key_page=3`);
+    const context = new URL(`https://admin.example.test/admin?view=people&person=${person}&task=configure-client&key=${key.key.id}&q=absent&page=3`);
     if (variant === "external") context.hostname = "other.example.test";
     if (variant === "foreign-key") context.searchParams.set("key", "other");
     if (variant === "foreign-person") context.searchParams.set("person", "other");
     if (variant === "no-task") context.searchParams.delete("task");
-    if (variant === "page") context.searchParams.set("key_page", "0");
+    if (variant === "page") context.searchParams.set("page", "0");
     if (variant === "path") context.pathname = "/admin/ui/keys";
     const response = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({confirm:"1",return:variant === "external" ? context.href : `${context.pathname}${context.search}`}));
     expect(response.status).toBe(200);
@@ -576,8 +581,8 @@ describe("admin pages, credentials, and audit", () => {
     expect(previous.searchParams.get("view")).toBe("people");
     expect(previous.searchParams.get("person")).toBe(user.user.id);
     expect(previous.searchParams.get("key")).toBe(key.key.id);
-    expect(previous.searchParams.get("key_q")).toBe(accepted ? "absent" : null);
-    expect(previous.searchParams.get("key_page")).toBe(accepted ? "3" : null);
+    expect(previous.searchParams.get("q")).toBe(accepted ? "absent" : null);
+    expect(previous.searchParams.get("page")).toBe(accepted ? "3" : null);
     expect(fixture.db.apiKeys.get(key.key.id)?.status).toBe("active");
     expect(replacement.status).toBe("active");
   });
@@ -733,11 +738,11 @@ describe("admin pages, credentials, and audit", () => {
     expect(html).toContain('data-mgmt-state="absent"');
     expect(html).toContain('data-action="oauth-chatgpt-start"');
     expect(html).toContain(">连接<");
-    // Limits belong to the exact selected ChatGPT credential.
+    // Limits belong to the exact selected ChatGPT credential, on its 用量与限制 tab.
     expect(html).toContain('data-capability-source="chatgpt"');
-    expect(html).toContain('data-chatgpt-upstream="true"');
-    expect(html).toContain(`data-chatgpt-upstream="true" data-credential-id="${SHARED_CREDENTIAL_ID}"`);
-    expect(html).toMatch(/data-credential-detail="chatgpt:shared_default"[\s\S]*data-chatgpt-upstream="true"/);
+    const limits = await (await admin(fixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default&section=usage", { method: "GET" })).text();
+    expect(limits).toContain(`data-chatgpt-upstream="true" data-credential-id="${SHARED_CREDENTIAL_ID}"`);
+    expect(limits).toMatch(/data-credential-detail="chatgpt:shared_default"[\s\S]*data-chatgpt-upstream="true"/);
     expect(html).not.toMatch(/sk-[a-zA-Z0-9]{10,}/);
     expect(html).not.toMatch(/eyJ[a-zA-Z0-9_-]{20,}\./);
 
@@ -809,16 +814,16 @@ describe("admin pages, credentials, and audit", () => {
     expect(html).toContain(">刷新连接<");
     expect(html).toContain(">重新连接<");
     expect(html).toContain(">断开<");
-    expect(html).toContain("op@example.com");
+    // The upstream account is a fact on the connection's 连接信息 tab.
+    expect(await (await admin(fixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default&section=facts", { method: "GET" })).text()).toContain("op@example.com");
     const state = new JSDOM(html).window.document.querySelector('[data-credential-detail="chatgpt:shared_default"] [data-credential-status]');
     expect(state?.textContent).toBe("已连接");
     // Identity and status are shown together once per credential, beside its own actions.
     expect(state?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("ok");
     expect(html).toContain('data-capability-source="chatgpt"');
     expect(html).toContain('data-credential-detail="chatgpt:shared_default"');
-    // Limits follow the selected credential controls as a peer section.
-    expect(html).toContain('data-chatgpt-upstream="true"');
-    expect(html).toContain(`data-chatgpt-upstream="true" data-credential-id="${SHARED_CREDENTIAL_ID}"`);
+    // Limits are a tab of the selected credential.
+    expect(html).toContain('href="/admin?view=credentials&amp;credential=chatgpt%3Ashared_default&amp;section=usage"');
 
     const logout = await adminForm(
       fixture,

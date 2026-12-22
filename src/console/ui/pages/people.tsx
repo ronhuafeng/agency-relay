@@ -6,7 +6,7 @@ import type { ConsolePeopleModel } from "../../dashboard-data";
 import type { PeopleRow, SurfaceToday } from "../../people-data";
 import { PRODUCT_ACCESS, productAccessLabels } from "../../client-setup";
 import { keyStateWord } from "../../key-label";
-import { keyIsLive, keyLifecycle } from "../../../auth/key-state";
+import { keyLifecycle } from "../../../auth/key-state";
 import { denialReason } from "../../denial-reasons";
 import { formatNumber, formatOperatorInstantOrDash, formatRecentInstant, personLabel } from "../../format";
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "../../admin-location";
@@ -26,10 +26,11 @@ import { TaskClose } from "../task-workspace";
 import { DashLink, TaskLink } from "../chrome";
 import { Icon } from "../icon";
 import { InventoryPages, inventorySearchControl } from "../inventory";
-import { adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "../href";
+import { accountHref, adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "../href";
 import { StateWord } from "../state-word";
 import { accountRole, ObjectTimeline } from "../people-parts";
 import { ObjectCrumb, ObjectHead } from "../object-head";
+import { PageTabs } from "../page-tabs";
 
 /** Today's refusals in a few words: how many at least, and why. */
 function deniedWord(denied: number, reasons: number, topReason: string | null) {
@@ -160,7 +161,7 @@ function AccountHead({ model, personUrl }: { readonly model: ConsolePeopleModel;
     meta={`${kind} · 自 ${user.created_at.slice(0, 10)} 加入${personLabel(user) !== (user.email ?? user.id) ? ` · ${user.email ?? user.id}` : ""}`}
     actions={<>
       {exhausted ? <Button asChild><a href={`${personUrl}#credit-${exhausted.surface}`} data-dashboard-link="">调整 {PRODUCT_ACCESS[exhausted.surface].label} 额度</a></Button> : null}
-      {user.status === "active" && !model.givingAccess ? <Button asChild variant={exhausted ? "outline" : "default"}><TaskLink href={inventoryUrl(personUrl, { task: "give-access" }, "give-access")}><Icon name="plus" />创建密钥</TaskLink></Button> : null}
+      {user.status === "active" && !model.givingAccess ? <Button asChild variant={exhausted ? "outline" : "default"}><TaskLink href={adminHref("people", { person: user.id, section: "keys", task: "give-access" }, "give-access")}><Icon name="plus" />创建密钥</TaskLink></Button> : null}
       <form className="inline-form" id={SECTION.personStatus} aria-label="账号访问状态" method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/status`} data-action="user-status" data-next-status={next} {...confirmationAttributes(warning)}>
         <ConfirmationFallback message={warning.primary} details={warning.details} /><input type="hidden" name="return" value={personUrl} /><input type="hidden" name="status" value={next} /><input type="hidden" name="confirm" value="1" />
         <Button type="submit" variant="outline" className={next === "disabled" ? "danger-action" : undefined}>{next === "disabled" ? "停用账号" : "启用账号"}</Button>
@@ -183,7 +184,8 @@ function GiveAccess({ model, personId, cancelHref }: { readonly model: ConsolePe
       <input type="hidden" name="user_id" value={personId} /><Field control={{ label: "密钥名称", name: "name", value: "客户端访问", required: true, maxLength: 64, autoComplete: "off", width: "short" }} />
       <fieldset className="access-fieldset"><legend>新密钥包含的服务</legend><div className="access-choice-grid" data-access-choices="three" data-credential-selectors="three">{model.creditStates === null
         ? <p role="alert" data-issuance-read-state="unknown">额度暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p>
-        : services.map(({ access, accounts, entitled }) => <ClientAccessOption key={access.id} access={access} accounts={accounts} entitled={entitled} retryHref={model.canonicalUrl} />)}</div></fieldset>
+        : services.map(({ access, accounts, entitled }) => <ClientAccessOption key={access.id} access={access} accounts={accounts} entitled={entitled} retryHref={model.canonicalUrl}
+          accessHref={accountHref(personId, "access")} creditsHref={accountHref(personId)} />)}</div></fieldset>
       <KeyExpiryField /><div className="person-form-actions"><Button type="submit" disabled={!canCreate}>创建密钥</Button><a className="action-link" data-dashboard-link="" data-discard-draft="" data-task-link="" href={cancelHref}>取消</a></div>
     </form>
   </section>;
@@ -198,7 +200,7 @@ function todayWord(row: SurfaceToday | undefined): { tone: "ok" | "bad" | "warn"
 
 function Credits({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
   const resets = [...new Set((model.creditStates ?? []).map(state => state.reset_at.slice(0, 10)))];
-  return <section className="sheet" id={SECTION.credits} tabIndex={-1} data-credit-allowances="true" aria-labelledby="credits-title">
+  return <section className="sheet" data-credit-allowances="true" aria-labelledby="credits-title">
     <div className="sheet-head"><h2 id="credits-title">服务与额度</h2><span className="caption">本月 · UTC{resets.length === 1 ? ` · ${resets[0]} 重置` : ""} · 这个账号的密钥共用</span></div>
     <PersonCredits model={model} person={model.selectedUser!} returnHref={personUrl} today={service => {
       const row = model.today?.find(entry => entry.surface === service);
@@ -213,13 +215,12 @@ function Credits({ model, personUrl }: { readonly model: ConsolePeopleModel; rea
 function AccountKeys({ model }: { readonly model: ConsolePeopleModel }) {
   const user = model.selectedUser!;
   const keyHref = (id: string) => adminHref("people", { person: user.id, key: id });
-  const active = model.keys.filter(key => keyIsLive(key, model.nowMs)).length;
   const search = new URL(model.canonicalUrl, "https://console.invalid").searchParams;
   const state = (key: ConsolePeopleModel["keys"][number]) => keyStateWord(keyLifecycle(key, user.status, model.nowMs), key.expires_at, model.nowMs);
-  return <section className="sheet" id={SECTION.keys} tabIndex={-1} aria-labelledby="keys-title" data-advanced-keys="true">
-    <div className="sheet-head"><h2 id="keys-title">密钥</h2><span className="caption">{formatNumber(active)} 个有效 · 最多 5 个</span></div>
+  return <section className="sheet" aria-labelledby="keys-title" data-advanced-keys="true">
+    <div className="sheet-head"><h2 id="keys-title">密钥</h2><span className="caption">{model.liveKeys === null ? "最多 5 个有效" : `${formatNumber(model.liveKeys)} 个有效 · 最多 5 个`}</span></div>
     {!model.keyPage ? <p className="sheet-pad" role="alert">密钥列表暂时无法读取，不代表没有密钥。<a href={model.canonicalUrl}>重新读取</a></p> : <>
-      {model.keys.length > 5 || model.keyPage.page > 1 || search.get("key_q") ? <div className="sheet-pad"><InventorySearchView control={inventorySearchControl(model.canonicalUrl, "key_q", "key_page", "搜索密钥", "keys")} /></div> : null}
+      {model.keys.length > 5 || model.keyPage.page > 1 || search.get("key_q") ? <div className="sheet-pad"><InventorySearchView control={inventorySearchControl(model.canonicalUrl, "key_q", "key_page", "搜索密钥", SECTION.personDetail)} /></div> : null}
       {model.keys.length === 0 ? <p className="sheet-pad empty" data-empty={model.keyPage.page > 1 ? "page" : search.get("key_q") ? "filter" : "none"}>{model.keyPage.page > 1 ? "这一页没有密钥。" : search.get("key_q") ? "没有匹配的密钥。" : "还没有密钥。"}</p>
         : <ul className="value-rows">{model.keys.map(key => {
           const word = state(key);
@@ -227,18 +228,18 @@ function AccountKeys({ model }: { readonly model: ConsolePeopleModel }) {
             <span className="caption">{productAccessLabels(key.grants).join("、") || "无服务权限"} · {key.expires_at.slice(0, 10)} 到期</span></span>
             <span data-key-state={word.hook}><StateWord tone={word.tone} label={word.label} /></span></li>;
         })}</ul>}
-      <InventoryPages base={model.canonicalUrl} page={model.keyPage.page} hasNext={model.keyPage.hasNext} field="key_page" label="密钥" anchor="keys" />
+      <InventoryPages base={model.canonicalUrl} page={model.keyPage.page} hasNext={model.keyPage.hasNext} field="key_page" label="密钥" anchor={SECTION.personDetail} />
     </>}
     {user.status !== "active" ? <div className="sheet-foot"><span className="caption" data-issuance-blocker="account-disabled">账号已停用，无法创建或更换密钥。</span></div> : null}
   </section>;
 }
 
-function XaiConnectionAccess({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
+function XaiConnectionAccess({ model, accessUrl }: { readonly model: ConsolePeopleModel; readonly accessUrl: string }) {
   const user = model.selectedUser!;
   const subject = personLabel(user);
-  return <section className="sheet" id={SECTION.xaiAccess} tabIndex={-1} aria-labelledby="xai-access-title">
+  return <section className="sheet" aria-labelledby="xai-access-title">
     <div className="sheet-head"><h2 id="xai-access-title">xAI 连接权限</h2><span className="caption">按连接授予 · 团队共享资源</span></div>
-    {model.xaiAccess === null ? <p className="sheet-pad" role="alert" data-read-state="unknown">连接权限暂时无法读取。<a href={`${personUrl}#xai-access`}>重新读取</a></p>
+    {model.xaiAccess === null ? <p className="sheet-pad" role="alert" data-read-state="unknown">连接权限暂时无法读取。<a href={accessUrl}>重新读取</a></p>
       : model.xaiAccess.length === 0 ? <p className="sheet-pad empty">没有可授权或收回的 xAI 连接。</p>
       : <ul className="value-rows">{model.xaiAccess.map(connection => {
         const confirmation: Confirmation = {
@@ -250,7 +251,7 @@ function XaiConnectionAccess({ model, personUrl }: { readonly model: ConsolePeop
           <span className="two-line"><a href={credentialHref("grok", connection.credential_id)} data-dashboard-link="">{connection.label}</a>
             <span className="caption">{connection.granted ? "已授权" : "未授权"}</span></span>
           <form method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/xai-access/${encodeURIComponent(connection.credential_id)}`} className="inline-form" {...confirmationAttributes(confirmation)}>
-            <input type="hidden" name="expected_revision" value={connection.revision} /><input type="hidden" name="action" value={connection.granted ? "revoke" : "grant"} /><input type="hidden" name="confirm" value="1" /><input type="hidden" name="return" value={personUrl} />
+            <input type="hidden" name="expected_revision" value={connection.revision} /><input type="hidden" name="action" value={connection.granted ? "revoke" : "grant"} /><input type="hidden" name="confirm" value="1" /><input type="hidden" name="return" value={accessUrl} />
             <ConfirmationFallback message={confirmation.primary} details={confirmation.details} /><Button type="submit" variant="outline" disabled={!connection.granted && user.status !== "active"}>{connection.granted ? "收回权限" : "授予权限"}</Button>
           </form>
         </li>;
@@ -281,12 +282,12 @@ function ServiceKeys({ keys, ownerStatus, nowMs, href }: { readonly keys: readon
   })}</ul>;
 }
 
-function ManagedServices({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
+function ManagedServices({ model, accessUrl }: { readonly model: ConsolePeopleModel; readonly accessUrl: string }) {
   const impact = model.assignedServiceImpact;
   if (!impact || impact.known && impact.services.length === 0 && !impact.moreServices) return null;
-  return <section className="sheet" id={SECTION.assignedServices} tabIndex={-1} aria-labelledby="assigned-services-title" data-assigned-service-impact="">
+  return <section className="sheet" aria-labelledby="assigned-services-title" data-assigned-service-impact="">
     <div className="sheet-head"><h2 id="assigned-services-title">管理的服务</h2></div>
-    {!impact.known ? <p className="sheet-pad" role="alert" data-service-impact-state="unknown">服务分配暂时无法读取，不代表没有服务账号。<a href={personUrl}>重新读取账号详情</a></p> : <>
+    {!impact.known ? <p className="sheet-pad" role="alert" data-service-impact-state="unknown">服务分配暂时无法读取，不代表没有服务账号。<a href={accessUrl}>重新读取账号详情</a></p> : <>
       <ul className="value-rows">{impact.services.map(service => <li key={service.id} data-service-id={service.id}>
         <span className="two-line"><a href={adminHref("people", { person: service.id })} data-dashboard-link="">{service.display_name}</a>
           <span className="caption">{service.keys === null ? <span data-service-impact-state="unknown">密钥暂时无法读取，不代表没有密钥。<a href={memberHref("keys", undefined, service.id)}>在服务密钥页面核对</a></span> : `${formatNumber(service.keys.filter(key => key.status === "active").length)} 个未撤销的密钥${service.moreKeys ? "（仅读取前 10 个）" : ""}`}</span>
@@ -309,7 +310,7 @@ function ServiceNameField({ model }: { readonly model: ConsolePeopleModel }) {
   </>;
 }
 
-function ServiceManager({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
+function ServiceManager({ model, accessUrl }: { readonly model: ConsolePeopleModel; readonly accessUrl: string }) {
   const user = model.selectedUser!;
   const owner = model.serviceOwner;
   const assignable = (model.serviceOwnerCandidates ?? []).some(candidate => candidate.id === owner?.owner_user_id);
@@ -331,13 +332,13 @@ function ServiceManager({ model, personUrl }: { readonly model: ConsolePeopleMod
         </NativeSelect>
         <p className="caption">更改管理人会保留已有的 {formatNumber(model.serviceOwnerKeys.filter(key => key.status === "active").length)} 个未撤销密钥，需要时单独撤销或更换。<a href={memberHref("keys", undefined, user.id)}>管理服务密钥</a></p>
         {model.serviceOwnerKeys.length ? <div id={`service-owner-keys-${user.id}`}><ServiceKeys keys={model.serviceOwnerKeys} ownerStatus={user.status} nowMs={model.nowMs} href={id => memberHref("keys", id, user.id)} /></div> : null}
-        <input type="hidden" name="expected_revision" value={owner.revision ?? 0} /><input type="hidden" name="return" value={personUrl} /><input type="hidden" name="confirm" value="1" />
+        <input type="hidden" name="expected_revision" value={owner.revision ?? 0} /><input type="hidden" name="return" value={accessUrl} /><input type="hidden" name="confirm" value="1" />
         <ConfirmationFallback message={warning.primary} details={warning.details} /><Button type="submit" variant="outline">更新管理人</Button>
       </form>}
   </section>;
 }
 
-function AccountFacts({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
+function AccountFacts({ model, identityUrl }: { readonly model: ConsolePeopleModel; readonly identityUrl: string }) {
   const user = model.selectedUser!;
   const service = user.account_kind === "service";
   const facts: Array<[string, ReactNode]> = [
@@ -352,15 +353,15 @@ function AccountFacts({ model, personUrl }: { readonly model: ConsolePeopleModel
   const roleWarning: Confirmation = { primary: `${roleLabel}：${personLabel(user)}？${role === "admin" ? "管理员可以管理组织成员、额度和上游连接。" : "此人立即失去组织管理权。"}`, details: "个人密钥与额度不会随角色改变。" };
   const emailWarning: Confirmation = { primary: `迁移 ${personLabel(user)} 的登录邮箱？旧会话立即失效。`, details: "需用新邮箱重新登录。账号 ID、密钥、额度和历史保留；此前复制的密钥不会自动撤销。" };
   const emailError = model.mutationFlash?.kind === "user_lifecycle_error" && model.mutationFlash.action === "email" ? model.mutationFlash : null;
-  return <section className="sheet" id={SECTION.identity} tabIndex={-1} aria-labelledby="identity-title">
+  return <section className="sheet" aria-labelledby="identity-title">
     <div className="sheet-head"><h2 id="identity-title">账号信息</h2></div>
     <div className="sheet-pad">
       <dl className="fact-list">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>
       {service ? <form className="board-form" method="post" action={`/admin/ui/services/${encodeURIComponent(user.id)}/name`} autoComplete="off" data-dashboard-draft="service-name" data-draft-scope={user.id}>
-        <ServiceNameField model={model} /><input type="hidden" name="return" value={personUrl} /><Button type="submit" variant="outline">保存名称</Button>
+        <ServiceNameField model={model} /><input type="hidden" name="return" value={identityUrl} /><Button type="submit" variant="outline">保存名称</Button>
       </form> : <div className="person-identity-actions">
-        {user.can_sign_in ? <TaskEditorIsland control={{ id: `role-${user.id}`, label: "更改角色", action: `/admin/ui/users/${encodeURIComponent(user.id)}/role`, submitLabel: roleLabel, fields: [], hidden: { role, confirm: "1", return: personUrl }, confirmation: roleWarning.primary, confirmationDetails: roleWarning.details }} /> : null}
-        <TaskEditorIsland control={{ id: `email-${user.id}`, label: "更改登录邮箱", action: `/admin/ui/users/${encodeURIComponent(user.id)}/email`, submitLabel: "迁移邮箱", fields: [{ label: "新的组织邮箱", name: "email", type: "email", required: true, maxLength: 254, autoComplete: "off", value: emailError?.email ?? "", invalid: Boolean(emailError) }], hidden: { confirm: "1", return: personUrl }, confirmation: emailWarning.primary, confirmationDetails: emailWarning.details, confirmEmail: true, draftKind: "person", draftScope: user.id }} />
+        {user.can_sign_in ? <TaskEditorIsland control={{ id: `role-${user.id}`, label: "更改角色", action: `/admin/ui/users/${encodeURIComponent(user.id)}/role`, submitLabel: roleLabel, fields: [], hidden: { role, confirm: "1", return: identityUrl }, confirmation: roleWarning.primary, confirmationDetails: roleWarning.details }} /> : null}
+        <TaskEditorIsland control={{ id: `email-${user.id}`, label: "更改登录邮箱", action: `/admin/ui/users/${encodeURIComponent(user.id)}/email`, submitLabel: "迁移邮箱", fields: [{ label: "新的组织邮箱", name: "email", type: "email", required: true, maxLength: 254, autoComplete: "off", value: emailError?.email ?? "", invalid: Boolean(emailError) }], hidden: { confirm: "1", return: identityUrl }, confirmation: emailWarning.primary, confirmationDetails: emailWarning.details, confirmEmail: true, draftKind: "person", draftScope: user.id }} />
       </div>}
     </div>
     <div className="sheet-foot">
@@ -370,30 +371,34 @@ function AccountFacts({ model, personUrl }: { readonly model: ConsolePeopleModel
   </section>;
 }
 
+const ACCOUNT_SECTIONS = [["credits", "服务与额度"], ["keys", "密钥"], ["access", "权限"], ["identity", "账号信息"], ["timeline", "时间线"]] as const;
+
+/** One account: its state and actions above tabs that each hold one task region. */
 function AccountPage({ model }: { readonly model: ConsolePeopleModel }) {
   const user = model.selectedUser;
   if (!user) return <><ObjectCrumb trail={[{ label: "没有这个账号" }]} />
     <section className="sheet" data-person-missing=""><div className="sheet-pad"><h2>没有这个账号</h2><p className="caption">账号可能已被移除，或地址有误。</p>
       <DashLink className="text-link" href={adminHref("people")}>返回账号列表<Icon name="arrow" /></DashLink></div></section></>;
-  const personUrl = adminHref("people", { person: user.id });
-  return <>
+  const personUrl = accountHref(user.id);
+  const section = model.section;
+  return <div className="object-page people-object" id={SECTION.personDetail} tabIndex={-1} data-person-detail={user.id}>
     <ObjectCrumb trail={[{ label: personLabel(user) }]} />
-    <div className="page-grid people-object" id={SECTION.personDetail} tabIndex={-1} data-person-detail={user.id}>
-      <AccountHead model={model} personUrl={personUrl} />
-      {model.givingAccess && user.status === "active" ? <GiveAccess model={model} personId={user.id} cancelHref={`${personUrl}#keys`} /> : null}
-      <div className="page-stack span-8 people-main">
-        <Credits model={model} personUrl={personUrl} />
-        <ObjectTimeline timeline={model.timeline} subject={`user:${user.id}`} retryHref={personUrl} />
-      </div>
-      <aside className="page-stack span-4" aria-label="密钥与权限">
+    <AccountHead model={model} personUrl={personUrl} />
+    <PageTabs label="账号" current={section} tabs={ACCOUNT_SECTIONS.map(([id, label]) => ({ id, label, href: accountHref(user.id, id), count: id === "keys" ? model.liveKeys : undefined }))}>
+      {section === "credits" ? <Credits model={model} personUrl={personUrl} /> : null}
+      {section === "keys" ? <div className="page-stack">
+        {model.givingAccess && user.status === "active" ? <GiveAccess model={model} personId={user.id} cancelHref={accountHref(user.id, "keys")} /> : null}
         <AccountKeys model={model} />
-        <XaiConnectionAccess model={model} personUrl={personUrl} />
-        {user.account_kind === "service" ? <ServiceManager model={model} personUrl={personUrl} /> : <ToolEligibility model={model} />}
-        <ManagedServices model={model} personUrl={personUrl} />
-        <AccountFacts model={model} personUrl={personUrl} />
-      </aside>
-    </div>
-  </>;
+      </div> : null}
+      {section === "access" ? <div className="account-access">
+        <XaiConnectionAccess model={model} accessUrl={accountHref(user.id, "access")} />
+        {user.account_kind === "service" ? <ServiceManager model={model} accessUrl={accountHref(user.id, "access")} /> : <ToolEligibility model={model} />}
+        <ManagedServices model={model} accessUrl={accountHref(user.id, "access")} />
+      </div> : null}
+      {section === "identity" ? <AccountFacts model={model} identityUrl={accountHref(user.id, "identity")} /> : null}
+      {section === "timeline" ? <ObjectTimeline timeline={model.timeline} subject={`user:${user.id}`} retryHref={accountHref(user.id, "timeline")} /> : null}
+    </PageTabs>
+  </div>;
 }
 
 export function PeoplePage({ model }: { readonly model: ConsolePeopleModel }) {

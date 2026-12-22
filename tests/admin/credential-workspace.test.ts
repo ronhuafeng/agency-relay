@@ -148,7 +148,7 @@ describe("native credential task commit boundary", () => {
     f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND credential_id='old'");
     const blocked = await open();
     expect(blocked.querySelector('form[data-action="create-setup-package"]')).toBeNull();
-    expect(blocked.querySelector('[data-issuance-blocker="permission"] a')?.getAttribute('href')).toBe('/admin?view=people&person=member#xai-access');
+    expect(blocked.querySelector('[data-issuance-blocker="permission"] a')?.getAttribute('href')).toBe('/admin?view=people&person=member&section=access');
     expect(blocked.querySelector('form[data-local-config-sync]')).not.toBeNull();
     const stale = await f.request(replace!.getAttribute('action')!,[['confirm','1'],['return','/admin?view=people&person=member&key=move']]);
     expect(stale.status).toBe(403);

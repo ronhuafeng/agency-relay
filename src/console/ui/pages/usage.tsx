@@ -1,4 +1,6 @@
-import { UsageTrends, type UsageTrendsModel } from "../usage-trends";
+import { UsageOverview, UsageTrends, type UsageTrendsModel } from "../usage-trends";
+import { PageTabs } from "../page-tabs";
+import type { PageSection } from "../../admin-location";
 import { formatNumber, formatOperatorInstantOrDash, formatUsdColumn, formatUsageSeconds, personLabel, presentText } from "../../format";
 import { planLabels } from "../../plan-labels";
 import { PRODUCT_ACCESS } from "../../client-setup";
@@ -27,6 +29,8 @@ export interface UsagePageModel {
   readonly searchUrl?: string;
   /** The address names an account that does not exist. */
   readonly personMissing?: boolean;
+  /** The organization report's tab; its details are read only on 用量明细. */
+  readonly section?: PageSection<"usage">;
 }
 function formatRatioPercent(numerator: number, denominator: number): string {
   return denominator > 0 ? `${(numerator / denominator * 100).toFixed(1)}%` : "—";
@@ -159,6 +163,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
   ];
   const filters = [model.trends?.filterLabel, model.search ? `搜索「${model.search}」` : null].filter(Boolean).join(" · ");
   const exportScope = [model.trends?.scopeLabel, filters, range && `${range.from} 至 ${range.to} UTC`].filter(Boolean).join(" · ");
+  // A range link keeps the report's tab; the member report's details link back to its details.
   const period = (details: boolean) => range && <div className="usage-period">
         <div className="usage-dates">
           <time dateTime={range.from}>{range.from}</time>
@@ -169,7 +174,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
             data-dashboard-link="" aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</a>)}
         </nav>}
       </div>;
-  const searchForm = <form id={SECTION.usageFilter} method="get" action={`${url.pathname}#usage-filter`} data-dashboard-search="" className="usage-toolbar" aria-label="筛选用量明细">
+  const searchForm = <form id={SECTION.usageFilter} method="get" action={organization ? url.pathname : `${url.pathname}#usage-filter`} data-dashboard-search="" className="usage-toolbar" aria-label="筛选用量明细">
         {[...url.searchParams].filter(([key]) => key !== "q").map(([key, value]) => <input key={key} type="hidden" name={key} value={value}/>)}
         <div className="usage-search">
           <InputGroup>
@@ -189,38 +194,48 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
           limitNote
         }}/>
       </div> : <span className="sr-only" id="usage-export-scope">{exportScope}。{limitNote}</span>;
-  if (organization) return <div className="usage-page usage-organization">
-    <div className="usage-head">
-      <p className="page-intro">谁用了多少。按账号、服务和上游连接按日保留，不保存提示词和响应内容。</p>
-      {period(false)}
-    </div>
-    <div className="page-grid">
-      {model.personMissing && <p className="sheet sheet-pad span-12" role="alert" data-empty="person">没有这个账号。</p>}
-      {filters && <p className="usage-filter-context span-12">{filters}</p>}
-      {model.trends && <UsageTrends model={model.trends} sheets/>}
-      <section className="sheet span-4 usage-basis" aria-labelledby="usage-basis-title">
-        <div className="sheet-head"><h2 id="usage-basis-title">口径</h2></div>
-        <div className="sheet-pad">
-          <p>请求按放行计，明确失败的也计；被拒的请求没有放行，不进入用量，只在请求记录的被拒汇总里按原因计数。</p>
-          <p className="caption">令牌、输出和参考费用只合计上游实际报告的部分，并标出覆盖了多少次请求。参考费用不是账单。</p>
-          <p className="caption">用量按账号、服务和上游连接保留，不区分密钥；按密钥只能在保留期内的请求记录里查看。</p>
-          {range && !filters && <a className="text-link" data-dashboard-link="" href={adminHref("requests",{audit_from:range.from, audit_to:range.to},"request-history")}>查看同期请求<Icon name="arrow"/></a>}
-        </div>
-      </section>
-      <section id={SECTION.usageDetails} tabIndex={-1} className="sheet span-12 usage-details" aria-labelledby="usage-details-title">
-        {lines.length > 0 && <noscript>{period(true)}</noscript>}
-        <div className="sheet-head">
-          <h2 id="usage-details-title">用量明细</h2>
-          {lines.length > 0 && <nav className="segmented usage-group-links" aria-label="用量明细分组">
-            {groupOptions.map(([key, label]) => <a key={key} data-dashboard-link="" aria-current={group === key ? "true" : undefined}
-              href={inventoryUrl(`${url.pathname}${url.search}`, {group: key}, "usage-details")}>{label}</a>)}
-          </nav>}
-        </div>
-        <div className="usage-details-tools">{searchForm}</div>
-        {report}
-      </section>
-    </div>
-  </div>;
+  if (organization) {
+    const section = model.section ?? "services";
+    const here = `${url.pathname}${url.search}`;
+    return <div className="usage-page usage-organization">
+      <div className="usage-head">
+        <p className="page-intro">谁用了多少。按账号、服务和上游连接按日保留，不保存提示词和响应内容。</p>
+        {period(false)}
+      </div>
+      <div className="page-stack usage-report-body">
+        {model.personMissing && <p className="sheet sheet-pad" role="alert" data-empty="person">没有这个账号。</p>}
+        {filters && <p className="usage-filter-context">{filters}</p>}
+        {model.trends && <UsageOverview model={model.trends}/>}
+        <PageTabs label="用量报告" current={section} tabs={[
+          {id: "services", label: "按服务", href: inventoryUrl(here, {section: null})},
+          {id: "details", label: "用量明细", href: inventoryUrl(here, {section: "details"})}
+        ]}>
+          {section === "services" ? <div className="page-grid">
+            {model.trends && <UsageTrends model={model.trends} sheets/>}
+            <section className="sheet span-4 usage-basis" aria-labelledby="usage-basis-title">
+              <div className="sheet-head"><h2 id="usage-basis-title">口径</h2></div>
+              <div className="sheet-pad">
+                <p>请求按放行计，明确失败的也计；被拒的请求没有放行，不进入用量，只在请求记录的被拒汇总里按原因计数。</p>
+                <p className="caption">令牌、输出和参考费用只合计上游实际报告的部分，并标出覆盖了多少次请求。参考费用不是账单。</p>
+                <p className="caption">用量按账号、服务和上游连接保留，不区分密钥；按密钥只能在保留期内的请求记录里查看。</p>
+                {range && !filters && <a className="text-link" data-dashboard-link="" href={adminHref("requests",{audit_from:range.from, audit_to:range.to},"request-history")}>查看同期请求<Icon name="arrow"/></a>}
+              </div>
+            </section>
+          </div> : <section className="sheet usage-details" aria-labelledby="usage-details-title">
+            <div className="sheet-head">
+              <h2 id="usage-details-title">用量明细</h2>
+              {lines.length > 0 && <nav className="segmented usage-group-links" aria-label="用量明细分组">
+                {groupOptions.map(([key, label]) => <a key={key} data-dashboard-link="" aria-current={group === key ? "true" : undefined}
+                  href={inventoryUrl(here, {group: key})}>{label}</a>)}
+              </nav>}
+            </div>
+            <div className="usage-details-tools">{searchForm}</div>
+            {report}
+          </section>}
+        </PageTabs>
+      </div>
+    </div>;
+  }
   return <div className="usage-page view-stack">
     <div className="usage-query">
       {period(false)}
