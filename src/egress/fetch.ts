@@ -16,15 +16,10 @@ import type { UpstreamEgress } from "../plans/upstreams";
  */
 
 /** A forwarder may set this to correlate its own diagnostics with the proxy's. */
-export const TRANSPORT_TRACE_HEADER: string = egressProtocol.transportTrace.header;
+export const TRANSPORT_TRACE_HEADER: string = egressProtocol.controlHeaders.transportTrace;
 
 /** Names the egress protocol owns on the Worker-to-proxy hop. Never caller or upstream data. */
-export const EGRESS_CONTROL_HEADERS: readonly string[] = [
-  egressProtocol.secretHeader,
-  egressProtocol.manifestHeader,
-  egressProtocol.originHeader,
-  TRANSPORT_TRACE_HEADER
-];
+export const EGRESS_CONTROL_HEADERS: readonly string[] = Object.values(egressProtocol.controlHeaders);
 
 /** The platform fixes the binding's destination; this reserved host only fills `Host`. */
 const EGRESS_PROXY_VPC_ORIGIN = "http://egress-proxy.internal";
@@ -94,9 +89,9 @@ export function egressFetch(env: EgressProxyEnv & { DB: D1Database }, wrapped: t
     }
     const proxy = egressProxy(env);
     const manifest = [...headers.keys()].map(name => name.toLowerCase()).sort();
-    headers.set(egressProtocol.manifestHeader, JSON.stringify(manifest));
-    headers.set(egressProtocol.secretHeader, proxy.secret);
-    headers.set(egressProtocol.originHeader, url.origin);
+    headers.set(egressProtocol.controlHeaders.manifest, JSON.stringify(manifest));
+    headers.set(egressProtocol.controlHeaders.secret, proxy.secret);
+    headers.set(egressProtocol.controlHeaders.origin, url.origin);
     headers.set(TRANSPORT_TRACE_HEADER, trace ?? crypto.randomUUID());
     const forwarded: RequestInit = request
       ? { method: request.method, body: request.body, redirect: request.redirect, signal: request.signal, ...init }

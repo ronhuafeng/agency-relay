@@ -15,12 +15,7 @@ import { createTransportLifecycle } from "./transport-lifecycle.mjs";
 // Worker, forwards the manifest's headers to that origin and reports transport outcomes that name the origin and
 // never the path. It
 // holds no list of routes or upstreams, so neither a new operation nor a new upstream needs a release.
-const CONTROL_HEADERS = [
-  egressProtocol.secretHeader,
-  egressProtocol.manifestHeader,
-  egressProtocol.originHeader,
-  egressProtocol.transportTrace.header
-];
+const CONTROL_HEADERS = egressProtocol.controlHeaders;
 // Names this hop owns in both directions: never forwarded upstream from a manifest, never returned
 // downstream. Credentials and session state in a response are the Worker's to remove.
 const TRANSPORT_OWNED_NAMES = new Set([
@@ -35,7 +30,7 @@ const TRANSPORT_OWNED_NAMES = new Set([
   "upgrade",
   "host",
   "content-length",
-  ...CONTROL_HEADERS
+  ...Object.values(CONTROL_HEADERS)
 ]);
 const ERRORS = Object.freeze({
   invalidSecret: "invalid_egress_secret",
@@ -85,7 +80,7 @@ function singleHeader(request, name) {
  * @param {IncomingMessage} request
  */
 function targetUrl(request) {
-  const origin = singleHeader(request, egressProtocol.originHeader);
+  const origin = singleHeader(request, CONTROL_HEADERS.origin);
   if (origin === null || !URL.canParse(origin)) return null;
   const named = new URL(origin);
   // Exactly a serialized origin: no credentials, path, query or fragment.
@@ -102,7 +97,7 @@ function targetUrl(request) {
 
 /** @param {IncomingMessage} request */
 function hasValidSecret(request) {
-  const values = request.headersDistinct[egressProtocol.secretHeader] ?? [];
+  const values = request.headersDistinct[CONTROL_HEADERS.secret] ?? [];
   if (values.length !== 1) {
     return false;
   }
@@ -122,7 +117,7 @@ class ManifestError extends Error {
 
 /** @param {IncomingMessage} request */
 function parseManifest(request) {
-  const values = request.headersDistinct[egressProtocol.manifestHeader] ?? [];
+  const values = request.headersDistinct[CONTROL_HEADERS.manifest] ?? [];
   if (values.length === 0) {
     throw new ManifestError(ERRORS.missingManifest);
   }
@@ -170,7 +165,7 @@ function selectedRequestHeaders(request, manifestNames) {
  * @param {IncomingMessage} request
  */
 function transportTraceId(request) {
-  const values = request.headersDistinct[egressProtocol.transportTrace.header] ?? [];
+  const values = request.headersDistinct[CONTROL_HEADERS.transportTrace] ?? [];
   return values.length === 1 && TRANSPORT_TRACE_ID_PATTERN.test(values[0]) ? values[0] : null;
 }
 
@@ -181,7 +176,7 @@ function transportTraceId(request) {
  */
 function emitTransportEvent(event, fields) {
   try {
-    process.stderr.write(`${JSON.stringify({ event, schema_version: egressProtocol.transportTrace.schemaVersion, ...fields })}\n`);
+    process.stderr.write(`${JSON.stringify({ event, schema_version: egressProtocol.transportTraceSchemaVersion, ...fields })}\n`);
   } catch {
     // A failed log write must never change the proxied transport.
   }
@@ -383,7 +378,7 @@ function handleRequest(request, response) {
   response.once("finish", () => {
     if (draining) setImmediate(() => server.closeIdleConnections());
   });
-  if (request.method === "GET" && request.url === "/healthz" && request.headers[egressProtocol.originHeader] === undefined) {
+  if (request.method === "GET" && request.url === "/healthz" && request.headers[CONTROL_HEADERS.origin] === undefined) {
     const body = Buffer.from("ok\n");
     response.writeHead(200, {
       "Content-Type": "text/plain; charset=utf-8",
