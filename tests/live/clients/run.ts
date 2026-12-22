@@ -145,10 +145,6 @@ export function writeGrokConfig(client: ClientHome, model: string): void {
   writeFileSync(join(client.grokHome, "config.toml"), content, { mode: 0o600 });
 }
 
-export function writeXaiEnv(client: ClientHome): void {
-  writeFileSync(join(client.home, "xai-api.env"), setupContent("xai", env("LIVE_ONLY_XAI_SURFACE_API_KEY")), { mode: 0o600 });
-}
-
 /** Grok CLI reads XAI_API_KEY, but this value is the Grok surface key, not the xAI API key. */
 export function grokEnv(client: ClientHome): NodeJS.ProcessEnv {
   return { ...client.baseEnv, XAI_API_KEY: env("LIVE_ONLY_GROK_SURFACE_API_KEY") };

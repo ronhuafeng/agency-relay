@@ -406,7 +406,7 @@ export class FakeTokenAuthority {
     const token: CredentialTokenRecord = { ...record, credential_id: id, capability_source: kind };
     this.savedToken = token;
     this.revoked = false;
-    const existing = this.db.chatgptCredentials.get(id);
+    const existing = this.db.credentials.get(id);
     this.db.seedChatGptCredential({
       id,
       kind: "shared",
@@ -595,7 +595,8 @@ export class RouterTestDatabase {
     return this.tableMap("api_keys", (row) => String(row.id));
   }
 
-  get chatgptCredentials(): Map<string, Record<string, unknown>> {
+  /** Every provider's credentials, by id. */
+  get credentials(): Map<string, Record<string, unknown>> {
     return this.tableMap("credentials", (row) => String(row.id));
   }
 
@@ -638,10 +639,6 @@ export class RouterTestDatabase {
     );
   }
 
-  get grokCredentials(): Map<string, Record<string, unknown>> {
-    return this.tableMap("credentials", (row) => String(row.id));
-  }
-
   /** Every recorded change, with `subjects` as the "type:id" objects it names. */
   get controlChanges(): Array<Record<string, unknown> & { subjects: string[] }> {
     return this.tableRows("control_changes").map(row => ({
@@ -662,7 +659,7 @@ export class RouterTestDatabase {
   }
 
   ensureCredentialsForScopes(scopes: readonly string[]): void {
-    if (scopes.includes("surface:codex") && !this.chatgptCredentials.has(SHARED_CREDENTIAL_ID)) {
+    if (scopes.includes("surface:codex") && !this.credentials.has(SHARED_CREDENTIAL_ID)) {
       this.seedChatGptCredential({
         id: SHARED_CREDENTIAL_ID,
         kind: "shared",
@@ -676,7 +673,7 @@ export class RouterTestDatabase {
       });
     }
     if (scopes.some((scope) => scope === "surface:grok" || scope === "surface:xai")
-      && !this.grokCredentials.has("sub_grok_test")) {
+      && !this.credentials.has("sub_grok_test")) {
       seedCredential(this, {
         id: "sub_grok_test",
         capability_source: "grok",

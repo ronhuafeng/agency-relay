@@ -823,7 +823,7 @@ describe("admin pages, credentials, and audit", () => {
     const logoutHtml = await logout.text();
     expect(logoutHtml).toContain('data-mutation-flash="credential_disconnected"');
     expect(logoutHtml).toContain('data-token-cleanup="cleared"');
-    expect(fixture.db.chatgptCredentials.get("shared_default")?.status).toBe("revoked");
+    expect(fixture.db.credentials.get("shared_default")?.status).toBe("revoked");
     expect(fixture.db.controlChanges.some((row) => row.action === "credential.disconnect")).toBe(true);
   });
 
@@ -842,7 +842,7 @@ describe("admin pages, credentials, and audit", () => {
     const html = await response.text();
     expect(html).toContain('data-mutation-flash="credential_created"');
     expect(html).toContain("Second Grok credential");
-    expect([...fixture.db.grokCredentials.values()]).toHaveLength(1);
+    expect([...fixture.db.credentials.values()]).toHaveLength(1);
   });
 
   it.each(["chatgpt", "grok"])("keeps every %s credential form result on its exact credential and linked-key page", async source => {
@@ -911,7 +911,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(failure?.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
     const html = await result.text();
-    const credential = [...fixture.db.grokCredentials.values()][0];
+    const credential = [...fixture.db.credentials.values()][0];
     expect(credential).toBeDefined();
     expect(html).toContain('data-mutation-flash="credential_created"');
     expect(html).toContain("data-dashboard-unavailable");
@@ -1059,7 +1059,7 @@ describe("admin pages, credentials, and audit", () => {
     const logoutHtml = await logout.text();
     expect(logoutHtml).toContain('data-mutation-flash="credential_disconnected"');
     expect(logoutHtml).toContain('data-token-cleanup="cleared"');
-    expect(fixture.db.grokCredentials.get(credential.id)?.status).toBe("revoked");
+    expect(fixture.db.credentials.get(credential.id)?.status).toBe("revoked");
     expect(fixture.db.controlChanges.some((row) => row.action === "credential.disconnect")).toBe(true);
   });
 
