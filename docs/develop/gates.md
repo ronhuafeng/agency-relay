@@ -136,11 +136,21 @@ support beyond what a spec observes, or operating-system installation.
 ### CI admission and safe evidence
 
 The [CI workflow](../../.github/workflows/ci.yml) calls the reusable
-[browser workflow](../../.github/workflows/console-browser.yml): every pull request
-targeting `main` and every push to `main` runs the complete console suite in both
-Chromium and WebKit, without changed-path selection or a partial-engine shortcut.
+[browser workflow](../../.github/workflows/console-browser.yml) once per engine: every
+pull request targeting `main` and every push to `main` runs the complete console suite
+in both Chromium and WebKit, without changed-path selection or a partial-engine shortcut.
 Automatic retries stay off; a rerun is a separate attempt and cannot turn a failed
 candidate into success.
+
+Each engine's suite is split with Playwright's `--shard` across separate runners. A
+shard job has its own fixture servers, loopback ports and SQLite databases and keeps
+the configured single worker. Its shard is its position in the matrix and the total
+is the matrix size, so the shard jobs of one engine always run the whole suite once.
+`Chromium browser contracts` and `WebKit cross-engine contracts` are the engines'
+checks: each passes only when every shard of its engine passed, and reports a failed
+or cancelled shard as a failure rather than a skipped check. Choose the shard counts
+in the CI workflow from measured job times; a count is a runner allocation, not a test
+selection.
 
 Trace, video and automatic screenshots stay disabled, even with synthetic local
 authority. Locator assertion failures can include page context, so check secret

@@ -19,8 +19,12 @@ jobs:
   build:
     name: Build candidate
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      artifact_id: ${{ steps.candidate.outputs.artifact-id }}
+      artifact_id: ${{ steps.verified.outputs.artifact_id || steps.candidate.outputs.artifact-id }}
+      verified_run_id: ${{ steps.verified.outputs.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -30,13 +34,23 @@ jobs:
         run: |
           tracked_ignored=$(git ls-files -ci --exclude-standard)
           if [ -n "$tracked_ignored" ]; then printf '%s\n' "$tracked_ignored"; exit 1; fi
+      # An approval of a commit that an earlier run on main already built and verified in
+      # full releases that run's candidate. Without one, this run builds and verifies.
+      - id: verified
+        name: Find the candidate an earlier run verified for this approval
+        if: github.event_name == 'workflow_dispatch' && inputs.approve_config_change && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm exec tsx scripts/candidate-artifact.ts reuse
       - name: Build once from the identified checkout
+        if: steps.verified.outputs.artifact_id == ''
         run: |
           pnpm run types:generate
           pnpm run console:build
           pnpm exec wrangler deploy --dry-run --outdir dist/worker
           pnpm exec tsx scripts/candidate-artifact.ts seal
       - id: candidate
+        if: steps.verified.outputs.artifact_id == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: candidate-${{ github.sha }}-${{ github.run_attempt }}
@@ -46,6 +60,7 @@ jobs:
   source-integrity:
     name: Source integrity
     needs: build
+    if: needs.build.outputs.verified_run_id == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -58,6 +73,7 @@ jobs:
   design-enforcement:
     name: Design enforcement
     needs: build
+    if: needs.build.outputs.verified_run_id == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -75,6 +91,7 @@ jobs:
   runtime-contracts:
     name: Runtime contracts
     needs: build
+    if: needs.build.outputs.verified_run_id == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -99,18 +116,87 @@ jobs:
           done
           node --input-type=module -e 'import fs from "node:fs"; const result=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/health.json")); if(result.ok!==true) throw Error("Bundle health failed");'
           pnpm exec tsx scripts/candidate-artifact.ts verify
-  browser:
+  # Both engines run the complete suite. The shard counts keep the slowest shard job
+  # near four minutes with setup; the reusable workflow partitions the suite by count.
+  chromium:
+    name: browser
     needs: build
+    if: needs.build.outputs.verified_run_id == ''
     uses: ./.github/workflows/console-browser.yml
     with:
       artifact_id: ${{ needs.build.outputs.artifact_id }}
+      project: chromium
+      name: Chromium browser contracts
+      shards: "[1, 2, 3]"
+  webkit:
+    name: browser
+    needs: build
+    if: needs.build.outputs.verified_run_id == ''
+    uses: ./.github/workflows/console-browser.yml
+    with:
+      artifact_id: ${{ needs.build.outputs.artifact_id }}
+      project: webkit
+      name: WebKit cross-engine contracts
+      shards: "[1, 2, 3, 4, 5, 6]"
+  # Reads production right after the build and reports, within about a minute, the
+  # refusal that the release reaches only after every test. It uploads, deploys and
+  # writes nothing, and the release still makes its own checks before upload and cutover.
+  release-preflight:
+    name: Release preflight
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    env:
+      WRANGLER_CONFIG_PATH: .wrangler.production.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          candidate-artifact-id: ${{ needs.build.outputs.artifact_id }}
+          candidate-run-id: ${{ needs.build.outputs.verified_run_id }}
+      - name: Prepare private production configuration
+        env:
+          WRANGLER_PRODUCTION_SETTINGS: ${{ secrets.WRANGLER_PRODUCTION_SETTINGS }}
+        run: pnpm exec tsx scripts/release-control.ts prepare
+      - name: Read current version, bindings and D1 ledger without writing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RELEASE_CONFIG_CHANGE_APPROVED: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_config_change }}
+        run: pnpm exec tsx scripts/release-control.ts check
+      - name: Remove private release files
+        if: always()
+        run: rm -f "$WRANGLER_CONFIG_PATH"
   release:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    needs: [build, source-integrity, design-enforcement, runtime-contracts, browser]
+    needs: [build, source-integrity, design-enforcement, runtime-contracts, chromium, webkit]
     uses: ./.github/workflows/release.yml
     with:
       artifact_id: ${{ needs.build.outputs.artifact_id }}
       approve_config_change: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_config_change }}
     permissions:
       contents: write
+      actions: read
+    secrets: inherit
+  # The approval found a candidate that an earlier run built and verified in full, so the
+  # verification jobs above were skipped and `release` with them. This job releases that
+  # candidate; the release job verifies its manifest against this checkout first.
+  release-verified:
+    name: release verified candidate
+    if: github.event_name == 'workflow_dispatch' && inputs.approve_config_change && github.ref == 'refs/heads/main' && needs.build.outputs.verified_run_id != ''
+    needs: build
+    uses: ./.github/workflows/release.yml
+    with:
+      artifact_id: ${{ needs.build.outputs.artifact_id }}
+      artifact_run_id: ${{ needs.build.outputs.verified_run_id }}
+      approve_config_change: true
+    permissions:
+      contents: write
+      actions: read
     secrets: inherit

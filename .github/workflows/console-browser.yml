@@ -6,25 +6,36 @@ on:
       artifact_id:
         type: string
         required: true
+      project:
+        description: Playwright project (browser engine) whose complete suite this call runs.
+        type: string
+        required: true
+      name:
+        description: Name of the engine's one check, which passes only when every shard passed.
+        type: string
+        required: true
+      shards:
+        description: JSON list with one entry per shard runner, such as "[1, 2, 3]".
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 jobs:
 
-  browser-contracts:
-    name: ${{ matrix.name }}
+  # Each shard is a separate runner with its own fixture servers, loopback ports and
+  # SQLite databases, and runs its part of the suite with the configured single worker.
+  shard:
+    name: ${{ inputs.project }} shard ${{ matrix.shard }} of ${{ strategy.job-total }}
     runs-on: ubuntu-24.04
     env:
       BROWSER_REFERENCE_FONTS: '1'
+      PROJECT: ${{ inputs.project }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - project: chromium
-            name: Chromium browser contracts
-          - project: webkit
-            name: WebKit cross-engine contracts
+        shard: ${{ fromJSON(inputs.shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -38,17 +49,39 @@ jobs:
       - name: Install browser system dependencies and reference fonts
         timeout-minutes: 45
         run: |
-          pnpm exec playwright install-deps ${{ matrix.project }}
+          pnpm exec playwright install-deps "$PROJECT"
           sudo apt-get install -y fonts-noto-cjk
       - name: Install the lockfile's browser
         timeout-minutes: 15
-        run: pnpm exec playwright install ${{ matrix.project }}
-      - timeout-minutes: 15
-        run: pnpm run test:browser --project=${{ matrix.project }}
+        run: pnpm exec playwright install "$PROJECT"
+      # The shard is this job's position in the matrix and the total is the matrix
+      # size, so the jobs of one call always partition the complete suite, whatever
+      # the entries of the list are.
+      - name: Run this shard of the complete suite
+        timeout-minutes: 15
+        env:
+          SHARD_INDEX: ${{ strategy.job-index }}
+          SHARD_TOTAL: ${{ strategy.job-total }}
+        run: pnpm run test:browser --project="$PROJECT" --shard="$((SHARD_INDEX + 1))/$SHARD_TOTAL"
+      # Only the shard that runs the visual spec has captures.
       - name: Retain display-only review captures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-${{ matrix.project }}-attempt-${{ github.run_attempt }}
-          path: tmp/console-review/${{ matrix.project }}
+          name: browser-${{ inputs.project }}-shard-${{ matrix.shard }}-of-${{ strategy.job-total }}-attempt-${{ github.run_attempt }}
+          path: tmp/console-review/${{ inputs.project }}
+          if-no-files-found: ignore
           retention-days: 7
+
+  # The engine's one check. It runs even when a shard failed or was cancelled, so
+  # that outcome is reported as a failure here instead of a skipped check.
+  engine:
+    name: ${{ inputs.name }}
+    needs: shard
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every shard of the engine to pass
+        env:
+          SHARDS_RESULT: ${{ needs.shard.result }}
+        run: test "$SHARDS_RESULT" = success

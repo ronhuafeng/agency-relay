@@ -4,6 +4,9 @@ inputs:
   candidate-artifact-id:
     description: Artifact ID of the candidate this run built. The default `none` prepares tooling only, for the job that builds the candidate and for Live tests.
     default: none
+  candidate-run-id:
+    description: Run that uploaded the candidate when it is not this run. Only an approval sets it, to the earlier run that built and verified the candidate.
+    default: ""
 runs:
   using: composite
   steps:
@@ -18,10 +21,20 @@ runs:
       shell: bash
       run: pnpm install --frozen-lockfile
     - name: Download the candidate
-      if: inputs.candidate-artifact-id != 'none'
+      if: inputs.candidate-artifact-id != 'none' && inputs.candidate-run-id == ''
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         artifact-ids: ${{ inputs.candidate-artifact-id }}
+        merge-multiple: true
+        path: ${{ runner.temp }}/candidate
+    # Another run's artifact needs a token with `actions: read`. The same verification follows.
+    - name: Download the candidate an earlier run verified
+      if: inputs.candidate-artifact-id != 'none' && inputs.candidate-run-id != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        artifact-ids: ${{ inputs.candidate-artifact-id }}
+        run-id: ${{ inputs.candidate-run-id }}
+        github-token: ${{ github.token }}
         merge-multiple: true
         path: ${{ runner.temp }}/candidate
     - name: Unpack and verify the candidate

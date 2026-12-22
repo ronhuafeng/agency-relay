@@ -51,12 +51,34 @@ flags. A
 configuration change (in `wrangler.jsonc` or the private production settings), a
 migration or an authored egress-proxy change stops automatic release. After applying
 the migration, and with the proxy deployment ordered as described below, an operator approves the release by running CI on
-`main` through `workflow_dispatch` with `approve_config_change`; that run rebuilds,
-verifies and releases the same way, still checks the D1 migration ledger, and skips
+`main` through `workflow_dispatch` with `approve_config_change`; that run releases
+the same way, still checks the D1 migration ledger, and skips
 only the comparisons against the running version. It never applies migrations, changes routes, deploys egress,
 rotates credentials or rolls back automatically. The preceding version remains
 the code recovery target only while its schema and authority stay compatible.
 An unknown upload/deployment result requires readback before another write.
+
+An approval run does not build or verify a candidate that is already verified. It
+looks for a completed earlier run of the CI workflow for a push or dispatch on `main`
+at the same commit in which every job other than the release jobs passed in the latest
+attempt; a failed, cancelled or skipped job disqualifies the run, whatever its name.
+From that run it takes the one candidate uploaded while the build job of that attempt
+ran, by its immutable Artifact ID. The release job downloads that artifact and
+verifies its manifest against the checked-out SHA and tree and every file digest
+before it reads production, then releases as usual. Such an approval run proves the
+release steps only: the migration ledger, the uploaded version's identity, cutover,
+readback and smoke. The verification evidence is the earlier run, which
+`release-evidence.json` names as `candidateRun`. When no run qualifies, for example
+because the blocked run's jobs are still running, its candidate has expired or it
+failed verification, the approval run builds, verifies and releases in full.
+
+On a push to `main` and on an approval run, the `Release preflight` job makes the same
+production reads as soon as the candidate is built, so a release that will be refused
+is reported within about a minute while the verification jobs keep running. It runs
+the `check` phase of [release control](../../scripts/release-control.ts), which
+uploads, deploys and writes nothing. It is an early report only. The release job does
+not depend on it and still makes its own reads before upload and before cutover;
+production can change between the two, and the release job's result decides.
 
 The public Wrangler file is a local build template. Production jobs materialize
 an ignored `.wrangler.production.json` from that verified template and the
