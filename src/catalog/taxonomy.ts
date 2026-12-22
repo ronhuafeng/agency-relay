@@ -144,10 +144,7 @@ export const CONNECTED_GROUPS: readonly GroupDeclaration[] = [
         id: "video",
         name: "视频创建与编辑",
         description: "生成、编辑、延长视频，并查询异步任务。",
-        notes: { codex: "仅创建和查询，未接入编辑或延长。" },
         operations: [
-          exploring("codex.videos_create", "创建视频"),
-          exploring("codex.video_status", "查询视频任务"),
           ...xaiPair("videos_generations", "生成视频"),
           ...xaiPair("videos_edits", "编辑视频"),
           ...xaiPair("videos_extensions", "延长视频"),

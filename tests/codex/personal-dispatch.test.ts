@@ -237,7 +237,7 @@ it("uses the member credential for personal room, content and public API paths",
     ["/backend-api/estuary/content/?id=file_1", "GET"],
     ["/backend-api/estuary/decryption_proxy?id=f", "GET"],
     ["/backend-api/estuary/public_content/enc/enc_id", "GET"],
-    ["/v1/videos", "POST"], ["/v1/videos/job_1", "GET"], ["/v1/realtime/client_secrets", "POST"]
+    ["/v1/realtime/client_secrets", "POST"]
   ] as const) {
     const response = await ingress(f, token, path, method === "GET" ? undefined : {});
     expect(response.status, path).toBe(200);

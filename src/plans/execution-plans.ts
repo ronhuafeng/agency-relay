@@ -465,8 +465,6 @@ function codexPlans(): ExecutionPlan[] {
     operation("encrypted_content", "GET /backend-api/estuary/public_content/enc/{id}", CHATGPT, { personalOnly: true }),
     operation("audio_translations", "POST /v1/audio/translations", OPENAI, { realTask: true }),
     operation("image_variations", "POST /v1/images/variations", OPENAI, { realTask: true }),
-    operation("videos_create", "POST /v1/videos", OPENAI, { personalOnly: true }),
-    operation("video_status", "GET /v1/videos/{id}", OPENAI, { personalOnly: true }),
     operation("client_secrets", "POST /v1/realtime/client_secrets", OPENAI, { personalOnly: true }),
     ...personalBackendPlans(),
     operation("remote_socket", "WS /backend-api/wham/remote/control/server", CHATGPT,

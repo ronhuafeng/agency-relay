@@ -111,14 +111,14 @@ it("routes search and experimental media to their respective fixed origins", asy
 it("does not grant access to shared rooms, stored media or derived credentials", async () => {
   const { f, send } = await mediaFixture();
   for (const path of ["/backend-api/estuary/content", "/backend-api/estuary/decryption_proxy",
-    "/backend-api/estuary/public_content/enc/x", "/backend-api/messaging/rooms/r/files/f", "/v1/videos/v"]) {
+    "/backend-api/estuary/public_content/enc/x", "/backend-api/messaging/rooms/r/files/f"]) {
     expect(await send(path, "GET")).toBe(403);
   }
-  for (const path of ["/backend-api/messaging/rooms/r/files", "/v1/realtime/client_secrets", "/v1/videos"]) {
+  for (const path of ["/backend-api/messaging/rooms/r/files", "/v1/realtime/client_secrets"]) {
     expect(await send(path, "POST")).toBe(403);
   }
   for (const path of ["/backend-api/messaging/rooms/x%2Fy/files/f", "/backend-api/estuary/public_content/enc/x/y",
-    "/v1/videos/x%2Fy", "/v1/realtime/calls/x/hangup/more"]) {
+    "/v1/realtime/calls/x/hangup/more"]) {
     expect(await send(path, "GET")).toBe(404);
   }
   expect(f.fetchCalls).toHaveLength(0);
