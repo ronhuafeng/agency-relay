@@ -204,22 +204,10 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   for (const id of ["openai.live_multipart", "openai.realtime_multipart"]) {
     expect(page.items.find((i) => i.id === id)).toBeUndefined();
   }
-  const revision = page.items.find((i) => i.id === "codex.models")!.revision;
-  const verify = () =>
-    admin(f, url, {
-      method: "POST",
-      body: {
-        ...action,
-        action: "verify",
-        operation: "codex.models",
-        generation,
-        connection,
-        revision,
-        egress: "proxy",
-      },
-    });
+  // A second test of the same connection runs again; a test sends nothing but the connection test.
+  const verify = () => send("codex.models");
   expect((await verify()).status).toBe(200);
-  expect(probed()).toEqual(["L2", "codex.models"]);
+  expect(probed()).toEqual(["L2", "L2"]);
   expect(
     f.db.sqlite
       .prepare("SELECT COUNT(*) AS n FROM request_audit WHERE is_probe=1")

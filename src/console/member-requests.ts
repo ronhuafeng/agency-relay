@@ -96,7 +96,7 @@ export async function readMemberRequests(env: Pick<Env, "DB">, ownerId: string, 
   const where: string[] = [], values: unknown[] = [ownerId];
   if (query.key) { where.push("a.key_id = ?"); values.push(query.key); }
   if (query.result === "ok") where.push("a.status = 'ok'");
-  if (query.result === "error") where.push("a.status <> 'ok'");
+  if (query.result === "error") where.push("a.status = 'error'");
   if (query.day) { where.push("a.created_at >= ? AND a.created_at < ?"); values.push(utcDayStart(query.day), nextUtcDayStart(query.day)); }
   if (query.op) { where.push("a.plan_id IN (SELECT value FROM json_each(?))"); values.push(JSON.stringify(operationById(query.op)?.planIds ?? [])); }
   if (query.request) { where.push("(a.request_id = ? OR a.id = ?)"); values.push(query.request, query.request); }

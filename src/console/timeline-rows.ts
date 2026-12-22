@@ -1,3 +1,5 @@
+import { probeOutcomeAt } from "../verification/attempt";
+import { connectionTestWord } from "./connections-data";
 import type { Subject } from "../auth/changes";
 import type { TimelineEntry } from "../timeline/timeline";
 import { describeActor, describeChange, serviceName, type SubjectLabels } from "../timeline/describe";
@@ -50,10 +52,6 @@ export interface TimelineRowContext {
 
 const hm = (iso: string) => iso.slice(11, 16);
 const span = (from: string | null, to: string | null) => from && to && hm(from) !== hm(to) ? `${hm(from)} – ${hm(to)}` : hm(to ?? from ?? "");
-const PROBE: Readonly<Record<string, { tone: "ok" | "bad" | "warn"; label: string }>> = {
-  success: { tone: "ok", label: "通过" }, reached: { tone: "ok", label: "通过" }, conditions: { tone: "warn", label: "需要条件" },
-  running: { tone: "warn", label: "进行中" }
-};
 
 /** What a change did, as a state word beside it. */
 function changeStatus(entry: Extract<TimelineEntry, { kind: "change" }>): TimelineRow["status"] {
@@ -96,10 +94,11 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
     case "probe": {
       const origin = entry.operation === "L1";
       const target = origin ? UPSTREAMS[entry.upstream as UpstreamId]?.label ?? "上游来源" : label(["credential", entry.connection], "一条连接");
-      const status = entry.finished === null ? PROBE.running! : PROBE[entry.outcome] ?? { tone: "bad" as const, label: "未通过" };
+      const outcome = probeOutcomeAt(entry, context.now);
+      const status = connectionTestWord({ outcome: outcome === "reached" ? "success" : outcome, current: true });
       return {
         key: entry.id, at: entry.at, time: hm(entry.at), icon: "probe", kind: "probe",
-        title: `${target}${origin ? "出口测试" : target.endsWith("连接") ? "测试" : "连接测试"}${status.label === "通过" ? "通过" : status.label === "进行中" ? "进行中" : "未通过"}`,
+        title: `${target}${origin ? "出口测试" : target.endsWith("连接") ? "测试" : "连接测试"}${status.label === "通过" ? "通过" : outcome === "running" ? "测试中" : "未通过"}`,
         caption: `${label(["user", entry.actor], "已删除的账号")} · 经${entry.egress === "proxy" ? "代理" : "直连"}出口`,
         status, link: null, merged: false, entryId: entry.id
       };

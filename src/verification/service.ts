@@ -102,14 +102,14 @@ export async function verification(
       choices: choices.map(({ connection, label, kind, generation, grant }) => ({ connection, label, kind, generation, grant })),
     };
   }
-  const { action, upstream, egress, operation, connection, generation, revision, seq } = body;
+  const { action, upstream, egress, operation, connection, generation, seq } = body;
   if (
     request.method !== "POST" ||
     body.confirm !== true ||
     typeof upstream !== "string" ||
     !Object.hasOwn(UPSTREAMS, upstream) ||
     (egress !== "direct" && egress !== "proxy") ||
-    (!admin && action !== "verify") ||
+    !admin ||
     Object.keys(body).some(
       (k) =>
         ![
@@ -119,7 +119,6 @@ export async function verification(
           "operation",
           "connection",
           "generation",
-          "revision",
           "seq",
           "confirm",
         ].includes(k),
@@ -172,16 +171,15 @@ export async function verification(
     !plan ||
     !item?.scenario ||
     (plan.personalOnly && choice.kind !== "personal") ||
-    (action !== "verify" && action !== "L2") ||
-    (action === "verify" && (item.egress !== egress || revision !== item.revision)) ||
-    (action === "L2" && !item.connectionTest)
+    action !== "L2" ||
+    !item.connectionTest
   )
     throw forbidden();
   await attempt(
     db,
     {
       ...scope,
-      operation: action === "verify" ? plan.id : "L2",
+      operation: "L2",
       connection: choice.connection,
       generation: choice.generation,
       revision: item.revision,

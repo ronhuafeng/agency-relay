@@ -200,7 +200,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
         <div className="sheet-pad">
           <p>请求按放行计，明确失败的也计；被拒的请求没有放行，不进入用量，只在请求记录的被拒汇总里按原因计数。</p>
           <p className="caption">令牌、输出和参考费用只合计上游实际报告的部分，并标出覆盖了多少次请求。参考费用不是账单。</p>
-          <p className="caption">用量按账号、服务和上游连接保留，不区分密钥；按密钥只能在请求记录里查看近 30 天。</p>
+          <p className="caption">用量按账号、服务和上游连接保留，不区分密钥；按密钥只能在保留期内的请求记录里查看。</p>
           {range && !filters && <a className="text-link" data-dashboard-link="" href={adminHref("requests",{audit_from:range.from, audit_to:range.to},"request-history")}>查看同期请求<Icon name="arrow"/></a>}
         </div>
       </section>
