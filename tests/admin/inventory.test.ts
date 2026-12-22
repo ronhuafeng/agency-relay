@@ -6,8 +6,19 @@ import { createTestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
 import { CREDENTIAL_COLUMNS } from "../../src/auth/credentials";
 
-// Both providers' credentials come from one inventory read.
+// Both providers' credentials come from one inventory read; other reads of the table stay available.
 const CREDENTIAL_READ = `SELECT ${CREDENTIAL_COLUMNS} FROM credentials`;
+
+function failCredentialInventory(db: ReturnType<typeof createTestD1>) {
+  const prepare = db.binding.prepare.bind(db.binding);
+  const failure = { fired: 0 };
+  vi.spyOn(db.binding, "prepare").mockImplementation(sql => {
+    if (!sql.includes(CREDENTIAL_READ)) return prepare(sql);
+    failure.fired += 1;
+    throw new Error("synthetic credential inventory failure");
+  });
+  return failure;
+}
 
 function inventoryFixture(populated = true) {
   const db = createTestD1({ onBind: (_sql, values) => {
@@ -139,11 +150,7 @@ describe("complete dashboard inventories", () => {
     const f = inventoryFixture();
     f.db.sqlite.exec(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at)
       VALUES ('key-000','surface:grok','seeded-grok','2020-01-01','2020-01-01')`);
-    const prepare = f.db.binding.prepare.bind(f.db.binding);
-    vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes(CREDENTIAL_READ)) throw new Error("synthetic credential inventory failure");
-      return prepare(sql);
-    });
+    const failure = failCredentialInventory(f.db);
     const result = await f.render("view=people&person=person-000&key=key-000&q=absent");
     expect(result.status).toBe(200);
     const doc = new JSDOM(result.html).window.document;
@@ -159,6 +166,7 @@ describe("complete dashboard inventories", () => {
     expect(doc.querySelector('[data-action="credential-binding-set"]')).toBeNull();
     expect(doc.querySelector('a[href*="task=configure-client"]')).not.toBeNull();
     expect(doc.querySelector('[data-action="revoke-key"]')).not.toBeNull();
+    expect(failure.fired).toBeGreaterThan(0);
   });
 
   it("keeps a known provider's binding confirmed like a default change", async () => {
@@ -180,11 +188,7 @@ describe("complete dashboard inventories", () => {
     const at = "2026-09-12T12:00:00.000Z";
     seedCredential(f.db, { id: "grok-known", capability_source: "grok", label: "Known Grok", at });
     setAllowance(f.db, 50, { surface_grant: "surface:grok" });
-    const prepare = f.db.binding.prepare.bind(f.db.binding);
-    vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes(CREDENTIAL_READ)) throw new Error("synthetic credential inventory failure");
-      return prepare(sql);
-    });
+    const failure = failCredentialInventory(f.db);
     const result = await f.render("view=people&person=person-000&task=give-access");
     expect(result.status).toBe(200);
     const doc = new JSDOM(result.html).window.document;
@@ -193,6 +197,7 @@ describe("complete dashboard inventories", () => {
     expect(unknown).toEqual(expect.arrayContaining(["Codex", "Grok"]));
     expect(form.querySelector('[name="clients"], [name$="_credential_id"]')).toBeNull();
     expect(form.textContent).not.toContain("Known Grok");
+    expect(failure.fired).toBeGreaterThan(0);
   });
 
   it("preserves known key coverage while a failed quota read shows no fabricated zero or policy control", async () => {
@@ -225,14 +230,12 @@ describe("complete dashboard inventories", () => {
     f.person("build-service");
     f.db.sqlite.exec("UPDATE users SET account_kind='service', display_name='Nightly build' WHERE id='build-service'");
     f.key("build-key", "build-service", "grok");
-    const prepare = f.db.binding.prepare.bind(f.db.binding);
-    vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-      if (sql.includes("FROM service_account_owners") || sql.includes("LEFT JOIN user_surface_credit_policies AS personal")) throw new Error("synthetic person-only read failure");
-      return prepare(sql);
-    });
+    const failures = [f.db.failReads("service_account_owners"), f.db.failReads("user_surface_credit_policies")];
     const result = await f.render("view=people&kind=service&person=build-service&key=build-key");
+    for (const failure of failures) expect(failure.fired).toBeGreaterThan(0);
     expect(result.status).toBe(200);
-    expect(new JSDOM(result.html).window.document.querySelector('[data-key-detail="build-key"]')).not.toBeNull();
+    const doc = new JSDOM(result.html).window.document;
+    expect(doc.querySelector('[data-key-detail="build-key"] [data-key-state="active"], [data-key-detail="build-key"][data-key-state="active"]')).not.toBeNull();
     expect(result.html).not.toContain("data-dashboard-unavailable");
   });
 
@@ -545,14 +548,11 @@ describe("complete dashboard inventories", () => {
   it("returns unavailable when an exact person or a key's owner cannot be read", async () => {
     for (const query of ["view=people&person=person-000", "view=people&person=person-000&key=key-000", "view=people&person=person-000&task=configure-client&key=key-000"]) {
       const f = inventoryFixture();
-      const prepare = f.db.binding.prepare.bind(f.db.binding);
       const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
       onTestFinished(() => log.mockRestore());
-      vi.spyOn(f.db.binding, "prepare").mockImplementation(sql => {
-        if (sql.includes("FROM users WHERE id")) throw new Error("private read failure");
-        return prepare(sql);
-      });
+      const failure = f.db.failReads("users", { message: "private read failure" });
       const result = await f.render(query);
+      expect(failure.fired).toBeGreaterThan(0);
       expect(result.status).toBe(503);
       expect(result.html).toContain("data-dashboard-unavailable");
       expect(result.html).not.toContain("private read failure");
