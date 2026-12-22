@@ -89,8 +89,15 @@ it("binds file creation before releasing it and rejects unknown, expired and for
   expect(f.fetchCalls.map(call => call.url)).toEqual([
     "https://chatgpt.com/backend-api/files", "https://chatgpt.com/backend-api/files/file_fixture/uploaded"
   ]);
+  expect(f.db.audit.filter(row => row.plan_id === "codex.files_create")).toEqual([
+    expect.objectContaining({ status: "ok", upstream_status: 200, error_code: null })
+  ]);
   f.accountResponses.set("/backend-api/files", { file_id: "../bad" });
   expect(await send("/v1/files", "POST")).toBe(502);
+  // An accepted create whose file cannot be bound is a failed attempt, not a success.
+  expect(f.db.audit.filter(row => row.plan_id === "codex.files_create").at(-1)).toMatchObject({
+    status: "error", upstream_status: 200, error_code: "invalid_media_metadata"
+  });
 });
 
 it("routes search and experimental media to their respective fixed origins", async () => {

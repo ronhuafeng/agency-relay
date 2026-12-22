@@ -10,7 +10,7 @@ import { invalidRuntimeOperation } from "../runtime/installations";
 import { readRuntimeForm, mutateRuntimeInstallation, runtimeToolNames } from "../runtime/console";
 import {runtimeInstallations} from "../runtime/profiles";
 import { isDashboardPageToken } from "./dashboard-page";
-import { readTokenResult } from "../auth/token-result";
+import { readTokenResult, tokenResultFromThrown } from "../auth/token-result";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
 import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, userRole, userStatus } from "../auth/principal";
@@ -454,14 +454,12 @@ export async function routeConsoleUiMutation(
     try {
       await refreshCredential(operator, source, credentialId);
     } catch (error) {
-      // A known ChatGPT refresh failure renders on the connection; other failures use the error page.
-      if (source !== "chatgpt" || !(error instanceof HttpError) || ![
-        "reauth_required", "missing_refresh_token", "codex_token_refresh_failed",
-        "invalid_token_response", "missing_access_token", "credential_inactive", "credential_lifecycle_changed"
-      ].includes(error.code ?? "")) throw error;
+      // A refresh outcome the token authority reports renders on the connection; other failures use the error page.
+      const failure = tokenResultFromThrown(error);
+      if (!failure) throw error;
       return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
-        kind: "credential_refresh_error", capability_source: source, credential_id: credentialId, ...consoleError(error.code)
-      }, error.status, undefined, ...mutationReturn(body));
+        kind: "credential_refresh_error", capability_source: source, credential_id: credentialId, ...consoleError(failure.code)
+      }, failure.status, undefined, ...mutationReturn(body));
     }
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
       kind: "credential_refreshed", capability_source: source, credential_id: credentialId

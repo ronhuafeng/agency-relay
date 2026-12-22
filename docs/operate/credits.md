@@ -50,7 +50,10 @@ Credit represents admitted attempts rather than successful provider output. Do n
 ## Fact-backed reconciliation
 
 The Credit month and admission timestamp are selected after Credential Slot
-resolution, when admission begins. Request-audit and Provider usage retain their
+resolution, when admission begins. The admission statement rechecks, on every
+surface, that the key still binds the surface to the credential its slot
+resolved (and, for xAI, the grant): a rebind in between is
+`403 credential_binding_unavailable` and spends nothing. Request-audit and Provider usage retain their
 existing request-start attribution. A request spanning midnight does not make
 these different time scopes interchangeable.
 

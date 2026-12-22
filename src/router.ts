@@ -9,7 +9,7 @@ import { cleanupRequestAudit, REQUEST_RETENTION_DAYS } from "./usage/queries";
 import { cleanupVideoJobs } from "./grok/media-store";
 import { d1ChangeCount } from "./records";
 import { HttpError, errorResponse, jsonResponse, routeNotFound } from "./errors";
-import { adoptIdentityVersions, IDENTITY_VERSION_CRON } from "./plans/identity-version";
+import { adoptIdentityVersions, IDENTITY_VERSION_CRON } from "./proxy/identity-version";
 import { executeCodexPlan } from "./codex/execute";
 import { executeGrokPlan } from "./grok/execute";
 import { canonicalIngressRequest } from "./plans/plan-paths";
@@ -86,29 +86,13 @@ export async function handleRequest(
 
     if (!plan) {
       const pathPlans = hostPlans.filter((candidate) => planPathMatches(candidate, url.pathname));
-      const pathKnown = pathPlans.length > 0;
-      recordDenial(env, ctx, requestContext, pathKnown ? "method_not_allowed" : "path_not_allowed", deps.now(), deps.sleep);
-      return await planPolicyRejection(
-        request,
-        auth,
-        null,
-        pathKnown ? "method_not_allowed" : "path_not_allowed",
-        pathKnown ? 405 : 404,
-        pathKnown ? [...new Set(pathPlans.map((candidate) => candidate.method))].join(", ") : undefined
-      );
+      return await planPolicyRejection(request, requestContext, auth, null, pathPlans.length ? "method_not_allowed" : "path_not_allowed",
+        [...new Set(pathPlans.map((candidate) => candidate.method))].join(", "));
     }
 
     // Reserved credential query names are rejected on every surface after auth+grant.
     if (hasReservedCredentialQuery(url)) {
-      const response = await planPolicyRejection(
-        request,
-        auth,
-        plan.id,
-        "query_credential_not_allowed",
-        400
-      );
-      recordDenial(env, ctx, requestContext, "query_credential_not_allowed", deps.now(), deps.sleep);
-      return recordLocalRejection(requestContext, response);
+      return await planPolicyRejection(request, requestContext, auth, plan.id, "query_credential_not_allowed");
     }
 
     if (plan.executor === "codex") {
@@ -116,7 +100,15 @@ export async function handleRequest(
     }
 
     return await executeGrokPlan(request, env, ctx, deps, requestContext, auth, plan);
-  } catch (error) {
+  } catch (thrown) {
+    // A plan request's unread body is released, and a failure after its client left is the client's abort.
+    let error = thrown;
+    if (requestContext.planId) {
+      void request.body?.cancel().catch(() => undefined);
+      if (request.signal.aborted && !(error instanceof HttpError)) {
+        error = new HttpError(499, "Client aborted request", "invalid_request_error", "client_request_aborted");
+      }
+    }
     const response = errorResponse(error, requestContext.requestId);
     if (response.status >= 400) recordDenial(env, ctx, requestContext, error instanceof HttpError && error.code ? error.code : "server_error", deps.now(), deps.sleep);
     return recordLocalRejection(requestContext, response);

@@ -10,7 +10,7 @@ import type { AppDependencies } from "../types";
 import type { CredentialTokenInput, CredentialTokenRecord, FreshAccessToken } from "./token-records";
 import type { TokenCiphertext } from "../crypto";
 import type { CapabilitySource } from "./credential-policy";
-import { tokenResultFromThrown, type TokenResult } from "./token-result";
+import { lifecycleChanged, reauthRequired, tokenResultFromThrown, type TokenResult } from "./token-result";
 import { notifyCredentialChange } from "./credential-notifications";
 import { systemChangeStatement } from "./changes";
 
@@ -20,25 +20,15 @@ const LIFECYCLE_GENERATION_KEY = "lifecycle_generation";
 const MIN_ALARM_DELAY_MS = 60 * 1000;
 const ALARM_JITTER_MS = 60 * 1000;
 
-/** How a provider refreshes a record, and the typed refresh failures only a new sign-in resolves. */
-interface Refresher {
-  refresh(deps: AppDependencies, record: CredentialTokenRecord, now: Date): Promise<CredentialTokenRecord>;
-  permanentFailures: ReadonlySet<string>;
-}
+type Refresh = (deps: AppDependencies, record: CredentialTokenRecord, now: Date) => Promise<CredentialTokenRecord>;
 
-const REFRESHERS: Record<CapabilitySource, Refresher> = {
-  chatgpt: {
-    refresh: (deps, record, now) => refreshCodexToken(deps, record, now),
-    // A 401 or a terminal OAuth error code from the token endpoint.
-    permanentFailures: new Set(["reauth_required"])
-  },
-  grok: {
-    refresh: (deps, record, now) => refreshGrokOidcToken(deps, record, now),
-    permanentFailures: new Set(["invalid_grant", "invalid_client", "missing_grok_oidc_metadata"])
-  }
+/** Each provider's refresh throws `reauth_required` for a permanent failure and its one transient code otherwise. */
+const REFRESHERS: Record<CapabilitySource, Refresh> = {
+  chatgpt: (deps, record, now) => refreshCodexToken(deps, record, now),
+  grok: (deps, record, now) => refreshGrokOidcToken(deps, record, now)
 };
 
-function refresher(source: CapabilitySource): Refresher {
+function refresher(source: CapabilitySource): Refresh {
   const found = Object.hasOwn(REFRESHERS, source) ? REFRESHERS[source] : undefined;
   if (!found) throw new Error("Unknown capability source");
   return found;
@@ -172,15 +162,15 @@ export class TokenAuthority extends DurableObject<Env> {
 
   private async refreshOnce(snapshot: Snapshot): Promise<CredentialTokenRecord> {
     const { record } = snapshot;
-    const provider = refresher(record.capability_source);
+    const refresh = refresher(record.capability_source);
     try {
-      const refreshed = await provider.refresh(this.deps, record, this.deps.now());
+      const refreshed = await refresh(this.deps, record, this.deps.now());
       if (!await this.commitCandidate(snapshot.generation, refreshed)) throw lifecycleChanged();
       return refreshed;
     } catch (error) {
       if (error instanceof HttpError && error.code === "credential_lifecycle_changed") throw error;
       const code = error instanceof HttpError ? error.code : undefined;
-      const permanent = code !== undefined && provider.permanentFailures.has(code);
+      const permanent = code === "reauth_required";
       const marked = permanent && await this.commitReauth(snapshot);
       if (!permanent) await recordRefreshFailure(this.env, record, code ?? "unclassified", this.deps.now()).catch(() => undefined);
       console.error(JSON.stringify({
@@ -402,16 +392,8 @@ function missingCredentialToken(): HttpError {
   return new HttpError(401, "The credential has no stored token", "authentication_error", "missing_credential_token");
 }
 
-function reauthRequired(): HttpError {
-  return new HttpError(401, "Credential requires reauthorization", "authentication_error", "reauth_required");
-}
-
 function generationValue(value: unknown): number {
   return nonNegativeIntegerOrNull(value) ?? 0;
-}
-
-function lifecycleChanged(): HttpError {
-  return new HttpError(409, "Credential changed during refresh", "authentication_error", "credential_lifecycle_changed");
 }
 
 function isSettledRefresh(error: unknown): boolean {

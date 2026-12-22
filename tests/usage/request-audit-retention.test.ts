@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { IDENTITY_VERSION_CRON } from "../../src/plans/identity-version";
+import { IDENTITY_VERSION_CRON } from "../../src/proxy/identity-version";
 import { handleScheduled } from "../../src/router";
 import { scheduledCrons } from "../support/scheduled-crons";
 import { makeFixture } from "../router/fixture";

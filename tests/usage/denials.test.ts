@@ -59,3 +59,33 @@ it("keeps the client's response when the count cannot be written", async () => {
     log.mockRestore();
   }
 });
+
+it("refuses route policy in the one local envelope and counts each refusal once under the code the client received", async () => {
+  const f = makeFixture();
+  const { user } = await createUser(f, "policy@example.com");
+  const key = await createKey(f, user.id, ["surface:codex"]);
+  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  try {
+    const send = (path: string, method: string) => handleRequest(new Request(`https://api.trustedtunnel.app${path}`, {
+      method, headers: { Authorization: `Bearer ${key.api_key}` }
+    }), f.env, f.ctx, f.deps);
+    const cases = [
+      ["/v1/models", "DELETE", 405, "method_not_allowed"],
+      ["/v1/synthetic-unplanned", "GET", 404, "not_found"],
+      ["/v1/models?api_key=synthetic", "GET", 400, "query_credential_not_allowed"]
+    ] as const;
+    for (const [path, method, status, code] of cases) {
+      const response = await send(path, method);
+      expect(response.status).toBe(status);
+      const body = await response.json() as { error: Record<string, unknown> };
+      expect(Object.keys(body.error).sort()).toEqual(["code", "message", "request_id", "type"]);
+      expect(body.error).toMatchObject({ code, type: "invalid_request_error", request_id: response.headers.get("x-request-id") });
+      expect(response.headers.get("Allow")).toBe(code === "method_not_allowed" ? "GET" : null);
+    }
+    await f.ctx.flush();
+    expect(denials(f).map(row => [(row as { reason: string }).reason, (row as { denials: number }).denials]))
+      .toEqual([["method_not_allowed", 1], ["not_found", 1], ["query_credential_not_allowed", 1]]);
+  } finally {
+    log.mockRestore();
+  }
+});

@@ -1,5 +1,7 @@
 import { bytesToHex } from "../crypto";
+import { HttpError } from "../errors";
 import type { AuthenticatedUser } from "../auth/types";
+import type { RequestContext } from "../types";
 
 type RoutePolicyReason =
   | "method_not_allowed"
@@ -9,21 +11,24 @@ type RoutePolicyReason =
 const SAFE_PATH = /^\/[A-Za-z0-9._~!$&'()*+,;=:@/-]*$/;
 const MAX_LOGGED_PATH_BYTES = 256;
 
+/**
+ * Logs one `route_policy_rejection` for an authenticated request the plans refuse, then throws its
+ * local error; the router writes the envelope and records the denial like any other.
+ */
 export async function planPolicyRejection(
   request: Request,
+  requestContext: RequestContext,
   auth: AuthenticatedUser,
   /** The matched plan, or null when the method and path match none on this host. */
   planId: string | null,
   reason: RoutePolicyReason,
-  status: 400 | 404 | 405,
   allow?: string
-): Promise<Response> {
-  const traceId = crypto.randomUUID();
+): Promise<never> {
   const url = new URL(request.url);
   const pathnameBytes = new TextEncoder().encode(url.pathname);
   const event: Record<string, unknown> = {
     event: "route_policy_rejection",
-    route_policy_trace_id: traceId,
+    request_id: requestContext.requestId,
     plan_id: planId,
     reason,
     method: request.method,
@@ -38,13 +43,7 @@ export async function planPolicyRejection(
     event.pathname = url.pathname;
   }
   console.log(JSON.stringify(event));
-
-  const headers = {
-    ...(allow ? { Allow: allow } : {}),
-    "X-Agency-Route-Policy-Trace-Id": traceId
-  };
-  const mapped = openAIPolicyError(reason);
-  return openAIErrorResponse(status, mapped.type, mapped.message, mapped.code, traceId, headers);
+  throw policyError(reason, allow);
 }
 
 export function hasReservedCredentialQuery(url: URL): boolean {
@@ -57,43 +56,15 @@ export function hasReservedCredentialQuery(url: URL): boolean {
   return false;
 }
 
-function openAIPolicyError(reason: RoutePolicyReason): { type: string; code: string; message: string } {
+function policyError(reason: RoutePolicyReason, allow?: string): HttpError {
   if (reason === "path_not_allowed") {
-    return { type: "invalid_request_error", code: "not_found", message: "The requested route was not found." };
+    return new HttpError(404, "The requested route was not found.", "invalid_request_error", "not_found");
   }
   if (reason === "method_not_allowed") {
-    return {
-      type: "invalid_request_error",
-      code: "method_not_allowed",
-      message: "The request method is not allowed for this route."
-    };
+    return new HttpError(405, "The request method is not allowed for this route.", "invalid_request_error", "method_not_allowed",
+      allow ? { headers: new Headers({ Allow: allow }) } : {});
   }
-  return {
-    type: "invalid_request_error",
-    code: "query_credential_not_allowed",
-    message: "Credentials are not accepted in the query string."
-  };
-}
-
-function openAIErrorResponse(
-  status: number,
-  type: string,
-  message: string,
-  code: string,
-  requestId: string,
-  extraHeaders: HeadersInit = {}
-): Response {
-  const headers = new Headers(extraHeaders);
-  headers.set("Content-Type", "application/json");
-  headers.set("x-request-id", requestId);
-  return new Response(JSON.stringify({
-    error: {
-      message,
-      type,
-      param: null,
-      code
-    }
-  }), { status, headers });
+  return new HttpError(400, "Credentials are not accepted in the query string.", "invalid_request_error", "query_credential_not_allowed");
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {

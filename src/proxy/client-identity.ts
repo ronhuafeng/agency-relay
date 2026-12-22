@@ -1,4 +1,4 @@
-import { executionPlanById, type UpstreamClientIdentity } from "./execution-plans";
+import { executionPlanById, type UpstreamClientIdentity } from "../plans/execution-plans";
 
 const CODEX_ORIGINATOR_HEADER = "originator";
 const GROK_VERSION_HEADER = "x-grok-client-version";
@@ -66,7 +66,7 @@ export function projectUpstreamClientIdentity(
     headers.set(GROK_IDENTIFIER_HEADER, native.identifier);
     headers.set(USER_AGENT_HEADER, native.userAgent);
     if (native.mode !== null) headers.set(GROK_MODE_HEADER, native.mode);
-    return { headers, search: url.search };
+    return { headers: withGrokCliAuthentication(headers), search: url.search };
   }
   if (!fallbackVersion) return null;
   stripGrokIdentity(headers);
@@ -74,7 +74,14 @@ export function projectUpstreamClientIdentity(
   headers.set(GROK_IDENTIFIER_HEADER, "grok-shell");
   headers.set(GROK_MODE_HEADER, "headless");
   headers.set(USER_AGENT_HEADER, `grok-shell/${fallbackVersion} (linux; x86_64)`);
-  return { headers, search: url.search };
+  return { headers: withGrokCliAuthentication(headers), search: url.search };
+}
+
+/** The Grok CLI gateway's token-authentication headers, part of every grok_build bundle. */
+function withGrokCliAuthentication(headers: Headers): Headers {
+  headers.set("x-xai-token-auth", "xai-grok-cli");
+  headers.set("x-authenticateresponse", "authenticate-response");
+  return headers;
 }
 
 function nativeCodexIdentity(

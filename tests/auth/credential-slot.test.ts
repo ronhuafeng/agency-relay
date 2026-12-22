@@ -65,6 +65,7 @@ it.each([
   ["k_shared", "chatgpt", CODEX, false, "shared", ["shared"]],
   ["k_shared", "chatgpt", CODEX, true, "personal_connection_required", []],
   ["k_shared", "grok", GROK, false, "grok", ["grok"]],
+  ["k_shared", "grok", GROK, true, "personal_connection_required", []],
   ["k_shared", "grok", XAI, false, "grok", ["grok"]],
   ["k_paused", "chatgpt", CODEX, false, "credential_paused", []],
   ["k_reauth", "chatgpt", CODEX, false, "reauth_required", []],
@@ -99,4 +100,12 @@ it("refuses a key whose personal connection stopped being usable, and cannot bin
     (api_key_id, surface_grant, credential_id, created_at, updated_at) VALUES ('k_unbound', ?, ?, 't', 't')`).bind(CODEX, credential).run();
   for (const credential of ["absent", "grok"]) await expect(bind(credential)).rejects.toThrow(/FOREIGN KEY/);
   await expect(bind("shared")).resolves.toMatchObject({ success: true });
+});
+
+it.each([["chatgpt", CODEX], ["grok", GROK]] as const)("reports a %s slot whose credential stored no token as a 503 dependency failure", async (slot, surface) => {
+  const f = fixture();
+  const missing = { ok: false, error: { status: 401, type: "authentication_error", code: "missing_credential_token", message: "none" } };
+  const env = { ...f.env, TOKEN_AUTHORITY: { idFromName: (name: string) => name, get: () => ({ fresh: async () => missing }) } } as unknown as Env;
+  await expect(resolveCredentialSlot(env, slot, { apiKeyId: "k_shared", surfaceGrant: surface }))
+    .rejects.toMatchObject({ status: 503, code: "missing_credential_token" });
 });

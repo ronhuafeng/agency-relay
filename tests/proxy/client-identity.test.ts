@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   projectUpstreamClientIdentity,
   type ProjectedUpstreamClientIdentity
-} from "../../src/plans/client-identity";
+} from "../../src/proxy/client-identity";
 import type { UpstreamClientIdentity } from "../../src/plans/execution-plans";
 
 const FALLBACK_VERSION = "1.2.3";
@@ -136,6 +136,19 @@ describe("Upstream Client Identity", () => {
     expect(projected.headers.get("x-grok-client-identifier")).toBe("grok-shell");
     expect(projected.headers.get("x-grok-client-mode")).toBe("interactive");
     expect(projected.headers.get("User-Agent")).toBe("grok-shell/1.0.11 (macos; aarch64)");
+    expect(projected.headers.get("x-xai-token-auth")).toBe("xai-grok-cli");
+    expect(projected.headers.get("x-authenticateresponse")).toBe("authenticate-response");
+  });
+
+  it("adds the Grok CLI gateway's token-auth headers to no other identity", () => {
+    const request = new Request("https://api.trustedtunnel.app/v1/responses", {
+      method: "POST", headers: { originator: "codex_cli_rs", "User-Agent": "codex_cli_rs/0.149.0 (Linux 6.6; x86_64) unknown" }
+    });
+    for (const identity of ["none", "codex_cli"] as const) {
+      const projected = projectedIdentity(identity, request, request.headers, FALLBACK_VERSION);
+      expect(projected.headers.get("x-xai-token-auth")).toBeNull();
+      expect(projected.headers.get("x-authenticateresponse")).toBeNull();
+    }
   });
 
   it.each([

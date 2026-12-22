@@ -5,6 +5,7 @@ import type { CredentialTokenRecord, FreshAccessToken } from "./token-records";
 import type { AppDependencies } from "../types";
 import { liveKeySql } from "./key-state";
 import { personalCodexUsableSql } from "./personal-codex-eligibility";
+import { lifecycleChanged, reauthRequired } from "./token-result";
 
 export interface PersonalGrantRecord {
   connection: string; vaultId: string; token: CredentialTokenRecord;
@@ -13,8 +14,6 @@ export interface PersonalGrantRecord {
 type Pointer = Pick<PersonalGrantRecord, "connection" | "vaultId">;
 type Secret = Pick<PersonalGrantRecord, "token">;
 const secretKey = "personal_grant", pointerKey = "personal_pointer";
-const stale = () => new HttpError(409, "Credential changed during refresh", "authentication_error", "credential_lifecycle_changed");
-const reauth = () => new HttpError(401, "Credential requires reauthorization", "authentication_error", "reauth_required");
 const CLEANUP_CHECK_MS = 24 * 60 * 60_000;
 
 export class PersonalGrantVault {
@@ -24,7 +23,7 @@ export class PersonalGrantVault {
   async stage(record: PersonalGrantRecord) {
     const cipher = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { token: record.token } satisfies Secret);
     await this.storage.transaction(async tx => {
-      if (await tx.get(pointerKey)) throw stale();
+      if (await tx.get(pointerKey)) throw lifecycleChanged();
       await tx.put(pointerKey, { connection: record.connection, vaultId: record.vaultId });
       await tx.put(secretKey, cipher);
       // Resolve ambiguous D1 publication by reading the pointer before erasing anything.
@@ -57,9 +56,9 @@ export class PersonalGrantVault {
 
   private async current(): Promise<Secret> {
     const ciphertext = await this.storage.get<TokenCiphertext>(secretKey);
-    if (!ciphertext) throw reauth();
+    if (!ciphertext) throw reauthRequired();
     const record = await decryptJson<Secret>(this.env.TOKEN_ENCRYPTION_KEY_V1, ciphertext);
-    if (!personalCodexIdentity(record.token)) throw stale();
+    if (!personalCodexIdentity(record.token)) throw lifecycleChanged();
     return record;
   }
 
@@ -67,11 +66,11 @@ export class PersonalGrantVault {
   async access(keyId: string, generation: number): Promise<FreshAccessToken> {
     // A discarded vault has no pointer: its connection moved to another generation or was disconnected.
     const p = await this.storage.get<Pointer>(pointerKey);
-    if (!p || !await this.hasAuthority(p, keyId, generation)) throw stale();
+    if (!p || !await this.hasAuthority(p, keyId, generation)) throw lifecycleChanged();
     const { token } = await this.current();
     const expires = personalCodexTokenExpiry(token);
     if (Number.isFinite(expires) && expires > this.deps.now().getTime() + (token.refresh_token ? 30_000 : 0)) {
-      if (!await this.hasAuthority(p, keyId, generation)) throw stale();
+      if (!await this.hasAuthority(p, keyId, generation)) throw lifecycleChanged();
       // Network/SQL latency can consume an otherwise valid short-lived grant.
       if (expires > this.deps.now().getTime()) return { access_token: token.access_token, upstream_account_id: token.upstream_account_id };
     }
@@ -81,8 +80,8 @@ export class PersonalGrantVault {
       this.refreshing = this.refreshCurrent(p, keyId, generation).finally(() => { this.refreshing = undefined; });
     }
     const next = await this.refreshing;
-    if (!await this.hasAuthority(p, keyId, generation)) throw stale();
-    if (!(personalCodexTokenExpiry(next) > this.deps.now().getTime())) throw reauth();
+    if (!await this.hasAuthority(p, keyId, generation)) throw lifecycleChanged();
+    if (!(personalCodexTokenExpiry(next) > this.deps.now().getTime())) throw reauthRequired();
     return { access_token: next.access_token, upstream_account_id: next.upstream_account_id };
   }
 
@@ -92,19 +91,18 @@ export class PersonalGrantVault {
     if (expiry > this.deps.now().getTime() + (record.token.refresh_token ? 30_000 : 0)) return record.token;
     // The one in-flight operation owns rotation, including storage commit and
     // any status update, so another reader cannot declare a spent predecessor invalid.
-    if (!await this.hasAuthority(p, keyId, generation)) throw stale();
+    if (!await this.hasAuthority(p, keyId, generation)) throw lifecycleChanged();
     try {
-      if (!record.token.refresh_token) throw reauth();
       const previous = personalCodexIdentity(record.token);
       const next = await refreshCodexToken(
         this.deps, { ...record.token, expires_at: undefined }, this.deps.now(), "proactive_expiry"
       );
       const identity = personalCodexIdentity(next);
-      if (!identity || identity.subject !== previous?.subject || identity.upstreamAccountId !== previous?.upstreamAccountId) throw reauth();
+      if (!identity || identity.subject !== previous?.subject || identity.upstreamAccountId !== previous?.upstreamAccountId) throw reauthRequired();
       const replacement = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { ...record, token: next });
       await this.storage.transaction(async tx => {
         const actual = await tx.get<Pointer>(pointerKey);
-        if (actual?.vaultId !== p.vaultId || actual.connection !== p.connection) throw stale();
+        if (actual?.vaultId !== p.vaultId || actual.connection !== p.connection) throw lifecycleChanged();
         await tx.put(secretKey, replacement);
       });
       return next;
@@ -113,7 +111,7 @@ export class PersonalGrantVault {
         await this.env.DB.prepare(`UPDATE credentials SET status='reauth_required'
           WHERE id=? AND status='active' AND EXISTS(SELECT 1 FROM personal_codex_connections WHERE credential_id=? AND vault_id=? AND credential_generation=?)`)
           .bind(p.connection, p.connection, p.vaultId, generation).run();
-        throw reauth();
+        throw reauthRequired();
       }
       throw error;
     }

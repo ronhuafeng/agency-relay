@@ -15,7 +15,7 @@ import { race, startRaceWorker } from "../support/race";
 import { createTestD1 } from "../support/sqlite-d1";
 import { admin, consoleCookie, createKey, createUser, makeFixture } from "../router/fixture";
 import { handleRequest } from "../../src/router";
-import { seedUser, setAllowance } from "../support/rows";
+import { seedCredential, seedKey, seedUser, setAllowance } from "../support/rows";
 
 const NOW = new Date("2026-08-10T12:00:00.000Z");
 const LATER = new Date("2026-08-10T12:05:00.000Z");
@@ -124,6 +124,26 @@ describe("inherited surface allowances", () => {
     expect(denied instanceof Error ? denied.message : "").not.toContain("resets at");
   });
 
+  it("admits no Grok charge against a credential the key was rebound away from after slot selection", async () => {
+    let rebind = false;
+    const { env, sqlite } = fixture({ onBatch: () => {
+      // The rebind commits after the slot resolved grok-sop-plus and before admission's batch.
+      if (rebind) sqlite.prepare("UPDATE api_key_surface_credentials SET credential_id = 'grok-other' WHERE api_key_id = 'key-sop-plus'").run();
+    } });
+    seedCredential(sqlite, { id: "grok-other", capability_source: "grok" });
+    await assign(env, { mode: "unlimited", monthly_allowance: null });
+    await consume(env, NOW);
+    rebind = true;
+
+    await expect(consume(env, LATER)).rejects.toMatchObject({ status: 403, code: "credential_binding_unavailable" });
+    expect(sqlite.prepare("SELECT consumed_credits FROM user_surface_credit_usage").all()).toEqual([{ consumed_credits: 1 }]);
+    expect(sqlite.prepare("SELECT count(*) AS count FROM credit_admissions").get()).toEqual({ count: 1 });
+    // The same key bound to the credential its new slot resolves is admitted.
+    await consumeSurfaceCredits(env, { user_id: "sop-plus", surface_grant: GRANT, plan_id: "grok.responses", credit_charge: 1,
+      ...admission(), credential_id: "grok-other" }, LATER);
+    expect(sqlite.prepare("SELECT consumed_credits FROM user_surface_credit_usage").all()).toEqual([{ consumed_credits: 2 }]);
+  });
+
   it("does not invent credit use from the usage ledger and fails closed when the read fails", async () => {
     const { env, sqlite } = fixture();
     sqlite.prepare(
@@ -160,7 +180,8 @@ describe("inherited surface allowances", () => {
       "surface:codex",
       "surface:grok"
     ], NOW)).rejects.toMatchObject({ code: "surface_not_entitled" });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()).toEqual({ count: 0 });
+    // Only the member's seeded key exists: the refused entitlement created none.
+    expect(sqlite.prepare("SELECT id FROM api_keys").all()).toEqual([{ id: "key-sop-plus" }]);
     setAllowance(sqlite, 3);
     await assertIssuanceEntitlement(env, "sop-plus", ["surface:codex", "surface:xai"], NOW);
   });
@@ -170,7 +191,7 @@ describe("inherited surface allowances", () => {
     try {
       const file = join(root, "credit.sqlite");
       const db = createTestD1({ file });
-      seedUser(db, { id: "sop-plus", email: "sop@example.test", at: "t" });
+      seedBoundMember(db);
       setAllowance(db, 1, { surface_grant: GRANT });
       db.close();
       const worker = new URL("./credit-race-worker.ts", import.meta.url);
@@ -330,7 +351,7 @@ async function assign(
 }
 
 let attempts = 0;
-/** A fresh attempt by a synthetic key; Grok admission does not check the key's binding. */
+/** A fresh attempt by the member's key, whose slot resolved its bound Grok credential. */
 function admission(): { attempt_id: string; key_id: string; credential_id: string } {
   attempts += 1;
   return { attempt_id: `attempt-${attempts}`, key_id: "key-sop-plus", credential_id: "grok-sop-plus" };
@@ -349,8 +370,15 @@ async function consume(env: Env, now: Date): Promise<void> {
 function fixture(options: { onBatch?: () => void } = {}): { env: Env; sqlite: DatabaseSync } {
   const testDb = createTestD1(options);
   onTestFinished(() => testDb.close());
-  seedUser(testDb, { id: "sop-plus", email: "sop-plus@example.test", at: NOW.toISOString() });
+  seedBoundMember(testDb);
   return { sqlite: testDb.sqlite, env: { DB: testDb.binding } as Env };
+}
+
+/** The member, a Grok credential and the member's key bound to it for the surface under test. */
+function seedBoundMember(db: Parameters<typeof seedUser>[0]): void {
+  seedUser(db, { id: "sop-plus", email: "sop-plus@example.test", at: NOW.toISOString() });
+  seedCredential(db, { id: "grok-sop-plus", capability_source: "grok" });
+  seedKey(db, { id: "key-sop-plus", user_id: "sop-plus", bindings: { [GRANT]: "grok-sop-plus" } });
 }
 
 interface CreditRaceResult {

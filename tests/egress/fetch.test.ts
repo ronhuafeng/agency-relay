@@ -58,7 +58,7 @@ function routed(vpcEnv: Env, direct: AppDependencies["fetch"]): AppDependencies 
 }
 
 /** A credential the forwarder attaches; egress must never reveal it. */
-const CREDENTIALS = { accessToken: "codex_access", upstreamClientIdentity: "none", fallbackIdentityVersion: null } as const;
+const CREDENTIALS = { accessToken: "codex_access", clientIdentity: { kind: "none", fallbackVersion: null } } as const;
 
 describe("egress fetch", () => {
   it("sends a proxied origin to the binding with its path and query, naming origin and forwarded headers", async () => {

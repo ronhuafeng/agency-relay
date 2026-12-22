@@ -8,7 +8,6 @@ import { type ExecutionPlan } from "../plans/execution-plans";
 import { ProxyUpstreamError } from "../proxy/adapter";
 import { type AuthenticatedUser } from "../auth/types";
 import { type AppDependencies, type RequestContext } from "../types";
-import { requireFallbackIdentityVersion } from "../plans/identity-version";
 
 export async function executeGrokPlan(
   request: Request,
@@ -19,35 +18,30 @@ export async function executeGrokPlan(
   auth: AuthenticatedUser,
   plan: ExecutionPlan
 ): Promise<Response> {
-  const fallbackIdentityVersion = await requireFallbackIdentityVersion(
-    env,
-    plan.upstreamClientIdentity,
-    request
-  );
   if (plan.mode === "video_start") {
     return await executeVideoStartPlan(
-      request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+      request, env, ctx, deps, requestContext, auth, plan
     );
   }
   if (plan.mode === "video_poll") {
     return await executeVideoPollPlan(
-      request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+      request, env, ctx, deps, requestContext, auth, plan
     );
   }
   if (plan.mode === "file_upload") {
     return await executeFileUploadPlan(
-      request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+      request, env, ctx, deps, requestContext, auth, plan
     );
   }
   if (plan.mode === "file_owner") {
     return await executeFileOwnerPlan(
-      request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+      request, env, ctx, deps, requestContext, auth, plan
     );
   }
 
   // Transparent Grok: no body parse.
   return await executeTransparentGrokPlan(
-    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+    request, env, ctx, deps, requestContext, auth, plan
   );
 }
 
@@ -58,11 +52,10 @@ async function executeTransparentGrokPlan(
   deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
-  plan: ExecutionPlan,
-  fallbackIdentityVersion: string | null
+  plan: ExecutionPlan
 ): Promise<Response> {
   const { attempt, target, credentials } = await beginGrokProviderAttempt(
-    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+    request, env, ctx, deps, requestContext, auth, plan
   );
   const imageObserver = isImagePlan(plan)
     ? createImagePlanObserver(env, auth.user.id, plan, deps.now, attempt.credential.credentialId)

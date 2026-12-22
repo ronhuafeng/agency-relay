@@ -43,7 +43,9 @@ async function forwardCodex(
   options: CodexForwardOptions = {}
 ): Promise<Response> {
   const report = options.onTerminal ?? (() => undefined);
-  const credentials = codexCredentials(token, options.upstreamClientIdentity ?? "none", options.fallbackIdentityVersion ?? null);
+  const credentials = codexCredentials(token, {
+    kind: options.upstreamClientIdentity ?? "none", fallbackVersion: options.fallbackIdentityVersion ?? null
+  });
   return await forwardTransparentProxy(request, deps, new URL(path, "https://chatgpt.com"), credentials, body, {
     encodeBody: "manual",
     ...(observed ? {

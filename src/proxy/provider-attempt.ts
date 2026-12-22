@@ -16,6 +16,7 @@ import type { TransportObservation } from "./observation";
 import type { CapturedResponseUsage } from "../usage/types";
 import type { RequestContext } from "../types";
 import { logProviderAttemptOutcome } from "./attempt-outcome-log";
+import { resolveClientIdentity, type ClientIdentity } from "./identity-version";
 
 /**
  * Every error code a Provider Attempt records. The request-history read projects exactly this set,
@@ -32,6 +33,7 @@ export type ProviderAttemptErrorCode =
   | "provider_control_response_read_failed"
   | "provider_control_response_too_large"
   | "xai_file_binding_failed"
+  | "invalid_media_metadata"
   | "video_start_response_invalid"
   | "video_job_binding_failed";
 
@@ -50,6 +52,8 @@ export interface AdmittedProviderAttempt {
     /** Metadata identity only. Never send this Relay-owned id upstream. */
     readonly credentialId: string;
   };
+  /** The plan's Provider client identity, its fallback version chosen before any credit was spent. */
+  readonly clientIdentity: ClientIdentity;
   /** Records the one terminal outcome; a repeat returns the first completion. */
   complete(outcome: ProviderAttemptOutcome): Promise<void>;
 }
@@ -75,9 +79,10 @@ export async function admitProviderAttempt(input: {
   requestContext: RequestContext;
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
-  signal?: AbortSignal;
+  request: Request;
   authorizeResource?: (credentialId: string) => Promise<void>;
 }): Promise<AdmittedProviderAttempt> {
+  const clientIdentity = await resolveClientIdentity(input.env, input.plan.upstreamClientIdentity, input.request);
   const credentialStartedAt = input.now().getTime();
   const slot = await resolveCredentialSlot(input.env, input.plan.credentialSlot, {
     apiKeyId: input.auth.apiKey.id,
@@ -90,7 +95,7 @@ export async function admitProviderAttempt(input: {
   if (slot.dailyUsagePolicy && input.plan.creditCharge > 0) {
     await enforceCodexDailyUsage(input.env, input.fetch, slot.credentialId, slot.dailyUsagePolicy, {
       access_token: slot.accessToken, upstream_account_id: slot.upstreamAccountId
-    }, admissionStartedAt, input.now, input.signal);
+    }, admissionStartedAt, input.now, input.request.signal);
   }
   const attemptId = generateId("audit");
   await consumeSurfaceCredits(input.env, {
@@ -125,6 +130,7 @@ export async function admitProviderAttempt(input: {
       ...(slot.upstreamAccountId ? { upstreamAccountId: slot.upstreamAccountId } : {}),
       credentialId: slot.credentialId
     },
+    clientIdentity,
     complete: lifecycle.complete
   };
 }

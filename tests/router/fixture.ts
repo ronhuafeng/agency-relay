@@ -480,7 +480,7 @@ export class FakeTokenAuthority {
       throw new HttpError(401, "ChatGPT credential is not active", "authentication_error", "credential_inactive");
     }
     if (!this.savedToken.refresh_token) {
-      throw new HttpError(401, "ChatGPT credential has no refresh token", "authentication_error", "missing_refresh_token");
+      throw new HttpError(401, "Credential requires reauthorization", "authentication_error", "reauth_required");
     }
     this.refreshCalls += 1;
     this.savedToken = {

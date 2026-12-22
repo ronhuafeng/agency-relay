@@ -327,8 +327,9 @@ function bindProfile(profile: ProviderRelayProfile, { name, ...operation }: Plan
   };
   const pattern = pathTemplatePattern(plan, plan.path);
   if (pattern) plan.pattern = pattern;
-  // A headers-time terminal never reads the body, so it cannot carry an observer or a control mode.
-  if (plan.terminalAt === "headers" && (plan.usageObserver !== "none" || plan.mode !== "transparent" || plan.bindsOutputFiles)) {
+  // A headers-time terminal never reads the body, so it cannot carry an observer, a control mode or a body-named resource.
+  if (plan.terminalAt === "headers" && (plan.usageObserver !== "none" || plan.mode !== "transparent" || plan.bindsOutputFiles
+    || plan.createdResource === "file")) {
     throw new Error(`Execution Plan ${plan.id} settles at headers but observes its response`);
   }
   const capability = plan.mediaCapability, video = isVideoCapability(capability);
@@ -454,7 +455,8 @@ function codexPlans(): ExecutionPlan[] {
       { aliases: ["/v1/live/{call_id}"], ownedResource: { kind: "call", segment: "call_id" } }),
     operation("audio_speech", "POST /backend-api/codex/audio/speech", { ...OPENAI, path: "/v1/audio/speech" },
       { realTask: true, aliases: ["/v1/audio/speech"] }),
-    operation("files_create", "POST /backend-api/files", CHATGPT, { aliases: ["/v1/files"], createdResource: "file" }),
+    operation("files_create", "POST /backend-api/files", CHATGPT,
+      { aliases: ["/v1/files"], createdResource: "file", terminalAt: "body" }),
     operation("files_uploaded", "POST /backend-api/files/{file_id}/uploaded", CHATGPT,
       { realTask: true, aliases: ["/v1/files/{file_id}/uploaded"], ownedResource: { kind: "file", segment: "file_id" } }),
     operation("images_generations", "POST /backend-api/codex/images/generations", CHATGPT,

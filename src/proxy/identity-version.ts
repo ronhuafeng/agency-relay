@@ -1,6 +1,6 @@
 import { HttpError } from "../errors";
-import { cancelUnreadBody } from "../proxy/byte-stream";
-import type { UpstreamClientIdentity } from "./execution-plans";
+import { cancelUnreadBody } from "./byte-stream";
+import type { UpstreamClientIdentity } from "../plans/execution-plans";
 import type { AppDependencies } from "../types";
 import {
   projectUpstreamClientIdentity,
@@ -20,31 +20,31 @@ type ChannelRead = { version: string } | ReadFailure;
 /** `adopted` stored a new version, `unchanged` read the stored one, `read_failed` kept it without a reading. */
 type ChannelAdoption = { result: "adopted" | "unchanged" } | ({ result: "read_failed" } & ReadFailure);
 
-/** Return the stored fallback version, or null when no fallback is needed. Fail before credit admission. */
-export async function requireFallbackIdentityVersion(
-  env: Env,
-  identity: UpstreamClientIdentity,
-  request: Request
-): Promise<string | null> {
-  if (projectUpstreamClientIdentity(identity, request, request.headers, null)) return null;
-  const version = await readIdentityVersion(env, channelIdentity(identity));
-  if (!version) throw unavailable();
-  return version;
+/** A plan's Provider client identity and the fallback version this request needs: null when native or none. */
+export interface ClientIdentity {
+  readonly kind: UpstreamClientIdentity;
+  readonly fallbackVersion: string | null;
 }
 
-/** Project an already chosen version. Does not read D1. */
+/** Reads the stored fallback version only when the request's own bundle is incomplete. Fails before credit admission. */
+export async function resolveClientIdentity(
+  env: Env,
+  kind: UpstreamClientIdentity,
+  request: Request
+): Promise<ClientIdentity> {
+  if (projectUpstreamClientIdentity(kind, request, request.headers, null)) return { kind, fallbackVersion: null };
+  const fallbackVersion = await readIdentityVersion(env, channelIdentity(kind));
+  if (!fallbackVersion) throw unavailable();
+  return { kind, fallbackVersion };
+}
+
+/** Project a resolved identity. Does not read D1. */
 export function projectRequiredUpstreamClientIdentity(
-  identity: UpstreamClientIdentity,
+  identity: ClientIdentity,
   request: Request,
-  sanitizedHeaders: Headers,
-  fallbackVersion: string | null
+  sanitizedHeaders: Headers
 ): ProjectedUpstreamClientIdentity {
-  const projected = projectUpstreamClientIdentity(
-    identity,
-    request,
-    sanitizedHeaders,
-    fallbackVersion
-  );
+  const projected = projectUpstreamClientIdentity(identity.kind, request, sanitizedHeaders, identity.fallbackVersion);
   if (!projected) throw unavailable();
   return projected;
 }

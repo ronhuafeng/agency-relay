@@ -49,7 +49,7 @@ describe("Grok OIDC refresh", () => {
 
       await expect(refreshGrokOidcToken(deps(fetchMock), credential())).rejects.toMatchObject({
         status: 401,
-        code: error
+        code: "reauth_required"
       });
     }
   );

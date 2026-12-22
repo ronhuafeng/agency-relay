@@ -1,6 +1,5 @@
 import { HttpError } from "../errors";
 import { EGRESS_CONTROL_HEADERS, EgressConfigurationError, TRANSPORT_TRACE_HEADER } from "../egress/fetch";
-import type { UpstreamClientIdentity } from "../plans/execution-plans";
 import type { ProviderAttemptErrorCode, ProviderAttemptOutcome } from "./provider-attempt";
 import {
   classifyResponse,
@@ -13,7 +12,7 @@ import {
 } from "./observation";
 import type { AppDependencies, RequestContext } from "../types";
 import type { CapturedResponseUsage } from "../usage/types";
-import { projectRequiredUpstreamClientIdentity } from "../plans/identity-version";
+import { projectRequiredUpstreamClientIdentity, type ClientIdentity } from "./identity-version";
 import { cancelUnreadBody, clientDrivenStream, type ByteStreamEnd } from "./byte-stream";
 
 /**
@@ -27,10 +26,8 @@ import { cancelUnreadBody, clientDrivenStream, type ByteStreamEnd } from "./byte
 /** Relay-owned provider credentials for a transparent forward. */
 export interface ProxyUpstreamCredentials {
   accessToken: string;
-  /** Plan-selected Provider client identity; never used as authority. */
-  upstreamClientIdentity: UpstreamClientIdentity;
-  /** Null when the bundle is native or the plan selects none. Chosen before credit admission. */
-  fallbackIdentityVersion: string | null;
+  /** The admitted attempt's Provider client identity; metadata, never authority. */
+  clientIdentity: ClientIdentity;
   /** Relay-owned provider headers applied after the security denylist. */
   extraHeaders?: ReadonlyArray<readonly [string, string]>;
 }
@@ -41,6 +38,8 @@ export interface ProxyResponseBodyOutcome {
   upstreamStatus: number;
   usage: CapturedResponseUsage | null;
   observation: TransportObservation;
+  /** The plan's safety effect refused to close an upstream body that ended: the attempt fails with its code. */
+  closeRejection?: ProxyUpstreamError;
 }
 
 export interface ProxyForwardOptions {
@@ -51,8 +50,8 @@ export interface ProxyForwardOptions {
   context?: RequestContext;
   /** Called once the upstream response headers or WebSocket handshake are accepted. */
   onResponseHeaders?: (upstreamStatus: number, observation: TransportObservation) => void;
-  /** Mandatory plan-owned safety effect, never optional accounting. Rejection
-   * errors downstream closure; onResponseBodyDone still describes upstream EOF. */
+  /** Mandatory plan-owned safety effect, never optional accounting. It rejects with a
+   * ProxyUpstreamError, which errors downstream closure and is the outcome's `closeRejection`. */
   beforeResponseClose?: (outcome: Pick<ProxyResponseBodyOutcome, "kind" | "upstreamStatus">) => Promise<void>;
   onResponseBodyDone?: (outcome: ProxyResponseBodyOutcome) => void | Promise<void>;
   /** Synchronous metadata observation on the client stream; must not retain chunks. */
@@ -253,7 +252,11 @@ export async function forwardTransparentProxy(
     try {
       await options.beforeResponseClose({ kind: "completed", upstreamStatus: upstream.status });
     } catch (error) {
-      scheduleCompletion(options, { kind: "completed", upstreamStatus: upstream.status, usage: null, observation: exchange.finish(false) });
+      const closeRejection = closeRejectionOf(error);
+      scheduleCompletion(options, {
+        kind: closeRejection ? "completed" : "error", upstreamStatus: upstream.status, usage: null,
+        observation: exchange.finish(false), closeRejection
+      });
       throw error;
     }
   }
@@ -446,12 +449,7 @@ function requestProjection(
   denylist: ReadonlySet<string>
 ): { headers: Headers; search: string } {
   const sanitized = filteredHeaders(request.headers, denylist, true);
-  const projected = projectRequiredUpstreamClientIdentity(
-    credentials.upstreamClientIdentity,
-    request,
-    sanitized,
-    credentials.fallbackIdentityVersion
-  );
+  const projected = projectRequiredUpstreamClientIdentity(credentials.clientIdentity, request, sanitized);
   const headers = projected.headers;
   headers.set("Authorization", `Bearer ${credentials.accessToken}`);
   for (const [name, value] of credentials.extraHeaders ?? []) {
@@ -633,6 +631,7 @@ function observeResponseBody(
   const task = observeUsageTap(tap.stream, exchange, detect, observerController.signal, upstream.headers.get("Retry-After"));
   const reader = body.getReader();
   let finalized = false;
+  let closeRejection: ProxyUpstreamError | undefined;
   const finish = (kind: ByteStreamEnd, error?: unknown) => {
     if (finalized) return;
     finalized = true;
@@ -646,7 +645,8 @@ function observeResponseBody(
       kind,
       upstreamStatus: upstream.status,
       usage,
-      observation: exchange.finish(observerController.signal.aborted)
+      observation: exchange.finish(observerController.signal.aborted),
+      closeRejection
     }));
     registerCompletion(options, completion);
   };
@@ -659,7 +659,8 @@ function observeResponseBody(
           try {
             await options.beforeResponseClose?.({ kind: "completed", upstreamStatus: upstream.status });
           } catch (error) {
-            finish("completed");
+            closeRejection = closeRejectionOf(error);
+            finish(closeRejection ? "completed" : "error", error);
             controller.error(error);
             return;
           }
@@ -709,24 +710,30 @@ function teeCompletionOnly(
   upstreamStatus: number,
   options: ProxyForwardOptions
 ): ReadableStream<Uint8Array> {
-  let closeRejected = false;
+  let closeRejection: ProxyUpstreamError | undefined;
   return clientDrivenStream(body, exchange.request.signal, {
     onChunk: (chunk) => safelyObserveChunk(options, chunk),
     beforeClose: options.beforeResponseClose ? async () => {
       try {
         await options.beforeResponseClose?.({ kind: "completed", upstreamStatus });
       } catch (error) {
-        closeRejected = true;
+        closeRejection = closeRejectionOf(error);
         throw error;
       }
     } : undefined,
     onEnd: (kind) => scheduleCompletion(options, {
-      kind: closeRejected ? "completed" : kind,
+      kind: closeRejection ? "completed" : kind,
       upstreamStatus,
       usage: null,
-      observation: exchange.finish(kind === "cancelled")
+      observation: exchange.finish(kind === "cancelled"),
+      closeRejection
     })
   });
+}
+
+/** A safety effect's refusal; any other failure while closing is a failed body. */
+function closeRejectionOf(error: unknown): ProxyUpstreamError | undefined {
+  return error instanceof ProxyUpstreamError ? error : undefined;
 }
 
 function scheduleCompletion(options: ProxyForwardOptions, outcome: ProxyResponseBodyOutcome): void {

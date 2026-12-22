@@ -5,8 +5,8 @@ import type { AppDependencies } from "../../src/types";
 import {
   adoptIdentityVersions,
   IDENTITY_VERSION_CRON,
-  requireFallbackIdentityVersion
-} from "../../src/plans/identity-version";
+  resolveClientIdentity
+} from "../../src/proxy/identity-version";
 import { seedIdentityVersions, TEST_IDENTITY_VERSION } from "../support/identity-version";
 import { scheduledCrons } from "../support/scheduled-crons";
 import { createTestD1 } from "../support/sqlite-d1";
@@ -29,22 +29,22 @@ describe("upstream identity version", () => {
         "User-Agent": "codex_cli_rs/0.149.0 (Linux 6.6; x86_64) unknown"
       }
     });
-    await expect(requireFallbackIdentityVersion(
+    await expect(resolveClientIdentity(
       env(nativeDb.binding),
       "codex_cli",
       nativeRequest
-    )).resolves.toBeNull();
+    )).resolves.toEqual({ kind: "codex_cli", fallbackVersion: null });
     const noneRequest = new Request("https://xai.trustedtunnel.app/v1/models");
-    await expect(requireFallbackIdentityVersion(
+    await expect(resolveClientIdentity(
       env(nativeDb.binding),
       "none",
       noneRequest
-    )).resolves.toBeNull();
+    )).resolves.toEqual({ kind: "none", fallbackVersion: null });
     nativeDb.close();
 
     const empty = createTestD1();
     const incomplete = new Request("https://api.trustedtunnel.app/v1/models");
-    await expect(requireFallbackIdentityVersion(
+    await expect(resolveClientIdentity(
       env(empty.binding),
       "codex_cli",
       incomplete
@@ -56,11 +56,11 @@ describe("upstream identity version", () => {
 
     const stored = createTestD1();
     seedIdentityVersions(stored.sqlite);
-    await expect(requireFallbackIdentityVersion(
+    await expect(resolveClientIdentity(
       env(stored.binding),
       "codex_cli",
       incomplete
-    )).resolves.toBe(TEST_IDENTITY_VERSION);
+    )).resolves.toEqual({ kind: "codex_cli", fallbackVersion: TEST_IDENTITY_VERSION });
     stored.close();
   });
 

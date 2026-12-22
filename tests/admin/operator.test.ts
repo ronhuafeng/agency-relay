@@ -957,6 +957,19 @@ describe("admin pages, credentials, and audit", () => {
     expect(models.status).toBe(200);
   });
 
+  it("renders a Grok refresh failure on its connection like a ChatGPT one", async () => {
+    const fixture = makeFixture();
+    fixture.db.ensureCredentialsForScopes(["surface:grok"]);
+    fixture.db.updateCredentialStatus("sub_grok_test", "active", "2020-01-01T00:00:00.000Z");
+
+    const refreshed = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials/sub_grok_test/refresh", new URLSearchParams({ confirm: "1" }));
+
+    expect(refreshed.status).toBe(401);
+    const html = await refreshed.text();
+    expect(html).toContain('data-mutation-flash="credential_refresh_error"');
+    expect(html).toContain('data-error-code="missing_credential_token"');
+  });
+
   it("board ChatGPT reauth_required shows Reconnect primary", async () => {
     const fixture = makeFixture();
     setSharedCredential(fixture, {

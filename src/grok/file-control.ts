@@ -1,8 +1,10 @@
-import { forwardProviderControl, rejectAcceptedControl, acceptControlResponse, rejectedControlResponse, isSuccess, beginGrokProviderAttempt } from "./provider-transport";
+import { beginGrokProviderAttempt } from "./provider-transport";
 import { xaiFileNotFound, xaiFileIdFromPath, xaiFileIdHash, bindFileId, parseXaiFileMetadata } from "./file-ownership";
 import { deleteXaiFileOwner, findXaiFileOwner } from "./media-store";
 import { type ExecutionPlan } from "../plans/execution-plans";
-import { forwardPlan } from "../proxy/plan-forward";
+import {
+  acceptControlResponse, forwardPlan, forwardProviderControl, isSuccess, rejectAcceptedControl, rejectedControlResponse
+} from "../proxy/plan-forward";
 import { type AuthenticatedUser } from "../auth/types";
 import { type AppDependencies, type RequestContext } from "../types";
 
@@ -13,11 +15,10 @@ export async function executeFileUploadPlan(
   deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
-  plan: ExecutionPlan,
-  fallbackIdentityVersion: string | null
+  plan: ExecutionPlan
 ): Promise<Response> {
   const { attempt, target, credentials } = await beginGrokProviderAttempt(
-    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+    request, env, ctx, deps, requestContext, auth, plan
   );
   const { upstream, bytes } = await forwardProviderControl(
     request, deps, requestContext, target, credentials, attempt, request.body
@@ -40,8 +41,7 @@ export async function executeFileOwnerPlan(
   deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
-  plan: ExecutionPlan,
-  fallbackIdentityVersion: string | null
+  plan: ExecutionPlan
 ): Promise<Response> {
   const fileId = xaiFileIdFromPath(request, plan);
   const fileIdHash = await xaiFileIdHash(env, fileId);
@@ -49,7 +49,7 @@ export async function executeFileOwnerPlan(
     throw xaiFileNotFound();
   }
   const { attempt, target, credentials } = await beginGrokProviderAttempt(
-    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+    request, env, ctx, deps, requestContext, auth, plan
   );
   const response = await forwardPlan(
     request, ctx, deps, requestContext, plan, target, credentials, request.body, attempt

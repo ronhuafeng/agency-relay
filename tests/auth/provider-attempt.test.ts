@@ -5,14 +5,17 @@ import { admitProviderAttempt } from "../../src/proxy/provider-attempt";
 import { consumeSurfaceCredits, listSurfaceCreditStates } from "../../src/auth/credits";
 import { seedCredential, seedCreditUsage, seedKey, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
+import { seedIdentityVersions } from "../support/identity-version";
 
 const STARTED_AT = new Date("2026-08-10T08:00:00.000Z");
 const COMPLETED_AT = new Date("2026-08-10T08:00:02.000Z");
+/** A request without a native Grok CLI bundle: its plan's identity needs the stored fallback version. */
+const GROK_REQUEST = () => new Request("https://grok.trustedtunnel.app/v1/responses", { method: "POST" });
 
 describe("Provider Attempt gate", () => {
   it("attributes Credit at admission and terminal usage at request start across a UTC month", async () => {
     const { env, sqlite } = fixture();
-    const attempt = await admitProviderAttempt({ fetch, env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
+    const attempt = await admitProviderAttempt({ fetch, request: GROK_REQUEST(), env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
       requestContext: { requestId: "month_boundary", startedAt: Date.parse("2026-07-31T23:59:59.000Z") },
       auth: { user: { id: "user_provider_attempt" }, apiKey: { id: "key_provider_attempt" } } as never,
       plan: listExecutionPlans().find(({ id }) => id === "grok.responses")! });
@@ -98,7 +101,7 @@ describe("Provider Attempt gate", () => {
     const plan = listExecutionPlans().find(({ id }) => id === "grok.responses")!;
     const ticks = [100, 350, 500].map((offset) => new Date(STARTED_AT.getTime() + offset));
 
-    const attempt = await admitProviderAttempt({ fetch,
+    const attempt = await admitProviderAttempt({ fetch, request: GROK_REQUEST(),
       env,
       ctx: { waitUntil() {} },
       now: () => ticks.shift()!,
@@ -132,7 +135,7 @@ describe("Provider Attempt gate", () => {
     const waits: Promise<unknown>[] = [];
     const plan = listExecutionPlans().find(({ id }) => id === "grok.responses");
     expect(plan).toBeDefined();
-    const attempt = await admitProviderAttempt({ fetch,
+    const attempt = await admitProviderAttempt({ fetch, request: GROK_REQUEST(),
       env,
       ctx: { waitUntil: (promise) => waits.push(promise) },
       now: () => COMPLETED_AT,
@@ -235,7 +238,7 @@ describe("Provider Attempt gate", () => {
     const waits: Promise<unknown>[] = [];
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const plan = listExecutionPlans().find(({ id }) => id === "grok.models")!;
-    const attempt = await admitProviderAttempt({ fetch,
+    const attempt = await admitProviderAttempt({ fetch, request: GROK_REQUEST(),
       env,
       ctx: { waitUntil: (promise) => waits.push(promise) },
       now: () => COMPLETED_AT,
@@ -272,11 +275,24 @@ describe("Provider Attempt gate", () => {
     }
   });
 
+  it("refuses an unresolvable client identity with 503 before reading a credential or spending Credit", async () => {
+    const { env, sqlite, freshReads } = fixture({ identityVersion: false });
+    await expect(admit(env)).rejects.toMatchObject({ status: 503, code: "upstream_identity_unavailable" });
+    expect(freshReads()).toBe(0);
+    expect(sqlite.prepare("SELECT count(*) AS count FROM user_surface_credit_usage").get()).toEqual({ count: 0 });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM credit_admissions").get()).toEqual({ count: 0 });
+  });
+
+  it("exposes the fallback version it chose on the admitted attempt", async () => {
+    const { env } = fixture();
+    expect((await admit(env)).clientIdentity).toEqual({ kind: "grok_build", fallbackVersion: "1.2.3" });
+  });
+
   it("does not consume Credit when Credential Slot resolution fails", async () => {
     const { env, sqlite } = fixture({ credentialFailure: true });
     const plan = listExecutionPlans().find(({ id }) => id === "grok.responses")!;
 
-    await expect(admitProviderAttempt({ fetch,
+    await expect(admitProviderAttempt({ fetch, request: GROK_REQUEST(),
       env,
       ctx: { waitUntil() {} },
       now: () => COMPLETED_AT,
@@ -298,7 +314,7 @@ describe("Provider Attempt gate", () => {
     const { env, sqlite } = fixture({ omitBinding: true });
     const plan = listExecutionPlans().find(({ id }) => id === "grok.responses")!;
 
-    await expect(admitProviderAttempt({ fetch,
+    await expect(admitProviderAttempt({ fetch, request: GROK_REQUEST(),
       env,
       ctx: { waitUntil() {} },
       now: () => COMPLETED_AT,
@@ -318,7 +334,7 @@ describe("Provider Attempt gate", () => {
     const { env, sqlite } = fixture({ allowance: 0 });
     const plan = listExecutionPlans().find(({ id }) => id === "grok.responses")!;
 
-    await expect(admitProviderAttempt({ fetch,
+    await expect(admitProviderAttempt({ fetch, request: GROK_REQUEST(),
       env,
       ctx: { waitUntil() {} },
       now: () => COMPLETED_AT,
@@ -348,7 +364,7 @@ function outcomeEvents(): () => Record<string, unknown>[] {
     .filter(event => event.event === "provider_attempt_outcome");
 }
 function admit(env: Env) {
-  return admitProviderAttempt({ fetch, env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
+  return admitProviderAttempt({ fetch, request: GROK_REQUEST(), env, ctx: { waitUntil() {} }, now: () => COMPLETED_AT,
     requestContext: { requestId: "repeatable_caller_id", startedAt: STARTED_AT.getTime() },
     auth: { user: { id: "user_provider_attempt" }, apiKey: { id: "key_provider_attempt" } } as never,
     plan: listExecutionPlans().find(({ id }) => id === "grok.responses")! });
@@ -358,10 +374,13 @@ function fixture(options: {
   allowance?: number;
   credentialFailure?: boolean;
   omitBinding?: boolean;
-} = {}): { env: Env; sqlite: DatabaseSync } {
+  identityVersion?: false;
+} = {}): { env: Env; sqlite: DatabaseSync; freshReads: () => number } {
   const testDb = createTestD1();
   onTestFinished(() => testDb.close());
   const { sqlite } = testDb;
+  if (options.identityVersion !== false) seedIdentityVersions(sqlite);
+  let freshReads = 0;
   const at = STARTED_AT.toISOString();
   seedUser(sqlite, { id: "user_provider_attempt", email: "provider-attempt@example.test", at });
   seedCredential(sqlite, { id: "grok_connection", capability_source: "grok", label: "Grok", at });
@@ -372,12 +391,14 @@ function fixture(options: {
   setAllowance(sqlite, options.allowance ?? 2, { user_id: "user_provider_attempt", surface_grant: "surface:grok", at });
   return {
     sqlite,
+    freshReads: () => freshReads,
     env: {
       DB: testDb.binding,
       TOKEN_AUTHORITY: {
         idFromName: (name: string) => ({ toString: () => name }),
         get: () => ({
           fresh: async () => {
+            freshReads += 1;
             if (options.credentialFailure) {
               throw new Error("credential unavailable");
             }

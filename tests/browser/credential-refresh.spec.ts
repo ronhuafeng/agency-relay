@@ -18,7 +18,8 @@ test("a rejected Codex refresh shows reconnect status and the failure immediatel
   expect(worker.requests.filter(request => request.method === "POST")).toHaveLength(1);
 });
 
-for (const failure of ["codex_token_refresh_failed", "missing_access_token"] as const) test(`a Codex ${failure} refresh failure retains the account and a definite failure result`, async ({ page, worker }) => {
+test("a transient Codex refresh failure retains the account and a definite failure result", async ({ page, worker }) => {
+  const failure = "codex_token_refresh_failed";
   await page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex");
   worker.failCodexRefresh(failure);
   const response = page.waitForResponse(response => response.url().includes("/admin/ui/credentials/fixture-codex/refresh") && response.request().method() === "POST");

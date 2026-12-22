@@ -593,7 +593,7 @@ describe("Grok Execution Plans", () => {
       "{}"
     );
 
-    await expect(response.arrayBuffer()).rejects.toThrow("ownership could not be committed");
+    await expect(response.arrayBuffer()).rejects.toMatchObject({ code: "xai_file_binding_failed" });
     await fixture.ctx.flush();
     expect(fixture.db.audit.at(-1)).toMatchObject({
       plan_id: "grok.images_generations",
@@ -1227,6 +1227,25 @@ describe("Grok Execution Plans", () => {
     });
   });
 
+  it("turns a Grok failure after its client left into 499 and releases the unread request body", async () => {
+    const fixture = await makeGrokFixture(vi.fn(), ["surface:grok"]);
+    // A storage failure that is not an Agency Relay error, raised while the client is already gone.
+    (fixture.env as { TOKEN_AUTHORITY: unknown }).TOKEN_AUTHORITY = {
+      idFromName: (name: string) => name,
+      get: () => ({ fresh: async () => { throw new Error("Durable Object call interrupted"); } })
+    };
+    let cancelled = 0;
+    const body = new ReadableStream<Uint8Array>({ pull() { /* never yields: the body stays unread */ }, cancel() { cancelled += 1; } });
+    const controller = new AbortController();
+    controller.abort();
+    const response = await handleRequest(new Request("https://grok.trustedtunnel.app/v1/responses", {
+      method: "POST", headers: { Authorization: `Bearer ${RELAY_KEY}` }, body, signal: controller.signal, duplex: "half"
+    } as RequestInit), fixture.env, fixture.ctx, fixture.deps);
+    await expectOpenAIError(response, 499, "client_request_aborted");
+    expect(cancelled).toBe(1);
+    expect(fixture.fetchMock).not.toHaveBeenCalled();
+  });
+
   it("does not change successful poll bytes when lifecycle observation fails", async () => {
     const providerId = "observation-failure-job";
     const doneBytes = new TextEncoder().encode(
@@ -1745,8 +1764,7 @@ async function expectOpenAIError(
   expect(response.status).toBe(status);
   const body = await response.json() as { error: { code: string } };
   expect(body.error.code).toBe(code);
-  expect(response.headers.get("x-request-id") ?? response.headers.get("X-Agency-Route-Policy-Trace-Id"))
-    .toMatch(UUID_V4);
+  expect(response.headers.get("x-request-id")).toMatch(UUID_V4);
 }
 
 async function profileRequest(

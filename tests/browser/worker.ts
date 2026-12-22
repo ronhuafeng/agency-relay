@@ -79,7 +79,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
   const sockets = new Set<Socket>();
   let runtimeCallback:((url:URL,hasReferrer:boolean)=>Promise<void>)|null=null;
   let clock = new Date(NOW);
-  let codexRefreshFailure: "reauth_required" | "codex_token_refresh_failed" | "missing_access_token" | null = null;
+  let codexRefreshFailure: "reauth_required" | "codex_token_refresh_failed" | null = null;
   let loginIdentity: Identity | null = null;
   /** The ChatGPT upstream a spec stubbed, reached directly or through the egress proxy. */
   let chatgptUpstream: UpstreamDouble | null = null;
@@ -366,7 +366,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       };
     },
     setBoundCredentialTimes(expiresAt: string | null, lastRefreshAt: string | null) { db.sqlite.prepare("UPDATE credentials SET expires_at = ?, last_refresh_at = ? WHERE id = 'fixture-codex'").run(expiresAt, lastRefreshAt); },
-    failCodexRefresh(code: "reauth_required" | "codex_token_refresh_failed" | "missing_access_token") { codexRefreshFailure = code; },
+    failCodexRefresh(code: "reauth_required" | "codex_token_refresh_failed") { codexRefreshFailure = code; },
     expireKey(id: string) { db.sqlite.prepare("UPDATE api_keys SET expires_at = ? WHERE id = ?").run(new Date(clock.getTime()-1).toISOString(),id); },
     expireSessions() { clock = new Date(new Date(NOW).getTime() + 9 * 60 * 60 * 1000); },
     advanceClock(milliseconds: number) { clock = new Date(clock.getTime() + milliseconds); },

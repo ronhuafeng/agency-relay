@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   forwardTransparentProxy as forwardProxyTo,
   forwardTransparentWebSocket as forwardWebSocketTo,
+  ProxyUpstreamError,
   type ProxyForwardOptions,
+  type ProxyResponseBodyOutcome,
   type ProxyUpstreamCredentials,
   type ProxyWebSocketForwardOptions
 } from "../../src/proxy/adapter";
@@ -12,8 +14,7 @@ import { TEST_IDENTITY_VERSION } from "../support/identity-version";
 
 const credentials: ProxyUpstreamCredentials = {
   accessToken: "provider-grok-secret",
-  upstreamClientIdentity: "none",
-  fallbackIdentityVersion: null
+  clientIdentity: { kind: "none", fallbackVersion: null }
 };
 
 /** Every case forwards to the Grok origin at the request's own path, as a Grok plan does. */
@@ -49,7 +50,9 @@ describe("Native Provider Execution adapter", () => {
       expect(headers.get("x-grok-client-identifier")).toBe("grok-shell");
       expect(headers.get("x-grok-client-mode")).toBe("headless");
       expect(headers.get("User-Agent")).toBe(`grok-shell/${TEST_IDENTITY_VERSION} (linux; x86_64)`);
+      // The Grok CLI gateway's token-auth headers belong to the identity bundle, not to the caller.
       expect(headers.get("x-xai-token-auth")).toBe("xai-grok-cli");
+      expect(headers.get("x-authenticateresponse")).toBe("authenticate-response");
       return new Response("ok");
     });
     const body = new Uint8Array([1]);
@@ -67,9 +70,7 @@ describe("Native Provider Execution adapter", () => {
       dependencies(fetchMock),
       {
         ...credentials,
-        upstreamClientIdentity: "grok_build",
-        fallbackIdentityVersion: TEST_IDENTITY_VERSION,
-        extraHeaders: [["x-xai-token-auth", "xai-grok-cli"]]
+        clientIdentity: { kind: "grok_build", fallbackVersion: TEST_IDENTITY_VERSION }
       },
       bodyStream(body)
     );
@@ -682,6 +683,21 @@ describe("Native Provider Execution adapter", () => {
         observeUsage,beforeResponseClose:async()=>{throw new Error("Synthetic ownership rejected");}
       });
     await expect(response.arrayBuffer()).rejects.toThrow("Synthetic ownership rejected");
+  });
+
+  it.each([[false,"{}"],[true,"{}"],[false,null]] as const)("reports a coded close refusal as the body outcome (usage=%s, body=%s)",async(observeUsage,body)=>{
+    const outcomes:ProxyResponseBodyOutcome[]=[];
+    const background:Promise<void>[]=[];
+    const refusal=new ProxyUpstreamError(502,"Synthetic ownership rejected","xai_file_binding_failed",200);
+    const forwarding=forwardTransparentProxy(new Request("https://grok.trustedtunnel.app/v1/responses"),
+      dependencies(vi.fn(async()=>new Response(body,{headers:{"Content-Type":"application/json"}}))),credentials,undefined,{
+        observeUsage,beforeResponseClose:async()=>{throw refusal;},
+        onResponseBodyDone:(outcome)=>{outcomes.push(outcome);},waitUntil:promise=>{background.push(promise);}
+      });
+    if(body===null)await expect(forwarding).rejects.toBe(refusal);
+    else await expect((await forwarding).arrayBuffer()).rejects.toBe(refusal);
+    await Promise.all(background);
+    expect(outcomes).toEqual([expect.objectContaining({kind:"completed",upstreamStatus:200,closeRejection:refusal})]);
   });
 
   it.each([false,true])("cancels upstream before a slow terminal callback finishes (usage=%s)", async (observeUsage) => {

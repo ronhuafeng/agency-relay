@@ -3,6 +3,7 @@ import { HttpError } from "../errors";
 import { GROK_OAUTH, completeOAuth, postOAuthToken, readOAuthTokenFields, type OAuthCallbackInput } from "../auth/oauth";
 import type { CredentialTokenRecord, GrokTokenMaterial } from "../auth/token-records";
 import type { AppDependencies } from "../types";
+import { reauthRequired } from "../auth/token-result";
 
 /** The only authority whose refresh tokens a Grok connection may hold. */
 const GROK_OIDC_ISSUER = new URL(GROK_OAUTH.tokenUrl).origin;
@@ -40,14 +41,7 @@ export async function refreshGrokOidcToken(
   credential: CredentialTokenRecord,
   now = new Date()
 ): Promise<CredentialTokenRecord> {
-  if (!credential.refresh_token || !credential.oidc_client_id) {
-    throw new HttpError(
-      401,
-      "Grok OIDC refresh material is incomplete",
-      "authentication_error",
-      "missing_grok_oidc_metadata"
-    );
-  }
+  if (!credential.refresh_token || !credential.oidc_client_id) throw reauthRequired();
 
   const answer = await postOAuthToken(deps, GROK_OAUTH, new URLSearchParams({
     grant_type: "refresh_token",
@@ -60,14 +54,7 @@ export async function refreshGrokOidcToken(
   if (!fields) {
     throw transientRefreshFailure();
   }
-  if (fields.error === "invalid_grant" || fields.error === "invalid_client") {
-    throw new HttpError(
-      401,
-      "Credential requires reauthorization",
-      "authentication_error",
-      fields.error
-    );
-  }
+  if (fields.error === "invalid_grant" || fields.error === "invalid_client") throw reauthRequired();
   if (!answer.ok || !fields.access_token) {
     throw transientRefreshFailure();
   }

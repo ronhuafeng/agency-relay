@@ -13,6 +13,7 @@ const reasons: Readonly<Record<ProviderAttemptErrorCode, string>> = {
   provider_control_response_read_failed: "记录了提供商控制响应读取失败",
   provider_control_response_too_large: "记录的提供商控制响应超出支持的大小",
   xai_file_binding_failed: "记录了文件归属保存失败",
+  invalid_media_metadata: "记录的文件创建响应无法归属到调用者",
   video_start_response_invalid: "记录的视频启动响应缺少必要元数据",
   video_job_binding_failed: "记录了视频任务归属保存失败"
 };

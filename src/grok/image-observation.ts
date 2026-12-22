@@ -1,9 +1,8 @@
-import { isSuccess } from "./provider-transport";
-import type { ResponseObserver } from "../proxy/plan-forward";
+import { isSuccess, type ResponseObserver } from "../proxy/plan-forward";
 import { XAI_FILE_ID, bindFileId } from "./file-ownership";
 import { recordImageMediaUsage } from "./media-store";
 import { type ExecutionPlan, type ImageCapability } from "../plans/execution-plans";
-import { type ProxyResponseBodyOutcome } from "../proxy/adapter";
+import { ProxyUpstreamError, type ProxyResponseBodyOutcome } from "../proxy/adapter";
 
 const MAX_IMAGE_METADATA_DEPTH = 64;
 
@@ -27,7 +26,10 @@ export function createImagePlanObserver(
       observation = metadata.finish();
       if (outcome.kind === "completed" && isSuccess(outcome.upstreamStatus)) {
         bindingFailed = await bindImageOutputs(env, userId, plan, now, observation);
-        if (bindingFailed) throw new Error("image output ownership could not be committed");
+        if (bindingFailed) {
+          throw new ProxyUpstreamError(502, "Provider image output could not be bound to the caller",
+            "xai_file_binding_failed", outcome.upstreamStatus);
+        }
       }
     } : undefined,
     async onDone(outcome) {

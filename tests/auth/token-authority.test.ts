@@ -191,7 +191,7 @@ describe("TokenAuthority", () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       await save(fixture, provider);
 
-      await expect(fixture.authority.fresh()).rejects.toBeDefined();
+      await expect(fixture.authority.fresh()).rejects.toMatchObject({ status: 502, code: provider.transientCode });
       expect(fixture.db.statusOf(provider.id)).toBe("active");
       await expect(stored(fixture)).resolves.toMatchObject({ status: "active", access_token: "old_access" });
       expect(fixture.storage.alarmAt).toBeTypeOf("number");
@@ -428,24 +428,31 @@ describe("TokenAuthority", () => {
     });
   });
 
-  it("rejects a ChatGPT force refresh when no refresh token is stored, without marking reconnect", async () => {
+  it.each(PROVIDERS)("marks $source reauth_required on a force refresh without refresh material, without contacting the provider", async (provider) => {
     const fixture = makeTokenAuthorityFixture();
-    await fixture.authority.save("chatgpt", SHARED_CREDENTIAL_ID, {
-      access_token: "current_access",
-      expires_at: FUTURE,
-      status: "active"
-    });
+    await save(fixture, provider, { refresh_token: undefined, expires_at: FUTURE });
 
-    await expect(fixture.authority.refreshNow()).rejects.toMatchObject({ code: "missing_refresh_token" });
+    await expect(fixture.authority.refreshNow()).rejects.toMatchObject({ status: 401, code: "reauth_required" });
     expect(fixture.fetchMock).not.toHaveBeenCalled();
+    expect(fixture.db.statusOf(provider.id)).toBe("reauth_required");
+  });
+
+  it("keeps a ChatGPT refresh response without a new access token transient", async () => {
+    const fixture = makeTokenAuthorityFixture({ tokenResponse: { refresh_token: "new_refresh", expires_in: 3600 } });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await fixture.authority.save("chatgpt", SHARED_CREDENTIAL_ID, expiredCodexToken());
+
+    await expect(fixture.authority.fresh()).rejects.toMatchObject({ status: 502, code: "codex_token_refresh_failed" });
     expect(fixture.db.statusOf(SHARED_CREDENTIAL_ID)).toBe("active");
   });
 
-  it("rejects a successful ChatGPT refresh response without a new access token", async () => {
-    const fixture = makeTokenAuthorityFixture({ tokenResponse: { refresh_token: "new_refresh", expires_in: 3600 } });
+  it("does not read a terminal ChatGPT refresh code out of free text", async () => {
+    const fixture = makeTokenAuthorityFixture({ refreshStatus: 400, refreshBody: { error: "server_error", error_description: "refresh_token_expired" } });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     await fixture.authority.save("chatgpt", SHARED_CREDENTIAL_ID, expiredCodexToken());
 
-    await expect(fixture.authority.fresh()).rejects.toMatchObject({ code: "missing_access_token" });
+    await expect(fixture.authority.fresh()).rejects.toMatchObject({ status: 502, code: "codex_token_refresh_failed" });
+    expect(fixture.db.statusOf(SHARED_CREDENTIAL_ID)).toBe("active");
   });
 
   it.each([

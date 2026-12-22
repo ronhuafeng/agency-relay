@@ -14,13 +14,13 @@ const REASONS: Readonly<Record<string, string>> = {
   reauth_required: "连接需要重新连接",
   credential_inactive: "连接不可用",
   credential_paused: "连接已暂停接收请求",
-  codex_binding_unavailable: "密钥没有可用的 Codex 连接",
+  credential_binding_unavailable: "密钥绑定的连接已变化",
   personal_connection_required: "需要个人连接",
   personal_connection_unavailable: "个人连接不可用",
   personal_codex_unavailable: "个人连接不可用",
   xai_access_denied: "没有这条连接的 xAI 权限",
   method_not_allowed: "不支持的请求方法",
-  path_not_allowed: "不支持的路径",
+  not_found: "路径或对象不存在",
   query_credential_not_allowed: "地址里带有凭据",
   server_error: "Relay 内部错误"
 };

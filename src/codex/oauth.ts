@@ -6,6 +6,7 @@ import {
 } from "../auth/oauth";
 import type { AppDependencies } from "../types";
 import type { CredentialTokenRecord } from "../auth/token-records";
+import { reauthRequired } from "../auth/token-result";
 
 interface JwtClaims {
   email?: string;
@@ -62,9 +63,7 @@ export async function refreshCodexToken(
   now = new Date(),
   refreshReason?: "proactive_expiry"
 ): Promise<CredentialTokenRecord> {
-  if (!token.refresh_token) {
-    throw new HttpError(401, "Credential does not have a refresh token", "authentication_error", "missing_refresh_token");
-  }
+  if (!token.refresh_token) throw reauthRequired();
 
   const grant = {
     grant_type: "refresh_token",
@@ -75,24 +74,19 @@ export async function refreshCodexToken(
     ? JSON.stringify({ ...grant, refresh_reason: refreshReason })
     : new URLSearchParams({ ...grant, scope: "openid profile email" });
 
-  const exchanged = await postOAuthToken(deps, CODEX_OAUTH, body);
-  const raw = exchanged.raw;
-  if (!exchanged.ok) {
-    const code = refreshErrorCode(raw);
-    if (exchanged.status === 401 || (code !== undefined && PERMANENT_REFRESH_ERRORS.includes(code))) {
-      throw new HttpError(401, "ChatGPT credential requires administrator reauthorization", "authentication_error", "reauth_required");
-    }
-    throw new HttpError(502, "Codex token refresh failed", "upstream_error", "codex_token_refresh_failed");
+  const exchanged = await postOAuthToken(deps, CODEX_OAUTH, body).catch(() => {
+    throw transientRefreshFailure();
+  });
+  const fields = readOAuthTokenFields(exchanged.raw);
+  if (!exchanged.ok && (exchanged.status === 401 || PERMANENT_REFRESH_ERRORS.includes(fields?.error?.toLowerCase() ?? ""))) {
+    throw reauthRequired();
   }
+  if (!exchanged.ok || !fields?.access_token) throw transientRefreshFailure();
+  return codexTokenFromOAuthResponse(token.credential_id, fields, token, now);
+}
 
-  const parsed = readOAuthTokenFields(raw);
-  if (!parsed) {
-    throw new HttpError(502, "Codex token response was invalid", "upstream_error", "invalid_token_response");
-  }
-  if (!parsed.access_token) {
-    throw new HttpError(502, "Credential is missing an access token", "upstream_error", "missing_access_token");
-  }
-  return codexTokenFromOAuthResponse(token.credential_id, parsed, token, now);
+function transientRefreshFailure(): HttpError {
+  return new HttpError(502, "Codex token refresh failed", "upstream_error", "codex_token_refresh_failed");
 }
 
 function codexTokenFromOAuthResponse(credentialId: string, parsed: OAuthTokenFields, previous: CredentialTokenRecord, now = new Date()): CredentialTokenRecord {
@@ -147,24 +141,3 @@ export function codexJwtClaims(idToken?: string): { email?: string; account_id?:
 const PERMANENT_REFRESH_ERRORS: readonly string[] = [
   "invalid_grant", "refresh_token_reused", "refresh_token_expired", "refresh_token_invalidated"
 ];
-
-function refreshErrorCode(raw: string): string | undefined {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && "error" in parsed) {
-      const error = parsed.error;
-      const code = typeof error === "string" ? error
-        : error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined;
-      if (code && PERMANENT_REFRESH_ERRORS.includes(code.toLowerCase())) return code.toLowerCase();
-      // Preserve legacy OAuth error_description support without disclosing it.
-      if ("error_description" in parsed && typeof parsed.error_description === "string") {
-        const description = parsed.error_description.toLowerCase();
-        return PERMANENT_REFRESH_ERRORS.find(value => description.includes(value));
-      }
-    }
-  } catch {
-    const lower = raw.toLowerCase();
-    return PERMANENT_REFRESH_ERRORS.find(value => lower.includes(value));
-  }
-  return undefined;
-}

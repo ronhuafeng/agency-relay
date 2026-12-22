@@ -15,18 +15,22 @@ const EXPECTED: ReadonlySet<string> = new Set([
   "400:missing_access_token",
   "401:missing_access_token",
   "401:missing_credential_token",
-  "401:missing_refresh_token",
-  "401:missing_grok_oidc_metadata",
   "401:reauth_required",
   "401:credential_inactive",
-  "401:invalid_grant",
-  "401:invalid_client",
   "409:credential_lifecycle_changed",
   "502:codex_token_refresh_failed",
-  "502:invalid_token_response",
-  "502:missing_access_token",
   "502:grok_token_refresh_failed"
 ]);
+
+/** Every permanent refresh failure: only a new sign-in resolves it. A provider refresh throws this or its one transient code. */
+export function reauthRequired(): HttpError {
+  return new HttpError(401, "Credential requires reauthorization", "authentication_error", "reauth_required");
+}
+
+/** The record changed while a refresh was in flight; the refresh result was discarded. */
+export function lifecycleChanged(): HttpError {
+  return new HttpError(409, "Credential changed during refresh", "authentication_error", "credential_lifecycle_changed");
+}
 
 export function tokenResultFromThrown(error: unknown): TokenAuthorityError | null {
   if (!(error instanceof HttpError) || !error.code || !EXPECTED.has(`${error.status}:${error.code}`)) return null;

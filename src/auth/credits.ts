@@ -318,8 +318,8 @@ export async function assertIssuanceEntitlement(
 
 /**
  * Admits one attempt's Credit Charge, bound to the API key and credential captured at
- * admission. For Codex and xAI the same statement rechecks that binding (and the xAI grant),
- * so a concurrent rebind can never spend against another credential.
+ * admission. For every surface the same statement rechecks that binding (and, for xAI, the
+ * grant), so a concurrent rebind can never spend against another credential.
  */
 export async function consumeSurfaceCredits(
   env: Env,
@@ -339,30 +339,24 @@ export async function consumeSurfaceCredits(
     throw new Error(`Invalid Credit Charge for ${input.plan_id}`);
   }
   const xai = input.surface_grant === XAI_SURFACE;
-  const codex = input.surface_grant === "surface:codex";
   const generation = input.personal_credential_generation ?? null;
-  const bound = [input.key_id, input.credential_id, ...(codex ? [generation] : [])];
-  const accessSql = (key: string, account: string, generation: string) => xai ? `EXISTS (
-    SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
-    JOIN api_key_surface_credentials b ON b.api_key_id = k.id
-    WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
-      AND b.surface_grant = ?2 AND b.credential_id = ${account} AND ${xaiGrantedSql("k.user_id", "b.credential_id")}
-  )` : `EXISTS (
+  const bound = [input.key_id, input.credential_id, generation];
+  // The key still binds this surface to the credential its slot resolved: a rebind between
+  // slot selection and admission admits nothing. A shared pause applies at slot selection only.
+  const accessSql = (key: string, account: string, generation: string) => `EXISTS (
     SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
     JOIN api_key_surface_credentials b ON b.api_key_id = k.id
     JOIN credentials a ON a.id = b.credential_id
     WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
       AND b.surface_grant = ?2 AND a.id = ${account}
       AND ((${generation} IS NULL AND a.kind = 'shared')
-        OR ${personalCodexUsableSql("a.id", "k.user_id", generation)})
+        OR ${personalCodexUsableSql("a.id", "k.user_id", generation)})${xai ? `
+      AND ${xaiGrantedSql("k.user_id", "b.credential_id")}` : ""}
   )`;
-  // A shared pause still applies at slot selection, not retroactively.
-  const protectedSurface = xai || codex;
-  const readState = () => readResolvedCredit(env, input.user_id, input.surface_grant,
-    protectedSurface ? {
-      sql: accessSql("?3", "?4", "?5"), bindings: bound,
-      denied: xai ? xaiAccessDenied : generation === null ? codexBindingUnavailable : personalCodexUnavailable
-    } : undefined);
+  const readState = () => readResolvedCredit(env, input.user_id, input.surface_grant, {
+    sql: accessSql("?3", "?4", "?5"), bindings: bound,
+    denied: xai ? xaiAccessDenied : generation === null ? bindingUnavailable : personalCodexUnavailable
+  });
   if (input.credit_charge === 0) {
     const resolved = await readState();
     if (resolved.mode === "disabled") throw surfaceDisabled();
@@ -374,7 +368,7 @@ export async function consumeSurfaceCredits(
     `INSERT INTO user_surface_credit_usage
        (user_id, surface_grant, period_start, consumed_credits)
      SELECT ?1, ?2, ?3, ?4
-     WHERE ${protectedSurface ? accessSql("?5", "?6", "?7") + " AND " : ""}(${RESOLVED_MODE} = 'unlimited'
+     WHERE ${accessSql("?5", "?6", "?7")} AND (${RESOLVED_MODE} = 'unlimited'
         OR (
           ${RESOLVED_MODE} = 'limited'
           AND ?4 <= ${RESOLVED_ALLOWANCE} - COALESCE((
@@ -391,7 +385,7 @@ export async function consumeSurfaceCredits(
     input.surface_grant,
     periodStart,
     input.credit_charge,
-    ...(protectedSurface ? bound : [])
+    ...bound
   ), env.DB.prepare(
     `INSERT INTO credit_admissions
        (attempt_id, user_id, key_id, surface_grant, period_start, plan_id, credit_charge, admitted_at)
@@ -489,12 +483,12 @@ async function readResolvedCredit(
   env: Env,
   userId: string,
   surfaceGrant: SurfaceGrant,
-  access?: {sql: string; bindings: Array<string | number | null>; denied: () => HttpError}
+  access: {sql: string; bindings: Array<string | number | null>; denied: () => HttpError}
 ): Promise<{ mode: CreditMode; monthly_allowance: number | null }> {
   const row = await env.DB.prepare(
-    `SELECT ${RESOLVED_MODE} AS mode, ${RESOLVED_ALLOWANCE} AS monthly_allowance, ${access?.sql ?? "1"} AS granted`
-  ).bind(userId, surfaceGrant, ...(access?.bindings ?? [])).first<{ mode: CreditMode; monthly_allowance: number | null; granted: number }>();
-  if (row && row.mode !== "disabled" && access && !row.granted) throw access.denied();
+    `SELECT ${RESOLVED_MODE} AS mode, ${RESOLVED_ALLOWANCE} AS monthly_allowance, ${access.sql} AS granted`
+  ).bind(userId, surfaceGrant, ...access.bindings).first<{ mode: CreditMode; monthly_allowance: number | null; granted: number }>();
+  if (row && row.mode !== "disabled" && !row.granted) throw access.denied();
   if (!row || (row.mode !== "unlimited" && row.mode !== "limited" && row.mode !== "disabled")) {
     throw creditReadUnavailable();
   }
@@ -530,8 +524,8 @@ function creditReadUnavailable(): HttpError {
   return new HttpError(503, "Allowance is unavailable.", "server_error", "credit_read_unavailable");
 }
 
-function codexBindingUnavailable(): HttpError {
-  return new HttpError(403, "The Codex key binding is unavailable.", "invalid_request_error", "codex_binding_unavailable");
+function bindingUnavailable(): HttpError {
+  return new HttpError(403, "The key's credential binding changed. Retry the request.", "invalid_request_error", "credential_binding_unavailable");
 }
 
 function surfaceDisabled(): HttpError {

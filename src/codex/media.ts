@@ -40,49 +40,28 @@ function invalidMedia() {
   return new HttpError(502, "Invalid provider media metadata", "api_error", "invalid_media_metadata");
 }
 
-async function fileMetadata(response: Response) {
-  // Bound the control envelope before releasing its signed upload URL.
-  const reader = response.body?.getReader();
-  if (!reader) throw invalidMedia();
-  const bytes = new Uint8Array(64 * 1024);
-  let length = 0;
-  for (;;) {
-    const part = await reader.read();
-    if (part.done) break;
-    if (part.value.length > bytes.length - length) {
-      void reader.cancel().catch(() => undefined);
-      throw invalidMedia();
-    }
-    bytes.set(part.value, length);
-    length += part.value.length;
-  }
-  const body = bytes.slice(0, length);
+/** Binds the file an accepted file-create control response names; false when it names none or the binding fails. */
+export async function bindCreatedFile(env: Env, auth: AuthenticatedUser, account: string, bytes: Uint8Array, now: Date): Promise<boolean> {
   let id: unknown;
   try {
-    id = JSON.parse(new TextDecoder().decode(body)).file_id;
+    id = JSON.parse(new TextDecoder().decode(bytes)).file_id;
   } catch {
-    throw invalidMedia();
+    return false;
   }
-  if (typeof id !== "string" || !validId.test(id)) throw invalidMedia();
-  return { id, response: new Response(body, response) };
+  if (typeof id !== "string" || !validId.test(id)) return false;
+  return bind(env, auth, account, { kind: "file", id }, now);
 }
 
-/** Bind the resource a successful response creates to its caller: a file by its body, a call by Location. */
-export async function bindCreatedMedia(
-  env: Env, auth: AuthenticatedUser, account: string, created: ExecutionPlan["createdResource"], response: Response, now: Date
-) {
-  if (!response.ok || !created) return response;
-  let resource: Resource;
-  if (created === "file") {
-    const file = await fileMetadata(response);
-    response = file.response;
-    resource = { kind: "file", id: file.id };
-  } else {
-    const id = response.headers.get("location")?.split(/[?#]/)[0]?.split("/").filter(Boolean).at(-1);
-    if (!id) return response;
-    if (!validId.test(id)) throw invalidMedia();
-    resource = { kind: "call", id };
-  }
+/** Binds the call a successful response's Location names to its caller before the response is released. */
+export async function bindCreatedCall(env: Env, auth: AuthenticatedUser, account: string, response: Response, now: Date) {
+  if (!response.ok) return response;
+  const id = response.headers.get("location")?.split(/[?#]/)[0]?.split("/").filter(Boolean).at(-1);
+  if (!id) return response;
+  if (!validId.test(id) || !await bind(env, auth, account, { kind: "call", id }, now)) throw invalidMedia();
+  return response;
+}
+
+async function bind(env: Env, auth: AuthenticatedUser, account: string, resource: Resource, now: Date): Promise<boolean> {
   const [key, owner] = await binding(env, auth, account, resource);
   const [, write] = await env.DB.batch([
     env.DB.prepare("DELETE FROM codex_media_bindings WHERE expires_at<=?").bind(now.getTime()),
@@ -90,6 +69,5 @@ export async function bindCreatedMedia(
       ON CONFLICT(resource_hash) DO UPDATE SET expires_at=excluded.expires_at
       WHERE owner_hash=excluded.owner_hash`).bind(key, owner, now.getTime() + 86400000)
   ]);
-  if (write?.meta.changes !== 1) throw invalidMedia();
-  return response;
+  return write?.meta.changes === 1;
 }

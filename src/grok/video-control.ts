@@ -1,5 +1,8 @@
-import { MAX_PROVIDER_CONTROL_RESPONSE_BYTES, forwardProviderControl, replayProviderControlResponse, rejectAcceptedControl, acceptControlResponse, rejectedControlResponse, isSuccess, parseJsonObject, unixSecondsToIso, beginGrokProviderAttempt } from "./provider-transport";
-import type { ResponseObserver } from "../proxy/plan-forward";
+import { parseJsonObject, unixSecondsToIso, beginGrokProviderAttempt } from "./provider-transport";
+import {
+  MAX_PROVIDER_CONTROL_RESPONSE_BYTES, acceptControlResponse, forwardProviderControl, isSuccess, rejectAcceptedControl,
+  rejectedControlResponse, type ResponseObserver
+} from "../proxy/plan-forward";
 import { XAI_FILE_ID, bindFileId } from "./file-ownership";
 import { hmacSha256Hex } from "../crypto";
 import { asRecord, nonNegativeIntegerOrNull } from "../records";
@@ -8,7 +11,6 @@ import { HttpError } from "../errors";
 import { XAI_OBJECT_ID, isVideoCapability, type ExecutionPlan, type VideoCapability } from "../plans/execution-plans";
 import { planPathValue } from "../plans/plan-paths";
 import { copyBytes } from "../proxy/byte-stream";
-import { ProxyUpstreamError } from "../proxy/adapter";
 import { type AuthenticatedUser } from "../auth/types";
 import { type AppDependencies, type RequestContext } from "../types";
 
@@ -21,11 +23,10 @@ export async function executeVideoStartPlan(
   deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
-  plan: ExecutionPlan,
-  fallbackIdentityVersion: string | null
+  plan: ExecutionPlan
 ): Promise<Response> {
   const { attempt, target, credentials } = await beginGrokProviderAttempt(
-    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+    request, env, ctx, deps, requestContext, auth, plan
   );
   const { upstream, bytes } = await forwardProviderControl(
     request, deps, requestContext, target, credentials, attempt, request.body
@@ -50,17 +51,7 @@ export async function executeVideoStartPlan(
       capability: plan.mediaCapability as VideoCapability
     }, deps.now());
   } catch {
-    attempt.complete({
-      requestStatus: "error",
-      upstreamStatus: upstream.status,
-      errorCode: "video_job_binding_failed"
-    });
-    throw new HttpError(
-      502,
-      "Video job could not be bound to the caller",
-      "api_error",
-      "video_job_binding_failed"
-    );
+    rejectAcceptedControl(attempt, upstream, "video_job_binding_failed", "Video job could not be bound to the caller");
   }
 
   return acceptControlResponse(attempt, upstream, bytes);
@@ -73,8 +64,7 @@ export async function executeVideoPollPlan(
   deps: AppDependencies,
   requestContext: RequestContext,
   auth: AuthenticatedUser,
-  plan: ExecutionPlan,
-  fallbackIdentityVersion: string | null
+  plan: ExecutionPlan
 ): Promise<Response> {
   const requestId = videoRequestIdFromPath(request, plan);
   const requestIdHash = await videoRequestIdHash(env, requestId);
@@ -85,7 +75,7 @@ export async function executeVideoPollPlan(
 
   // Resolve on every poll so silent refresh and reauthorization state remain live.
   const { attempt, target, credentials } = await beginGrokProviderAttempt(
-    request, env, ctx, deps, requestContext, auth, plan, fallbackIdentityVersion
+    request, env, ctx, deps, requestContext, auth, plan
   );
   const { upstream, bytes } = await forwardProviderControl(
     request, deps, requestContext, target, credentials, attempt
@@ -133,24 +123,9 @@ export async function executeVideoPollPlan(
     }
   }
   if (fileBindingFailed) {
-    attempt.complete({
-      requestStatus: "error",
-      upstreamStatus: upstream.status,
-      errorCode: "xai_file_binding_failed"
-    });
-    throw new ProxyUpstreamError(
-      502,
-      "Provider video output could not be bound to the caller",
-      "xai_file_binding_failed",
-      upstream.status
-    );
+    rejectAcceptedControl(attempt, upstream, "xai_file_binding_failed", "Provider video output could not be bound to the caller");
   }
-  attempt.complete({
-    requestStatus: "ok",
-    upstreamStatus: upstream.status,
-    errorCode: null
-  });
-  return replayProviderControlResponse(upstream, bytes);
+  return acceptControlResponse(attempt, upstream, bytes);
 }
 
 function parseVideoStartRequestId(bytes: Uint8Array): string | null {

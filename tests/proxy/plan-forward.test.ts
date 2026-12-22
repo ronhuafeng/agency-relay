@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { executionPlanById, type ExecutionPlan } from "../../src/plans/execution-plans";
 import { forwardPlan, type PlanForwardExtras } from "../../src/proxy/plan-forward";
+import { ProxyUpstreamError } from "../../src/proxy/adapter";
 import type { AdmittedProviderAttempt, ProviderAttemptOutcome } from "../../src/proxy/provider-attempt";
 
 // The outcome rule is the contract of docs/develop/responses.md: a plan settles at its declared
@@ -18,6 +19,7 @@ function forward(planId: string, upstream: () => Response | Promise<Response>, e
   const waits: Promise<unknown>[] = [];
   const attempt: AdmittedProviderAttempt = {
     credential: { accessToken: "relay-owned", credentialId: "credential_fixture" },
+    clientIdentity: { kind: "none", fallbackVersion: null },
     complete: async (outcome) => { outcomes.push(outcome); }
   };
   const fetchMock = vi.fn(async () => upstream());
@@ -33,7 +35,7 @@ function forward(planId: string, upstream: () => Response | Promise<Response>, e
     { requestId: "request_fixture", startedAt: Date.parse("2026-12-01T00:00:00.000Z") },
     selected,
     new URL("https://upstream.test/fixture"),
-    { accessToken: "relay-owned", upstreamClientIdentity: "none", fallbackIdentityVersion: null },
+    { accessToken: "relay-owned", clientIdentity: { kind: "none", fallbackVersion: null } },
     selected.upgrade ? undefined : "{}",
     attempt,
     extras
@@ -102,13 +104,14 @@ describe("plan forward settlement", () => {
     })]);
   });
 
-  it("runs the plan observer before settling and fails a rejected output binding", async () => {
+  it("runs the plan observer before settling and records the code its close rejection names", async () => {
     const settledBeforeObserver: number[] = [];
     const recorded: { outcomes?: ProviderAttemptOutcome[] } = {};
+    // A code no forwarder writes for a body: the recorded code can only come from the observer.
     const run = forward("grok.images_generations", () => Response.json({ data: [] }), {
       observer: {
         onChunk: () => undefined,
-        beforeClose: async () => { throw new Error("binding failed"); },
+        beforeClose: async () => { throw new ProxyUpstreamError(502, "binding failed", "video_job_binding_failed", 200); },
         onDone: async () => { settledBeforeObserver.push(recorded.outcomes?.length ?? -1); }
       }
     });
@@ -117,7 +120,17 @@ describe("plan forward settlement", () => {
     const outcomes = await run.settled();
     expect(settledBeforeObserver).toEqual([0]);
     expect(outcomes).toEqual([expect.objectContaining({
-      requestStatus: "error", upstreamStatus: 200, errorCode: "xai_file_binding_failed"
+      requestStatus: "error", upstreamStatus: 200, errorCode: "video_job_binding_failed"
+    })]);
+  });
+
+  it("records an observer's uncoded close failure as a failed body, never as success", async () => {
+    const run = forward("grok.images_generations", () => Response.json({ data: [] }), {
+      observer: { onChunk: () => undefined, beforeClose: async () => { throw new Error("unexpected"); }, onDone: async () => undefined }
+    });
+    await expect((await run.pending).text()).rejects.toThrow("unexpected");
+    expect(await run.settled()).toEqual([expect.objectContaining({
+      requestStatus: "error", upstreamStatus: 200, errorCode: "provider_response_read_failed"
     })]);
   });
 
