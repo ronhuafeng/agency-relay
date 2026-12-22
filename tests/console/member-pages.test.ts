@@ -3,7 +3,8 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
-import { readMemberRequests } from "../../src/console/member-requests";
+import { readOwnerKeyChoices } from "../../src/console/member-data";
+import { readRequestRecords, type RequestRecordFilters } from "../../src/console/request-records";
 import { handleRequest } from "../../src/router";
 import { makeFixture } from "../router/fixture";
 import { seedCredential, seedCreditUsage, seedKey, seedPersonalConnection, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
@@ -12,7 +13,8 @@ import { createTestD1 } from "../support/sqlite-d1";
 const at = "2026-06-24T12:00:00.000Z";
 const hour = (h: number) => `2026-06-24T${String(h).padStart(2, "0")}:00:00.000Z`;
 const operator = { actorKind: "admin_secret" as const, userId: null, email: null, role: null, requestId: "setup" };
-const query = { key: null, result: null, day: null, request: null, record: null, before: null };
+/** An owner's view of the retained request records. */
+const own = (env: Env, ownerId: string, filters: RequestRecordFilters = {}) => readRequestRecords(env, { ownerId }, filters);
 
 /** Two members share one connection; each has their own key, requests and refusals. */
 function fixture() {
@@ -104,32 +106,39 @@ describe("member console pages", () => {
     request.run("their-ok", "shared-correlation", "other", "theirs", "ok", 200, 10, hour(12));
     request.run("own-later", null, "member", "mine", "ok", 200, 50, hour(12));
 
-    const page = await readMemberRequests(f.env, "member", query);
+    const page = await own(f.env, "member");
     // A probe is the console's own check, not one of the member's requests.
     expect(page.rows.map(row => row.id)).toEqual(["own-later", "own-ok"]);
-    expect(page.keys.map(key => key.id)).toEqual(["mine"]);
-    expect((await readMemberRequests(f.env, "member", { ...query, request: "shared-correlation" })).rows.map(row => row.id)).toEqual(["own-ok"]);
-    expect((await readMemberRequests(f.env, "other", { ...query, request: "shared-correlation" })).rows.map(row => row.id)).toEqual(["their-ok"]);
-    // Another person's record, cursor or key never opens anything for this owner.
-    expect((await readMemberRequests(f.env, "member", { ...query, record: "their-ok" })).detail).toBeNull();
-    expect((await readMemberRequests(f.env, "member", { ...query, key: "theirs" })).rows).toEqual([]);
-    expect((await readMemberRequests(f.env, "member", { ...query, before: "their-ok" })).rows).toEqual([]);
-    expect((await readMemberRequests(f.env, "member", { ...query, before: "own-later" })).rows.map(row => row.id)).toEqual(["own-ok"]);
+    expect((await readOwnerKeyChoices(f.env, "member")).map(key => key.id)).toEqual(["mine"]);
+    expect((await own(f.env, "member", { request: "shared-correlation" })).rows.map(row => row.id)).toEqual(["own-ok"]);
+    expect((await own(f.env, "other", { request: "shared-correlation" })).rows.map(row => row.id)).toEqual(["their-ok"]);
+    // Another person's record, cursor or key never opens anything for this owner, nor charges it.
+    const foreign = await own(f.env, "member", { record: "their-ok" });
+    expect(foreign.detail).toBeNull();
+    expect(foreign.charge).toBeNull();
+    expect((await own(f.env, "member", { key: "theirs" })).rows).toEqual([]);
+    expect((await own(f.env, "member", { cursor: "their-ok" })).rows).toEqual([]);
+    expect((await own(f.env, "member", { cursor: "their-ok", direction: "newer" })).rows).toEqual([]);
+    expect((await own(f.env, "member", { cursor: "own-later" })).rows.map(row => row.id)).toEqual(["own-ok"]);
     // The charge is the owner's admission of this very request; an uncharged request says so.
-    const counted = (await readMemberRequests(f.env, "member", { ...query, record: "own-ok" })).detail!;
+    const counted = await own(f.env, "member", { record: "own-ok" });
     expect(counted.charge).toEqual({ credits: 2, confirmed: true });
-    expect(counted.via).toBe("team");
-    expect((await readMemberRequests(f.env, "member", { ...query, record: "own-later" })).detail!.charge).toBeNull();
-    expect((await readMemberRequests(f.env, "member", { ...query, result: "error" })).rows).toEqual([]);
+    expect(counted.detail!.via).toBe("team");
+    // The owner's view never names the connection that served the request; the organization's does.
+    expect(counted.detail!.credentialId).toBeNull();
+    expect(page.rows.map(row => row.credentialId)).toEqual([null, null]);
+    expect((await readRequestRecords(f.env, {}, { record: "own-ok" })).detail!.credentialId).toBe("team-codex");
+    expect((await own(f.env, "member", { record: "own-later" })).charge).toBeNull();
+    expect((await own(f.env, "member", { result: "error" })).rows).toEqual([]);
   });
 
   it("pages requests in a stable order when they share an instant", async () => {
     const { f, request } = fixture();
     for (let i = 0; i < 27; i++) request.run(`same-${String(i).padStart(2, "0")}`, null, "member", "mine", "ok", 200, 1, hour(10));
-    const first = await readMemberRequests(f.env, "member", query);
+    const first = await own(f.env, "member");
     expect(first.rows).toHaveLength(25);
-    const second = await readMemberRequests(f.env, "member", { ...query, before: first.next });
-    expect(second.next).toBeNull();
+    const second = await own(f.env, "member", { cursor: first.older });
+    expect(second.older).toBeNull();
     expect(new Set([...first.rows, ...second.rows].map(row => row.id)).size).toBe(27);
   });
 

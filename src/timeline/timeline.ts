@@ -1,5 +1,7 @@
 import { outcomeHour } from "../catalog/records";
-import type { Subject, SubjectType } from "../auth/changes";
+import type { Subject } from "../auth/changes";
+import type { SubjectType } from "../auth/types";
+import { TIMELINE_KINDS, type TimelineKind } from "../console/timeline-location";
 import { EXECUTION_PLANS, executionPlanById, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { operationById } from "../catalog/catalog";
 
@@ -9,7 +11,6 @@ import { operationById } from "../catalog/catalog";
  * so a busy day is one line. Each ledger is read through its own (object, time) index.
  */
 
-export type TimelineKind = "change" | "probe" | "requests" | "denials";
 
 /** Who reads: an administrator reads everything; a member reads their own account and the service accounts they manage. */
 export type TimelineViewer = { role: "admin" } | { role: "member"; userIds: readonly string[] };
@@ -57,7 +58,7 @@ export interface Timeline {
   more: boolean;
 }
 
-const ALL_KINDS: ReadonlySet<TimelineKind> = new Set(["change", "probe", "requests", "denials"]);
+const ALL_KINDS: ReadonlySet<TimelineKind> = new Set(TIMELINE_KINDS);
 const DEFAULT_LIMIT = 200;
 
 

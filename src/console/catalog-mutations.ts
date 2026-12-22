@@ -12,9 +12,7 @@ import { connectionTestPlan } from "../verification/catalog";
 import { probeConnections, verification } from "../verification/service";
 import { consoleUnknownOutcome } from "./dashboard";
 import type { DashboardMutationFlash } from "./dashboard-data";
-import { consoleReturnTarget } from "./return-target";
 import { consoleError } from "./ui/messages";
-import { adminHref } from "./ui/href";
 
 /**
  * The catalog page's native forms: a connection test, an egress test and an egress switch. Each
@@ -28,21 +26,15 @@ export const CATALOG_ACTION = /^\/admin\/ui\/catalog\/(connection-test|egress-te
 const refused = () => new HttpError(403, "Verification unavailable", "authentication_error", "verification_forbidden");
 const text = (body: JsonObject, field: string) => typeof body[field] === "string" ? body[field] as string : "";
 
-/** Only a catalog location the console wrote; anything else returns to the default catalog. */
-function catalogReturn(value: string): string {
-  const target = value ? consoleReturnTarget(value) : null;
-  return target && new URL(target, "https://console.invalid").searchParams.get("view") === "catalog" ? target : adminHref("catalog");
-}
-
 function upstreamOf(body: JsonObject): UpstreamId {
   const id = text(body, "upstream");
   if (!Object.hasOwn(UPSTREAMS, id)) throw refused();
   return id as UpstreamId;
 }
 
-export async function catalogMutation(request: Request, env: Env, deps: AppDependencies, admin: Actor, action: CatalogAction, body: JsonObject):
+/** `return_url` is the catalog page the form was submitted from. */
+export async function catalogMutation(request: Request, env: Env, deps: AppDependencies, admin: Actor, action: CatalogAction, body: JsonObject, return_url: string):
   Promise<{ flash: DashboardMutationFlash; status: number } | Response> {
-  const return_url = catalogReturn(text(body, "return"));
   if (!admin.userId) throw refused();
   const principal: ConsolePrincipal = { id: admin.userId, email: admin.email ?? "", role: "admin", status: "active", sessionEpoch: admin.sessionEpoch ?? 0 };
   try {

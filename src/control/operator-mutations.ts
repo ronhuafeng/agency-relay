@@ -4,40 +4,21 @@
  * HTTP authentication, confirmation, parsing and response projection stay with the routes.
  */
 import type { Actor } from "../auth/actor";
-import { keyLifecycle } from "../auth/key-state";
-import {
-  assertIssuanceAdmissible,
-  commitIssuedKey,
-  commitReplacement,
-  normalizeKeyName,
-  resolveKeyExpiry,
-  revokeKey,
-  type IssuedApiKey
-} from "../auth/api-keys";
-import { defaultCredentialProbe, selectIssuanceDefaults } from "../auth/credential-defaults";
 import { tokenAuthority } from "../auth/token-authority-stub";
-import { assertIssuableSurfaceGrants } from "../auth/authenticate";
-import {
-  codexTokenFromParsedSession,
-  parseCodexSessionArtifact
-} from "../codex/session-import";
+import { normalizeCodexImport } from "../codex/session-import";
 import { completeCodexOAuth } from "../codex/oauth";
 import { nowIso } from "../crypto";
 import { readTokenResult } from "../auth/token-result";
 import { completeGrokOAuth } from "../grok/oauth";
-import { CODEX_OAUTH, GROK_OAUTH, beginOAuth } from "../auth/oauth";
-import {
-  replaceApiKeySurfaceCredential,
-  type SurfaceCredentialSelection
-} from "../auth/bindings";
-import { getApiKeyById, getUser } from "../auth/access-store";
+import { CODEX_OAUTH, GROK_OAUTH, beginOAuth, type OAuthCallbackInput } from "../auth/oauth";
 import { createCredential as insertCredential, getCredential, requireCredential, type CredentialRow } from "../auth/credentials";
 import { type CapabilitySource } from "../auth/credential-policy";
 import { changeStatement, type ChangeEntry } from "../auth/changes";
-import { HttpError, keyNotActive, keyNotFound, userNotFound } from "../errors";
-import { normalizeGrokImport, parseGrokSessionArtifact } from "../grok/session-import";
+import { HttpError } from "../errors";
+import { normalizeGrokImport } from "../grok/session-import";
+import type { CredentialImportInput } from "../session-import";
 import type { AppDependencies } from "../types";
-import type { CredentialTokenInput, GrokTokenMaterial } from "../auth/token-records";
+import type { CredentialTokenInput } from "../auth/token-records";
 import { surfaceGrant, type SurfaceId } from "../plans/execution-plans";
 import {
   clearPersonalCreditPolicy,
@@ -56,108 +37,9 @@ export interface OperatorMutationContext {
   now: Date;
 }
 
-const DEFAULT_IMPORTED_TOKEN_TTL_MS = 60 * 60 * 1000;
-
 /** An unconditional audit row, written after the operation it records. */
 async function audit(ctx: OperatorMutationContext, entry: ChangeEntry): Promise<void> {
   await changeStatement(ctx.env, ctx.actor, entry, nowIso(ctx.now)).run();
-}
-
-export async function issueApiKey(
-  ctx: OperatorMutationContext,
-  input: {
-    user_id: string;
-    name: string;
-    grants: string[];
-    expires_at?: string | null;
-    credential_bindings?: SurfaceCredentialSelection[];
-  }
-): Promise<IssuedApiKey> {
-  const grants = assertIssuableSurfaceGrants(input.grants);
-  const name = normalizeKeyName(input.name);
-  const expiresAt = resolveKeyExpiry(input.expires_at, ctx.now);
-  await assertIssuanceAdmissible(ctx.env, input.user_id, grants, ctx.now);
-  const selections = input.credential_bindings === undefined
-    ? await selectIssuanceDefaults(ctx.env, grants, defaultCredentialProbe(ctx.env), input.user_id)
-    : input.credential_bindings;
-  return commitIssuedKey(ctx.env, ctx.actor, {
-    user_id: input.user_id,
-    name,
-    grants,
-    expires_at: expiresAt,
-    selections,
-    action: "key.create"
-  }, ctx.now);
-}
-
-/**
- * Create a replacement without touching the existing key.
- * An expired source stays expired; a live source needs separate revocation.
- */
-export async function issueReplacementApiKey(
-  ctx: OperatorMutationContext,
-  keyId: string,
-  expiresAt?: string | null,
-): Promise<{
-  replacement: IssuedApiKey;
-  previous: {
-    id: string;
-    key_prefix: string;
-    last_used_at: string | null;
-    status: string;
-  };
-  old_key_remains_active: boolean;
-}> {
-  const existing = await getApiKeyById(ctx.env, keyId);
-  if (!existing) {
-    throw keyNotFound();
-  }
-  if (existing.status !== "active") {
-    throw keyNotActive();
-  }
-  const user = await getUser(ctx.env, existing.user_id);
-  if (!user) {
-    throw userNotFound();
-  }
-  const replacement = await commitReplacement(ctx.env, ctx.actor, existing, expiresAt, ctx.now);
-  return {
-    replacement,
-    previous: {
-      id: existing.id,
-      key_prefix: existing.key_prefix,
-      last_used_at: existing.last_used_at,
-      status: existing.status
-    },
-    old_key_remains_active: keyLifecycle(existing, user.status, ctx.now.getTime()).state === "active"
-  };
-}
-
-export async function setApiKeyCredentialBinding(
-  ctx: OperatorMutationContext,
-  input: SurfaceCredentialSelection & { api_key_id: string }
-) {
-  const key = await getApiKeyById(ctx.env, input.api_key_id);
-  if (!key) {
-    throw keyNotFound();
-  }
-  if (key.status !== "active") {
-    throw new HttpError(409, "Only an active key can be rebound", "invalid_request_error", "key_not_active");
-  }
-  if (!key.grants.includes(input.surface_grant)) {
-    throw new HttpError(400, "API key does not grant this Surface", "invalid_request_error", "surface_not_granted");
-  }
-  return replaceApiKeySurfaceCredential(ctx.env, input, ctx.actor, ctx.now);
-}
-
-export async function revokeApiKey(
-  ctx: OperatorMutationContext,
-  keyId: string
-): Promise<{ id: string; revoked: true; already_revoked: boolean; key_prefix: string }> {
-  const existing = await getApiKeyById(ctx.env, keyId);
-  if (!existing) {
-    throw keyNotFound();
-  }
-  return revokeKey(ctx.env, ctx.actor, existing, ctx.now);
 }
 
 export async function setSurfaceCreditPolicy(
@@ -250,11 +132,23 @@ export async function beginCredentialOAuth(
   };
 }
 
-interface OAuthCompletionInput {
-  session_id?: string | null;
-  state?: string | null;
-  code?: string | null;
-  callback_url?: string | null;
+/** Stores a credential's token and records how it arrived; the stored record is read back for the response. */
+async function storeToken(
+  ctx: OperatorMutationContext,
+  source: CapabilitySource,
+  credentialId: string,
+  token: CredentialTokenInput,
+  action: string,
+  meta: Record<string, string | number | boolean | null>
+): Promise<CredentialRow> {
+  readTokenResult(await tokenAuthority(ctx.env, credentialId).save(source, token));
+  const credential = await requireCredential(ctx.env, source, credentialId);
+  await audit(ctx, {
+    action: `credential.${source}_${action}`,
+    subjects: [["credential", credentialId]],
+    meta: { refresh_available: Boolean(token.refresh_token), ...meta }
+  });
+  return credential;
 }
 
 /** Exchanges the authorization code and stores the credential's first token. */
@@ -262,50 +156,17 @@ export async function completeCredentialOAuth(
   ctx: OperatorMutationContext,
   source: CapabilitySource,
   credentialId: string,
-  input: OAuthCompletionInput
+  input: OAuthCallbackInput
 ): Promise<{ credential: CredentialRow; refresh_available: boolean }> {
   await requireCredential(ctx.env, source, credentialId);
-  if (source === "grok") {
-    const material = await completeGrokOAuth(ctx.env, ctx.deps, input, credentialId, ctx.now);
-    await storeGrokMaterial(ctx, credentialId, material, "credential.grok_oauth_complete", "oauth", []);
-    return { credential: await requireCredential(ctx.env, source, credentialId), refresh_available: Boolean(material.refresh_token) };
-  }
-  const token = await completeCodexOAuth(ctx.env, ctx.deps, input, credentialId, ctx.now);
-  readTokenResult(await tokenAuthority(ctx.env, credentialId).save("chatgpt", token));
-  const credential = await requireCredential(ctx.env, source, credentialId);
-  await audit(ctx, {
-    action: "credential.chatgpt_oauth_complete",
-    subjects: [["credential", credentialId]],
-    meta: {
-      refresh_available: Boolean(token.refresh_token),
-      expires_at: credential.expires_at,
-      upstream_email_set: Boolean(credential.upstream_email)
-    }
+  const token: CredentialTokenInput = source === "chatgpt"
+    ? await completeCodexOAuth(ctx.env, ctx.deps, input, credentialId, ctx.now)
+    : await completeGrokOAuth(ctx.env, ctx.deps, input, credentialId, ctx.now);
+  const credential = await storeToken(ctx, source, credentialId, token, "oauth_complete", {
+    expires_at: token.expires_at ?? null,
+    upstream_email_set: Boolean(token.upstream_email)
   });
   return { credential, refresh_available: Boolean(token.refresh_token) };
-}
-
-interface CredentialImportInput {
-  session?: string | null;
-  access_token?: string | null;
-  refresh_token?: string | null;
-  id_token?: string | null;
-  oidc_issuer?: string | null;
-  oidc_client_id?: string | null;
-  expires_at?: string | null;
-  upstream_account_id?: string | null;
-  email?: string | null;
-}
-
-interface CredentialImportResult {
-  credential: CredentialRow;
-  diagnostics: {
-    expires_at_defaulted: boolean;
-    refresh_available: boolean;
-    secrets_echoed: false;
-    import_source: string;
-    warnings: string[];
-  };
 }
 
 /** Stores operator-supplied token material for a credential: a recovery interface. */
@@ -314,138 +175,26 @@ export async function importCredential(
   source: CapabilitySource,
   credentialId: string,
   input: CredentialImportInput
-): Promise<CredentialImportResult> {
-  return source === "chatgpt" ? importChatGptCredential(ctx, credentialId, input) : importGrokCredential(ctx, credentialId, input);
-}
-
-async function importChatGptCredential(
-  ctx: OperatorMutationContext,
-  credentialId: string,
-  input: CredentialImportInput
-): Promise<CredentialImportResult> {
-  await requireCredential(ctx.env, "chatgpt", credentialId);
-  const sessionBlob = input.session?.trim() || "";
-  const expiresAtDefaulted = !sessionBlob && !input.expires_at;
-  let token: CredentialTokenInput;
-  let importSource = "manual_fields";
-  let warnings: string[] = [];
-
-  if (sessionBlob) {
-    const parsed = parseCodexSessionArtifact(sessionBlob, ctx.now);
-    token = codexTokenFromParsedSession(parsed, ctx.now);
-    importSource = parsed.import_source;
-    warnings = parsed.warnings;
-    if (input.email?.trim()) {
-      token.upstream_email = input.email.trim();
-    }
-    if (input.upstream_account_id?.trim()) {
-      token.upstream_account_id = input.upstream_account_id.trim();
-    }
-  } else {
-    const accessToken = requireNonEmpty(input.access_token, "access_token");
-    token = {
-      access_token: accessToken,
-      refresh_token: optionalNonEmpty(input.refresh_token),
-      id_token: optionalNonEmpty(input.id_token),
-      expires_at: optionalNonEmpty(input.expires_at)
-        ?? new Date(ctx.now.getTime() + DEFAULT_IMPORTED_TOKEN_TTL_MS).toISOString(),
-      upstream_account_id: optionalNonEmpty(input.upstream_account_id),
-      upstream_email: optionalNonEmpty(input.email),
-      status: "active",
-      last_refresh_at: nowIso(ctx.now)
-    };
-  }
-
-  readTokenResult(await tokenAuthority(ctx.env, credentialId).save("chatgpt", token));
-  const credential = await requireCredential(ctx.env, "chatgpt", credentialId);
-  await audit(ctx, {
-    action: "credential.chatgpt_import",
-    subjects: [["credential", credentialId]],
-    meta: {
-      import_source: importSource,
-      refresh_available: Boolean(token.refresh_token),
-      warning_count: warnings.length
-    }
+): Promise<{
+  credential: CredentialRow;
+  diagnostics: { expires_at_defaulted: boolean; refresh_available: boolean; secrets_echoed: false; import_source: string; warnings: string[] };
+}> {
+  await requireCredential(ctx.env, source, credentialId);
+  const imported = source === "chatgpt" ? normalizeCodexImport(input, ctx.now) : normalizeGrokImport(input, ctx.now);
+  const credential = await storeToken(ctx, source, credentialId, imported.token, "import", {
+    import_source: imported.import_source,
+    warning_count: imported.warnings.length
   });
   return {
     credential,
     diagnostics: {
-      expires_at_defaulted: expiresAtDefaulted,
-      refresh_available: Boolean(token.refresh_token),
+      expires_at_defaulted: imported.expires_at_defaulted,
+      refresh_available: Boolean(imported.token.refresh_token),
       secrets_echoed: false,
-      import_source: importSource,
-      warnings
+      import_source: imported.import_source,
+      warnings: imported.warnings
     }
   };
-}
-
-async function importGrokCredential(
-  ctx: OperatorMutationContext,
-  credentialId: string,
-  input: CredentialImportInput
-): Promise<CredentialImportResult> {
-  await requireCredential(ctx.env, "grok", credentialId);
-  const sessionBlob = input.session?.trim() || "";
-  let material;
-  let importSource = "manual_fields";
-  let warnings: string[] = [];
-  if (sessionBlob) {
-    const parsed = parseGrokSessionArtifact(sessionBlob, ctx.now);
-    material = parsed;
-    importSource = parsed.import_source;
-    warnings = parsed.warnings;
-  } else {
-    material = normalizeGrokImport({
-      access_token: input.access_token,
-      refresh_token: input.refresh_token,
-      id_token: input.id_token,
-      oidc_issuer: input.oidc_issuer,
-      oidc_client_id: input.oidc_client_id,
-      expires_at: input.expires_at,
-      upstream_account_id: input.upstream_account_id,
-      email: input.email
-    });
-  }
-  await storeGrokMaterial(ctx, credentialId, material, "credential.grok_import", importSource, warnings);
-  return {
-    credential: await requireCredential(ctx.env, "grok", credentialId),
-    diagnostics: {
-      expires_at_defaulted: false,
-      refresh_available: Boolean(material.refresh_token),
-      secrets_echoed: false,
-      import_source: importSource,
-      warnings
-    }
-  };
-}
-
-async function storeGrokMaterial(
-  ctx: OperatorMutationContext,
-  credentialId: string,
-  material: GrokTokenMaterial,
-  action: string,
-  importSource: string,
-  warnings: string[]
-): Promise<void> {
-  readTokenResult(await tokenAuthority(ctx.env, credentialId).save("grok", {
-    access_token: material.access_token,
-    ...(material.refresh_token ? { refresh_token: material.refresh_token } : {}),
-    ...(material.id_token ? { id_token: material.id_token } : {}),
-    ...(material.oidc_client_id ? { oidc_client_id: material.oidc_client_id } : {}),
-    ...(material.expires_at ? { expires_at: material.expires_at } : {}),
-    ...(material.upstream_account_id ? { upstream_account_id: material.upstream_account_id } : {}),
-    status: "active",
-    last_refresh_at: ctx.now.toISOString()
-  }));
-  await audit(ctx, {
-    action,
-    subjects: [["credential", credentialId]],
-    meta: {
-      refresh_available: Boolean(material.refresh_token),
-      import_source: importSource,
-      warning_count: warnings.length
-    }
-  });
 }
 
 export async function refreshCredential(
@@ -473,17 +222,4 @@ export async function refreshCredential(
       expires_at_changed: before.expires_at !== credential.expires_at
     }
   };
-}
-
-function requireNonEmpty(value: string | null | undefined, field: string): string {
-  const normalized = optionalNonEmpty(value);
-  if (!normalized) {
-    throw new HttpError(400, `${field} is required`, "invalid_request_error", `missing_${field}`);
-  }
-  return normalized;
-}
-
-function optionalNonEmpty(value: string | null | undefined): string | undefined {
-  const normalized = value?.trim();
-  return normalized || undefined;
 }

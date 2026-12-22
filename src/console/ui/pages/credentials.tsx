@@ -19,7 +19,7 @@ import { Label } from "../components/label";
 import { NativeSelect, NativeSelectOption } from "../components/native-select";
 import { Switch } from "../components/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
-import { ConfirmationFallback, Field, ReturnFields, confirmationAttributes, type Confirmation } from "../fields";
+import { ConfirmationFallback, Field, ReturnField, confirmationAttributes, type Confirmation } from "../fields";
 import { Icon } from "../icon";
 import { InventoryPages } from "../inventory";
 import { StateWord, TONE_GLYPH, type Tone } from "../state-word";
@@ -194,12 +194,12 @@ function disconnectBlock(retirement: RetirementPreview | null): DisconnectBlock 
   return null;
 }
 
-function MaintenanceAction({ action, connection, routes, page, primary }: {
-  readonly action: AuthManagementAction; readonly connection: Connection; readonly routes: CredentialRoutes; readonly page: string; readonly primary: boolean;
+function MaintenanceAction({ action, connection, routes, returnHref, primary }: {
+  readonly action: AuthManagementAction; readonly connection: Connection; readonly routes: CredentialRoutes; readonly returnHref: string; readonly primary: boolean;
 }) {
   const variant = primary ? "default" : "outline";
   const label = actionButtonLabel(action);
-  const fields = <ReturnFields page={page} />;
+  const fields = <ReturnField href={returnHref} />;
   const provider = capabilitySourceLabel(connection.capability_source);
   switch (action) {
     case "connect":
@@ -215,7 +215,7 @@ function MaintenanceAction({ action, connection, routes, page, primary }: {
   }
 }
 
-function AuthorizingStrip({ connection, routes, cancelUrl, page }: { readonly connection: Connection; readonly routes: CredentialRoutes; readonly cancelUrl: string; readonly page: string }) {
+function AuthorizingStrip({ connection, routes, cancelUrl, returnHref }: { readonly connection: Connection; readonly routes: CredentialRoutes; readonly cancelUrl: string; readonly returnHref: string }) {
   const projection = connection.projection;
   if (!projection.authorizeUrl || !projection.sessionId) return null;
   const placeholder = connection.capability_source === "chatgpt" ? "http://localhost:1455/auth/callback?code=…&state=…" : "http://127.0.0.1:56121/callback?code=…&state=…";
@@ -226,7 +226,7 @@ function AuthorizingStrip({ connection, routes, cancelUrl, page }: { readonly co
       <Button asChild variant="outline"><a href={cancelUrl} data-dashboard-link="" data-task-link="" data-action="oauth-cancel">{actionButtonLabel("cancel")}</a></Button>
     </div>
     <form className="board-form connection-complete" method="post" action={routes.complete} data-action={routes.completeAction}>
-      <ReturnFields page={page} />
+      <ReturnField href={returnHref} />
       <input type="hidden" name="confirm" value="1" />
       <input type="hidden" name="session_id" value={projection.sessionId} />
       <Field control={{ label: "回调地址", name: "callback_url", type: "url", required: true, autoComplete: "off", autoFocus: true, placeholder }} />
@@ -236,7 +236,7 @@ function AuthorizingStrip({ connection, routes, cancelUrl, page }: { readonly co
 }
 
 /** Whether a ChatGPT connection accepts new requests: one switch with its impact. */
-function Admission({ connection, retirement, page, canonicalUrl }: { readonly connection: Connection; readonly retirement: RetirementPreview | null; readonly page: string; readonly canonicalUrl: string }) {
+function Admission({ connection, retirement, returnHref, canonicalUrl }: { readonly connection: Connection; readonly retirement: RetirementPreview | null; readonly returnHref: string; readonly canonicalUrl: string }) {
   if (connection.capability_source !== "chatgpt" || connection.projection.admissionState === null) return null;
   const paused = connection.projection.admissionState === "paused";
   const blocked = !retirement ? "暂时无法读取影响，请先查看当前状态。"
@@ -253,7 +253,7 @@ function Admission({ connection, retirement, page, canonicalUrl }: { readonly co
   };
   const controlId = `credential-admission-${encodeURIComponent(connection.id)}`;
   return <form className="connection-row" method="post" action={`/admin/ui/credentials/${encodeURIComponent(connection.id)}/${paused ? "resume" : "pause"}`} data-action={`chatgpt-${paused ? "resume" : "pause"}`} data-credential-admission-form="" data-admission-state={connection.projection.admissionState} {...(retirement ? { "data-impact-keys": count ?? 0, "data-impact-bindings": retirement.live_keys.length, "data-impact-defaults": retirement.default_surfaces.length } : {})} {...confirmationAttributes(confirmation)}>
-    <ReturnFields page={page} />
+    <ReturnField href={returnHref} />
     <input type="hidden" name="confirm" value="1" />
     <span className="connection-row-label"><Label htmlFor={controlId}>接收新请求</Label><InfoPopover id="credential-admission-help" label="暂停接收请求的影响" iconOnly><p data-admission-impact="">{impact}</p><p>{effect}</p></InfoPopover></span>
     <span className="connection-row-value">
@@ -297,7 +297,7 @@ function ConnectionHead({ model, connection, facts, now }: { readonly model: Cre
   const projection = connection.projection;
   const authorizing = projection.state === "authorizing";
   const routes = credentialRoutes(connection);
-  const page = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams.get("page") ?? "1";
+  const returnHref = model.canonicalUrl;
   const cancelUrl = credentialDashboardUrl(model.canonicalUrl, connection.key);
   const lead = facts?.summary.conditions[0];
   const copy = lead ? attentionCopy(lead, now) : null;
@@ -323,12 +323,12 @@ function ConnectionHead({ model, connection, facts, now }: { readonly model: Cre
         <a className="text-link" data-credential-read-current="" data-dashboard-link="" data-task-link="" href={cancelUrl} hidden>查看当前连接</a>
       </div>
       {authorizing ? null : <div className="connection-actions" id={SECTION.connectionManagement} role="group" aria-label="维护连接" data-mgmt-actions={all.join(" ")}>
-        {actions.map(action => <MaintenanceAction key={action} action={action} connection={connection} routes={routes} page={page} primary={projection.primaryActions.includes(action)} />)}
+        {actions.map(action => <MaintenanceAction key={action} action={action} connection={connection} routes={routes} returnHref={returnHref} primary={projection.primaryActions.includes(action)} />)}
         {testable ? <Button type="button" variant="outline" hidden data-connection-test="" data-connection={connection.id} data-capability-source={connection.capability_source}><Icon name="probe" />测试连接</Button> : null}
       </div>}
     </div>
-    {authorizing ? <AuthorizingStrip connection={connection} routes={routes} cancelUrl={cancelUrl} page={page} /> : <>
-      <Admission connection={connection} retirement={model.retirement} page={page} canonicalUrl={cancelUrl} />
+    {authorizing ? <AuthorizingStrip connection={connection} routes={routes} cancelUrl={cancelUrl} returnHref={returnHref} /> : <>
+      <Admission connection={connection} retirement={model.retirement} returnHref={returnHref} canonicalUrl={cancelUrl} />
       {connection.capability_source === "chatgpt" && model.dailyUsage !== undefined ? <DailyUsageRow usage={model.dailyUsage} /> : null}
       {facts ? <ConnectionTest connection={connection} facts={facts} now={now} /> : null}
     </>}
@@ -336,7 +336,7 @@ function ConnectionHead({ model, connection, facts, now }: { readonly model: Cre
   </section>;
 }
 
-function Migration({ connection, retirement, page }: { readonly connection: Connection; readonly retirement: RetirementPreview; readonly page: string }) {
+function Migration({ connection, retirement, returnHref }: { readonly connection: Connection; readonly retirement: RetirementPreview; readonly returnHref: string }) {
   const keys = [...retirement.live_keys.reduce((map, binding) => {
     const key = map.get(binding.id);
     if (key) key.grants.push(binding.surface_grant);
@@ -348,7 +348,7 @@ function Migration({ connection, retirement, page }: { readonly connection: Conn
   return <details className="connection-migration">
     <summary data-credential-migration-heading="">迁移绑定与默认连接</summary>
     <form method="post" action={`/admin/ui/credentials/${encodeURIComponent(connection.id)}/migrate`} data-action="credential-migrate" data-approval-heading="本次迁移" {...confirmationAttributes(warning)} data-confirm-credential="">
-      <ReturnFields page={page} /><input type="hidden" name="confirm" value="1" />
+      <ReturnField href={returnHref} /><input type="hidden" name="confirm" value="1" />
       <Label htmlFor="retirement-replacement">替代连接</Label>
       <NativeSelect id="retirement-replacement" name="replacement_credential_id" defaultValue="" required>
         <NativeSelectOption value="" disabled>请选择兼容连接</NativeSelectOption>
@@ -371,7 +371,7 @@ function Migration({ connection, retirement, page }: { readonly connection: Conn
 
 function Impact({ model, connection, facts }: { readonly model: CredentialsPageModel; readonly connection: Connection; readonly facts: ConnectionDetailFacts }) {
   const retirement = model.retirement;
-  const page = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams.get("page") ?? "1";
+  const returnHref = model.canonicalUrl;
   const authorizing = connection.projection.state === "authorizing";
   const defaults = retirement?.default_surfaces ?? [];
   const accounts = facts.accounts;
@@ -393,10 +393,10 @@ function Impact({ model, connection, facts }: { readonly model: CredentialsPageM
     {!authorizing && retirement && (migrating || retirement.status === "revoked" || retirement.status === "retiring") ? <div className="sheet-pad connection-exit">
       {migrating ? <p data-retirement-block="true" data-live-keys={new Set(retirement.live_keys.map(key => key.id)).size} data-default-connections={defaults.length}>断开前需迁移或撤销这些绑定，并更改它作为默认连接的服务。</p> : null}
       {retirement.status === "retiring" ? <p role="status">已停止接受新绑定。保留的旧绑定可继续使用原连接，直到迁移、撤销或断开。</p> : null}
-      {migrating ? <Migration connection={connection} retirement={retirement} page={page} /> : null}
+      {migrating ? <Migration connection={connection} retirement={retirement} returnHref={returnHref} /> : null}
       {retirement.status === "revoked" && retirement.token_cleanup === "cleared" ? <p role="status" data-token-cleanup="cleared">连接已断开，旧凭据已清理。</p> : null}
       {retirement.status === "revoked" && retirement.token_cleanup !== "cleared" ? <form className="board-form" method="post" action={`/admin/ui/credentials/${encodeURIComponent(connection.id)}/cleanup`} data-action="credential-cleanup" {...confirmationAttributes(cleanupWarning)}>
-        <ReturnFields page={page} /><input type="hidden" name="confirm" value="1" />
+        <ReturnField href={returnHref} /><input type="hidden" name="confirm" value="1" />
         <p>{retirement.token_cleanup === "failed" ? "连接已断开，旧凭据清理待处理。重试仅清理旧凭据。" : "连接已断开。当时未记录清理结果，可重新确认旧凭据清理。"}</p>
         <ConfirmationFallback message={cleanupWarning.primary} details={cleanupWarning.details} />
         <div><Button type="submit" variant="outline">重试清理</Button></div>
@@ -411,7 +411,7 @@ function Facts({ model, connection, facts, now }: { readonly model: CredentialsP
   const disconnectable = !authorizing && [...projection.primaryActions, ...projection.secondaryActions].includes("logout");
   const block = disconnectBlock(model.retirement);
   const routes = credentialRoutes(connection);
-  const page = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams.get("page") ?? "1";
+  const returnHref = model.canonicalUrl;
   const confirm = `断开 ${capabilitySourceLabel(connection.capability_source)} · ${connection.label}？已绑定的客户端在重新连接之前会失败。`;
   const rows: Array<[string, ReactNode]> = [
     ["类型", kindLabel(connection.capability_source)],
@@ -427,7 +427,7 @@ function Facts({ model, connection, facts, now }: { readonly model: CredentialsP
     <div className="sheet-pad"><dl className="fact-list">{rows.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl></div>
     {disconnectable ? <div className="sheet-foot">
       <form className="inline-form" method="post" action={routes.logout} data-action={routes.logoutAction} data-confirmation={confirm}>
-        <ReturnFields page={page} />
+        <ReturnField href={returnHref} />
         {block ? null : <ConfirmationFallback message={confirm} />}
         <input type="hidden" name="confirm" value="1" />
         <Button type="submit" variant="outline" className="connection-disconnect" disabled={block !== null} title={block?.message} data-disconnect-block={block?.reason}>{actionButtonLabel("logout")}</Button>
@@ -471,7 +471,7 @@ function Crumb({ label }: { readonly label: string }) {
 
 function ConnectionPage({ model, connection, now }: { readonly model: CredentialsPageModel; readonly connection: Connection; readonly now: Date }) {
   const facts = model.connection;
-  const page = new URL(model.canonicalUrl, "https://dashboard.invalid").searchParams.get("page") ?? "1";
+  const returnHref = model.canonicalUrl;
   const projection = connection.projection;
   const authorizing = projection.state === "authorizing";
   return <div className="connection-page" id={SECTION.credentialDetail} tabIndex={-1}
@@ -483,7 +483,7 @@ function ConnectionPage({ model, connection, now }: { readonly model: Credential
       {facts ? <div className="page-stack span-4 connection-side"><Impact model={model} connection={connection} facts={facts} /><Facts model={model} connection={connection} facts={facts} now={now} /></div> : null}
       <div className="page-stack span-8 connection-main">
         {facts ? <Timeline connection={connection} facts={facts} /> : null}
-        {!authorizing && connection.capability_source === "chatgpt" && model.dailyUsage !== undefined ? <CredentialDailyUsage credentialId={connection.id} {...model.dailyUsage} page={page} /> : null}
+        {!authorizing && connection.capability_source === "chatgpt" && model.dailyUsage !== undefined ? <CredentialDailyUsage credentialId={connection.id} {...model.dailyUsage} returnHref={returnHref} /> : null}
         {!authorizing && model.snapshot ? <AccountDossier credentialId={connection.id} snapshot={model.snapshot} /> : null}
         <BoundKeys model={model} />
       </div>

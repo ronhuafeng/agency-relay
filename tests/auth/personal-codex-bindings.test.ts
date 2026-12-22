@@ -1,6 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { issueMemberKey, replaceMemberKey } from "../../src/auth/api-keys";
+import { issueApiKey, replaceApiKey } from "../../src/auth/api-keys";
 import type { Actor } from "../../src/auth/actor";
+import type { SurfaceGrant } from "../../src/plans/execution-plans";
 import { listApiKeySurfaceCredentials, replaceApiKeySurfaceCredential } from "../../src/auth/bindings";
 import { commitCredentialAdmission } from "../../src/auth/credential-admission";
 import { commitCredentialDefault, disconnectCredential, migrateCredentialBindings, previewCredentialRetirement, retryCredentialCleanup } from "../../src/auth/credential-defaults";
@@ -25,9 +26,9 @@ function fixture(onBatch?: () => void) {
     seedPersonalConnection(sql,{credential_id:"plan_"+name,owner_user_id:name,subject:"sub_"+name,upstream_account_id:"account_"+name,vault_id:"vault_"+name});
   }
   setAllowance(sql,10);seedCredential(sql,{id:"shared",label:"ChatGPT",at:"t"});
-  const issue = (actor:Actor,owner:string,id:string, surfaces = ["codex"]) =>
-    issueMemberKey(env, actor, owner, { name:"laptop", surfaces, personal_codex_id:id }, NOW);
-  const replace = (actor:Actor,owner:string,keyId:string) => replaceMemberKey(env, actor, owner, keyId, null, NOW);
+  const issue = (actor:Actor,owner:string,id:string, grants:SurfaceGrant[] = ["surface:codex"]) =>
+    issueApiKey(env, actor, owner, { name:"laptop", grants, personal_codex_id:id }, NOW);
+  const replace = (actor:Actor,owner:string,keyId:string) => replaceApiKey(env, actor, owner, keyId, null, NOW);
   let attempts = 0;
   const admit = (user:string, key:string, credential:string, generation:number | undefined, credit_charge:number) =>
     consumeSurfaceCredits(env, {user_id:user, key_id:key, credential_id:credential, surface_grant:CODEX,
@@ -60,7 +61,7 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
       [{...member("a"),delegatedServiceId:"service"},"a","plan_a"],[operator,"a","plan_a"],
       [member("a"),"a","absent"]
     ] as const) await expect(f.issue(actor,owner,plan)).rejects.toMatchObject({code:"personal_codex_unavailable"});
-    await expect(f.issue(member("a"),"a","plan_a",["grok"])).rejects.toMatchObject({status:400});
+    await expect(f.issue(member("a"),"a","plan_a",["surface:grok"])).rejects.toMatchObject({status:400});
     for (const actor of [member("admin"),operator,{...member("a"),delegatedServiceId:"service"}]) {
       await expect(f.replace(actor,"a",own.id)).rejects.toMatchObject({code:"replacement_bindings_unavailable"});
     }

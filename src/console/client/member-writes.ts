@@ -62,7 +62,7 @@ export function memberWrites(): WriteScope {
       document.querySelectorAll("[data-member-nav] a").forEach(link => link.setAttribute("aria-disabled", "true"));
       feedback("正在提交…停止等待不会撤销服务器上的操作。", "pending");
       let acknowledged: string | null = null;
-      const submittedReturn = body.get("key_return");
+      const submittedReturn = body.get("return");
       const parsedReturn = new URL(submittedReturn || memberHref("keys"), location.href);
       let href = validReturn(parsedReturn)
         ? memberHref("keys", parsedReturn.searchParams.get("key") ?? undefined) : memberHref("keys");

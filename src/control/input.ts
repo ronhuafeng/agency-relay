@@ -3,12 +3,10 @@ import { commitAdminProtection, commitUserEmail, commitUserRole, commitUserStatu
 import { type OperatorMutationContext } from "./operator-mutations";
 import { getUser } from "../auth/access-store";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
-import { firstString, headerMediaType, isConfirmValue, isRecord } from "../records";
+import { firstString, isConfirmValue, isRecord } from "../records";
 import { HttpError, adminRouteNotFound, requiredTrimmedString } from "../errors";
 import { type AppDependencies } from "../types";
 import { isCapabilitySource, type CapabilitySource } from "../auth/credential-policy";
-import { listSurfaceCreditStates } from "../auth/credits";
-import { XAI_SHARED_PROVIDER_AUTHORITY } from "../auth/xai-access";
 import { SURFACE_GRANTS, type SurfaceGrant } from "../plans/execution-plans";
 
 export type JsonObject = Record<string, unknown>;
@@ -59,12 +57,6 @@ export function publicService(user: NonNullable<Awaited<ReturnType<typeof getUse
     created_at: user.created_at, updated_at: user.updated_at };
 }
 
-export function publicCreditState(state: Awaited<ReturnType<typeof listSurfaceCreditStates>>[number]) {
-  return state.surface_grant === "surface:xai"
-    ? { ...state, shared_provider_authority: XAI_SHARED_PROVIDER_AUTHORITY }
-    : state;
-}
-
 export async function optionalOAuthStartBody(request: Request): Promise<JsonObject> {
   try {
     return await readJsonObject(request);
@@ -84,23 +76,6 @@ export async function readJsonObject(request: Request): Promise<JsonObject> {
     throw new HttpError(400, "Request body must be a JSON object", "invalid_request_error", "invalid_json_object");
   }
   return parsed as JsonObject;
-}
-
-/** The body of a console form post. The fields an endpoint declares as `lists` are
- * arrays however often they occur; any other field is one value, and repeating it
- * is rejected rather than resolved by position. */
-export async function readFormObject(request: Request, lists: readonly string[]): Promise<JsonObject> {
-  if (headerMediaType(request.headers.get("Content-Type")) !== "application/x-www-form-urlencoded") {
-    throw new HttpError(415, "Submit this form as application/x-www-form-urlencoded.", "invalid_request_error", "form_body_required");
-  }
-  const body: JsonObject = {};
-  for (const [key, value] of new URLSearchParams(await request.text())) {
-    const existing = body[key];
-    if (lists.includes(key)) body[key] = Array.isArray(existing) ? [...existing, value] : [value];
-    else if (existing !== undefined) throw new HttpError(400, "Submit each form field once.", "invalid_request_error", "repeated_form_field");
-    else body[key] = value;
-  }
-  return body;
 }
 
 export function capabilitySourceField(body: JsonObject): CapabilitySource {
@@ -165,6 +140,17 @@ export function stringArrayField(body: JsonObject, field: string): string[] | un
     throw new HttpError(400, `${field} must be an array of strings`, "invalid_request_error", `invalid_${field}`);
   }
   return value.map((item) => item.trim());
+}
+
+/** The operator's `grants`: exact surface grants. Issuance itself requires at least one. */
+export function surfaceGrantsField(body: JsonObject): SurfaceGrant[] {
+  const grants = stringArrayField(body, "grants") ?? [];
+  for (const grant of grants) {
+    if (!(SURFACE_GRANTS as readonly string[]).includes(grant)) {
+      throw new HttpError(400, `Invalid or non-issuable grant: ${grant}`, "invalid_request_error", "invalid_surface_grants");
+    }
+  }
+  return grants as SurfaceGrant[];
 }
 
 export function credentialBindingsField(body: JsonObject): SurfaceCredentialSelection[] {

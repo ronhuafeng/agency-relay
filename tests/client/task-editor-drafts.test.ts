@@ -9,7 +9,7 @@ import { TaskEditorView, type TaskEditorControl } from "../../src/console/ui/tas
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {configurable: true, value: true});
 let root: Root | null = null; let drafts: Drafts | null = null;
 afterEach(async () => {await act(() => root?.unmount()); root = null; drafts?.dispose(); drafts = null; document.body.replaceChildren();});
-const control = (person: string): TaskEditorControl => ({id:`email-${person}`, label:"更改登录邮箱", action:`/admin/ui/users/${person}/email`, submitLabel:"迁移邮箱", fields:[{name:"email",label:"新的组织邮箱",type:"email",value:""}], hidden:{confirm:"1",person_return:`/admin?view=people&person=${person}`}, draftKind:"person", draftScope:person});
+const control = (person: string): TaskEditorControl => ({id:`email-${person}`, label:"更改登录邮箱", action:`/admin/ui/users/${person}/email`, submitLabel:"迁移邮箱", fields:[{name:"email",label:"新的组织邮箱",type:"email",value:""}], hidden:{confirm:"1",return:`/admin?view=people&person=${person}`}, draftKind:"person", draftScope:person});
 const render = (person: string) => {document.body.innerHTML = renderToStaticMarkup(createElement(TaskEditorView, {control:control(person)}));};
 
 it("retains only safe email input for its exact task while keeping island IDs separate", () => {

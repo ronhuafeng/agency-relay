@@ -143,7 +143,7 @@ describe("credential linked access", () => {
     const second = await f.render("&credential=grok%3Atwin&page=2");
     expect(linkedSection(second.html).match(/data-linked-key=/g)).toHaveLength(25);
     expect(linkedSection(second.html)).toContain('data-linked-key="key-064"');
-    expect(second.html).toContain('name="return_page" value="2"');
+    expect(second.html).toContain('name="return" value="/admin?view=credentials&amp;credential=grok%3Atwin&amp;page=2"');
     expect(new JSDOM(second.html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials");
     const beyond = await f.render("&credential=grok%3Atwin&page=3");
     expect(beyond.html).toContain('data-empty="page"');
@@ -217,7 +217,7 @@ describe("exact credential tasks", () => {
     expect(detail(html)).toContain('data-capability-source="chatgpt"');
     expect(f.load.mock.calls).toEqual([["collision"]]);
     expect(document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials");
-    expect(document.querySelector('[data-action="refresh-chatgpt"] input[name="return_page"]')?.getAttribute("value")).toBe("1");
+    expect(document.querySelector('[data-action="refresh-chatgpt"] input[name="return"]')?.getAttribute("value")).toBe("/admin?view=credentials&credential=chatgpt%3Acollision");
     expect(html).not.toContain('name="return_q"');
     expect((await f.render()).html).toContain('href="/admin?view=credentials&amp;task=add-credential"');
     const add = await f.render("&task=add-credential");

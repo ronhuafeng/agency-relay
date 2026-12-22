@@ -1,6 +1,6 @@
 /** Completion-time intervals for the request-records page. One bounded aggregate, no raw rows. */
 import { listExecutionPlans } from "../plans/execution-plans";
-import { parseRequestHistoryQuery, type RequestHistoryQuery } from "./request-history-query";
+import type { RequestHistoryQuery } from "./request-history-query";
 
 const DAY_MS = 86_400_000;
 const MAX_WINDOW_MS = 48 * 60 * 60 * 1000;
@@ -140,8 +140,7 @@ function bucketsFrom(rows: readonly Record<string, unknown>[]): readonly Complet
   });
 }
 
-export async function readCompletionTime(env: Env, url: URL, now: Date): Promise<CompletionTimeModel> {
-  const query = parseRequestHistoryQuery(url);
+export async function readCompletionTime(env: Env, query: RequestHistoryQuery, now: Date): Promise<CompletionTimeModel> {
   const applicability = completionApplicability(query);
   if (applicability === "needs-plan") return { state: "needs-plan" };
   if (applicability !== "ready") return { state: "not-applicable", reason: applicability };

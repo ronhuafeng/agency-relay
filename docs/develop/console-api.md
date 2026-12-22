@@ -23,7 +23,7 @@ This map starts at the browser. It covers calls made by the website, including n
 | `home` | `loadMemberHome`: attention in the member's scope (`readAttention`), service availability and allowance, recent records | Act on what stopped the member's keys, see each service's state and the latest records. |
 | `catalog` | The shared operations catalog (`loadCatalogPage`) in member scope: services the owner's live keys reach, records of the owner only | Find an operation, whether it can be called now and why not, and the owner's latest result. |
 | `timeline` | `loadMemberTimeline`: the owner's changes, denials and requests, and a shared connection only as the service it affected | Read what changed and what was refused, newest first. |
-| `requests` | `readMemberRequests`, scoped to the owner in SQL | Inspect one request and its charged admission. |
+| `requests` | [`readRequestRecords`](../../src/console/request-records.ts) in the owner's scope: the owner's records only, in SQL, without the connection that served them | Inspect one request and its charged admission. |
 | `usage` | `queryUsageSummary`, `queryMediaUsageSummary`, `queryUsageDaily`, `queryUsageCoverage` and an independent `listSurfaceCreditStates` | Inspect a bounded range and its measurement coverage alongside this month's remaining credits. |
 | `keys` | `readMemberAccess`, personal `readActivePersonalConnections` | Inspect the exact key, its bindings, eligibility and replacement, and write a client's files locally; the held key stays in the browser. Never silently substitute another connection. |
 | `credentials` | `readPersonalSubscriptions` | Manage personal ChatGPT credentials and their affected keys. |
@@ -34,13 +34,13 @@ This map starts at the browser. It covers calls made by the website, including n
 | View | Server reads | Available decision |
 | --- | --- | --- |
 | `inbox` (default) | `loadInbox`: `readAttention`, request totals from `request_outcomes_hourly` and `admission_denials`, the latest changes | See what needs action with its impact and one action each, and whether traffic is healthy. |
-| `search` | Parallel person, credential and exact request lookups via `dashboardPeoplePage`, `listCredentials` and `readRequestHistory` for eligible request IDs | Open a matching object or its full inventory. Each category reports unavailable reads separately from empty results. |
+| `search` | Parallel person, credential and exact request lookups via `dashboardPeoplePage`, `listCredentials` and `findRequestRecords` for eligible request IDs | Open a matching object or its full inventory. Each category reports unavailable reads separately from empty results. |
 | `people` | `loadPeople`: the account list with today's requests and refusals, the account page, the key page (with the `configure-client` task) and the organization defaults tab | Identify an account or key before editing identity, ownership, grants, keys, limits or organization defaults. |
 | `credentials` | `loadConnectionList`, `loadConnectionDetail`, issuance defaults or linked keys, retirement, usage and daily settings | Connect, test, inspect impact and timeline, configure defaults, migrate or retire. |
 | `catalog` | `loadCatalogPage`: operation records and service denials in scope, the connection's latest test, upstream sources with egress and their tests | Find what each operation can do through a connection, test a connection, and choose or test an origin's egress. |
 | `runtime` | `readRuntimeAdmin`, `readToolObject` | Manage installation, members and Feishu tools under the current revision. |
 | `timeline` | `loadTimelinePage`: changes, connection tests, denials and request failures merged by day | Read what changed, by whom, and what was refused or failed around it, for one object or the organization. |
-| `requests` | `readRequestHistory`, `readCompletionTime`, `readRequestSummary`, `readRequestFilterChoices` | Inspect filtered requests, their result mix and the eligible duration sample. |
+| `requests` | `readRequestHistory` (over `readRequestRecords`), `readCompletionTime`, `readRequestSummary`, `readRequestFilterChoices` | Inspect filtered requests, their result mix and the eligible duration sample. |
 | `usage` | Organization usage readers with shared credential breakdown | Compare by credential, user or model and export the same measurements. |
 
 **Additional browser calls.** [Console HTTP](../../src/console/http.ts), [control HTTP](../../src/control/http.ts), [browser recovery](../../src/console/client/recovery.ts) and [credential updates](../../src/console/client/credential-status.ts) own these transports.
@@ -66,7 +66,7 @@ In the following tables braces denote variable segments or a choice of suffix. E
 | `/me/ui/runtime-clients/{consent}/revoke` | Revoke the member's exact client authorization. [Runtime locations](../../src/console/runtime-location.ts) own this address and its matcher. |
 | `/runtime/feishu-user/{installation}/{connect,disconnect}`, GET `/runtime/feishu-user/callback`, GET `/runtime/feishu-user/{installation}/failed` | [Personal Feishu connection and recovery](../../src/runtime/connectors/lark-doc/user-routes.ts). |
 
-**Organization forms.** All suffixes below follow `POST /admin/ui/`. See [mutation dispatch](../../src/console/mutations.ts). A surface is `codex`, `grok` or `xai`. A credential's capability source is `chatgpt` or `grok`.
+**Organization forms.** All suffixes below follow `POST /admin/ui/`. See [mutation dispatch](../../src/console/mutations.ts). A form that returns to its own page sends that page as the one hidden field `return`. The result is shown there only when it is a console page of the result's view naming the result's own object ([`consoleResultPage`](../../src/console/return-target.ts)); otherwise it opens on that object's page. A surface is `codex`, `grok` or `xai`. A credential's capability source is `chatgpt` or `grok`.
 
 | Suffix | Decision or consequence |
 | --- | --- |
@@ -78,7 +78,7 @@ In the following tables braces denote variable segments or a choice of suffix. E
 | `credential-defaults/{surface}` | Choose the default credential for new issuance. |
 | `credentials` (with `capability_source`), `credentials/{credential}/{oauth/start,oauth/complete,refresh,logout,migrate,cleanup}` | Create, authorize, maintain or retire the exact credential. |
 | `credentials/{credential}/{pause,resume,daily-usage}` | ChatGPT only: control admission, schedule or change a dated usage allowance. |
-| `runtime-installations/{installation}` | [Tool operations](../../src/runtime/console.ts) use `configure`, `rename`, `path`, `supply`, `access`, `tools` (review then apply), `enable`, `disable`, `recover` or `retire`. |
+| `runtime-installations/{installation}` | [Tool operations](../../src/runtime/control.ts), the same command grammar as the operator API, use `configure`, `rename`, `path`, `supply`, `access`, `tools` (review then apply), `enable`, `disable`, `recover` or `retire`. |
 | `catalog/{connection-test,egress-test,egress}` | Test a shared connection through the administrator's own bound key, test an origin's egress, or set or restore its egress under its current sequence. |
 
 ## Other entry points on the same host

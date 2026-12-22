@@ -67,7 +67,7 @@ export function CreditPolicyForm({control, initialMode = control.mode}: {readonl
           />
         </Label>
       </div>
-      <input type="hidden" name="person_return" value={control.personReturn} />
+      <input type="hidden" name="return" value={control.returnHref} />
       <input type="hidden" name="confirm" value="1" />
       <ConfirmationFallback message={warning.primary} details={warning.details} />
       <Button type="submit">保存</Button>
@@ -147,7 +147,7 @@ export function MemberKeyForm({ model }: { readonly model: MemberKeyFormModel })
   },[]);
   return <form className="board-form member-create-editor" method="post" action={model.action} data-member-key-create="true">
       <h2>创建密钥</h2>
-      <input type="hidden" name="key_return" value={model.returnHref}/>
+      <input type="hidden" name="return" value={model.returnHref}/>
       <input type="hidden" name="submission_id" value={model.submissionId ?? ""}/>
       {model.lead === null ? null : <p className="lede">{model.lead}</p>}
       <Label>

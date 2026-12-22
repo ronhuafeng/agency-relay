@@ -1,6 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { readRequestHistory } from "../../src/console/request-history";
+import { parseAdminLocation } from "../../src/console/admin-location";
 import { parseRequestHistoryQuery } from "../../src/console/request-history-query";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { handleRequest } from "../../src/router";
@@ -28,6 +29,9 @@ function setup() {
   };
   return { ...fixture, db, reads, seed, open, url: (query = "") => new URL(`https://admin.example.test/admin?view=requests${query}`) };
 }
+/** The request filters the organization page grammar reads from one address. */
+const parse = (url: URL) => parseAdminLocation(url, new Date(at)).requests!;
+const read = (env: Env, url: URL) => readRequestHistory(env, parse(url), url.pathname + url.search);
 
 describe("retained request SQL projection", () => {
   it("shows personal Codex usage to administrators without exposing its connection ID", async () => {
@@ -36,7 +40,7 @@ describe("retained request SQL projection", () => {
     seedPersonalConnection(f.db, { credential_id: "personal-private", owner_user_id: "other", subject: "subject", upstream_account_id: "account", vault_id: null });
     f.seed("private-attempt", { credential_id: "personal-private", total_tokens: 42 });
     f.seed("shared-attempt");
-    const result = await readRequestHistory(f.env, f.url("&record=private-attempt"));
+    const result = await read(f.env, f.url("&record=private-attempt"));
     expect(result.detail).toMatchObject({ credentialId: null, userId: "other", keyId: "historical-key", tokens: 42 });
     expect(result.rows.find(row => row.id === "shared-attempt")?.credentialId).toBe("saved-account");
   });
@@ -45,14 +49,14 @@ describe("retained request SQL projection", () => {
     const f = setup();
     for (let n = 0; n < 53; n++) f.seed(`audit-${String(n).padStart(3, "0")}`);
     f.seed("different-service", { plan_id: "xai.responses" });
-    const first = await readRequestHistory(f.env, f.url("&audit_plan=codex.responses&audit_user=other@example.com&audit_request=request-duplicate&audit_result=ok&audit_from=2026-06-24&audit_to=2026-06-24"));
+    const first = await read(f.env, f.url("&audit_plan=codex.responses&audit_user=other@example.com&audit_request=request-duplicate&audit_result=ok&audit_from=2026-06-24&audit_to=2026-06-24"));
     expect(first.rows).toHaveLength(25);
     expect(first.rows[0]?.id).toBe("audit-052");
     expect(first.nextUrl).toContain("audit_request=request-duplicate");
-    const second = await readRequestHistory(f.env, new URL(first.nextUrl!, f.url()));
-    const third = await readRequestHistory(f.env, new URL(second.nextUrl!, f.url()));
+    const second = await read(f.env, new URL(first.nextUrl!, f.url()));
+    const third = await read(f.env, new URL(second.nextUrl!, f.url()));
     const selectedUrl = new URL(first.nextUrl!, f.url()); selectedUrl.searchParams.set("record", "audit-052");
-    const selected = await readRequestHistory(f.env, selectedUrl);
+    const selected = await read(f.env, selectedUrl);
     expect(selected.detail?.id).toBe("audit-052");
     expect(selected.rows.map(row => row.id)).toEqual(second.rows.map(row => row.id));
     expect(selected.previousUrl).toBe(second.previousUrl);
@@ -60,7 +64,7 @@ describe("retained request SQL projection", () => {
     expect(third.rows).toHaveLength(3);
     expect(third.nextUrl).toBeNull();
     expect(new Set([...first.rows, ...second.rows, ...third.rows].map(row => row.id)).size).toBe(53);
-    const back = await readRequestHistory(f.env, new URL(second.previousUrl!, f.url()));
+    const back = await read(f.env, new URL(second.previousUrl!, f.url()));
     expect(back.rows.map(row => row.id)).toEqual(first.rows.map(row => row.id));
     expect(back.previousUrl).toBeNull();
     const historyReads = f.reads.filter(sql => /\bFROM request_audit\b/.test(sql));
@@ -94,20 +98,20 @@ describe("retained request SQL projection", () => {
     const id = 'audit_23ad034c-ed24-4bf8-8843-bb105c3a6f25';
     f.seed(id, {request_id:'ordinary-client-correlation'});
     f.seed('different-record', {request_id:id});
-    const lookup = async (type: string) => (await readRequestHistory(f.env, f.url(`&audit_request=${id}${type}`))).rows.map(row => row.id);
-    expect((await readRequestHistory(f.env,f.url('&audit_record_id='+id))).rows.map(row=>row.id)).toEqual([id]);
+    const lookup = async (type: string) => (await read(f.env, f.url(`&audit_request=${id}${type}`))).rows.map(row => row.id);
+    expect((await read(f.env, f.url('&audit_record_id='+id))).rows.map(row=>row.id)).toEqual([id]);
     expect(await lookup('&audit_request_type=correlation')).toEqual(['different-record']);
     expect(new Set(await lookup(''))).toEqual(new Set([id,'different-record']));
   });
 
   it("reads the exact audit record despite duplicate correlations and renamed objects", async () => {
     const f = setup(); f.seed("audit-a", { latency_ms: 42, total_tokens: 0, provider_cost_usd_ticks: 0 }); f.seed("audit-b", { status: "error", upstream_status: null, error_code: "provider_upstream_transport_error" });
-    const detail = await readRequestHistory(f.env, f.url("&record=audit-b&audit_request=request-duplicate"));
-    expect(detail.detail).toMatchObject({ id: "audit-b", status: "error", requestId: "request-duplicate", latencyMs: null, credentialId: "saved-account", currentKeyName: "Renamed workstation" });
+    const detail = await read(f.env, f.url("&record=audit-b&audit_request=request-duplicate"));
+    expect(detail.detail).toMatchObject({ id: "audit-b", status: "error", requestId: "request-duplicate", latencyMs: null, credentialId: "saved-account", keyName: "Renamed workstation" });
     expect(detail.rows.map(row => row.id)).toEqual(["audit-b", "audit-a"]);
     f.db.sqlite.exec("UPDATE api_keys SET name = 'Laptop' WHERE id = 'historical-key'; UPDATE users SET email = 'renamed@example.com' WHERE id = 'other'");
-    const reread = await readRequestHistory(f.env, f.url("&record=audit-a"));
-    expect(reread.detail).toMatchObject({ keyId: "historical-key", currentKeyName: "Laptop", account: "renamed@example.com", tokens: 0, costTicks: 0 });
+    const reread = await read(f.env, f.url("&record=audit-a"));
+    expect(reread.detail).toMatchObject({ keyId: "historical-key", keyName: "Laptop", account: "renamed@example.com", tokens: 0, costTicks: 0 });
     const historyReads = f.reads.filter(sql => /\bFROM request_audit\b/.test(sql));
     expect(historyReads.length).toBeGreaterThanOrEqual(3);
     expect(historyReads.filter(sql => /SELECT \*|credential_defaults|credit_|credentials/.test(sql))).toEqual([]);
@@ -120,19 +124,19 @@ describe("retained request SQL projection", () => {
     seedKey(f.db, { id: "member-key", user_id: "member", at });
     f.seed("audit-member", { user_id: "member", status: "error", key_id: "member-key", created_at: "2026-06-23T12:00:00.000Z" });
     f.seed("audit-other", { upstream_status: 101 });
-    expect((await readRequestHistory(f.env, f.url("&audit_user=same@example.com"))).rows.map(row => row.id)).toEqual(["audit-member"]);
-    expect((await readRequestHistory(f.env, f.url("&audit_user=other"))).rows.map(row => row.id)).toEqual(["audit-other"]);
-    expect((await readRequestHistory(f.env, f.url("&audit_user=member"))).rows.map(row => row.id)).toEqual(["audit-member"]);
-    expect((await readRequestHistory(f.env, f.url("&audit_result=error"))).rows.map(row => row.id)).toEqual(["audit-member"]);
-    expect((await readRequestHistory(f.env, f.url("&audit_from=2026-06-24&audit_result=error"))).rows).toEqual([]);
-    expect((await readRequestHistory(f.env, f.url("&audit_to=2026-06-22"))).rows).toEqual([]);
+    expect((await read(f.env, f.url("&audit_user=same@example.com"))).rows.map(row => row.id)).toEqual(["audit-member"]);
+    expect((await read(f.env, f.url("&audit_user=other"))).rows.map(row => row.id)).toEqual(["audit-other"]);
+    expect((await read(f.env, f.url("&audit_user=member"))).rows.map(row => row.id)).toEqual(["audit-member"]);
+    expect((await read(f.env, f.url("&audit_result=error"))).rows.map(row => row.id)).toEqual(["audit-member"]);
+    expect((await read(f.env, f.url("&audit_from=2026-06-24&audit_result=error"))).rows).toEqual([]);
+    expect((await read(f.env, f.url("&audit_to=2026-06-22"))).rows).toEqual([]);
     const result = await f.open("/admin?view=requests&record=audit-other");
     expect(new JSDOM(await result.text()).window.document.querySelector('[data-request-detail="audit-other"]')).not.toBeNull();
   });
 
   it("omits forbidden fields and an unsafe correlation without inventing missing measurements", async () => {
     const f = setup(); f.seed("audit-old", { upstream_status: null, status: "error", request_id: "https://temporary.invalid/token", latency_ms: null, input_tokens: 9, total_tokens: null });
-    const history = await readRequestHistory(f.env, f.url("&record=audit-old"));
+    const history = await read(f.env, f.url("&record=audit-old"));
     expect(history.detail).toMatchObject({ credentialId: "saved-account", tokens: null, inputTokens: 9, latencyMs: null, requestId: null, errorCode: null, reasonKind: "unrecorded" });
     expect(JSON.stringify(history)).not.toMatch(/secret-|temporary.invalid|must-not-render/);
     expect(f.reads.find(sql => /\bFROM request_audit\b/.test(sql))).not.toMatch(/key_hash|upstream_account_id/);
@@ -140,9 +144,9 @@ describe("retained request SQL projection", () => {
 
   it("validates bounds, duplicate parameters, dates, directions and filter scopes before SQL", () => {
     const f = setup();
-    for (const query of ["&audit_from=2026-02-30", "&audit_from=2026-07-01&audit_to=2026-06-01", "&audit_result=anything", "&audit_result=unknown", "&record=a&record=b", "&audit_cursor=garbage", "&audit_direction=newer", "&audit_request=cfwd_secret", `&audit_user=${"x".repeat(255)}`]) expect(() => parseRequestHistoryQuery(f.url(query))).toThrow();
-    expect(() => parseRequestHistoryQuery(new URL("https://admin.example.test/admin?view=usage&record=a"))).toThrow();
-    expect(parseRequestHistoryQuery(f.url("&audit_from=2024-02-29"))).toMatchObject({ from: "2024-02-29" });
+    for (const query of ["&audit_from=2026-02-30", "&audit_from=2026-07-01&audit_to=2026-06-01", "&audit_result=anything", "&audit_result=unknown", "&record=a&record=b", "&audit_cursor=not%20a%20record", "&audit_direction=newer", "&audit_request=cfwd_secret", `&audit_user=${"x".repeat(255)}`]) expect(() => parse(f.url(query))).toThrow();
+    expect(() => parseAdminLocation(new URL("https://admin.example.test/admin?view=usage&record=a"), new Date(at))).toThrow();
+    expect(parse(f.url("&audit_from=2024-02-29"))).toMatchObject({ from: "2024-02-29" });
   });
 });
 
@@ -272,10 +276,9 @@ describe("request history protected router and HTML", () => {
     expect(unavailable?.querySelector("a[data-dashboard-link]")).not.toBeNull();
   });
 
-  it.each(["2026-02-30T12:00:00.000Z", "2026-06-24T24:00:00.000Z"])("rejects a normalized cursor instant as invalid input: %s", async timestamp => {
+  it.each(["not a record", "x".repeat(300)])("rejects a cursor that is not a record number as invalid input: %s", async cursor => {
     const f = setup(); f.seed("audit-retained");
-    const cursor = btoa(JSON.stringify([timestamp, "audit-retained"])).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-    const path = `/admin?view=requests&audit_cursor=${cursor}&audit_direction=older`;
+    const path = `/admin?view=requests&audit_cursor=${encodeURIComponent(cursor)}&audit_direction=older`;
     expect(() => parseRequestHistoryQuery(new URL(path, "https://admin.example.test"))).toThrow("invalid request history cursor");
     const response = await f.open(path);
     expect(response.status).toBe(400);

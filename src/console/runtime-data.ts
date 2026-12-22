@@ -1,43 +1,53 @@
-import type {RuntimeSection} from "../console/runtime-location";
+import type {RuntimeSection} from "./runtime-location";
 import {HttpError} from "../errors";
-import {copyBytes} from "../proxy/byte-stream";
 import {headerMediaType} from "../records";
 import {isOrganizationLoginUser} from "../auth/principal";
 import {organizationDomainBinding,organizationHumanSql,type Actor} from "../auth/actor";
-import {runtimeInstallations} from "./profiles";
-import {changeRuntimeInstallation,configureRuntimeInstallation,readRuntimeInstallation,runtimeAccessState,setRuntimeAccess} from "./installations";
-import {readRuntimeMember,runtimeBrowserSessionHash} from "./member";
-import {readLarkOpenApiDomains} from "./connectors/lark-doc/openapi";
-import {isLarkToolSelection} from "./connectors/lark-doc/profile";
+import {readBoundedText} from "../runtime/bounded-body";
+import {runtimeChange,type RuntimeChange} from "../runtime/control";
+import {runtimeInstallations} from "../runtime/profiles";
+import {readRuntimeInstallation,runtimeAccessState} from "../runtime/installations";
+import {readRuntimeMember,runtimeBrowserSessionHash} from "../runtime/member";
+import {readLarkOpenApiDomains} from "../runtime/connectors/lark-doc/openapi";
+import {isLarkToolSelection} from "../runtime/connectors/lark-doc/profile";
 
 const invalid=()=>new HttpError(400,"Reopen the Runtime form and check its fields.","invalid_request_error","runtime_invalid_operation");
 
-/** Native HTML forms have the same bounded input and exact field grammar as the
- * Runtime API. Neither form contents nor storage exceptions are logged. */
+/** A native Runtime form: one bounded read, each field once. Neither form contents nor storage exceptions are logged. */
 export async function readRuntimeForm(request:Request,maxBytes=16_384):Promise<Record<string,string>> {
   if(headerMediaType(request.headers.get("Content-Type"))!=="application/x-www-form-urlencoded")throw invalid();
-  const reader=request.body?.getReader();if(!reader)throw invalid();
-  const chunks:Uint8Array[]=[];let size=0;
-  let timer:ReturnType<typeof setTimeout>|undefined;
-  const timeout=new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(invalid()),5000);});
-  try {
-    // A valid 4096-byte header value can occupy 12288 bytes after percent
-    // encoding. Keep the native form bounded without reducing the API's limit.
-    for(;;){const part=await Promise.race([reader.read(),timeout]);if(part.done)break;size+=part.value.byteLength;if(size>maxBytes)throw invalid();chunks.push(part.value);}
-    const bytes=copyBytes(chunks,size);
-    const params=new URLSearchParams(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
-    const body:Record<string,string>={};
-    for(const [key,value] of params){if(Object.hasOwn(body,key)||key==="__proto__"||key==="constructor"||key==="prototype")throw invalid();body[key]=value;}
-    return body;
-  } catch {await reader.cancel().catch(()=>{});throw invalid();}
-  finally {if(timer!==undefined)clearTimeout(timer);reader.releaseLock();}
+  // A valid 4096-byte header value can occupy 12288 bytes after percent
+  // encoding. Keep the native form bounded without reducing the API's limit.
+  const params=new URLSearchParams(await readBoundedText(request,{maxBytes,timeoutMs:5000,reject:invalid}));
+  const body:Record<string,string>={};
+  for(const [key,value] of params){if(Object.hasOwn(body,key)||key==="__proto__"||key==="constructor"||key==="prototype")throw invalid();body[key]=value;}
+  return body;
 }
-function fields(body:Record<string,string>,allowed:readonly string[]) {
-  if(body.confirm!=="1"||Object.keys(body).some(key=>!allowed.includes(key)))throw invalid();
+
+/** A confirmed native form as the Runtime command it submits: the API's grammar, with the form's
+ * string revision, empty expiry and one `tool.<name>=1` field per selected tool. */
+export function runtimeFormChange(body:Record<string,string>):RuntimeChange {
+  const {confirm,...fields}:Record<string,unknown>=body;
+  if(confirm!=="1")throw invalid();
+  if(body.action!=="configure") {
+    const revision=Number(body.expectedRevision);
+    if(!/^\d+$/.test(body.expectedRevision??"")||!Number.isSafeInteger(revision))throw invalid();
+    fields.expectedRevision=revision;
+  }
+  if(body.action==="access")fields.expiresAt=body.expiresAt||null;
+  if(body.action==="tools") {
+    const choices=Object.keys(body).filter(key=>key.startsWith("tool."));
+    const names=choices.map(key=>key.slice(5));
+    if(choices.some(key=>body[key]!=="1")||!isLarkToolSelection(names)||"names" in body)throw invalid();
+    for(const key of choices)delete fields[key];
+    fields.names=names;
+  }
+  return runtimeChange(fields);
 }
 
 export async function revokeRuntimeClient(request:Request,env:Env,id:string) {
-  const body=await readRuntimeForm(request);fields(body,["installation","confirm"]);
+  const body=await readRuntimeForm(request);
+  if(body.confirm!=="1"||Object.keys(body).some(key=>key!=="installation"&&key!=="confirm"))throw invalid();
   const model=await readRuntimeMember(env,request);
   const client=model.consents.find(row=>row.id===id);
   if(!client||client.installation!==body.installation)throw new HttpError(404,"Client authorization not found.","invalid_request_error","not_found");
@@ -98,44 +108,3 @@ export async function readRuntimeAdmin(env:Env,actor:Actor,selectedId:string|nul
   return {installations,selectedId,section,members,search,page,more,openApiDomains};
 }
 
-/** Native preview and commit decode exactly the same bounded set. */
-export function runtimeToolNames(body:Record<string,string>):string[] {
-  const choices=Object.keys(body).filter(key=>key.startsWith("tool."));
-  fields(body,["action","confirm","expectedRevision","operationId",...choices]);
-  const names=choices.map(key=>key.slice(5));
-  if(choices.some(key=>body[key]!=="1")||!isLarkToolSelection(names))throw invalid();
-  return names;
-}
-
-/** HTML is an adapter to the existing lifecycle, not a second mutation service. */
-export async function mutateRuntimeInstallation(env:Env,actor:Actor,id:string,body:Record<string,string>,now:Date) {
-  if(body.action==="configure") {fields(body,["action","confirm","path"]);return configureRuntimeInstallation(env,actor,id,now,body.path);}
-  const revision=Number(body.expectedRevision);
-  if(!/^\d+$/.test(body.expectedRevision??"")||!Number.isSafeInteger(revision))throw invalid();
-  if(body.action==="access") {
-    fields(body,["action","confirm","expectedRevision","subject","state","expiresAt"]);
-    if(!body.subject||!["granted","revoked"].includes(body.state??""))throw invalid();
-    return setRuntimeAccess(env,actor,id,body.subject,{state:body.state as "granted"|"revoked",expectedRevision:revision,expiresAt:body.expiresAt||null},now);
-  }
-  const common={expectedRevision:revision,operationId:body.operationId??""};
-  const allowed=["action","confirm","expectedRevision","operationId"];
-  if(body.action==="supply") {
-    fields(body,[...allowed,"material","appId","appSecret","authority","credentialHeader"]);
-    return changeRuntimeInstallation(env,actor,id,{...common,action:"supply",material:body.material,appId:body.appId,appSecret:body.appSecret,
-      authority:body.authority as "same"|"rebind",credentialHeader:body.credentialHeader},now);
-  }
-  if(body.action==="path") {
-    fields(body,[...allowed,"path"]);
-    return changeRuntimeInstallation(env,actor,id,{...common,action:"path",path:body.path},now);
-  }
-  if(body.action==="rename") {
-    fields(body,[...allowed,"label"]);
-    return changeRuntimeInstallation(env,actor,id,{...common,action:"rename",label:body.label},now);
-  }
-  if(body.action==="tools") {
-    return changeRuntimeInstallation(env,actor,id,{...common,action:"tools",names:runtimeToolNames(body)},now);
-  }
-  fields(body,allowed);
-  if(!["enable","disable","retire","recover"].includes(body.action??""))throw invalid();
-  return changeRuntimeInstallation(env,actor,id,{...common,action:body.action as "enable"|"disable"|"retire"|"recover"},now);
-}

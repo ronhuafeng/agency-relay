@@ -39,7 +39,8 @@ export function surfaceSource(surface: string): CapabilitySource {
 
 /**
  * What a credential's stored status permits. Every rule about `credentials.status` is
- * stated here once; the binding triggers in the schema keep their own copy.
+ * stated here once, except which credential a key may be bound to: the binding triggers
+ * in the schema own that (see `bindingTriggerError`).
  */
 
 /** The credentials an operator addresses for this provider: its shared ones. */
@@ -86,11 +87,6 @@ export const ADMINISTRATIVE_TERMINAL_SQL = "status NOT IN ('revoked', 'retiring'
 
 export function isAdministrativeTerminal(status: string | null): boolean {
   return credentialDisconnected(status) || status === "retiring";
-}
-
-/** Selectable: a key may be bound to this credential of this provider. */
-export function selectableCredentialSql(source: CapabilitySource): string {
-  return `${sharedCredentialSql(source)} AND admission_state = 'enabled' AND ${ADMINISTRATIVE_TERMINAL_SQL}`;
 }
 
 /** Disconnected: its tokens are cleared, and nothing refreshes it or projects onto it. */

@@ -1,16 +1,11 @@
 import { Fragment } from "react";
-import { TIMELINE_KINDS, TIMELINE_WINDOWS, type TimelineWindow } from "../../admin-location";
 import { formatNumber } from "../../format";
 import { subjectKindLabel, type TimelinePageModel } from "../../timeline-data";
-import type { TimelineKind } from "../../../timeline/timeline";
+import { TIMELINE_KIND_LABEL as KIND_LABEL, TIMELINE_KINDS, TIMELINE_WINDOW_LABEL as WINDOW_LABEL, TIMELINE_WINDOWS, WIDER_TIMELINE_WINDOW as WIDER, type TimelineKind, type TimelineWindow } from "../../timeline-location";
 import { adminHref } from "../href";
 import { Icon } from "../icon";
 import { TimelineList } from "../timeline-list";
 
-const WINDOW_LABEL: Record<TimelineWindow, string> = { "1d": "1 天", "7d": "7 天", "30d": "30 天", all: "全部变更" };
-const KIND_LABEL: Record<TimelineKind, string> = { change: "变更", requests: "请求", denials: "被拒", probe: "连接测试" };
-/** The next wider window, for reading further back. */
-const WIDER: Partial<Record<TimelineWindow, TimelineWindow>> = { "1d": "7d", "7d": "30d", "30d": "all" };
 
 export function TimelinePage({ timeline }: { readonly timeline: TimelinePageModel }) {
   const subject = timeline.subject ? `${timeline.subject[0]}:${timeline.subject[1]}` : null;

@@ -1,5 +1,6 @@
 import { parseUsageQuery } from "../usage/usage-query";
 import { parseMemberLocation, type MemberLocation } from "./member-location";
+import { operationById } from "../catalog/catalog";
 import { ReadError } from "./ui/read-error";
 import { createElement, Fragment, type ReactNode } from "react";
 import { consoleDocument } from "./console-shell";
@@ -12,9 +13,9 @@ import { PersonalSubscriptionsPage, PersonalSubscriptionAuthorization } from "./
 import { MemberScope } from "./member-scope";
 import { delegatedService, type ServiceContext } from "../auth/service-delegation";
 import { isMemberView, MEMBER_SECTIONS, MEMBER_VIEWS, memberHref, memberLocationHref, memberViewStyles, memberViewTitle, servicePath, type MemberSection, type MemberView } from "./member-href";
-import { loadMemberCatalogAccess, loadMemberHome, loadMemberTimeline, type MemberSpace } from "./member-data";
+import { loadMemberCatalogAccess, loadMemberHome, loadMemberTimeline, readOwnerKeyChoices, type MemberSpace } from "./member-data";
 import { loadMemberCatalogPage } from "./catalog-data";
-import { readMemberRequests } from "./member-requests";
+import { readRequestRecords } from "./request-records";
 import { consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles } from "./client-setup";
 import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary, REQUEST_RETENTION_DAYS } from "../usage/queries";
@@ -61,7 +62,7 @@ export async function memberConsoleResponse(input: {
   const view = location.view;
   const trace = input.read ?? new ConsoleRead(input.request.signal, `me:${view}`);
   trace.view = `me:${view}`;
-  const readUrl = memberReadUrl(location, input.service?.id);
+  const readUrl = memberLocationHref(view, location.query, input.service?.id);
   try {
     // Integrations read a Durable Object and a revocation follows a write: neither is repeated.
     const {body, data} = await trace.readOnly("view", () => renderView(input, location, trace), view !== "integrations" && !input.runtimeRevoked);
@@ -97,8 +98,7 @@ export async function memberUsageResponse(input: {
 }): Promise<Response> {
   // Parsing is outside the database failure handler. Foreign owner input is ignored,
   // while all date modes are still validated, never silently widened to all time.
-  const parsed = parseUsageQuery(input.url, {defaultAll: true, defaultLimit: 100});
-  const query = {mode: parsed.mode, ...parsed.filters, user_id: input.service?.id ?? input.principal.id};
+  const query = {...parseUsageQuery(input.url, {defaultAll: true, defaultLimit: 100}), user_id: input.service?.id ?? input.principal.id};
   try {
     const [usage, media] = await Promise.all([
       queryUsageSummary(input.env, query),
@@ -157,19 +157,6 @@ export function memberSecretPage(input: {
   return html(200, input.requestId, body, input.principal, "keys", input.service);
 }
 
-/** The address a page is read back from: its location with defaults left out. */
-function memberReadUrl(location: MemberLocation, serviceId?: string): string {
-  switch (location.view) {
-    case "timeline": return memberLocationHref("timeline", {key: location.key, kind: location.kind, window: location.window === "7d" ? null : location.window, entry: location.entry}, serviceId);
-    case "requests": return memberLocationHref("requests", {key: location.key, result: location.result, day: location.day, request: location.request, record: location.record, before: location.before, op: location.op}, serviceId);
-    case "catalog": return memberLocationHref("catalog", {surface: location.surface, q: location.search || null, show: location.show, op: location.op}, serviceId);
-    case "usage": return memberLocationHref("usage", {range: location.trend?.key, q: location.search || null}, serviceId);
-    case "keys": return memberLocationHref("keys", {key: location.key, client: location.client, connection: location.connection}, serviceId);
-    case "integrations": return memberLocationHref("integrations", {installation: location.installation, section: location.section === "configuration" ? null : location.section, consent: location.consent}, serviceId);
-    default: return memberLocationHref(location.view, {}, serviceId);
-  }
-}
-
 async function renderView(input: {
   request: Request;
   env: Env;
@@ -181,11 +168,12 @@ async function renderView(input: {
   const degraded = (read: string) => (error: unknown) => { trace.degraded(read, error); };
   const ownerId = input.service?.id ?? input.principal.id;
   const space: MemberSpace = {ownerId, principal: input.principal, service: input.service};
+  const {query} = location;
   switch (location.view) {
     case "integrations": {
       const model=await readRuntimeMember(input.env,input.request);
-      const page = createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:location.installation,selectedConsent:location.consent,section:location.section});
-      return {body: location.installation ? page : createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "integrations", intro: SETTINGS_INTRO}), page), data:model};
+      const page = createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:query.installation ?? null,selectedConsent:query.consent ?? null,section:query.section ?? "configuration"});
+      return {body: query.installation ? page : createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "integrations", intro: SETTINGS_INTRO}), page), data:model};
     }
     case "credentials": {
       const model = await readPersonalSubscriptions(input.env, input.principal, input.now);
@@ -199,7 +187,7 @@ async function renderView(input: {
       const serviceId = input.service?.id;
       const services = await loadMemberCatalogAccess(input.env, space, input.now, (read, error) => trace.degraded(read, error));
       const model = await loadMemberCatalogPage(input.env, {role: "member", ownerId, services},
-        {surface: location.surface, q: location.search, show: location.show, op: location.op}, input.now, {
+        {surface: query.surface ?? null, q: query.q ?? "", show: query.show ?? null, op: query.op ?? null}, input.now, {
           page: fields => memberLocationHref("catalog", fields, serviceId),
           form: {action: serviceId ? servicePath(serviceId) : "/admin", fields: serviceId ? {view: "catalog"} : {area: "me", view: "catalog"}},
           requests: op => memberLocationHref("requests", {op}, serviceId),
@@ -209,12 +197,17 @@ async function renderView(input: {
       return {body: createElement(MemberCatalogPage, {catalog: model}), data: model};
     }
     case "timeline": {
-      const model = await loadMemberTimeline(input.env, space, location, input.now);
-      return {body: createElement(MemberTimelinePage, {model, location, now: input.now}), data: model};
+      const model = await loadMemberTimeline(input.env, space, query, input.now);
+      return {body: createElement(MemberTimelinePage, {model, query, now: input.now}), data: model};
     }
     case "requests": {
-      const model = { ...await readMemberRequests(input.env, ownerId, location), retentionDays: REQUEST_RETENTION_DAYS };
-      return {body: createElement(MemberRequestsPage, {model, location, now: input.now}), data: model};
+      const [records, keys] = await Promise.all([
+        readRequestRecords(input.env, {ownerId}, {key: query.key, result: query.result, from: query.day, to: query.day, request: query.request,
+          plans: query.op ? operationById(query.op)?.planIds ?? [] : undefined, record: query.record, cursor: query.before}),
+        readOwnerKeyChoices(input.env, ownerId)
+      ]);
+      const model = {...records, keys, operation: query.op ? operationById(query.op)?.name ?? query.op : null, retentionDays: REQUEST_RETENTION_DAYS};
+      return {body: createElement(MemberRequestsPage, {model, query, now: input.now}), data: model};
     }
     case "keys": {
       const activePersonal = input.service ? Promise.resolve([]) : readActivePersonalConnections(input.env, input.principal).catch((error: unknown) => { degraded("personal_connections")(error); return []; });
@@ -222,15 +215,15 @@ async function renderView(input: {
         readMemberAccess(input.env, ownerId, input.now, activePersonal.then(rows => rows.length > 0), (read, error) => trace.degraded(read, error)),
         activePersonal
       ]);
-      return {body: createElement(MemberKeysPage, {model, now: input.now, selectedId: location.key, ownerEmail: input.principal.email, personalCodex,
-        client: location.client ?? undefined, connection: location.connection}), data: {model, personalCodex, client: location.client}};
+      return {body: createElement(MemberKeysPage, {model, now: input.now, selectedId: query.key ?? null, ownerEmail: input.principal.email, personalCodex,
+        client: query.client, connection: query.connection ?? null}), data: {model, personalCodex, client: query.client ?? null}};
     }
     case "usage": {
-      const range = location.trend!, search = location.search;
+      const range = location.trend!, search = query.q ?? "";
       const searchUrl = memberLocationHref("usage", {range: range.key, q: search || null}, input.service?.id);
-      const query = {mode: "range", from: range.from, to: range.to, user_id: ownerId, q: search, limit: 101} as const;
+      const report = {mode: "range", from: range.from, to: range.to, user_id: ownerId, q: search, limit: 101} as const;
       const [usage, media, daily, baseline, credits] = await Promise.all([
-        queryUsageSummary(input.env, query), queryMediaUsageSummary(input.env, query), queryUsageDaily(input.env, query), queryUsageCoverage(input.env,query).catch(()=>null),
+        queryUsageSummary(input.env, report), queryMediaUsageSummary(input.env, report), queryUsageDaily(input.env, report), queryUsageCoverage(input.env,report).catch(()=>null),
         listSurfaceCreditStates(input.env,input.now,ownerId).then(value=>({known:true as const,value})).catch((error: unknown)=>{ degraded("quotas")(error); return {known:false as const}; })
       ]);
       const owner = input.service ? {account_kind: "service" as const, display_name: input.service.display_name} : {};

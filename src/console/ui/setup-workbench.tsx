@@ -124,7 +124,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
       {key.preflight && <section aria-label="换发前核对"><h3>换发前核对</h3><dl className="decision-facts">{key.preflight.map(row =>
         <div key={row.label} data-preflight={row.fact} data-preflight-state={row.state}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl></section>}
       {key.replacement ? <><p className="caption">更换会创建新密钥，不会自动撤销原密钥。配置包只包含此密钥获准使用的客户端。</p><form className="board-form" method="post" action={key.replacement.action} data-action="create-setup-package" autoComplete="off" data-dashboard-draft="replacement" data-draft-scope="setup" data-confirmation={key.replacement.confirmation} data-confirmation-details={key.replacement.confirmationDetails}>
-        <ConfirmationFallback message={key.replacement.confirmation} details={key.replacement.confirmationDetails}/><input type="hidden" name="confirm" value="1"/><input type="hidden" name="key_return" value={key.replacement.returnHref}/><KeyExpiryField/>
+        <ConfirmationFallback message={key.replacement.confirmation} details={key.replacement.confirmationDetails}/><input type="hidden" name="confirm" value="1"/><input type="hidden" name="return" value={key.replacement.returnHref}/><KeyExpiryField/>
         <div className="form-footer"><Button type="submit">更换密钥并下载配置包</Button><TaskLink className="action-link" href={key.manageHref}>管理密钥</TaskLink></div>
       </form></> : key.newKeyHref ? <TaskLink className="action-link" href={key.newKeyHref}>创建新密钥</TaskLink> : <p className="caption">旧密钥无法重新显示明文。持有完整密钥时，可切换到“已有密钥”生成配置文件。</p>}
       {!key.replacement ? <TaskLink className="action-link" href={key.manageHref}>管理密钥</TaskLink> : null}

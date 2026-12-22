@@ -4,12 +4,12 @@ import {RuntimeToolsReview} from "./ui/pages/runtime";
 import {readLarkOpenApiDomains} from "../runtime/connectors/lark-doc/openapi";
 import {readRuntimeInstallation} from "../runtime/installations";
 import { setXaiAccess } from "../auth/xai-access";
-import { type JsonObject, ownerInput, readFormObject, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, capabilitySourceField } from "../control/input";
+import { type JsonObject, ownerInput, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, capabilitySourceField } from "../control/input";
 import { tokenAuthority } from "../auth/token-authority-stub";
 import { invalidRuntimeOperation } from "../runtime/installations";
-import { readRuntimeForm, mutateRuntimeInstallation, runtimeToolNames } from "../runtime/console";
+import { readRuntimeForm, runtimeFormChange } from "./runtime-data";
+import { commitRuntimeChange } from "../runtime/control";
 import {runtimeInstallations} from "../runtime/profiles";
-import { isDashboardPageToken } from "./dashboard-page";
 import { readTokenResult, tokenResultFromThrown } from "../auth/token-result";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { consoleError } from "./ui/messages";
@@ -19,10 +19,14 @@ import { commitServiceOwner } from "../auth/service-delegation";
 import { commitCredentialAdmission } from "../auth/credential-admission";
 import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup } from "../auth/credential-defaults";
 import { sharedCredentialSource } from "../auth/credentials";
-import { consoleResponse, consoleHtmlResponse, dashboardCredentialForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
+import { consoleResponse, consoleHtmlResponse, dashboardCredentialForMutation, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
-import type { DashboardViewKey } from "./admin-location";
-import { beginCredentialOAuth, completeCredentialOAuth, createCredential, issueApiKey, issueReplacementApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding } from "../control/operator-mutations";
+import type { AdminQuery, DashboardViewKey } from "./admin-location";
+import { consoleResultPage } from "./return-target";
+import { runtimeInstallationCommand } from "./runtime-location";
+import { beginCredentialOAuth, completeCredentialOAuth, createCredential, refreshCredential, removeSurfaceCreditPolicy, setSurfaceCreditPolicy } from "../control/operator-mutations";
+import { issueApiKey, replaceApiKey, revokeApiKey } from "../auth/api-keys";
+import { replaceApiKeySurfaceCredential } from "../auth/bindings";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { assertCurrentAdmin, type Actor } from "../auth/actor";
 import { DailyUsagePlanExceedsAllowance, saveDailyUsageSettings } from "../codex/daily-usage";
@@ -30,12 +34,30 @@ import { getApiKeyById } from "../auth/access-store";
 import { readPerson } from "./inventory";
 import { personLabel } from "./format";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
+import { headerMediaType } from "../records";
 import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
 import { commitOrganizationCreditDefaults, type SurfaceCreditState } from "../auth/credits";
 import { isSurfaceId, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceGrant, type SurfaceId } from "../plans/execution-plans";
-import { adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "./ui/href";
+import { adminHref, credentialHref, inventoryUrl } from "./ui/href";
 import { CATALOG_ACTION, catalogMutation, type CatalogAction } from "./catalog-mutations";
+
+/** The body of a console form post. The fields an endpoint declares as `lists` are
+ * arrays however often they occur; any other field is one value, and repeating it
+ * is rejected rather than resolved by position. */
+export async function readFormObject(request: Request, lists: readonly string[]): Promise<JsonObject> {
+  if (headerMediaType(request.headers.get("Content-Type")) !== "application/x-www-form-urlencoded") {
+    throw new HttpError(415, "Submit this form as application/x-www-form-urlencoded.", "invalid_request_error", "form_body_required");
+  }
+  const body: JsonObject = {};
+  for (const [key, value] of new URLSearchParams(await request.text())) {
+    const existing = body[key];
+    if (lists.includes(key)) body[key] = Array.isArray(existing) ? [...existing, value] : [value];
+    else if (existing !== undefined) throw new HttpError(400, "Submit each form field once.", "invalid_request_error", "repeated_form_field");
+    else body[key] = value;
+  }
+  return body;
+}
 
 export async function routeConsoleUiMutation(
   request: Request,
@@ -54,30 +76,23 @@ export async function routeConsoleUiMutation(
   }
 
   const operator = operatorMutationContext(env, deps, admin);
-  const runtime=/^\/admin\/ui\/runtime-installations\/([a-z][a-z0-9-]{0,63})$/.exec(url.pathname);
-  if(runtime) {
+  const installationId=runtimeInstallationCommand(url.pathname);
+  if(installationId) {
     if(url.search)throw invalidRuntimeOperation();
-    const feishu=runtimeInstallations(env).some(service=>service.id===runtime[1]&&service.profile==="lark.doc");
-    const body=await readRuntimeForm(request,feishu?128*1024:undefined);
-    const section=body.action==="access"?"members":body.action==="tools"?"tools":"settings";
-    let search="";
-    let page=1;
-    if(section==="members") {
-      const {returnSearch,returnPage}=body;
-      search=returnSearch&&returnSearch.length<=256&&!/[\u0000-\u001f\u007f]/.test(returnSearch)?returnSearch.trim():"";
-      page=returnPage&&isDashboardPageToken(returnPage)?Number(returnPage):1;
-      delete body.returnSearch;
-      delete body.returnPage;
-    }
-    const return_url=runtimeAdminHref(runtime[1],section,search,page);
+    const feishu=runtimeInstallations(env).some(service=>service.id===installationId&&service.profile==="lark.doc");
+    const {return:returnTo,...body}=await readRuntimeForm(request,feishu?128*1024:undefined);
+    const section=body.action==="access"?"members":body.action==="tools"?"tools":undefined;
+    const return_url=consoleResultPage(returnTo,"runtime",{installation:installationId,section},operator.now);
     let flash:DashboardMutationFlash;
     let status=200;
     try {
-      if(body.action==="tools"&&body.review==="1") {
-        delete body.review;
-        const selected=runtimeToolNames(body);
+      const review=body.action==="tools"&&body.review==="1";
+      if(review)delete body.review;
+      const change=runtimeFormChange(body);
+      if(review&&change.action==="tools") {
+        const selected=change.names as string[];
         const domains=await readLarkOpenApiDomains();
-        const installation=await readRuntimeInstallation(env,admin,runtime[1]!);
+        const installation=await readRuntimeInstallation(env,admin,installationId);
         if(installation.profile!=="lark.doc"||installation.phase!=="ready"||!installation.feishu_tools
           ||installation.state==="unconfigured"||installation.state==="retired"||String(installation.revision)!==body.expectedRevision) {
           throw new HttpError(409,"Read current tool settings.","invalid_request_error","runtime_changed");
@@ -86,16 +101,16 @@ export async function routeConsoleUiMutation(
         const main=createElement(RuntimeToolsReview,{installation,domains,selected,operationId:crypto.randomUUID()});
         return consoleHtmlResponse(consoleDocument({title:"确认工具变更 · Agency Relay",nonce,main}),200,nonce);
       }
-      await mutateRuntimeInstallation(env,admin,runtime[1]!,body,operator.now);
+      await commitRuntimeChange(env,admin,installationId,change,operator.now);
       flash={kind:"runtime_changed",return_url,message:"工具服务已更新。"};
     } catch(error) {
       if(body.action==="tools"&&error instanceof HttpError&&error.code==="runtime_changed") {
         // A browser can repeat a POST after losing the socket before the response headers.
-        const current=await readRuntimeInstallation(env,admin,runtime[1]!).catch(()=>null);
+        const current=await readRuntimeInstallation(env,admin,installationId).catch(()=>null);
         if(!current||current.operation_id===body.operationId) {
           return consoleUnknownOutcome(return_url,"这次工具变更结果尚未确认。请读取当前配置，核对开放的工具。","查看当前配置");
         }
-        return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"runtime_error",return_url,
+        return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"runtime_error",return_url,
           error_code:"runtime_changed",message:"服务配置版本已变化。请核对当前工具选择后重新确认。"},409);
       }
       // Actor/revision rejection can occur after staging across D1 and the DO.
@@ -106,14 +121,17 @@ export async function routeConsoleUiMutation(
       }
       status=error.status;flash={kind:"runtime_error",return_url,error_code:error.code ?? "unknown",message:error.code==="runtime_path_taken"?"此路径已被占用或保留。请使用其他路径。":"输入无效，请检查表单。"};
     }
-    return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,flash,status);
+    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, flash,status);
   }
-  const body = await readFormObject(request, ["clients", "key_ids", "default_surfaces"]);
+  const {return: returnField, ...body} = await readFormObject(request, ["clients", "key_ids", "default_surfaces"]);
+  const returnTo = typeof returnField === "string" ? returnField : undefined;
   const catalogAction = CATALOG_ACTION.exec(url.pathname);
   if (catalogAction) {
-    const result = await catalogMutation(request, env, deps, admin, catalogAction[1] as CatalogAction, body);
+    const return_url = consoleResultPage(returnTo, "catalog", {}, operator.now);
+    const result = await catalogMutation(request, env, deps, admin, catalogAction[1] as CatalogAction, body, return_url);
     return result instanceof Response ? result : dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, result.flash, result.status);
   }
+  const afterMutation = (flash: DashboardMutationFlash, status = 200) => dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, flash, status, returnTo);
 
   const credentialDefault = new RegExp(`^/admin/ui/credential-defaults/(${SURFACE_IDS.join("|")})$`).exec(url.pathname);
   const retirementTask = /^\/admin\/ui\/credentials\/([^/]+)\/(migrate|cleanup)$/.exec(url.pathname);
@@ -141,7 +159,7 @@ export async function routeConsoleUiMutation(
         const completion = await retryCredentialCleanup(env,credentialActorValue,{capability_source:source!,credential_id:credentialId!},() => tokenAuthority(env, credentialId!).revoke(),operator.now);
         flash = {kind:"credential_cleanup",capability_source:source!,credential_id:credentialId!,token_cleanup:completion.token_cleanup};
       }
-      return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,flash,200,undefined,...mutationReturn(body));
+      return afterMutation(flash,200);
     } catch (error) {
       if (retirementTask?.[2] === "cleanup" && error instanceof HttpError && error.status === 403) {
         return consoleUnknownOutcome(credentialHref(source!, credentialId!));
@@ -149,7 +167,7 @@ export async function routeConsoleUiMutation(
       if (!(error instanceof HttpError && error.code === "xai_access_denied")) {
         assertHtmlMutationError(error, [400, 409, 422]);
       }
-      return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credential_task_error",capability_source:source,credential_id:credentialId,surface_grant:grant,...consoleError(error.code)},error.status,undefined,...mutationReturn(body));
+      return afterMutation({kind:"credential_task_error",capability_source:source,credential_id:credentialId,surface_grant:grant,...consoleError(error.code)},error.status);
     }
   }
 
@@ -157,13 +175,13 @@ export async function routeConsoleUiMutation(
     const email = nullableStringField(body, "email") ?? "";
     try {
       const user = await commitHumanUser(env, admin, email, operator.now);
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "user_created", user_id: user.id, email: user.email });
+      return afterMutation({ kind: "user_created", user_id: user.id, email: user.email });
     } catch (error) {
       if (error instanceof HttpError && error.status === 403) {
         return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "你的登录身份或管理员权限已改变，这次添加成员没有执行。请重新登录并查看当前状态。" });
       }
       assertHtmlMutationError(error, [400, 409]);
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      return afterMutation({
         kind: "user_create_error", email, ...consoleError(error.code)
       }, error.status);
     }
@@ -175,10 +193,10 @@ export async function routeConsoleUiMutation(
     try {
       requireConfirmation(body,"Change service owner; credentials unchanged");
       await commitServiceOwner(env,admin,id,ownerInput(body),operator.now);
-      return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"service_owner_changed",user_id:id},200,stringField(body,"person_return"));
+      return afterMutation({kind:"service_owner_changed",user_id:id},200);
     } catch (error) {
       assertHtmlMutationError(error, [400, 403, 409]);
-      return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"service_error",user_id:id,action:"owner",display_name:"",...consoleError(error.code)},error.status,stringField(body,"person_return"));
+      return afterMutation({kind:"service_error",user_id:id,action:"owner",display_name:"",...consoleError(error.code)},error.status);
     }
   }
   const serviceMatch = /^\/admin\/ui\/services(?:\/([^/]+)\/name)?$/.exec(url.pathname);
@@ -189,25 +207,24 @@ export async function routeConsoleUiMutation(
     const displayName = typeof body.display_name === "string" ? body.display_name : "";
     try {
       const user = id ? await commitServiceName(env, admin, id, displayName, operator.now) : await commitServiceAccount(env, admin, displayName, operator.now);
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "service_changed", user_id: user.id, action, display_name: user.display_name! }, 200, stringField(body, "person_return"));
+      return afterMutation({ kind: "service_changed", user_id: user.id, action, display_name: user.display_name! }, 200);
     } catch (error) {
       if (error instanceof HttpError && error.status === 403) return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "管理员身份已改变，这次服务账号操作没有执行。请重新登录后查看当前状态。" });
       assertHtmlMutationError(error, [400, 409]);
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, { kind: "service_error", user_id: id, action, display_name: displayName, ...consoleError(error.code) }, error.status, stringField(body, "person_return"));
+      return afterMutation({ kind: "service_error", user_id: id, action, display_name: displayName, ...consoleError(error.code) }, error.status);
     }
   }
 
   const createKey = url.pathname === "/admin/ui/keys";
   if (createKey) {
     const grants = formProductScopes(body);
-    const created = await issueApiKey(operator, {
-      user_id: requiredTrimmedString(body, "user_id"),
-      name: typeof body.name === "string" ? body.name : "",
+    const created = await issueApiKey(env, admin, requiredTrimmedString(body, "user_id"), {
+      name: body.name ?? "",
       grants,
       expires_at: dashboardKeyExpiry(body),
       credential_bindings: formCredentialBindings(body, grants)
-    });
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    }, operator.now);
+    return afterMutation({
       kind: "key_created",
       token: created.token,
       key_id: created.id,
@@ -222,16 +239,16 @@ export async function routeConsoleUiMutation(
   if (replaceMatch) {
     requireConfirmation(body, "Replace key");
     const keyId = decodeURIComponent(replaceMatch[1]);
-    let result: Awaited<ReturnType<typeof issueReplacementApiKey>>;
+    let result: Awaited<ReturnType<typeof replaceApiKey>>;
     try {
-      result = await issueReplacementApiKey(operator, keyId, dashboardKeyExpiry(body));
+      result = await replaceApiKey(env, admin, null, keyId, dashboardKeyExpiry(body), operator.now);
     } catch (error) {
       if (!(error instanceof HttpError) || !["invalid_expires_at", "expiry_in_past", "expiry_too_far", "invalid_expires_at_utc"].includes(error.code ?? "")) throw error;
       const key = await getApiKeyById(env, keyId);
       if (!key) throw error;
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"key_replacement_error", key_id:keyId, user_id:key.user_id, ...consoleError(error.code)}, error.status, stringField(body, "key_return"));
+      return afterMutation({kind:"key_replacement_error", key_id:keyId, user_id:key.user_id, ...consoleError(error.code)}, error.status);
     }
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    return afterMutation({
       kind: "key_replacement_created",
       token: result.replacement.token,
       key_id: result.replacement.id,
@@ -242,35 +259,37 @@ export async function routeConsoleUiMutation(
       previous_key_id: result.previous.id,
       previous_key_prefix: result.previous.key_prefix,
       old_key_remains_active: result.old_key_remains_active
-    }, 200, stringField(body, "key_return"));
+    }, 200);
   }
 
   const bindingMatch = new RegExp(`^/admin/ui/keys/([^/]+)/credential-bindings/(${SURFACE_IDS.join("|")})$`).exec(url.pathname);
   if (bindingMatch) {
     const keyId = decodeURIComponent(bindingMatch[1]);
     const surface = bindingMatch[2] as SurfaceId;
-    const result = await setApiKeyCredentialBinding(operator, {
+    const result = await replaceApiKeySurfaceCredential(env, {
       api_key_id: keyId,
       surface_grant: surfaceGrant(surface),
       credential_id: requiredTrimmedString(body, "credential_id")
-    });
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    }, admin, operator.now);
+    return afterMutation({
       kind: "credential_binding",
       key_id: keyId,
+      user_id: await keyOwner(env, keyId),
       surface_grant: result.surface_grant
-    }, 200, stringField(body, "key_return"));
+    }, 200);
   }
 
   const revokeMatch = /^\/admin\/ui\/keys\/([^/]+)\/revoke$/.exec(url.pathname);
   if (revokeMatch) {
     requireConfirmation(body, "Revoke");
-    const result = await revokeApiKey(operator, decodeURIComponent(revokeMatch[1]));
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    const result = await revokeApiKey(env, admin, null, decodeURIComponent(revokeMatch[1]), operator.now);
+    return afterMutation({
       kind: "key_revoked",
       key_id: result.id,
+      user_id: await keyOwner(env, result.id),
       key_prefix: result.key_prefix,
       already_revoked: result.already_revoked
-    }, 200, stringField(body, "key_return"));
+    }, 200);
   }
 
   const lifecycleMatch = /^\/admin\/ui\/users\/([^/]+)\/(role|email|status)$/.exec(url.pathname);
@@ -278,7 +297,6 @@ export async function routeConsoleUiMutation(
     requireConfirmation(body, "Member change");
     const userId = decodeURIComponent(lifecycleMatch[1]!);
     const action = lifecycleMatch[2]!;
-    const returnUrl = stringField(body, "person_return");
     let flash: DashboardMutationFlash;
     try {
       if (action === "role") {
@@ -298,9 +316,9 @@ export async function routeConsoleUiMutation(
         return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "你的登录身份或管理员权限已改变，这次管理操作没有执行。请重新登录并查看当前状态。" });
       }
       assertHtmlMutationError(error, [400, 409]);
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      return afterMutation({
         kind: "user_lifecycle_error", user_id: userId, action, email: stringField(body, "email") ?? "", ...consoleError(error.code)
-      }, error.status, returnUrl);
+      }, error.status);
     }
     if (userId === admin.userId && (action === "email" || (flash.kind === "user_status" && flash.status === "disabled"))) {
       return consoleLifecycleOutcome({ next:"login", label: "重新登录", cookie: clearConsoleSessionCookie(),
@@ -309,7 +327,7 @@ export async function routeConsoleUiMutation(
     if (userId === admin.userId && flash.kind === "user_role" && flash.role === "user") {
       return consoleLifecycleOutcome({ next:"member-keys", label: "打开我的密钥", message: "你现在是普通成员，组织管理权限已结束。个人密钥、额度和历史不变。" });
     }
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, flash, 200, returnUrl);
+    return afterMutation(flash, 200);
   }
 
   if (url.pathname === "/admin/ui/credit-defaults") {
@@ -319,10 +337,10 @@ export async function routeConsoleUiMutation(
         surface_grant: surfaceGrant(surface), monthly_allowance:requiredNonNegativeIntegerField(body,surface),
         expected_monthly_allowance:requiredNonNegativeIntegerField(body,`expected_${surface}`)
       })), operator.now);
-      return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credit_default",defaults});
+      return afterMutation({kind:"credit_default",defaults});
     } catch (error) {
       assertHtmlMutationError(error, [400, 409]);
-      return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credit_default_error",...consoleError(error.code)},error.status);
+      return afterMutation({kind:"credit_default_error",...consoleError(error.code)},error.status);
     }
   }
 
@@ -340,26 +358,26 @@ export async function routeConsoleUiMutation(
       await setXaiAccess(env, admin, {user_id: userId, credential_id: credentialId, granted, expected_granted: !granted, expected_revision: expectedRevision}, operator.now);
     } catch (error) {
       if (error instanceof HttpError && error.code === "xai_access_changed") {
-        return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access_error", user_id:userId, ...consoleError(error.code)}, error.status, stringField(body, "person_return"));
+        return afterMutation({kind:"xai_access_error", user_id:userId, ...consoleError(error.code)}, error.status);
       }
       if (error instanceof HttpError && error.status === 403) throw error;
       return consoleUnknownOutcome(target, "xAI 访问权限的保存结果尚未确认。请重新读取这个账号的连接权限。");
     }
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access", user_id:userId, credential_id:credentialId, granted}, 200, stringField(body, "person_return"));
+    return afterMutation({kind:"xai_access", user_id:userId, credential_id:credentialId, granted}, 200);
   }
 
   const userCreditMatch = new RegExp(`^/admin/ui/users/([^/]+)/credits/(${SURFACE_IDS.join("|")})$`).exec(url.pathname);
   if (userCreditMatch) {
     const userId = decodeURIComponent(userCreditMatch[1]);
     const surface = userCreditMatch[2] as SurfaceId;
-    const creditPolicyPage = (state: Pick<SurfaceCreditState, "mode" | "monthly_allowance" | "source">) => dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    const creditPolicyPage = (state: Pick<SurfaceCreditState, "mode" | "monthly_allowance" | "source">) => afterMutation({
       kind: "credit_policy",
       user_id: userId,
       surface,
       mode: state.mode,
       monthly_allowance: state.monthly_allowance,
       source: state.source
-    }, 200, stringField(body, "person_return"));
+    }, 200);
     const action = stringField(body, "action") ?? "set";
     if (action === "inherit") {
       requireConfirmation(body, "Credit removal");
@@ -378,9 +396,9 @@ export async function routeConsoleUiMutation(
   // Dashboard credentials: creation, OAuth, refresh, admission, daily usage and disconnect.
   if (url.pathname === "/admin/ui/credentials") {
     const credential = await createCredential(operator, capabilitySourceField(body), { label: requiredTrimmedString(body, "label") });
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    return afterMutation({
       kind: "credential_created", capability_source: credential.capability_source, credential_id: credential.id
-    }, 200, undefined, ...mutationReturn(body));
+    }, 200);
   }
 
   const credentialMatch = /^\/admin\/ui\/credentials\/([^/]+)\/(oauth\/start|oauth\/complete|refresh|logout|pause|resume|daily-usage)$/.exec(url.pathname);
@@ -392,7 +410,6 @@ export async function routeConsoleUiMutation(
   if (!source || (source !== "chatgpt" && ["pause", "resume", "daily-usage"].includes(action))) throw credentialNotFound();
 
   if (action === "daily-usage") {
-    const returnFields = mutationReturn(body);
     const actor = admin;
     try {
       await saveDailyUsageSettings(env, deps.fetch, actor, credentialId, body, deps.now, request.signal);
@@ -402,38 +419,38 @@ export async function routeConsoleUiMutation(
         const message = error instanceof DailyUsagePlanExceedsAllowance
           ? `这次没有保存。到上游重置前计划使用 ${error.plannedPercent}%，上游当前剩余 ${error.remainingPercent}%。请调低每日比例。`
           : consoleError(error.code).message;
-        return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+        return afterMutation({
           kind: "credential_task_error", capability_source: "chatgpt", credential_id: credentialId, section: "daily-usage", message, error_code: error.code
-        }, error.status, undefined, ...returnFields);
+        }, error.status);
       }
       if (error instanceof HttpError && error.status < 500) throw error;
       return consoleUnknownOutcome(`${credentialHref("chatgpt", credentialId)}#daily-usage`, "每日用量设置尚未确认。请打开连接查看当前设置。");
     }
     await assertCurrentAdmin(env, actor);
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    return afterMutation({
       kind: "credential_daily_usage", capability_source: "chatgpt", credential_id: credentialId
-    }, 200, undefined, ...returnFields);
+    }, 200);
   }
 
   if (action === "pause" || action === "resume") {
     const state = action === "pause" ? "paused" : "enabled";
     requireConfirmation(body, state === "paused" ? "Pause" : "Resume");
     const credential = await commitCredentialAdmission(env, admin, credentialId, state, operator.now);
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    return afterMutation({
       kind: "credential_admission", capability_source: "chatgpt", credential_id: credential.id, admission_state: credential.admission_state
-    }, 200, undefined, ...mutationReturn(body));
+    }, 200);
   }
 
   if (action === "oauth/start") {
     const result = await beginCredentialOAuth(operator, source, credentialId, nullableStringField(body, "redirect_uri"));
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    return afterMutation({
       kind: "credential_oauth_started",
       capability_source: source,
       credential_id: credentialId,
       session_id: result.session_id,
       authorize_url: result.authorize_url,
       redirect_uri: result.redirect_uri
-    }, 200, undefined, ...mutationReturn(body));
+    }, 200);
   }
 
   if (action === "oauth/complete") {
@@ -444,9 +461,9 @@ export async function routeConsoleUiMutation(
       code: nullableStringField(body, "code"),
       callback_url: nullableStringField(body, "callback_url")
     });
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    return afterMutation({
       kind: "credential_imported", capability_source: source, credential_id: credentialId
-    }, 200, undefined, ...mutationReturn(body));
+    }, 200);
   }
 
   if (action === "refresh") {
@@ -457,13 +474,13 @@ export async function routeConsoleUiMutation(
       // A refresh outcome the token authority reports renders on the connection; other failures use the error page.
       const failure = tokenResultFromThrown(error);
       if (!failure) throw error;
-      return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+      return afterMutation({
         kind: "credential_refresh_error", capability_source: source, credential_id: credentialId, ...consoleError(failure.code)
-      }, failure.status, undefined, ...mutationReturn(body));
+      }, failure.status);
     }
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+    return afterMutation({
       kind: "credential_refreshed", capability_source: source, credential_id: credentialId
-    }, 200, undefined, ...mutationReturn(body));
+    }, 200);
   }
 
   requireConfirmation(body, "Logout");
@@ -473,9 +490,9 @@ export async function routeConsoleUiMutation(
     if (error instanceof HttpError && error.status === 403) return consoleUnknownOutcome(credentialHref(source, credentialId));
     throw error;
   }
-  return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
+  return afterMutation({
     kind: "credential_disconnected", capability_source: source, credential_id: credentialId, token_cleanup: result.token_cleanup
-  }, 200, undefined, ...mutationReturn(body));
+  }, 200);
 }
 
 
@@ -494,6 +511,18 @@ const MUTATION_RESULT_VIEW: Record<DashboardMutationFlash["kind"], DashboardView
   xai_access: "people", xai_access_error: "people"
 };
 
+/** The fields that name a result's object on its page. */
+function mutationObject(flash: DashboardMutationFlash): AdminQuery {
+  switch (flash.kind) {
+    case "credit_default": case "credit_default_error": return {tab: "defaults"};
+    case "user_create_error": return {task: "add-person"};
+    case "service_error": return flash.action === "create" ? {task: "add-service"} : {person: flash.user_id};
+    case "key_replacement_error": return {person: flash.user_id, key: flash.key_id, task: "configure-client"};
+    case "key_revoked": case "credential_binding": return {person: flash.user_id, key: flash.key_id};
+    default: return "user_id" in flash ? {person: flash.user_id} : {credential: dashboardCredentialForMutation(flash) ?? undefined};
+  }
+}
+
 async function dashboardAfterMutation(
   env: Env,
   upstreamFetch: typeof fetch,
@@ -502,50 +531,21 @@ async function dashboardAfterMutation(
   requestContext: RequestContext,
   flash: DashboardMutationFlash,
   status = 200,
-  keyReturn?: string,
-  credentialPage?: string
+  returnTo?: string
 ): Promise<Response> {
-  const view = MUTATION_RESULT_VIEW[flash.kind];
   const now = new Date(requestContext.startedAt);
-  // The result page is a location the console writes, or a validated return the form submitted.
-  let page = adminHref(view);
-  if (flash.kind === "runtime_changed" || flash.kind === "runtime_error" || flash.kind === "catalog_changed" || flash.kind === "catalog_error") page = `/admin${new URL(flash.return_url, url).search}`;
-  if (view === "credentials") {
-    const credential = dashboardCredentialForMutation(flash);
-    page = adminHref("credentials", {credential, page: credential && credentialPage && isDashboardPageToken(credentialPage) ? credentialPage : null});
-  }
-  if (view === "people") {
-    const person = "user_id" in flash ? flash.user_id : url.searchParams.get("person");
-    page = flash.kind === "credit_default" || flash.kind === "credit_default_error" ? adminHref("people", {tab: "defaults"}) : adminHref("people", {person: person || null,
-      task: flash.kind === "user_create_error" ? "add-person" : flash.kind === "service_error" && flash.action === "create" ? "add-service" : null});
-    if (["xai_access", "xai_access_error", "credit_policy", "user_status", "user_role", "user_email", "user_lifecycle_error", "service_changed", "service_owner_changed", "service_error"].includes(flash.kind) && "user_id" in flash && flash.user_id) {
-      const destination = dashboardPersonReturnUrl(keyReturn, url, flash.user_id, now);
-      if (destination) page = `${destination.pathname}${destination.search}`;
-    }
-    if (flash.kind === "key_replacement_error") {
-      const action = new URL(url);
-      action.searchParams.set("person", flash.user_id);
-      const destination = dashboardKeyReturnUrl(keyReturn ?? null, action, flash.key_id, now);
-      page = destination ? `/admin${destination.search}` : adminHref("people", {person: flash.user_id, key: flash.key_id});
-    }
-    if (flash.kind === "credential_binding" || flash.kind === "key_revoked") {
-      const destination = dashboardKeyReturnUrl(keyReturn ?? null, url, flash.key_id, now);
-      if (destination) page = `/admin${destination.search}`;
-    }
-  }
-  // A new key opens on its own page, where its one-time package is shown.
-  if (flash.kind === "key_created" || flash.kind === "key_replacement_created") {
+  // The result page: the form's `return` when it is the result object's own page, else that page.
+  let page: string;
+  if (flash.kind === "runtime_changed" || flash.kind === "runtime_error" || flash.kind === "catalog_changed" || flash.kind === "catalog_error") page = flash.return_url;
+  else if (flash.kind === "key_created" || flash.kind === "key_replacement_created") {
     if (flash.kind === "key_replacement_created") {
-      const action = new URL(url);
-      action.searchParams.set("person", flash.user_id);
-      const destination = dashboardKeyReturnUrl(keyReturn ?? null, action, flash.previous_key_id, now);
-      // The previous key's own page, whichever of its tasks the replacement was submitted from.
-      destination?.searchParams.delete("task");
-      const previous = destination ? `/admin${destination.search}` : adminHref("people", {person: flash.user_id, key: flash.previous_key_id});
-      flash = { ...flash, previous_key_url: previous, return_url: inventoryUrl(previous, {key: null, task: null}, "keys") };
+      // The previous key's own page, without the task the replacement was submitted from.
+      const previous = inventoryUrl(consoleResultPage(returnTo, "people", {person: flash.user_id, key: flash.previous_key_id, task: "configure-client"}, now), {task: null});
+      flash = { ...flash, previous_key_url: previous, return_url: inventoryUrl(previous, {key: null}, "keys") };
     }
+    // A new key opens on its own page, where its one-time package is shown.
     page = adminHref("people", {person: flash.user_id, key: flash.key_id});
-  }
+  } else page = consoleResultPage(returnTo, MUTATION_RESULT_VIEW[flash.kind], mutationObject(flash), now);
   const pageUrl = new URL(page, url.origin);
   const response = await consoleResponse({
     env,
@@ -568,6 +568,13 @@ async function dashboardAfterMutation(
   return status === 200 ? response : new Response(response.body, { status, headers: response.headers });
 }
 
+/** The account a key belongs to; a key that a command just changed exists. */
+async function keyOwner(env: Env, keyId: string): Promise<string> {
+  const key = await getApiKeyById(env, keyId);
+  if (!key) throw new Error(`Key ${keyId} does not exist`);
+  return key.user_id;
+}
+
 /** The visible label of an account a key was just issued to; accounts are never deleted. */
 async function accountLabel(env: Env, userId: string): Promise<string> {
   const person = await readPerson(env, userId);
@@ -586,11 +593,6 @@ function formProductScopes(body: JsonObject): SurfaceGrant[] {
 
 function formCredentialBindings(body: JsonObject, grants: readonly SurfaceGrant[]): SurfaceCredentialSelection[] {
   return grants.map(grant => ({ surface_grant: grant, credential_id: requiredTrimmedString(body, `${surfaceOf(grant)}_credential_id`) }));
-}
-
-/** The page of a connection's bound keys a credential form returns to. */
-function mutationReturn(body: JsonObject): [string | undefined] {
-  return [stringField(body, "return_page")];
 }
 
 /** The form's UTC expiry: absent keeps the issuance default, empty means none chosen. */

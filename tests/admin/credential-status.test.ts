@@ -182,7 +182,8 @@ describe("administrator credential status metadata", () => {
     const f = await fixture();
     for (const [response, status] of [
       [await f.read(null, { headers: { Authorization: `Bearer ${f.env.ADMIN_SECRET}` } }), 403],
-      [await f.read(null, { host: "https://api.trustedtunnel.app", headers: { Authorization: `Bearer ${f.env.ADMIN_SECRET}` } }), 403],
+      // The operator API host has no console status route at all.
+      [await f.read(null, { host: "https://api.trustedtunnel.app", headers: { Authorization: `Bearer ${f.env.ADMIN_SECRET}` } }), 404],
       [await f.read(f.admin, { method: "POST", headers: { Origin: origin } }), 404]
     ] as const) {
       expect(response.status).toBe(status);

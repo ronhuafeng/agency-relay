@@ -1,4 +1,4 @@
-import { hasXaiAccess, mapXaiBindingError, XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
+import { hasXaiAccess, withXaiAuthority, XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { nowIso } from "../crypto";
 import { ADMINISTRATIVE_TERMINAL_SQL, CREDENTIAL_CONNECTED_SQL, sharedCredentialSql, credentialUsableAs, surfaceSource, usableCredentialSql } from "./credential-policy";
 import type { CapabilitySource } from "./credential-policy";
@@ -8,7 +8,7 @@ import type { Actor } from "./actor";
 import { readTokenResult } from "./token-result";
 import { tokenAuthority } from "./token-authority-stub";
 import { HttpError, adminAuthRequired, credentialNotFound } from "../errors";
-import type { SurfaceCredentialSelection } from "./bindings";
+import { bindingTriggerError, type SurfaceCredentialSelection } from "./bindings";
 import { SURFACE_GRANTS, surfaceOf, type SurfaceGrant, type SurfaceId } from "../plans/execution-plans";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "./actor";
 
@@ -50,13 +50,12 @@ export async function readAdminCredentialDefaults(env: Env, probe: UsabilityProb
   return Promise.all(SURFACE_GRANTS.map(async (surface) => {
     const row = selected.find((candidate) => candidate.surface_grant === surface);
     const credentialId = row?.credential_id ?? null;
-    return {
+    return withXaiAuthority({
       surface_grant: surface,
       credential_id: credentialId,
       available: row ? await rowUsable(row, probe) : false,
-      ...(surface === "surface:xai" ? { shared_provider_authority: XAI_SHARED_PROVIDER_AUTHORITY } : {}),
       provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY
-    };
+    });
   }));
 }
 
@@ -208,7 +207,7 @@ export async function migrateCredentialBindings(
   const defaultsIndex = queueMove("organization_surface_credential_defaults", "surface_grant", input.default_surfaces, "credential.migrate_defaults");
   statements.push(env.DB.prepare(`${statusSql(input.capability_source, "retiring")} AND changes() = 1`).bind(at, input.credential_id));
   statements.push(auditStatement(env, actor, {action: "credential.retire", subjects: pair, meta}, at, {whenChanged: "any"}));
-  const results = await env.DB.batch(statements).catch(error => { throw mapXaiBindingError(error); });
+  const results = await env.DB.batch(statements).catch(error => { throw bindingTriggerError(error); });
   const migratedBindings = bindingsIndex === null ? 0 : d1ChangeCount(results[bindingsIndex]);
   const migratedDefaults = defaultsIndex === null ? 0 : d1ChangeCount(results[defaultsIndex]);
   if (migratedBindings + migratedDefaults === 0) {

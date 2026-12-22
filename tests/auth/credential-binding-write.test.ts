@@ -2,7 +2,7 @@ import { SUBJECT_LIST } from "../support/changes";
 import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { replaceApiKeySurfaceCredential } from "../../src/auth/bindings";
-import { setApiKeyCredentialBinding, type OperatorMutationContext } from "../../src/control/operator-mutations";
+import type { OperatorMutationContext } from "../../src/control/operator-mutations";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
@@ -43,7 +43,7 @@ describe("credential binding SQL commit", () => {
   it("changes one explicit shared-team binding and audits only that committed change", async () => {
     const f = fixture();
     const keyBefore = f.db.sqlite.prepare("SELECT user_id,status,name,expires_at FROM api_keys WHERE id='key-bound'").get();
-    const result = await setApiKeyCredentialBinding(f.ctx, change);
+    const result = await replaceApiKeySurfaceCredential(f.ctx.env, change, f.ctx.actor, NOW);
     expect(result).toMatchObject({ api_key_id: "key-bound", surface_grant: GRANTS[2], credential_id: "grok-new" });
     expect(f.bindings().map(row => [row.surface_grant, row.credential_id])).toEqual([
       [GRANTS[0], "codex-current"], [GRANTS[1], "grok-current"], [GRANTS[2], "grok-new"]
@@ -64,18 +64,37 @@ describe("credential binding SQL commit", () => {
   ])("rejects current admin %s at commit without changing the binding or reporting success", async (_label, drift) => {
     const f = fixture(sqlite => sqlite.exec(`UPDATE users SET ${drift} WHERE id='admin'`));
     const before = f.bindings();
-    await expect(setApiKeyCredentialBinding(f.ctx, change)).rejects.toMatchObject({ status: 403, code: "admin_required" });
+    await expect(replaceApiKeySurfaceCredential(f.ctx.env, change, f.ctx.actor, NOW)).rejects.toMatchObject({ status: 403, code: "admin_required" });
     expect(f.bindings()).toEqual(before);
     expect(f.audits()).toEqual([]);
   });
 
+  // Each rule has one code whether it held before the write or changed just before its commit.
   it.each([
-    ["key revoked", "UPDATE api_keys SET revoked_at='2026-10-05T00:00:00.000Z' WHERE id='key-bound'"],
-    ["account retirement", "UPDATE credentials SET status='retiring' WHERE id='grok-new'"]
-  ])("rejects %s between the initial read and SQL commit", async (_label, drift) => {
-    const f = fixture(sqlite => sqlite.exec(drift));
+    ["the key is revoked", "UPDATE api_keys SET revoked_at='2026-10-05T00:00:00.000Z' WHERE id='key-bound'", 409, "key_not_active"],
+    ["the credential starts retiring", "UPDATE credentials SET status='retiring' WHERE id='grok-new'", 409, "credential_not_selectable"],
+    ["the credential is paused", "UPDATE credentials SET admission_state='paused' WHERE id='grok-new'", 409, "credential_not_selectable"],
+    ["the owner's xAI grant is withdrawn", "UPDATE xai_connection_access SET granted=0 WHERE credential_id='grok-new'", 403, "xai_access_denied"]
+  ])("refuses the binding when %s, before or at the commit", async (_label, drift, status, code) => {
+    const earlier = fixture();
+    const before = earlier.bindings();
+    earlier.db.sqlite.exec(drift);
+    const atCommit = fixture(sqlite => sqlite.exec(drift));
+    for (const f of [earlier, atCommit]) {
+      await expect(replaceApiKeySurfaceCredential(f.ctx.env, change, f.ctx.actor, NOW)).rejects.toMatchObject({ status, code });
+      expect(f.bindings()).toEqual(before);
+      expect(f.audits()).toEqual([]);
+    }
+  });
+
+  it.each([
+    ["an unknown credential", "missing"],
+    ["a credential of the other provider", "codex-current"]
+  ])("refuses %s as incompatible without a write", async (_label, credentialId) => {
+    const f = fixture();
     const before = f.bindings();
-    await expect(setApiKeyCredentialBinding(f.ctx, change)).rejects.toMatchObject({ status: 409, code: "credential_binding_changed" });
+    await expect(replaceApiKeySurfaceCredential(f.ctx.env, { ...change, credential_id: credentialId }, f.ctx.actor, NOW))
+      .rejects.toMatchObject({ status: 400, code: "invalid_credential" });
     expect(f.bindings()).toEqual(before);
     expect(f.audits()).toEqual([]);
   });
@@ -84,9 +103,7 @@ describe("credential binding SQL commit", () => {
     const f = fixture();
     f.db.sqlite.exec(`DELETE FROM api_key_surface_credentials WHERE api_key_id='key-bound' AND surface_grant='${GRANTS[2]}'`);
     const before = f.bindings();
-    await expect(setApiKeyCredentialBinding(f.ctx, change)).rejects.toMatchObject({ status: 400, code: "surface_not_granted" });
-    await expect(replaceApiKeySurfaceCredential(f.ctx.env, change, f.ctx.actor, NOW))
-      .rejects.toMatchObject({ status: 409, code: "credential_binding_changed" });
+    await expect(replaceApiKeySurfaceCredential(f.ctx.env, change, f.ctx.actor, NOW)).rejects.toMatchObject({ status: 400, code: "surface_not_granted" });
     expect(f.bindings()).toEqual(before);
     expect(f.audits()).toEqual([]);
   });
@@ -96,7 +113,7 @@ describe("credential binding SQL commit", () => {
     const before = f.bindings();
     f.db.sqlite.exec(`CREATE TRIGGER fail_binding_audit BEFORE INSERT ON control_changes
       WHEN NEW.action='key.credential_binding.set' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;`);
-    await expect(setApiKeyCredentialBinding(f.ctx, change)).rejects.toThrow("synthetic audit failure");
+    await expect(replaceApiKeySurfaceCredential(f.ctx.env, change, f.ctx.actor, NOW)).rejects.toThrow("synthetic audit failure");
     expect(f.bindings()).toEqual(before);
     expect(f.audits()).toEqual([]);
   });
@@ -106,7 +123,7 @@ describe("credential binding SQL commit", () => {
     f.ctx.actor = { actorKind: "admin_secret", email: null, userId: null, role: null, requestId: "binding-write" };
     f.db.sqlite.exec("UPDATE users SET status='disabled' WHERE id='owner'");
     f.db.sqlite.exec("UPDATE api_keys SET expires_at='2020-01-01T00:00:00.000Z' WHERE id='key-bound'");
-    await expect(setApiKeyCredentialBinding(f.ctx, change)).resolves.toMatchObject({ credential_id: "grok-new" });
+    await expect(replaceApiKeySurfaceCredential(f.ctx.env, change, f.ctx.actor, NOW)).resolves.toMatchObject({ credential_id: "grok-new" });
     expect(f.audits()).toHaveLength(1);
     expect(f.audits()[0]).toMatchObject({ actor_user_id: null, actor_role: null });
     expect(f.db.sqlite.prepare("SELECT status,expires_at FROM api_keys WHERE id='key-bound'").get()).toEqual({ status: "active", expires_at: "2020-01-01T00:00:00.000Z" });

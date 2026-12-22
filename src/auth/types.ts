@@ -1,5 +1,9 @@
 export type AccountKind = "human" | "service";
 
+/** The kinds of object a control change names. */
+export const SUBJECT_TYPES = ["user", "api_key", "credential", "upstream", "operation", "tool", "policy"] as const;
+export type SubjectType = typeof SUBJECT_TYPES[number];
+
 export interface UserRow {
   id: string;
   email: string | null;

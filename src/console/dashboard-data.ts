@@ -4,8 +4,7 @@ import type { UsageTrendsModel } from "./ui/usage-trends";
 import type { ConsoleRead } from "./read-recovery";
 import { type AdminLocation, type DashboardRange, type DashboardViewKey, type RangedDashboardView } from "./admin-location";
 import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
-import { readRequestHistory, type RequestHistoryModel } from "./request-history";
-import { parseRequestHistoryQuery } from "./request-history-query";
+import { findRequestRecords, readRequestHistory, type RequestHistoryModel } from "./request-history";
 import { readRequestFilterChoices, readRequestSummary, type RequestFilterChoices, type RequestSummary } from "./request-summary";
 import { organizationDomainBinding, type Actor } from "../auth/actor";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
@@ -21,7 +20,7 @@ import { isSafePublicId } from "./public-id";
 import { listCredentialDefaults, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
 
 import {credentialUsableAs} from "../auth/credential-policy";
-import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
+import {readRuntimeAdmin,type RuntimeAdminModel} from "./runtime-data";
 import { runtimeAccessGrantedSql } from "../runtime/installations";
 import { adminHref } from "./ui/href";
 import { loadInbox, type InboxModel } from "./inbox-data";
@@ -54,7 +53,7 @@ export type DashboardMutationFlash =
       return_url?: string;
       previous_key_url?: string;
     }
-  | { kind: "key_revoked"; key_id: string; key_prefix: string; already_revoked: boolean }
+  | { kind: "key_revoked"; key_id: string; user_id: string; key_prefix: string; already_revoked: boolean }
   | { kind: "key_replacement_error"; key_id: string; user_id: string; message: string; error_code?: string }
   | { kind: "user_status"; user_id: string; person: string; status: string }
   | { kind: "user_role"; user_id: string; role: "admin" | "user" }
@@ -79,7 +78,7 @@ export type DashboardMutationFlash =
   | { kind: "credential_migrated"; capability_source: CapabilitySource; credential_id: string; bindings: number; defaults: number }
   | { kind: "credential_disconnected" | "credential_cleanup"; capability_source: CapabilitySource; credential_id: string; token_cleanup: "cleared" | "failed" }
   | { kind: "credential_task_error"; capability_source?: CapabilitySource; credential_id?: string; surface_grant?: string; section?: "daily-usage"; message: string; error_code?: string }
-  | { kind: "credential_binding"; key_id: string; surface_grant: string };
+  | { kind: "credential_binding"; key_id: string; user_id: string; surface_grant: string };
 
 export interface ConsoleInput {
   unchangedRevision?: string | null;
@@ -260,8 +259,7 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
       break;
     }
     case "usage": {
-    const parsed = base.range.query;
-    const usageQuery = { mode: parsed.mode, byCredential: parsed.byCredential, ...parsed.filters, limit: LEDGER_QUERY_LIMIT };
+    const usageQuery = { ...base.range.query, limit: LEDGER_QUERY_LIMIT };
     const [account, usage, mediaUsage, daily, baseline] = await Promise.all([
       requestedPerson ? readPerson(input.env, requestedPerson) : null,
       queryUsageSummary(input.env, usageQuery),
@@ -329,16 +327,13 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
       break;
     }
     case "requests": {
-    // Use the same validated address as the document and its history entry.
-    // Native GET forms can send empty fields and a different query order.
     // The interval read reports its own failure; a history failure still fails the page.
-    const historyUrl = new URL(base.canonicalUrl, input.url);
-    const historyQuery = parseRequestHistoryQuery(historyUrl);
+    const requests = location.requests!;
     const [history, completion, summary, choices] = await Promise.all([
-      readRequestHistory(input.env, historyUrl),
-      readCompletionTime(input.env, historyUrl, input.now),
-      readRequestSummary(input.env, historyQuery, input.now),
-      readRequestFilterChoices(input.env, historyQuery)
+      readRequestHistory(input.env, requests, base.canonicalUrl),
+      readCompletionTime(input.env, requests, input.now),
+      readRequestSummary(input.env, requests, input.now),
+      readRequestFilterChoices(input.env, requests)
     ]);
     model = { ...base, view, history, completion, summary, choices };
     break;
@@ -366,17 +361,15 @@ async function readRetirement(env: Env, source: CapabilitySource, credentialId: 
 /** Project short, independently recoverable result sets. Never imply an empty
  * collection when a provider or the request history could not be read. */
 async function findObjects(env: Env, q: string) {
-  const requestUrl = new URL(adminHref("requests"), "https://console.invalid");
-  requestUrl.searchParams.set("audit_request",q);
   const [people, credentialRows, requests] = await Promise.all([
     dashboardPeoplePage(env,q,1,"everyone",10).then(page=>page.rows.slice(0,5).map(user=>({
       id:user.id, title:personLabel(user)
     }))).catch(()=>null),
     listCredentials(env).then(rows=>rows.map(row=>({key:`${row.capability_source}:${row.id}`,source:row.capability_source,title:row.label}))).catch(()=>null),
-    isSafePublicId(q) ? readRequestHistory(env,requestUrl).then(history=>history.rows.slice(0,5).map(row=>({
+    isSafePublicId(q) ? findRequestRecords(env,q).then(rows=>rows.slice(0,5).map(row=>({
       href:row.href, title:row.service, at:row.at, status:row.status
     }))).catch(()=>null) : []
   ]);
   const credentials = (credentialRows??[]).filter(item=>item.title.toLowerCase().includes(q.toLowerCase())).slice(0,5);
-  return {q,people,credentials,partial:!credentialRows,requests,requestUrl:isSafePublicId(q) ? requestUrl.pathname+requestUrl.search : null};
+  return {q,people,credentials,partial:!credentialRows,requests,requestUrl:isSafePublicId(q) ? adminHref("requests",{audit_request:q}) : null};
 }

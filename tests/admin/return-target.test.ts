@@ -5,7 +5,7 @@ import { handleRequest } from '../../src/router';
 import { DASHBOARD_NAV_VIEWS } from '../../src/console/admin-location';
 import { viewHref } from '../../src/console/ui/href';
 import { MEMBER_VIEWS, memberHref, type MemberView } from '../../src/console/member-href';
-import { consoleLoginHref, consoleLoginTarget, consoleReturnTarget, isConsoleDocumentPath, serviceDocumentId } from '../../src/console/return-target';
+import { consoleLoginHref, consoleLoginTarget, consoleResultPage, consoleReturnTarget, isConsoleDocumentPath, serviceDocumentId } from '../../src/console/return-target';
 import { makeFixture } from '../router/fixture';
 import { createTestD1 } from '../support/sqlite-d1';
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from '../support/rows';
@@ -112,7 +112,7 @@ it('decides query state with the destination page grammar', () => {
   for (const target of ['/admin?view=credentials&task=add-credential', '/admin?view=people&person=member&task=configure-client&key=k',
     '/admin?area=me&view=keys&key=first&client=grok', '/me/service-accounts/svc_one?view=keys&client=grok',
     '/admin?area=me&view=requests&key=first&result=error', '/admin?area=me&view=timeline&kind=denials&window=1d']) expect(consoleReturnTarget(target)).toBe(target);
-  for (const target of ['/admin?view=credentials&task=add-person', '/admin?view=people&person=member&task=configure-client', '/admin?view=requests&audit_cursor=opaque',
+  for (const target of ['/admin?view=credentials&task=add-person', '/admin?view=people&person=member&task=configure-client', '/admin?view=requests&audit_direction=older',
     '/admin?area=me&view=usage&client=codex', '/admin?area=me&view=requests&client=codex', '/me/service-accounts/svc_one?view=credentials',
     // A field another page accepts is not accepted here: no page reads it.
     '/admin?view=people&range=7d', '/admin?view=catalog&status=ok', '/admin?view=people&tab=defaults&limit=10', '/admin?view=requests&person=member', '/admin?view=people&plan=codex.responses',
@@ -120,4 +120,25 @@ it('decides query state with the destination page grammar', () => {
     // An unknown page is no destination at all.
     '/admin?view=absent']) expect(consoleReturnTarget(target)).toBeNull();
   for (const target of ['/admin?view=usage&range=30d&person=member&plan=codex.responses', '/admin?view=timeline&subject=user%3Amember&window=30d', '/admin?view=people&tab=defaults']) expect(consoleReturnTarget(target)).toBe(target);
+});
+
+// A form's result returns to the page it came from only when that page shows the result's own object.
+// Wrong: showing a result on another person's or key's page, on a task the result does not name,
+// in the member area, or outside the console.
+it('returns a form result only to a console page of its own object', () => {
+  const now = new Date('2026-06-24T12:00:00.000Z');
+  const key = { person: 'member', key: 'k1' };
+  const listed = '/admin?view=people&person=member&key=k1&key_q=desk&key_page=2';
+  expect(consoleResultPage(listed, 'people', key, now)).toBe(listed);
+  for (const forged of [undefined, '', 'https://evil.test/admin?view=people&person=member&key=k1', '//evil.test/admin?view=people&person=member&key=k1',
+    '/admin?view=people&person=member&key=k2', '/admin?view=people&person=other&key=k1', '/admin?view=people&person=member',
+    '/admin?view=people&person=member&task=configure-client&key=k1', '/admin?view=credentials&credential=chatgpt%3Ak1',
+    '/admin?area=me&view=keys&key=k1', '/admin/ui/keys/k1/revoke?view=people&person=member&key=k1']) {
+    expect(consoleResultPage(forged, 'people', key, now), String(forged)).toBe('/admin?view=people&person=member&key=k1');
+  }
+  // A result that names its task keeps it; a page without object fields takes any of its own locations.
+  const task = '/admin?view=people&person=member&task=configure-client&key=k1';
+  expect(consoleResultPage(task, 'people', { ...key, task: 'configure-client' }, now)).toBe(task);
+  expect(consoleResultPage('/admin?view=catalog&q=files', 'catalog', {}, now)).toBe('/admin?view=catalog&q=files');
+  expect(consoleResultPage('/admin?view=people', 'catalog', {}, now)).toBe('/admin?view=catalog');
 });

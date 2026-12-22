@@ -30,10 +30,10 @@ describe("exact bounded usage dates", () => {
   });
   it("retains explicit all/day/range API contracts and the personal no-query default", () => {
     expect(parseUsageQuery(url("scope=all&limit=1000")).mode).toBe("all");
-    expect(parseUsageQuery(url("day=2024-02-29&limit=1")).filters.day).toBe("2024-02-29");
+    expect(parseUsageQuery(url("day=2024-02-29&limit=1")).day).toBe("2024-02-29");
     const to = new Date(Date.parse("2000-01-01") + (MAX_USAGE_RANGE_DAYS - 1) * 86_400_000).toISOString().slice(0,10);
     expect(parseUsageQuery(url(`from=2000-01-01&to=${to}&limit=100`)).mode).toBe("range");
-    expect(parseUsageQuery(url(""), {defaultAll: true, defaultLimit: 100})).toMatchObject({mode: "all", filters: {limit: 100}});
+    expect(parseUsageQuery(url(""), {defaultAll: true, defaultLimit: 100})).toMatchObject({mode: "all", limit: 100});
     expect(() => parseUsageQuery(url("scope=all"))).toThrow();
   });
   it("uses inclusive UTC days across month, leap day and year boundaries", () => {

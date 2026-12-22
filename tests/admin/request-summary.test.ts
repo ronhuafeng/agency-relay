@@ -40,17 +40,23 @@ function setup() {
   return { ...fixture, db, request, denial, url, open };
 }
 
+/** The organization request list at one filtered address. */
+function history(f: ReturnType<typeof setup>, query: string) {
+  const url = f.url(query);
+  return readRequestHistory(f.env, parseRequestHistoryQuery(url), url.pathname + url.search);
+}
+
 describe("request list key and connection filters", () => {
   it("narrows the retained list to one key or one connection and rejects malformed identifiers", async () => {
     const f = setup();
     f.request({ key_id: "member-laptop", credential_id: "team-a" });
     f.request({ key_id: "member-ci", credential_id: "team-b" });
     f.request({ key_id: "other-key", user_id: "other", credential_id: "team-a" });
-    const byKey = await readRequestHistory(f.env, f.url("&audit_key=member-ci"));
+    const byKey = await history(f, "&audit_key=member-ci");
     expect(byKey.rows.map(row => row.keyId)).toEqual(["member-ci"]);
-    const byConnection = await readRequestHistory(f.env, f.url("&audit_credential=team-a"));
+    const byConnection = await history(f, "&audit_credential=team-a");
     expect(byConnection.rows.map(row => row.keyId).sort()).toEqual(["member-laptop", "other-key"]);
-    const both = await readRequestHistory(f.env, f.url("&audit_credential=team-a&audit_key=member-ci"));
+    const both = await history(f, "&audit_credential=team-a&audit_key=member-ci");
     expect(both.rows).toEqual([]);
     expect(byKey.nextUrl ?? byKey.listUrl).toContain("audit_key=member-ci");
     for (const bad of ["audit_key=bad%20key", "audit_credential=a%27--"]) expect(() => parseRequestHistoryQuery(f.url(`&${bad}`))).toThrow();

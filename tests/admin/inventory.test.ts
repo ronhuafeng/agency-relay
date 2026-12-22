@@ -252,7 +252,7 @@ describe("complete dashboard inventories", () => {
     const doc = new JSDOM(detail.html).window.document;
     expect(doc.querySelector('[data-key-detail="key-001"]')).not.toBeNull();
     expect(doc.querySelector('a[href*="task=configure-client"]')).not.toBeNull();
-    expect(detail.html).toContain('action="/admin/ui/keys/key-001/credential-bindings/codex?person=person-100"');
+    expect(detail.html).toContain('action="/admin/ui/keys/key-001/credential-bindings/codex"');
     expect(detail.html).not.toContain('data-key-id=');
     // The key page owns the key; the account's own controls stay on the account page.
     expect(doc.querySelector('[data-action="credit-set"],[data-action="user-status"]')).toBeNull();

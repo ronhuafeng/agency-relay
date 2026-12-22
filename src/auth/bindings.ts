@@ -1,10 +1,11 @@
-import { selectableCredentialSql, sharedCredentialSql, surfaceSource, usableCredentialSql } from "./credential-policy";
+import { sharedCredentialSql, surfaceSource, usableCredentialSql } from "./credential-policy";
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
-import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
+import { xaiAccessDenied } from "./xai-access";
 import { d1ChangeCount } from "../records";
 import { changeStatement } from "./changes";
 import { generateId, nowIso } from "../crypto";
-import { HttpError, userInactive, userNotFound } from "../errors";
+import { HttpError, keyNotFound, userInactive, userNotFound } from "../errors";
+import { getApiKeyById } from "./access-store";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import type { ApiKeyRow } from "./types";
@@ -55,14 +56,6 @@ export async function insertBoundApiKey(
   }
   // A key's grants are its binding rows: a new key binds every grant it is issued with.
   if (input.copy_bindings_from_api_key_id === undefined) assertCompleteCredentialSelections(input.grants, input.selections ?? []);
-  for (const selection of input.selections ?? []) {
-    if (personal !== undefined && selection.surface_grant === "surface:codex" && selection.credential_id === personal) continue;
-    await assertCredentialCompatible(
-      env,
-      selection.surface_grant,
-      selection.credential_id
-    );
-  }
   const timestamp = nowIso(now);
   const row: ApiKeyRow = {
     id: input.key_id ?? generateId("key"),
@@ -144,20 +137,19 @@ export async function insertBoundApiKey(
       ));
     }
   }
+  const explain = async () => {
+    await assertKeyActorAuthority(env, input.actor, row.user_id);
+    return explainIssueRejection(env, row, input.actor, input.selections ?? [], input.copy_bindings_from_api_key_id, personal);
+  };
   let results: D1Result[];
   try {
     results = await env.DB.batch(statements);
   } catch (error) {
-    if (error instanceof Error && /FOREIGN KEY constraint failed/i.test(error.message)) {
-      await assertKeyActorAuthority(env, input.actor, row.user_id);
-      throw await explainIssueRejection(env, row, input.actor, input.copy_bindings_from_api_key_id, personal);
-    }
-    throw mapKeyWriteError(error);
+    // A binding to a credential of another provider, or to none, fails its foreign key.
+    if (error instanceof Error && /FOREIGN KEY constraint failed/i.test(error.message)) throw await explain();
+    throw bindingTriggerError(error);
   }
-  if (d1ChangeCount(results[0]) !== 1) {
-    await assertKeyActorAuthority(env, input.actor, row.user_id);
-    throw await explainIssueRejection(env, row, input.actor, input.copy_bindings_from_api_key_id, personal);
-  }
+  if (d1ChangeCount(results[0]) !== 1) throw await explain();
   return row;
 }
 
@@ -268,11 +260,14 @@ async function liveKeyFamilies(env: Env, userId: string, now: string): Promise<s
   return (rows.results ?? []).map(row => row.family_id);
 }
 
-async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sourceId?: string, personal?: string): Promise<Error> {
+async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, selections: readonly SurfaceCredentialSelection[], sourceId?: string, personal?: string): Promise<Error> {
   if (personal !== undefined) {
     const grant = await env.DB.prepare(`SELECT ${personalCodexUsableSql("?", "?")} AS allowed`)
       .bind(personal, interactiveOwner(actor, row.user_id)).first<{allowed: number}>();
     if (grant?.allowed !== 1) return personalCodexUnavailable();
+  }
+  for (const selection of selections) {
+    if (selection.credential_id !== personal && !await credentialCompatible(env, selection)) return incompatibleCredential(selection);
   }
   const user = await env.DB.prepare("SELECT status FROM users WHERE id = ?").bind(row.user_id).first<{ status: string }>();
   if (!user) return userNotFound();
@@ -297,15 +292,28 @@ async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sou
   return new HttpError(409, "Key inventory changed. Read current keys before submitting again.", "invalid_request_error", "key_inventory_changed");
 }
 
-function mapKeyWriteError(error: unknown): Error {
-  if (!(error instanceof Error)) return new Error("Key write failed");
-  const message = error.message;
+/** The binding triggers in the schema own which credential a key may be bound to (not paused, retiring
+ * or disconnected; a personal connection only on its owner's key; an xAI team only with a grant).
+ * This is the one mapping of what they raise; any other error is returned unchanged. */
+export function bindingTriggerError(error: unknown): unknown {
+  const message = error instanceof Error ? error.message : "";
   if (message.includes("personal_codex_unavailable")) return personalCodexUnavailable();
   if (message.includes("xai_access_denied")) return xaiAccessDenied();
   if (message.includes("credential_not_selectable")) {
-    return new HttpError(409, "That credential can no longer be selected.", "invalid_request_error", "credential_not_selectable");
+    return new HttpError(409, "That credential is paused, retiring or disconnected.", "invalid_request_error", "credential_not_selectable");
   }
   return error;
+}
+
+/** A shared credential of the provider that serves the surface. Both facts are fixed when the credential is created. */
+async function credentialCompatible(env: Env, selection: SurfaceCredentialSelection): Promise<boolean> {
+  return await env.DB.prepare(`SELECT 1 FROM credentials WHERE id = ? AND ${sharedCredentialSql(surfaceSource(selection.surface_grant))}`)
+    .bind(selection.credential_id).first() !== null;
+}
+
+function incompatibleCredential(selection: SurfaceCredentialSelection): HttpError {
+  const source = surfaceSource(selection.surface_grant);
+  return new HttpError(400, `${source === "chatgpt" ? "ChatGPT" : "Grok"} credential is incompatible`, "invalid_request_error", "invalid_credential");
 }
 
 export async function getApiKeySurfaceCredential(
@@ -335,6 +343,8 @@ export async function listApiKeySurfaceCredentials(
   return result.results ?? [];
 }
 
+/** Rebinds one surface of an active key to a compatible shared credential. The commit decides; a
+ * refused commit is then explained from current state. */
 export async function replaceApiKeySurfaceCredential(
   env: Env,
   input: {
@@ -345,9 +355,7 @@ export async function replaceApiKeySurfaceCredential(
   actor: Actor,
   now = new Date()
 ): Promise<ApiKeySurfaceCredentialRow> {
-  await assertCredentialCompatible(env, input.surface_grant, input.credential_id);
   const timestamp = nowIso(now);
-  const credential = `EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${selectableCredentialSql(surfaceSource(input.surface_grant))})`;
   const authority = currentAdminBindings(env, actor);
   // The key holds the grant only if it has this binding row; a rebinding never adds a grant.
   const results = await env.DB.batch([env.DB.prepare(
@@ -356,7 +364,8 @@ export async function replaceApiKeySurfaceCredential(
        AND EXISTS (SELECT 1 FROM api_keys AS k WHERE k.id = api_key_surface_credentials.api_key_id AND k.status = 'active')
        AND NOT EXISTS (SELECT 1 FROM credentials AS ca
                        WHERE ca.id = api_key_surface_credentials.credential_id AND ca.kind = 'personal')
-       AND ${credential} AND ${currentAdminSql()}`
+       AND EXISTS (SELECT 1 FROM credentials WHERE id = ? AND ${sharedCredentialSql(surfaceSource(input.surface_grant))})
+       AND ${currentAdminSql()}`
   ).bind(
     input.credential_id,
     timestamp,
@@ -368,9 +377,17 @@ export async function replaceApiKeySurfaceCredential(
     action: "key.credential_binding.set",
     subjects: [["api_key", input.api_key_id], ["credential", input.credential_id]],
     meta: {api_key_id: input.api_key_id, surface_grant: input.surface_grant, credential_id: input.credential_id}
-  }, timestamp, {whenChanged: 1})]).catch(error => { throw mapXaiBindingError(error); });
+  }, timestamp, {whenChanged: 1})]).catch(error => { throw bindingTriggerError(error); });
   if (d1ChangeCount(results[0]) !== 1) {
     await assertCurrentAdmin(env, actor);
+    const key = await getApiKeyById(env, input.api_key_id);
+    if (!key) throw keyNotFound();
+    if (key.status !== "active") throw new HttpError(409, "Only an active key can be rebound", "invalid_request_error", "key_not_active");
+    if (!key.grants.includes(input.surface_grant)) {
+      throw new HttpError(400, "API key does not grant this Surface", "invalid_request_error", "surface_not_granted");
+    }
+    if (!await credentialCompatible(env, input)) throw incompatibleCredential(input);
+    // Otherwise the current binding is a personal connection, or the key changed after the commit.
     throw new HttpError(409, "The key or credential changed. Read its current state before changing a binding.", "invalid_request_error", "credential_binding_changed");
   }
   const row = await getApiKeySurfaceCredential(env, input.api_key_id, input.surface_grant);
@@ -378,17 +395,4 @@ export async function replaceApiKeySurfaceCredential(
     throw new HttpError(500, "Credential binding was not persisted", "server_error", "credential_binding_failed");
   }
   return row;
-}
-
-async function assertCredentialCompatible(
-  env: Env,
-  surfaceGrant: SurfaceCredentialSelection["surface_grant"],
-  credentialId: string
-): Promise<void> {
-  const source = surfaceSource(surfaceGrant);
-  const row = await env.DB.prepare(`SELECT id FROM credentials WHERE id = ? AND ${selectableCredentialSql(source)} LIMIT 1`)
-    .bind(credentialId).first();
-  if (!row) {
-    throw new HttpError(400, `${source === "chatgpt" ? "ChatGPT" : "Grok"} credential is incompatible`, "invalid_request_error", "invalid_credential");
-  }
 }

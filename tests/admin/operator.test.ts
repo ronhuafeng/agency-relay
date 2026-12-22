@@ -468,7 +468,7 @@ describe("admin pages, credentials, and audit", () => {
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const person = encodeURIComponent(user.user.id);
     const returnTo = `/admin?view=people&person=${person}&key=${key.key.id}&q=missing&key_q=missing&key_page=2`;
-    const binding = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex?person=${person}`, new URLSearchParams({ credential_id: SHARED_CREDENTIAL_ID, key_return: returnTo }));
+    const binding = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex`, new URLSearchParams({ credential_id: SHARED_CREDENTIAL_ID, return: returnTo }));
     expect(binding.status).toBe(200);
     const boundHtml = await binding.text();
     expect(boundHtml).toContain(`data-key-detail="${key.key.id}"`);
@@ -480,7 +480,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(boundHtml).not.toContain('range=30d');
     expect(boundHtml).toContain('key_page=2');
     expect(new JSDOM(boundHtml).window.document.querySelector('select[name="credential_id"] option[selected]')?.getAttribute("value")).toBe(SHARED_CREDENTIAL_ID);
-    const revoked = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/revoke?person=${person}`, new URLSearchParams({ confirm: "1", key_return: returnTo }));
+    const revoked = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/revoke`, new URLSearchParams({ confirm: "1", return: returnTo }));
     expect(revoked.status).toBe(200);
     const revokedHtml = await revoked.text();
     expect(revokedHtml).toContain(`data-key-detail="${key.key.id}"`);
@@ -496,8 +496,8 @@ describe("admin pages, credentials, and audit", () => {
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedCredential(fixture);
     const person = encodeURIComponent(user.user.id);
-    const returnTo = `/admin?view=people&person=${person}&key=${key.key.id}&q=person&key_page=2`;
-    const result = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({ confirm: "1", key_return: returnTo }));
+    const returnTo = `/admin?view=people&person=${person}&task=configure-client&key=${key.key.id}&q=person&key_page=2`;
+    const result = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({ confirm: "1", return: returnTo }));
     expect(result.status).toBe(200);
     const html = await result.text();
     expect(html).toContain('data-dashboard-mutation="key_replacement_created"');
@@ -533,10 +533,10 @@ describe("admin pages, credentials, and audit", () => {
     const person = encodeURIComponent(user.user.id);
     const task = `/admin?view=people&person=${person}&task=configure-client&key=${key.key.id}`;
     const page = await (await admin(fixture, `https://admin.example.test${task}`, { method: "GET" })).text();
-    const keyReturn = new JSDOM(page).window.document.querySelector<HTMLInputElement>('form[data-action="create-setup-package"] input[name="key_return"]')?.value;
+    const keyReturn = new JSDOM(page).window.document.querySelector<HTMLInputElement>('form[data-action="create-setup-package"] input[name="return"]')?.value;
     expect(keyReturn).toBe(task);
     const response = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`,
-      new URLSearchParams({confirm: "1", key_return: keyReturn!, expires_at_utc: "2020-01-01T00:00"}));
+      new URLSearchParams({confirm: "1", return: keyReturn!, expires_at_utc: "2020-01-01T00:00"}));
     expect(response.status).toBe(400);
     const html = await response.text();
     expect(html).toContain(`data-dashboard-url="${task.replaceAll("&", "&amp;")}"`);
@@ -544,28 +544,29 @@ describe("admin pages, credentials, and audit", () => {
     expect([...fixture.db.apiKeys.values()].filter(candidate => candidate.user_id === user.user.id)).toHaveLength(1);
   });
 
-  it.each(["valid", "external", "foreign-key", "foreign-person", "task", "page", "path"])("opens the replacement key and validates the old key's return context: %s", async variant => {
+  it.each(["valid", "external", "foreign-key", "foreign-person", "no-task", "page", "path"])("opens the replacement key and validates the old key's return context: %s", async variant => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "setup-return@example.com");
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     await importSharedCredential(fixture);
     await importSharedCredential(fixture);
     const person = encodeURIComponent(user.user.id);
-    const context = new URL(`https://admin.example.test/admin?view=people&person=${person}&key=${key.key.id}&key_q=absent&key_page=3`);
+    // The replacement form submits the configure-client task address of the old key.
+    const context = new URL(`https://admin.example.test/admin?view=people&person=${person}&task=configure-client&key=${key.key.id}&key_q=absent&key_page=3`);
     if (variant === "external") context.hostname = "other.example.test";
     if (variant === "foreign-key") context.searchParams.set("key", "other");
     if (variant === "foreign-person") context.searchParams.set("person", "other");
-    if (variant === "task") context.searchParams.set("task", "configure-client");
+    if (variant === "no-task") context.searchParams.delete("task");
     if (variant === "page") context.searchParams.set("key_page", "0");
     if (variant === "path") context.pathname = "/admin/ui/keys";
-    const response = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({confirm:"1",key_return:context.href}));
+    const response = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({confirm:"1",return:variant === "external" ? context.href : `${context.pathname}${context.search}`}));
     expect(response.status).toBe(200);
     const html = await response.text();
     const canonical = new URL(html.match(/data-dashboard-url="([^"]+)"/)![1]!.replaceAll("&amp;", "&"), "https://admin.example.test");
     const replacement = [...fixture.db.apiKeys.values()].find(candidate => candidate.user_id === user.user.id && candidate.id !== key.key.id)!;
     // The new key opens on its own page; the old key's address keeps a valid list context only.
     expect(Object.fromEntries(canonical.searchParams)).toEqual({ view: "people", person: user.user.id, key: replacement.id });
-    const accepted = variant === "valid" || variant === "task";
+    const accepted = variant === "valid";
     expect(html).toContain(`data-key-detail="${replacement.id}"`);
     expect(html).not.toContain('data-action="create-setup-package"');
     expect(html).not.toContain('data-result="works"');
@@ -587,17 +588,18 @@ describe("admin pages, credentials, and audit", () => {
     const key = await createKey(fixture, user.user.id, ["surface:codex"]);
     const person = encodeURIComponent(user.user.id);
     const good = `/admin?view=people&person=${person}&key=${key.key.id}`;
-    for (const key_return of [`https://other.example.test${good}`, good.replace(`key=${key.key.id}`, "key=another"), good.replace(`person=${person}`, "person=another"), `${good}&task=give-access`, `${good}&page=0`, good.replace("/admin?", "/admin/ui/keys?")]) {
-      const result = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex?person=${person}`, new URLSearchParams({ credential_id: SHARED_CREDENTIAL_ID, key_return }));
+    for (const forged of [`https://other.example.test${good}`, good.replace(`key=${key.key.id}`, "key=another"), good.replace(`person=${person}`, "person=another"), `${good}&task=give-access`, `${good}&page=0`, good.replace("/admin?", "/admin/ui/keys?")]) {
+      const result = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/credential-bindings/codex`, new URLSearchParams({ credential_id: SHARED_CREDENTIAL_ID, return: forged }));
       expect(result.status).toBe(200);
       const html = await result.text();
       expect(html).toContain('data-dashboard-mutation="credential_binding"');
-      expect(html).toContain(`data-dashboard-url="/admin?view=people&amp;person=${person}"`);
-      expect(html).not.toContain('data-key-detail=');
+      // A forged return falls back to the bound key's own page, never another object's.
+      expect(html).toContain(`data-dashboard-url="/admin?view=people&amp;person=${person}&amp;key=${key.key.id}"`);
+      expect(html).toContain(`data-key-detail="${key.key.id}"`);
     }
   });
 
-  it("returns person mutations to the same selected person and refreshes by GET", async () => {
+  it("returns person and key mutations to the same selected object and refreshes by GET", async () => {
     const fixture = makeFixture();
     const id = "Alex & Morgan / 团队";
     seedUser(fixture.db, { id, email: "alex.morgan@example.com" });
@@ -607,18 +609,20 @@ describe("admin pages, credentials, and audit", () => {
     expect(issued.status).toBe(200);
     const key = { key: { id: String([...fixture.db.apiKeys.values()].find(row => row.user_id === id)!.id) } };
     const canonical = `/admin?view=people&amp;person=${encoded}`;
+    // A person's result opens the person; a key's result opens that key of the same person.
+    const keyPage = `${canonical}&amp;key=${key.key.id}`;
     const mutations = [
-      [`users/${encoded}/status`, { status: "disabled", confirm: "1" }],
-      [`users/${encoded}/credits/codex`, { monthly_allowance: "10", confirm: "1" }],
-      [`keys/${key.key.id}/credential-bindings/codex?person=${encoded}`, { credential_id: SHARED_CREDENTIAL_ID }],
-      [`keys/${key.key.id}/revoke?person=${encoded}`, { confirm: "1" }]
+      [`users/${encoded}/status`, { status: "disabled", confirm: "1" }, canonical, 'data-person-detail="Alex &amp; Morgan / 团队"'],
+      [`users/${encoded}/credits/codex`, { monthly_allowance: "10", confirm: "1" }, canonical, 'data-person-detail="Alex &amp; Morgan / 团队"'],
+      [`keys/${key.key.id}/credential-bindings/codex`, { credential_id: SHARED_CREDENTIAL_ID }, keyPage, `data-key-detail="${key.key.id}"`],
+      [`keys/${key.key.id}/revoke`, { confirm: "1" }, keyPage, `data-key-detail="${key.key.id}"`]
     ] as const;
-    for (const [path, values] of mutations) {
+    for (const [path, values, page, detail] of mutations) {
       const result = await adminForm(fixture, `https://admin.example.test/admin/ui/${path}`, new URLSearchParams(values));
       expect(result.status, path).toBe(200);
       const html = await result.text();
-      expect(html).toContain(`data-dashboard-url="${canonical}"`);
-      expect(html).toContain('data-person-detail="Alex &amp; Morgan / 团队"');
+      expect(html).toContain(`data-dashboard-url="${page}"`);
+      expect(html).toContain(detail);
       const refreshed = await admin(fixture, `https://admin.example.test/admin?view=people&person=${encoded}`, { method: "GET" });
       expect(refreshed.status).toBe(200);
       expect(await refreshed.text()).not.toContain('data-dashboard-mutation="');
@@ -856,17 +860,19 @@ describe("admin pages, credentials, and audit", () => {
       return originalFetch(input, init);
     }) as typeof fetch;
     const base = "https://admin.example.test/admin/ui/credentials";
-    const created = await adminForm(fixture, base, new URLSearchParams({ label: "Exact credential", capability_source: source, return_page: "2" }));
+    const created = await adminForm(fixture, base, new URLSearchParams({ label: "Exact credential", capability_source: source, return: "/admin?view=credentials&task=add-credential" }));
     expect(created.status).toBe(200);
     const createdHtml = await created.text();
     const selected = createdHtml.match(/data-credential-detail="([^"]+)"/)?.[1];
     expect(selected).toMatch(new RegExp(`^${source}:`));
     const id = selected!.slice(source.length + 1);
+    // A new connection opens on its own page; later forms return to the linked-key page they name.
+    expect(createdHtml).toContain(`data-dashboard-url="/admin?view=credentials&amp;credential=${encodeURIComponent(selected!)}"`);
     const canonical = `/admin?view=credentials&amp;credential=${encodeURIComponent(selected!)}&amp;page=2`;
-    expect(createdHtml).toContain(`data-dashboard-url="${canonical}"`);
+    const returnTo = canonical.replaceAll("&amp;", "&");
     expect(createdHtml).toContain('data-mgmt-state="absent"');
 
-    const started = await adminForm(fixture, `${base}/${id}/oauth/start`, new URLSearchParams({ return_page: "2" }));
+    const started = await adminForm(fixture, `${base}/${id}/oauth/start`, new URLSearchParams({ return: returnTo }));
     expect(started.status).toBe(200);
     const pending = await started.text();
     expect(pending).toContain(`data-dashboard-url="${canonical}"`);
@@ -879,7 +885,7 @@ describe("admin pages, credentials, and audit", () => {
     const cancelPath = cancel.match(/href="([^"]+)"/)?.[1]?.replace(/&amp;/g, "&");
     expect(cancelPath).toBeDefined();
     expect([...new URL(cancelPath!, base).searchParams]).toEqual([...new URL(canonical.replace(/&amp;/g, "&"), base).searchParams]);
-    const completed = await adminForm(fixture, `${base}/${id}/oauth/complete`, new URLSearchParams({ confirm: "1", session_id: session!, state: new URL(loginUrl!).searchParams.get("state")!, code: "synthetic-code", return_page: "2" }));
+    const completed = await adminForm(fixture, `${base}/${id}/oauth/complete`, new URLSearchParams({ confirm: "1", session_id: session!, state: new URL(loginUrl!).searchParams.get("state")!, code: "synthetic-code", return: returnTo }));
     expect(completed.status).toBe(200);
     const completeHtml = await completed.text();
     expect(completeHtml).toContain(`data-dashboard-url="${canonical}"`);
@@ -888,7 +894,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(completeHtml).not.toContain('data-oauth-pending="true"');
 
     for (const operation of ["refresh", "logout"]) {
-      const result = await adminForm(fixture, `${base}/${id}/${operation}`, new URLSearchParams({ confirm: "1", return_page: "2" }));
+      const result = await adminForm(fixture, `${base}/${id}/${operation}`, new URLSearchParams({ confirm: "1", return: returnTo }));
       expect(result.status).toBe(200);
       const html = await result.text();
       expect(html).toContain(`data-dashboard-url="${canonical}"`);
@@ -908,7 +914,7 @@ describe("admin pages, credentials, and audit", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => log.mockRestore());
     const result = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials", new URLSearchParams({
-      label: "Created before read failure", capability_source: "grok", return_page: "2"
+      label: "Created before read failure", capability_source: "grok", return: "/admin?view=credentials&task=add-credential"
     }));
     expect(failure?.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
@@ -917,23 +923,23 @@ describe("admin pages, credentials, and audit", () => {
     expect(credential).toBeDefined();
     expect(html).toContain('data-mutation-flash="credential_created"');
     expect(html).toContain("data-dashboard-unavailable");
-    expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;credential=grok%3A${credential.id}&amp;page=2"`);
+    expect(html).toContain(`data-dashboard-url="/admin?view=credentials&amp;credential=grok%3A${credential.id}"`);
   });
 
-  it.each(["9007199254740991", "0", "bad\u0000page"])("ignores an invalid return page after a confirmed credential creation", async returnPage => {
+  it.each(["/admin?view=credentials&credential=chatgpt%3Aanother&page=2", "/admin?view=credentials&page=0", "https://evil.test/admin?view=credentials", "/admin?view=people"])("ignores a return that is not the new connection's page after a confirmed creation: %s", async returnTo => {
     const fixture = makeFixture();
     const result = await adminForm(fixture, "https://admin.example.test/admin/ui/credentials", new URLSearchParams({
-      label: "Range check", capability_source: "chatgpt", return_page: returnPage
+      label: "Range check", capability_source: "chatgpt", return: returnTo
     }));
     expect(result.status).toBe(200);
     const html = await result.text();
     expect(html).toContain('data-mutation-flash="credential_created"');
-    // The invalid page is dropped: the page keeps only its view and the new credential.
+    // The result opens on the new connection's own page.
     const returned = new URL(html.match(/data-dashboard-url="([^"]+)"/)![1]!.replaceAll("&amp;", "&"), "https://admin.example.test");
     expect([...returned.searchParams.keys()]).toEqual(["view", "credential"]);
     expect(returned.searchParams.get("credential")).toMatch(/^chatgpt:/);
     expect(html).not.toContain("data-error-code=");
-    expect(html).toContain('name="return_page" value="1"');
+    expect(html).toContain(`name="return" value="/admin?view=credentials&amp;credential=${encodeURIComponent(returned.searchParams.get("credential")!)}"`);
     expect(html).not.toContain('name="return_q"');
   });
 

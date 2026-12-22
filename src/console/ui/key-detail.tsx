@@ -46,8 +46,8 @@ function KeyBinding({model, keyId, grant, client, editable}: {readonly model: Co
       primary: `更改 ${prefix} 的 ${label} 上游连接？之后的请求立即改用所选连接。${client === "xai" ? "将使用所选连接的团队共享资源。" : ""}`,
       details: "密钥之后使用所选连接。已有资源和历史保留在原连接。"
     };
-    change = <form className="inline-form key-binding-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(keyId)}/credential-bindings/${client}${model.selectedPersonId ? `?person=${encodeURIComponent(model.selectedPersonId)}` : ""}`} data-action="credential-binding-set" autoComplete="off" data-dashboard-draft="binding" {...confirmationAttributes(warning)} data-confirm-credential="">
-      <input type="hidden" name="key_return" value={model.canonicalUrl}/>
+    change = <form className="inline-form key-binding-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(keyId)}/credential-bindings/${client}`} data-action="credential-binding-set" autoComplete="off" data-dashboard-draft="binding" {...confirmationAttributes(warning)} data-confirm-credential="">
+      <input type="hidden" name="return" value={model.canonicalUrl}/>
       <SelectView control={{id: `select-binding-${keyId}-${client}`, name: "credential_id", label: `${label} 上游连接`, required: true, value: selected, options: credentials.length === 0 ? [{value: "", label: "没有可用连接", disabled: true}] : [{value: "", label: "选择连接", disabled: selected.length > 0}, ...credentials.map(credential => ({value: credential.id, label: `${credential.label} · ${credential.status}`, disabled: credential.disabled, state: credential.state}))]}}/>
       <ConfirmationFallback message={warning.primary} details={warning.details}/>
       <Button type="submit" variant="outline" disabled={!credentials.some(credential => !credential.disabled)}>使用这个连接</Button>
@@ -144,8 +144,8 @@ export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
         <div className="object-actions">
           {lifecycle.state === "expired" && person.status === "active" ? <Button asChild><TaskLink href={adminHref("people", {person: person.id, task: "give-access"}, "give-access")}><Icon name="plus"/>创建新密钥</TaskLink></Button> : null}
           {lifecycle.state === "active" && !model.configuring && key.personal_codex_bound !== 1 ? <Button asChild><TaskLink href={adminHref("people", {person: person.id, key: key.id, task: "configure-client"}, "sync-configuration")}><Icon name="configure"/>更换或配置客户端</TaskLink></Button> : null}
-          {key.status === "active" ? <form className="inline-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(key.id)}/revoke?person=${encodeURIComponent(person.id)}`} data-action="revoke-key" {...confirmationAttributes(revoke)}>
-            <ConfirmationFallback message={revoke.primary} details={revoke.details}/><input type="hidden" name="key_return" value={model.canonicalUrl}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="outline" className="danger-action">撤销密钥</Button></form> : null}
+          {key.status === "active" ? <form className="inline-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(key.id)}/revoke`} data-action="revoke-key" {...confirmationAttributes(revoke)}>
+            <ConfirmationFallback message={revoke.primary} details={revoke.details}/><input type="hidden" name="return" value={model.canonicalUrl}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="outline" className="danger-action">撤销密钥</Button></form> : null}
         </div>
       </section>
       {model.configuring ? <ConfigureClient model={model} apiKey={key} person={person} keyUrl={keyUrl}/> : null}

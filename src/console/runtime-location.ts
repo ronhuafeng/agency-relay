@@ -7,6 +7,16 @@ export function runtimeMemberHref(id?: string, section: RuntimeMemberSection = "
   return memberLocationHref("integrations", id ? {installation: id, section: section === "configuration" ? null : section, consent: section === "clients" ? consent : null} : {});
 }
 
+/** A tool service's id, as a console page or form address names it. */
+const INSTALLATION_ID = "[a-z][a-z0-9-]{0,63}";
+export function isInstallationId(value: string): boolean {
+  return new RegExp(`^${INSTALLATION_ID}$`).test(value);
+}
+/** The tool service an organization tool-service form addresses. */
+export function runtimeInstallationCommand(pathname: string): string | null {
+  return new RegExp(`^/admin/ui/runtime-installations/(${INSTALLATION_ID})$`).exec(pathname)?.[1] ?? null;
+}
+
 export function isRuntimeMemberSection(value: string): value is RuntimeMemberSection {
   return value === "configuration" || value === "clients" || value === "diagnostics";
 }

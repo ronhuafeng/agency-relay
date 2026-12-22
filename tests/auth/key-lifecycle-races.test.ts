@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { renameMemberKey, replaceMemberKey, revokeKey, resolveKeyExpiry } from "../../src/auth/api-keys";
+import { renameMemberKey, replaceApiKey, revokeKey, resolveKeyExpiry } from "../../src/auth/api-keys";
 import type { Actor } from "../../src/auth/actor";
 import { getApiKeyById } from "../../src/auth/access-store";
 import { seedCredential, seedKey, seedUser, setAllowance } from "../support/rows";
@@ -45,7 +45,7 @@ it("rejects a replacement whose source is revoked after the read and before comm
   const env = { DB: db.binding, API_KEY_HASH_PEPPER: "synthetic-pepper" } as Env;
   try {
     seed(db); revoke = true;
-    const result = await replaceMemberKey(env, actor, "owner", "source", null, now).then(() => "issued", error => error.code as string);
+    const result = await replaceApiKey(env, actor, "owner", "source", null, now).then(() => "issued", error => error.code as string);
     expect(result).toBe("key_not_active");
     expect(db.sqlite.prepare("SELECT id,status FROM api_keys").all()).toEqual([{ id: "source", status: "revoked" }]);
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action = 'key.replace.create'").get()).toEqual({ count: 0 });
@@ -75,7 +75,7 @@ it.each([
   try{seed(db);const stored=resolveKeyExpiry(input,new Date("2026-09-01T00:00:00Z"));expect(stored).toBe(canonical);
     db.sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id='source'").run(stored);
     seedKey(db,{id:"current",user_id:"owner",key_prefix:"display",key_hash:"another-hash",family_id:"family:source",expires_at:"2026-12-01T00:00:00.000Z",at:"t",bindings:{"surface:codex":"account"}});
-    const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(result=>result,error=>error.code as string);
+    const outcome=await replaceApiKey(env,actor,"owner","source",null,now).then(result=>result,error=>error.code as string);
     if(canonical<now.toISOString()){
       expect(outcome).toMatchObject({old_key_remains_active:false,previous:{lifecycle:{state:"expired"},expires_at:canonical}});
       expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:3});
@@ -91,7 +91,7 @@ it.each([false,true])("fences a valid member issuance across an epoch transition
   const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper",CONSOLE_EMAIL_DOMAIN:"example.com"} as Env;
   try{seed(db);invalidate=drift;
     const member={...actor,actorKind: "console" as const,userId:"owner",email:"owner@example.com",role:"user" as const,sessionEpoch:0};
-    const outcome=await replaceMemberKey(env,member,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
+    const outcome=await replaceApiKey(env,member,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(outcome).toBe(drift?"console_identity_changed":"issued");expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:drift?1:2});
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes").get()).toEqual({count:drift?0:1});
   }finally{db.close();}
@@ -105,7 +105,7 @@ for (const operation of ["rename", "revoke", "replace"] as const) {
     try{seed(db);seedUser(db,{id:"manager",email:"manager@example.com",role:"admin",at:"t"});
       const manager:Actor={...actor,actorKind: "console",userId:"manager",email:"manager@example.com",role:"admin",sessionEpoch:0};
       const before=(await getApiKeyById(env,"source"))!;drift=true;
-      const outcome=await (operation==="rename"?renameMemberKey(env,manager,"owner","source","After",now):operation==="revoke"?revokeKey(env,manager,before,now):replaceMemberKey(env,manager,"owner","source",null,now)).then(()=>"changed",error=>error.code as string);
+      const outcome=await (operation==="rename"?renameMemberKey(env,manager,"owner","source","After",now):operation==="revoke"?revokeKey(env,manager,before,now):replaceApiKey(env,manager,"owner","source",null,now)).then(()=>"changed",error=>error.code as string);
       expect(outcome).toBe("console_identity_changed");expect(db.sqlite.prepare("SELECT id,name,status FROM api_keys").all()).toEqual([{id:"source",name:"Before",status:"active"}]);
       expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes").get()).toEqual({count:0});
     }finally{db.close();}
@@ -119,7 +119,7 @@ it.each([
 ])("decides capacity on the keys live at commit when a key in %s appears after the read",async(family,expected)=>{
   let insert=false;const db=createTestD1({onBind:sql=>{if(insert&&sql.startsWith("INSERT INTO api_keys")){insert=false;seedKey(db,{id:"phantom",user_id:"owner",key_prefix:"display-phantom",key_hash:"invalid-phantom",family_id:family,at:"t"});}}});
   const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
-  try{seed(db);insert=true;const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
+  try{seed(db);insert=true;const outcome=await replaceApiKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(insert).toBe(false);expect(outcome).toBe(expected);
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:expected==="issued"?3:2});
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes").get()).toEqual({count:expected==="issued"?1:0});
@@ -128,7 +128,7 @@ it.each([
 it("does not reject capacity after unrelated name and last-use changes",async()=>{
   let touch=false;const db=createTestD1({onBind:sql=>{if(touch&&sql.startsWith("INSERT INTO api_keys")){touch=false;db.sqlite.exec("UPDATE api_keys SET name='Changed name',last_used_at='changed' WHERE id='source'");}}});
   const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper"} as Env;
-  try{seed(db);touch=true;const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
+  try{seed(db);touch=true;const outcome=await replaceApiKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(touch).toBe(false);expect(outcome).toBe("issued");expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:2});
   }finally{db.close();}
 });

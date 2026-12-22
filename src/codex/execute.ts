@@ -96,12 +96,16 @@ export async function executeCodexPlan(
     ? observeRequestedModel(request.headers, body, (model) => { requestedModel = model; })
     : body;
   const credentials = codexCredentials(token, attempt.clientIdentity);
-  if (plan.createdResource === "file") {
-    // The created file is bound to its caller before the response, and its signed upload URL, is released.
+  if (plan.createdResource) {
+    // The created file or call is bound to its caller before the response (a signed upload URL, a call ID) is released.
     const { upstream, bytes } = await forwardProviderControl(request, deps, requestContext, target, credentials, attempt, forwardedBody);
     const rejected = rejectedControlResponse(attempt, upstream, bytes);
     if (rejected) return rejected;
-    if (!await bindCreatedFile(env, auth, attempt.credential.credentialId, bytes, deps.now()).catch(() => false)) {
+    const account = attempt.credential.credentialId;
+    const bound = plan.createdResource === "file"
+      ? bindCreatedFile(env, auth, account, bytes, deps.now())
+      : bindCreatedCall(env, auth, account, upstream.headers, deps.now());
+    if (!await bound.catch(() => false)) {
       rejectAcceptedControl(attempt, upstream, "invalid_media_metadata", "Invalid provider media metadata");
     }
     return acceptControlResponse(attempt, upstream, bytes);
@@ -112,7 +116,5 @@ export async function executeCodexPlan(
     responseDiagnostic: plan.usageObserver === "responses" ? diagnoseMissingContentType : undefined
   });
   if (plan.personalOnly && response.status !== 101) response.headers.set("Cache-Control", "no-store");
-  return plan.createdResource === "call"
-    ? await bindCreatedCall(env, auth, attempt.credential.credentialId, response, deps.now())
-    : response;
+  return response;
 }

@@ -1,4 +1,5 @@
 import type { Actor } from "./actor";
+import type { SubjectType } from "./types";
 import { generateId } from "../crypto";
 import { d1ChangeCount } from "../records";
 
@@ -7,7 +8,6 @@ import { d1ChangeCount } from "../records";
  * connection (shared or personal), an upstream origin, an operation, a tool service, and an
  * organization policy such as a service's default connection or default credits.
  */
-export type SubjectType = "user" | "api_key" | "credential" | "upstream" | "operation" | "tool" | "policy";
 export type Subject = readonly [SubjectType, string];
 
 export interface ChangeEntry {

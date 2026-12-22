@@ -9,7 +9,7 @@ import { readMemberAccess, type MemberAccessModel, type ReadFact } from "./membe
 import { loadTimelinePage, type TimelinePageModel } from "./timeline-data";
 import type { TimelineRow } from "./timeline-rows";
 import { memberLocationHref, type MemberView } from "./member-href";
-import type { MemberLocation } from "./member-location";
+import type { MemberQuery } from "./member-location";
 import { serviceLabel } from "./client-setup";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant } from "./format";
@@ -233,15 +233,15 @@ export async function loadMemberHome(env: Env, space: MemberSpace, now: Date, de
 
 /** Member timeline rows carry member links: a day of requests opens that day in the request list,
  * a group of refusals opens its explanation. */
-function memberRows(space: MemberSpace, rows: readonly TimelineRow[], key?: string | null, windowKind?: Pick<MemberLocation, "kind" | "window">): TimelineRow[] {
+function memberRows(space: MemberSpace, rows: readonly TimelineRow[], query: MemberQuery = {}): TimelineRow[] {
   return rows.map(row => {
     if (row.kind === "requests") {
       const day = row.key.slice("requests:".length);
-      return { ...row, link: { label: "在我的请求中查看", href: href(space, "requests", { key: key ?? null, day }) } };
+      return { ...row, link: { label: "在我的请求中查看", href: href(space, "requests", { key: query.key, day }) } };
     }
     if (row.kind === "denials") {
       const entry = row.key.replace(/:$/, "");
-      return { ...row, entryId: entry, link: { label: "为什么被拒", href: href(space, "timeline", { key: key ?? null, kind: windowKind?.kind ?? null, window: windowKind?.window ?? null, entry }) } };
+      return { ...row, entryId: entry, link: { label: "为什么被拒", href: href(space, "timeline", { key: query.key, kind: query.kind, window: query.window, entry }) } };
     }
     return row;
   });
@@ -260,26 +260,32 @@ export interface MemberTimelineModel {
   keys: Array<{ id: string; label: string }>;
 }
 
-export async function loadMemberTimeline(env: Env, space: MemberSpace, location: MemberLocation, now: Date): Promise<MemberTimelineModel> {
+/** The owner's keys, newest first, as a record list's key filter offers them. */
+export async function readOwnerKeyChoices(env: Env, ownerId: string): Promise<Array<{ id: string; label: string }>> {
+  const keys = await env.DB.prepare("SELECT id, name, key_prefix FROM api_keys WHERE user_id = ? ORDER BY created_at DESC, id DESC").bind(ownerId)
+    .all<{ id: string; name: string; key_prefix: string }>();
+  return keys.results.map(key => ({ id: key.id, label: `${key.name} · ${key.key_prefix}` }));
+}
+
+export async function loadMemberTimeline(env: Env, space: MemberSpace, query: MemberQuery, now: Date): Promise<MemberTimelineModel> {
   const viewer = { role: "member" as const, userIds: [space.ownerId] };
-  const selectsDenial = location.entry?.startsWith("denials:") ?? false;
+  const selectsDenial = query.entry?.startsWith("denials:") ?? false;
   const [timeline, keys] = await Promise.all([
     loadTimelinePage(env, viewer, {
-      subject: location.key ? ["api_key", location.key] : undefined, kind: location.kind ?? undefined, window: location.window,
-      entry: selectsDenial ? undefined : location.entry ?? undefined
+      subject: query.key ? ["api_key", query.key] : undefined, kind: query.kind, window: query.window,
+      entry: selectsDenial ? undefined : query.entry
     }, now),
-    env.DB.prepare("SELECT id, name, key_prefix FROM api_keys WHERE user_id = ? ORDER BY created_at DESC, id DESC").bind(space.ownerId)
-      .all<{ id: string; name: string; key_prefix: string }>().then(result => result.results)
+    readOwnerKeyChoices(env, space.ownerId)
   ]);
-  const days = timeline.days.map(day => ({ ...day, rows: memberRows(space, day.rows, location.key, location) }));
+  const days = timeline.days.map(day => ({ ...day, rows: memberRows(space, day.rows, query) }));
   const latest = days.flatMap(day => day.rows).filter(row => row.kind === "denials").sort((a, b) => b.at.localeCompare(a.at))[0];
-  const denialEntry = selectsDenial ? location.entry : location.entry ? null : latest?.entryId ?? null;
+  const denialEntry = selectsDenial ? query.entry! : query.entry ? null : latest?.entryId ?? null;
   const [, day, reason] = denialEntry?.split(":") ?? [];
   return {
     timeline: { ...timeline, days },
-    denial: day && reason ? await readDenialDetail(env, space.ownerId, day, reason, location.key) : null,
+    denial: day && reason ? await readDenialDetail(env, space.ownerId, day, reason, query.key ?? null) : null,
     denialEntry,
-    keys: keys.map(key => ({ id: key.id, label: `${key.name} · ${key.key_prefix}` }))
+    keys
   };
 }
 

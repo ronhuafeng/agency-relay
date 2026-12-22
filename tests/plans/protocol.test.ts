@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertIssuableSurfaceGrants } from "../../src/auth/authenticate";
+import { surfaceGrantsField } from "../../src/control/input";
 import { hasReservedCredentialQuery } from "../../src/proxy/protocol";
 
 describe("Execution Plan protocol", () => {
@@ -9,7 +9,7 @@ describe("Execution Plan protocol", () => {
   });
 
   it("issues only grants of the surface catalog", () => {
-    expect(() => assertIssuableSurfaceGrants(["not-a-surface-grant"])).toThrow();
-    expect(() => assertIssuableSurfaceGrants(["surface:codex"])).not.toThrow();
+    expect(() => surfaceGrantsField({ grants: ["surface:codex", "not-a-surface-grant"] })).toThrow(expect.objectContaining({ code: "invalid_surface_grants" }));
+    expect(surfaceGrantsField({ grants: ["surface:codex"] })).toEqual(["surface:codex"]);
   });
 });

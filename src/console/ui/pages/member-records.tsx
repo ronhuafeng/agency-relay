@@ -1,10 +1,10 @@
 import { Fragment } from "react";
-import type { MemberLocation, MemberTimelineKind, MemberTimelineWindow } from "../../member-location";
-import { MEMBER_TIMELINE_KINDS, MEMBER_TIMELINE_WINDOWS } from "../../member-location";
+import type { MemberQuery } from "../../member-location";
+import { MEMBER_TIMELINE_KINDS, MEMBER_TIMELINE_WINDOWS, TIMELINE_KIND_LABEL as KIND_LABEL, TIMELINE_WINDOW_LABEL as WINDOW_LABEL, WIDER_TIMELINE_WINDOW, type MemberTimelineKind, type MemberTimelineWindow } from "../../timeline-location";
 import type { MemberDenialDetail, MemberTimelineModel } from "../../member-data";
 import { allowanceStop, allowanceUsed } from "../../member-data";
 import { serviceLabel } from "../../client-setup";
-import type { MemberRequestPage, MemberRequestDetail } from "../../member-requests";
+import type { RequestCharge, RequestRecordPage } from "../../request-records";
 import { useMemberScope } from "../../member-scope";
 import { formatNumber, formatOperatorInstant, formatRecentInstant } from "../../format";
 import type { ReadFact } from "../../member-access";
@@ -22,9 +22,6 @@ import { surfaceOf } from "../../../plans/execution-plans";
 
 const INTRO = "你的请求、被拒的原因，以及影响到你的变更。";
 const SERVICE_INTRO = "这个服务账号的请求、被拒的原因，以及影响到它的变更。";
-const KIND_LABEL: Record<MemberTimelineKind, string> = { requests: "请求", denials: "被拒", change: "变更" };
-const WINDOW_LABEL: Record<MemberTimelineWindow, string> = { "1d": "1 天", "7d": "7 天", "30d": "30 天" };
-const WIDER: Partial<Record<MemberTimelineWindow, MemberTimelineWindow>> = { "1d": "7d", "7d": "30d" };
 
 /** A key filter that works without script: a native select and a submit. */
 function KeyFilter({ keys, selected, view, hidden }: { readonly keys: readonly { id: string; label: string }[]; readonly selected: string | null; readonly view: "timeline" | "requests"; readonly hidden: Readonly<Record<string, string | null>> }) {
@@ -88,12 +85,13 @@ function DenialAside({ denial, now }: { readonly denial: MemberDenialDetail; rea
   </aside>;
 }
 
-export function MemberTimelinePage({ model, location, now }: { readonly model: MemberTimelineModel; readonly location: MemberLocation; readonly now: Date }) {
+export function MemberTimelinePage({ model, query, now }: { readonly model: MemberTimelineModel; readonly query: MemberQuery; readonly now: Date }) {
   const scope = useMemberScope();
   const { timeline, denial } = model;
+  const window = query.window ?? "7d";
   const href = (changes: { kind?: MemberTimelineKind | null; window?: MemberTimelineWindow; entry?: string | null }) => scope.location("timeline", {
-    key: location.key, kind: changes.kind === undefined ? location.kind : changes.kind,
-    window: (changes.window ?? location.window) === "7d" ? null : changes.window ?? location.window, entry: changes.entry ?? null
+    key: query.key, kind: changes.kind === undefined ? query.kind : changes.kind,
+    window: (changes.window ?? window) === "7d" ? null : changes.window ?? window, entry: changes.entry ?? null
   });
   const counts: Record<MemberTimelineKind, string> = {
     requests: formatNumber(timeline.totals.requests), change: formatNumber(timeline.totals.change),
@@ -101,20 +99,20 @@ export function MemberTimelinePage({ model, location, now }: { readonly model: M
   };
   const selection = timeline.selection;
   const selected = denial ? model.denialEntry : selection?.id ?? null;
-  const wider = WIDER[location.window];
+  const wider = MEMBER_TIMELINE_WINDOWS.find(candidate => candidate === WIDER_TIMELINE_WINDOW[window]);
   return <>
     <MemberPageHead section="records" view="timeline" intro={scope.service ? SERVICE_INTRO : INTRO} />
     <div className="page-grid">
       <div className="timeline-filters span-12">
-        <KeyFilter keys={model.keys} selected={location.key} view="timeline" hidden={{ kind: location.kind, window: location.window === "7d" ? null : location.window }} />
+        <KeyFilter keys={model.keys} selected={query.key ?? null} view="timeline" hidden={{ kind: query.kind ?? null, window: query.window ?? null }} />
         <nav className="chip-group" aria-label="类型">
-          <a href={href({ kind: null })} aria-current={location.kind === null ? "true" : undefined}>全部</a>
-          {MEMBER_TIMELINE_KINDS.map(kind => <a key={kind} href={href({ kind })} aria-current={location.kind === kind ? "true" : undefined}>{KIND_LABEL[kind]} <b>{counts[kind]}</b></a>)}
+          <a href={href({ kind: null })} aria-current={query.kind === undefined ? "true" : undefined}>全部</a>
+          {MEMBER_TIMELINE_KINDS.map(kind => <a key={kind} href={href({ kind })} aria-current={query.kind === kind ? "true" : undefined}>{KIND_LABEL[kind]} <b>{counts[kind]}</b></a>)}
         </nav>
-        <nav className="segmented" aria-label="时段">{MEMBER_TIMELINE_WINDOWS.map(window => <a key={window} href={href({ window })} aria-current={location.window === window ? "true" : undefined}>{WINDOW_LABEL[window]}</a>)}</nav>
+        <nav className="segmented" aria-label="时段">{MEMBER_TIMELINE_WINDOWS.map(candidate => <a key={candidate} href={href({ window: candidate })} aria-current={window === candidate ? "true" : undefined}>{WINDOW_LABEL[candidate]}</a>)}</nav>
       </div>
       <section className={`sheet ${denial || selection ? "span-8" : "span-12"}`} aria-label="记录">
-        <TimelineList days={timeline.days} selectedId={selected} entryHref={id => href({ entry: id })} empty={`${WINDOW_LABEL[location.window]}内没有记录。`} />
+        <TimelineList days={timeline.days} selectedId={selected} entryHref={id => href({ entry: id })} empty={`${WINDOW_LABEL[window]}内没有记录。`} />
         <div className="sheet-foot">
           <span className="caption">{`请求与被拒保留 ${timeline.retentionDays} 天。被拒次数按时段合并，显示为“至少”。`}</span>
           {wider ? <a className="text-link" href={href({ window: wider })}>更早的记录<Icon name="arrow" /></a> : null}
@@ -135,57 +133,64 @@ function RequestState({ status }: { readonly status: "ok" | "error" }) {
   return status === "ok" ? <StateWord tone="ok" label="成功" /> : <StateWord tone="bad" label="失败" />;
 }
 
-function chargeText(charge: MemberRequestDetail["charge"]): string {
+function chargeText(charge: RequestCharge): string {
   if (charge === "unavailable") return "暂时无法读取";
   if (!charge) return "不计次：这次请求没有扣减额度";
   return `计次：扣减 ${formatNumber(charge.credits)} 次额度${charge.confirmed ? "" : "（尚未确认上游结果）"}`;
 }
 
-export function MemberRequestsPage({ model, location, now }: { readonly model: MemberRequestPage & { readonly retentionDays: number }; readonly location: MemberLocation; readonly now: Date }) {
+/** An owner's request list: the records, its key filter and the operation it is narrowed to. */
+export interface MemberRequestsModel extends RequestRecordPage {
+  readonly keys: readonly { id: string; label: string }[];
+  readonly operation: string | null;
+  readonly retentionDays: number;
+}
+
+export function MemberRequestsPage({ model, query, now }: { readonly model: MemberRequestsModel; readonly query: MemberQuery; readonly now: Date }) {
   const scope = useMemberScope();
-  const href = (changes: Partial<Pick<MemberLocation, "result" | "day" | "record" | "before" | "request">>) => scope.location("requests", {
-    key: location.key, result: changes.result === undefined ? location.result : changes.result,
-    day: changes.day === undefined ? location.day : changes.day, request: changes.request === undefined ? location.request : changes.request,
-    before: changes.before === undefined ? location.before : changes.before, record: changes.record ?? null, op: location.op
+  type Change = { readonly result?: MemberQuery["result"] | null; readonly before?: string | null; readonly record?: string | null };
+  const href = (changes: Change) => scope.location("requests", {
+    key: query.key, result: changes.result === undefined ? query.result : changes.result, day: query.day, request: query.request,
+    before: changes.before === undefined ? query.before : changes.before, record: changes.record ?? null, op: query.op
   });
   const detail = model.detail;
-  const filtered = location.key || location.result || location.day || location.request || location.op;
+  const filtered = query.key || query.result || query.day || query.request || query.op;
   return <>
     <MemberPageHead section="records" view="requests" intro={scope.service ? SERVICE_INTRO : INTRO} />
     <div className="page-grid">
       <div className="timeline-filters span-12">
-        <KeyFilter keys={model.keys} selected={location.key} view="requests" hidden={{ result: location.result, day: location.day, request: location.request, op: location.op }} />
+        <KeyFilter keys={model.keys} selected={query.key ?? null} view="requests" hidden={{ result: query.result ?? null, day: query.day ?? null, request: query.request ?? null, op: query.op ?? null }} />
         <nav className="chip-group" aria-label="结果">
-          <a href={href({ result: null, before: null })} aria-current={location.result === null ? "true" : undefined}>全部</a>
-          {(["ok", "error"] as const).map(result => <a key={result} href={href({ result, before: null })} aria-current={location.result === result ? "true" : undefined}>{RESULT_LABEL[result]}</a>)}
+          <a href={href({ result: null, before: null })} aria-current={query.result === undefined ? "true" : undefined}>全部</a>
+          {(["ok", "error"] as const).map(result => <a key={result} href={href({ result, before: null })} aria-current={query.result === result ? "true" : undefined}>{RESULT_LABEL[result]}</a>)}
         </nav>
         <form className="member-request-search" method="get" action={scope.service ? scope.prefix : "/admin"} role="search" aria-label="按请求编号查找">
           {scope.service ? null : <input type="hidden" name="area" value="me" />}
           <input type="hidden" name="view" value="requests" />
-          {location.key ? <input type="hidden" name="key" value={location.key} /> : null}
+          {query.key ? <input type="hidden" name="key" value={query.key} /> : null}
           <label htmlFor="member-request-id">请求编号</label>
-          <div className="member-key-filter-row"><Input id="member-request-id" name="request" type="search" defaultValue={location.request ?? ""} placeholder="客户端的请求编号或记录 ID" maxLength={128} autoComplete="off" /><Button type="submit" variant="outline">查找</Button></div>
+          <div className="member-key-filter-row"><Input id="member-request-id" name="request" type="search" defaultValue={query.request ?? ""} placeholder="客户端的请求编号或记录 ID" maxLength={128} autoComplete="off" /><Button type="submit" variant="outline">查找</Button></div>
         </form>
       </div>
-      {location.day || location.request || model.operation ? <p className="span-12 member-filter-note" data-request-filter={location.op ?? undefined}>
-        {model.operation ? <>只看「{model.operation}」的请求。</> : null}{location.day ? <>只看 {location.day} UTC 的请求。</> : null}{location.request ? <>只看请求编号 <code>{location.request}</code>。</> : null}
-        <a className="text-link" href={scope.location("requests", { key: location.key, result: location.result })}>清除</a></p> : null}
+      {query.day || query.request || model.operation ? <p className="span-12 member-filter-note" data-request-filter={query.op}>
+        {model.operation ? <>只看「{model.operation}」的请求。</> : null}{query.day ? <>只看 {query.day} UTC 的请求。</> : null}{query.request ? <>只看请求编号 <code>{query.request}</code>。</> : null}
+        <a className="text-link" href={scope.location("requests", { key: query.key, result: query.result })}>清除</a></p> : null}
       <section className={`sheet ${detail ? "span-8" : "span-12"}`} aria-labelledby="member-requests">
         <div className="sheet-head"><h2 id="member-requests">{scope.service ? "请求" : "我的请求"}</h2><span className="caption">{`最近 ${model.retentionDays} 天 · 每页 25 条`}</span></div>
         {model.rows.length ? <Table className="member-request-table" aria-labelledby="member-requests">
           <TableHeader><TableRow><TableHead>时间</TableHead><TableHead>操作</TableHead><TableHead>密钥</TableHead><TableHead>结果</TableHead><TableHead className="numeric">耗时</TableHead></TableRow></TableHeader>
           <TableBody>{model.rows.map(row => <TableRow key={row.id} data-request-record={row.id} aria-selected={detail?.id === row.id ? "true" : undefined}>
             <TableCell><a href={href({ record: row.id })}><time dateTime={row.at}>{formatRecentInstant(row.at, now)}</time></a></TableCell>
-            <TableCell><span className="two-line"><span>{row.operation}</span><span className="caption">{row.service} · {row.method} {row.path}</span></span></TableCell>
-            <TableCell>{row.keyLabel}</TableCell>
+            <TableCell><span className="two-line"><span>{row.operation}</span><span className="caption">{serviceLabel(row.surface)} · {row.method} {row.path}</span></span></TableCell>
+            <TableCell>{row.keyName}</TableCell>
             <TableCell><RequestState status={row.status} />{row.status !== "ok" ? <span className="caption member-request-reason">{row.reason}</span> : null}</TableCell>
             <TableCell className="numeric">{row.latencyMs === null ? "—" : `${formatNumber(row.latencyMs)} ms`}</TableCell>
           </TableRow>)}</TableBody>
-        </Table> : <p className="sheet-pad">{filtered || location.before ? "没有符合条件的请求。" : `最近 ${model.retentionDays} 天没有放行的请求。被拒的请求不在这里，见时间线。`}</p>}
+        </Table> : <p className="sheet-pad">{filtered || query.before ? "没有符合条件的请求。" : `最近 ${model.retentionDays} 天没有放行的请求。被拒的请求不在这里，见时间线。`}</p>}
         <div className="sheet-foot">
           <span className="caption">这里只有放行到上游的请求；被拒的请求按原因记在时间线上。</span>
-          {model.next ? <a className="text-link" href={href({ before: model.next })}>更早的请求<Icon name="arrow" /></a>
-            : location.before ? <a className="text-link" href={href({ before: null })}>回到最新</a> : null}
+          {model.older ? <a className="text-link" href={href({ before: model.older })}>更早的请求<Icon name="arrow" /></a>
+            : query.before ? <a className="text-link" href={href({ before: null })}>回到最新</a> : null}
         </div>
       </section>
       {detail ? <aside className="sheet span-4 timeline-selection" aria-labelledby="member-request-detail" data-request-detail={detail.id}>
@@ -193,10 +198,10 @@ export function MemberRequestsPage({ model, location, now }: { readonly model: M
         <div className="sheet-pad"><dl className="fact-list">
           <dt>时间</dt><dd>{formatOperatorInstant(detail.at)}</dd>
           <dt>结果</dt><dd><RequestState status={detail.status} />{detail.status !== "ok" ? <span className="caption"> · {detail.reason}</span> : null}</dd>
-          <dt>是否计次</dt><dd data-request-charge={detail.charge === "unavailable" ? "unknown" : detail.charge ? "counted" : "not-counted"}>{chargeText(detail.charge)}</dd>
-          <dt>服务</dt><dd>{detail.service} · 经{detail.via === "personal" ? "个人订阅" : "团队连接"}</dd>
+          <dt>是否计次</dt><dd data-request-charge={model.charge === "unavailable" ? "unknown" : model.charge ? "counted" : "not-counted"}>{chargeText(model.charge)}</dd>
+          <dt>服务</dt><dd>{serviceLabel(detail.surface)} · 经{detail.via === "personal" ? "个人订阅" : "团队连接"}</dd>
           <dt>路径</dt><dd className="technical">{detail.method} {detail.path}</dd>
-          <dt>密钥</dt><dd>{detail.keyLabel}</dd>
+          <dt>密钥</dt><dd>{detail.keyName}</dd>
           {detail.upstreamStatus !== null ? <><dt>上游状态</dt><dd>HTTP {detail.upstreamStatus}</dd></> : null}
           <dt>耗时</dt><dd>{detail.latencyMs === null ? "未记录" : `${formatNumber(detail.latencyMs)} ms`}</dd>
           <dt>令牌</dt><dd>{detail.tokens === null ? "未记录" : `${formatNumber(detail.tokens)}${detail.inputTokens !== null && detail.outputTokens !== null ? `（输入 ${formatNumber(detail.inputTokens)}，输出 ${formatNumber(detail.outputTokens)}）` : ""}`}</dd>

@@ -13,5 +13,5 @@ export async function readBoundedText(request:Request,options:{maxBytes:number;t
       if(chunk.done)break;size+=chunk.value.byteLength;if(size>options.maxBytes)throw options.reject();chunks.push(chunk.value);
     }
     return new TextDecoder("utf-8",{fatal:true}).decode(copyBytes(chunks,size));
-  } catch {await reader.cancel();throw options.reject();} finally {if(timer!==undefined)clearTimeout(timer);reader.releaseLock();}
+  } catch {await reader.cancel().catch(()=>undefined);throw options.reject();} finally {if(timer!==undefined)clearTimeout(timer);reader.releaseLock();}
 }

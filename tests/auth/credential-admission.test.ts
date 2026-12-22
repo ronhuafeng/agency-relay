@@ -3,7 +3,7 @@ import type { Actor } from "../../src/auth/actor";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commitCredentialAdmission } from "../../src/auth/credential-admission";
-import { commitIssuedKey, replaceMemberKey } from "../../src/auth/api-keys";
+import { commitIssuedKey, replaceApiKey } from "../../src/auth/api-keys";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { replaceApiKeySurfaceCredential } from "../../src/auth/bindings";
 import {
@@ -337,7 +337,7 @@ describe("ChatGPT credential admission", () => {
     ]);
     await expect(selectIssuanceDefaults(f.env, [CODEX], probe)).rejects.toMatchObject({ code: "credential_default_unavailable" });
     expect([...new Set(probed)]).toEqual(["grok:grok_a"]);
-    await expect(replaceMemberKey(f.env, OPERATOR, "owner", "key_a", null, NOW))
+    await expect(replaceApiKey(f.env, OPERATOR, "owner", "key_a", null, NOW))
       .rejects.toMatchObject({ code: "replacement_bindings_unavailable" });
     expect(preserved(f.db.sqlite)).toEqual(before);
     expect(audits(f.db.sqlite)).toHaveLength(1);
@@ -355,7 +355,7 @@ describe("ChatGPT credential admission", () => {
     const pending = operation === "issue" ? commitIssuedKey(f.env, OPERATOR, {
       user_id: "owner", name: "New", grants: [CODEX], expires_at: "2026-11-01T00:00:00.000Z",
       selections: [{ surface_grant: CODEX, credential_id: "account_a" }], action: "key.create"
-    }, NOW) : operation === "replace" ? replaceMemberKey(f.env, OPERATOR, "owner", "key_a", null, NOW)
+    }, NOW) : operation === "replace" ? replaceApiKey(f.env, OPERATOR, "owner", "key_a", null, NOW)
       : operation === "rebind" ? replaceApiKeySurfaceCredential(f.env, {
         api_key_id: "key_b", surface_grant: CODEX, credential_id: "account_a"
       }, OPERATOR, NOW) : operation === "default" ? commitCredentialDefault(f.env, OPERATOR, {
@@ -366,7 +366,7 @@ describe("ChatGPT credential admission", () => {
       }, NOW);
     const codes = {
       issue: "credential_not_selectable", replace: "replacement_bindings_unavailable",
-      rebind: "credential_binding_changed", default: "credential_default_unavailable", migration: "retirement_unchanged"
+      rebind: "credential_not_selectable", default: "credential_default_unavailable", migration: "retirement_unchanged"
     };
     await expect(pending).rejects.toMatchObject({ status: 409, code: codes[operation] });
     expect(inject).toBe(false);

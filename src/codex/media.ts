@@ -1,5 +1,5 @@
 import { hmacSha256Hex } from "../crypto";
-import { HttpError, routeNotFound } from "../errors";
+import { routeNotFound } from "../errors";
 import type { AuthenticatedUser } from "../auth/types";
 import type { ExecutionPlan } from "../plans/execution-plans";
 import { planPathValue } from "../plans/plan-paths";
@@ -36,10 +36,6 @@ export async function requireMediaOwner(env: Env, auth: AuthenticatedUser, accou
   if (!match) throw routeNotFound();
 }
 
-function invalidMedia() {
-  return new HttpError(502, "Invalid provider media metadata", "api_error", "invalid_media_metadata");
-}
-
 /** Binds the file an accepted file-create control response names; false when it names none or the binding fails. */
 export async function bindCreatedFile(env: Env, auth: AuthenticatedUser, account: string, bytes: Uint8Array, now: Date): Promise<boolean> {
   let id: unknown;
@@ -52,13 +48,11 @@ export async function bindCreatedFile(env: Env, auth: AuthenticatedUser, account
   return bind(env, auth, account, { kind: "file", id }, now);
 }
 
-/** Binds the call a successful response's Location names to its caller before the response is released. */
-export async function bindCreatedCall(env: Env, auth: AuthenticatedUser, account: string, response: Response, now: Date) {
-  if (!response.ok) return response;
-  const id = response.headers.get("location")?.split(/[?#]/)[0]?.split("/").filter(Boolean).at(-1);
-  if (!id) return response;
-  if (!validId.test(id) || !await bind(env, auth, account, { kind: "call", id }, now)) throw invalidMedia();
-  return response;
+/** Binds the call an accepted call-create control response's Location names; true when it names none, false when the binding fails. */
+export async function bindCreatedCall(env: Env, auth: AuthenticatedUser, account: string, headers: Headers, now: Date): Promise<boolean> {
+  const id = headers.get("location")?.split(/[?#]/)[0]?.split("/").filter(Boolean).at(-1);
+  if (!id) return true;
+  return validId.test(id) && bind(env, auth, account, { kind: "call", id }, now);
 }
 
 async function bind(env: Env, auth: AuthenticatedUser, account: string, resource: Resource, now: Date): Promise<boolean> {

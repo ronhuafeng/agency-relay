@@ -60,7 +60,7 @@ it("keeps personal and delegated metadata, keys, quota, usage and setup in expli
       for(const privateValue of ["Personal-only name","Unrelated project",f.other.email,"private-upstream-id","Private upstream label","key_hash",serviceKey.api_key])expect(text.includes(privateValue)).toBe(false);
       if(view==="keys"){
         expect(doc.querySelector('form[data-member-key-create]')?.getAttribute('action')).toBe(f.prefix+"/keys");
-        expect(doc.querySelector('form[data-member-key-create] input[name=key_return]')?.getAttribute('value')).toBe(f.prefix+"?view=keys");
+        expect(doc.querySelector('form[data-member-key-create] input[name=return]')?.getAttribute('value')).toBe(f.prefix+"?view=keys");
         expect(doc.querySelector('form[action$="/revoke"]')?.getAttribute('data-confirmation')).toContain(f.service.id);
         const setup=doc.querySelector('#member-client-setup')!;
         expect(setup.querySelectorAll('[popover]')).toHaveLength(1);
@@ -171,7 +171,7 @@ it("admin transfer explicitly warns about unchanged bearers, shows safe affected
     const doc=new JSDOM(await page.text()).window.document;const form=doc.querySelector(`form[action$="/${f.service.id}/owner"]`)!;
     expect(form.getAttribute("data-confirmation-details")).toContain("仍可调用 API");expect(form.querySelector('input[name=expected_revision]')?.getAttribute('value')).toBe("1");
     expect(doc.querySelector('a[href="'+f.prefix+'?view=keys"]')).not.toBeNull();expect(doc.querySelector(`#service-owner-keys-${f.service.id}`)?.textContent).toContain("Build");
-    const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",person_return:`/admin?view=people&person=${f.service.id}`},html:true});expect(transfer.status).toBe(200);
+    const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",return:`/admin?view=people&person=${f.service.id}`},html:true});expect(transfer.status).toBe(200);
     const result=await transfer.text();expect(result.includes(`<code>${f.service.id}</code>`)).toBe(true);expect(result.includes('data-mutation-flash="service_owner_changed"')).toBe(true);
     const transferDoc = new JSDOM(result).window.document;
     const rotate = transferDoc.querySelector<HTMLAnchorElement>('[data-mutation-flash="service_owner_changed"] a')!;

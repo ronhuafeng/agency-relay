@@ -1,6 +1,6 @@
 /**
- * Thin request entry: hostname → auth → Execution Plan → codex/grok execute or admin.
- * Admin, Codex execution and Grok execution live in separate modules (no plugin registry).
+ * Thin request entry: hostname → auth → Execution Plan → codex/grok execute, the operator API or the console.
+ * The operator API, the console, Codex execution and Grok execution live in separate modules (no plugin registry).
  */
 import { monthlyPeriodStart, pruneCreditAdmissions, pruneCreditUsage } from "./auth/credits";
 import { authenticateEndUser } from "./auth/authenticate";
@@ -14,12 +14,15 @@ import { executeCodexPlan } from "./codex/execute";
 import { executeGrokPlan } from "./grok/execute";
 import { canonicalIngressRequest } from "./plans/plan-paths";
 import {
+  CODEX_API_HOSTNAME,
   matchExecutionPlan,
   planPathMatches,
   plansForHostname
 } from "./plans/execution-plans";
 import { hasReservedCredentialQuery, planPolicyRejection } from "./proxy/protocol";
-import { isAdminSurface, routeAdmin } from "./control/http";
+import { routeOperatorApi } from "./control/http";
+import { routeConsole } from "./console/http";
+import { isDashboardRoute } from "./console/request";
 import { egressFetch } from "./egress/fetch";
 import type { AppDependencies, RequestContext } from "./types";
 import { runtimeAuthorizationResponse } from "./runtime/authorization";
@@ -68,8 +71,12 @@ export async function handleRequest(
       if (runtime) return runtime;
     }
 
-    if (isAdminSurface(request, url, env)) {
-      return await routeAdmin(request, env, url, deps, requestContext);
+    // The operator API host admits only ADMIN_SECRET; the console host only a session.
+    if (url.hostname === CODEX_API_HOSTNAME && url.pathname.startsWith("/admin/")) {
+      return await routeOperatorApi(request, env, url, deps, requestContext);
+    }
+    if (isDashboardRoute(request, url, env)) {
+      return await routeConsole(request, env, url, deps, requestContext);
     }
 
     // Unknown hosts fail before authentication; a plan host authenticates, then matches one exact plan.

@@ -11,7 +11,7 @@ import { base64UrlEncode } from "../crypto";
 import { consoleDocument } from "./console-shell";
 import { ReadError } from "./ui/read-error";
 import { RecoveryPage } from "./ui/recovery-page";
-import { consoleLoginHref, consoleReturnTarget, isConsoleDocumentPath } from "./return-target";
+import { consoleLoginHref, consoleReturnTarget } from "./return-target";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import { RequestFiltersIsland } from "./ui/islands";
 import { ConsoleRead } from "./read-recovery";
@@ -117,31 +117,6 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
     response.headers.set("x-request-id", requestId);
     return response;
   }
-}
-
-/** A form may return only to its own valid dashboard key address. */
-export function dashboardKeyReturnUrl(value: string | null, action: URL, keyId: string, now: Date): URL | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value, action);
-    if (url.origin !== action.origin || !isConsoleDocumentPath(url.pathname)
-      || url.searchParams.get("view") !== "people" || url.searchParams.get("key") !== keyId
-      || url.searchParams.get("person") !== action.searchParams.get("person")) return null;
-    parseAdminLocation(url, now);
-    return url;
-  } catch { return null; }
-}
-
-export function dashboardPersonReturnUrl(raw: string | undefined, action: URL, userId: string, now: Date): URL | null {
-  if (!raw) return null;
-  try {
-    const url = new URL(raw, action);
-    if (url.origin !== action.origin || !isConsoleDocumentPath(url.pathname)
-      || url.searchParams.get("view") !== "people" || url.searchParams.get("person") !== userId
-      || url.searchParams.has("task") || url.searchParams.has("key")) return null;
-    parseAdminLocation(url, now);
-    return url;
-  } catch { return null; }
 }
 
 /** A committed self-change must not reread a page the actor can no longer access. */

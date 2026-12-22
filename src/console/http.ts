@@ -1,38 +1,106 @@
 import {verification} from "../verification/service";
 import {cancelPersonalSignIn, completePersonalSignIn, disconnectPersonal, readPersonalSubscriptions, startPersonalSignIn} from "../codex/personal-subscriptions";
-import { wantsHtml, isConsolePage, isOwnConsolePath } from "./request";
-import { type JsonObject, nullableStringField, readFormObject } from "../control/input";
+import { wantsHtml, isConsolePage, isOwnConsolePath, personalCredentialCommand } from "./request";
+import { type JsonObject, nullableStringField } from "../control/input";
+import { operatorApiResponse } from "../control/http";
 import { invalidRuntimeOperation } from "../runtime/installations";
-import { revokeRuntimeClient } from "../runtime/console";
-import { runtimeClientRevokeCommand, runtimeMemberHref } from "./runtime-location";
+import { revokeRuntimeClient } from "./runtime-data";
+import { runtimeClientRevokeCommand, runtimeInstallationCommand, runtimeMemberHref } from "./runtime-location";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import { assertKeyActorAuthority } from "../auth/key-authority";
 import { consoleLoginHref, consoleReturnTarget, isConsoleDocumentPath, serviceDocumentId } from "./return-target";
 import { memberHref, memberSubmissionKeyId } from "./member-href";
-import { requireOperator, verifyConsoleAccess } from "../auth/authenticate";
+import { verifyConsoleAccess } from "../auth/authenticate";
 import { consoleActor, type Actor } from "../auth/actor";
 import { memberKeyCommand, type MemberKeyCommand, type MemberKeyOperation } from "./member-routes";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { assertConsoleReadAuthority } from "./read-authority";
 import { consoleError } from "./ui/messages";
 import { type ConsolePrincipal } from "../auth/principal";
-import { issueMemberKey, listMemberKeys, renameMemberKey, replaceMemberKey, revokeAllMemberKeys, revokeMemberKey, type PublicApiKey } from "../auth/api-keys";
+import { issueApiKey, listMemberKeys, renameMemberKey, replaceApiKey, revokeAllMemberKeys, revokeApiKey, type PublicApiKey } from "../auth/api-keys";
 import { memberConsoleResponse, memberSecretPage, memberUsageResponse, memberMutationPage, personalSubscriptionAuthorizationPage } from "./member-console";
-import { serviceAvailabilityResponse } from "../control/credential-control";
-import { consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
-import { dashboardAppResponse, isDashboardAppPath } from "./app";
+import { defaultCredentialProbe, readServiceAvailability } from "../auth/credential-defaults";
+import { consoleLifecycleOutcome, consoleUnknownOutcome, consoleResponse, consoleReadFailure } from "./dashboard";
+import { dashboardAppResponse, isDashboardAppPath, consoleVersionedClientResponse, consoleStylesheetResponse } from "./app";
+import { routeConsoleLogin } from "./login";
+import { routeConsoleUiMutation, readFormObject } from "./mutations";
+import { credentialStatusResponse, credentialEventsResponse } from "./credential-status";
+import { dashboardReadView } from "./admin-location";
+import { ConsoleRead } from "./read-recovery";
+import { tokenAuthority } from "../auth/token-authority-stub";
+import { readTokenResult } from "../auth/token-result";
+import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { getApiKeyById } from "../auth/access-store";
 import { assertConsoleBrowserWrite } from "./browser-write";
 import { bytesToHex } from "../crypto";
 import { isRecord } from "../records";
-import { HttpError, adminAuthRequired, adminRequired, adminRouteNotFound, invalidConsoleReturn, jsonObjectRequired, jsonResponse } from "../errors";
-import { CODEX_API_HOSTNAME, surfaceOf } from "../plans/execution-plans";
-import { type RequestContext } from "../types";
-import type { ConsoleRead } from "./read-recovery";
+import { HttpError, adminAuthRequired, adminRequired, adminRouteNotFound, invalidConsoleReturn, jsonObjectRequired, jsonResponse, publicInternalError } from "../errors";
+import { isSurfaceId, surfaceGrant, surfaceOf, type SurfaceGrant } from "../plans/execution-plans";
+import { type AppDependencies, type RequestContext } from "../types";
 import { listSurfaceCreditStates } from "../auth/credits";
 import { adminHref } from "./ui/href";
 
-export async function authorizeConsole(
+/** The console host, for every request its classifier (`isDashboardRoute`) admits. */
+export async function routeConsole(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
+  // Every console document is one bounded read whatever the caller's Accept header,
+  // so each failure names its view and stage. A caller that did not ask for HTML
+  // keeps the JSON internal error, referenced by the same read ID.
+  if (request.method === "GET" && (isConsolePage(url, env) || serviceDocumentId(url.pathname) !== null)) {
+    const read = new ConsoleRead(request.signal, dashboardReadView(url));
+    try { return await dispatchConsole(request, env, url, deps, requestContext, read); }
+    catch (error) {
+      // No previous page or principal may escape if the final authority read failed.
+      if (error instanceof HttpError) throw error;
+      read.failure("console_read_failed", error);
+      if (!wantsHtml(request)) throw publicInternalError(read.id);
+      return consoleReadFailure(url, read.id);
+    }
+  }
+  return dispatchConsole(request, env, url, deps, requestContext);
+}
+
+async function dispatchConsole(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext, read?: ConsoleRead): Promise<Response> {
+  if (request.method === "GET" && url.search === "") {
+    const asset = consoleVersionedClientResponse(url.pathname) ?? consoleStylesheetResponse(url.pathname);
+    if (asset) return asset;
+  }
+  const login = await routeConsoleLogin(request, env, url, deps, requestContext);
+  if (login) return login;
+  const authorized = await authorizeConsole(request, env, url, requestContext, deps.now, deps.fetch, read);
+  if (authorized instanceof Response) return authorized;
+  const admin = authorized;
+  if (url.pathname === "/admin/events/credentials") return credentialEventsResponse(request, env);
+  if (url.pathname === "/admin/credential-status") {
+    const response = await credentialStatusResponse(env, admin.userId!, new Date(requestContext.startedAt));
+    await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now);
+    return response;
+  }
+  if (isConsolePage(url, env) && request.method === "GET") {
+    const response = await consoleResponse({
+      unchangedRevision: request.headers.get("X-Console-Revision"),
+      env,
+      url,
+      identity: admin,
+      now: new Date(requestContext.startedAt),
+      requestId: requestContext.requestId,
+      loadCodexAccount: async (credentialId) => {
+        try {
+          const freshToken = readTokenResult(await tokenAuthority(env, credentialId).fresh());
+          return await readCodexAccountSnapshot(deps.fetch, freshToken, request.signal);
+        } catch {
+          return unavailableCodexAccountSnapshot();
+        }
+      }
+    }, read);
+    await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now, read);
+    return response;
+  }
+  if (url.pathname.startsWith("/admin/ui/")) return routeConsoleUiMutation(request, env, url, deps, requestContext, admin);
+  return operatorApiResponse(request, env, url, deps, admin);
+}
+
+/** The session's principal: a member's own route answers here; an administrator continues as an actor. */
+async function authorizeConsole(
   request: Request,
   env: Env,
   url: URL,
@@ -41,10 +109,6 @@ export async function authorizeConsole(
   fetcher: typeof fetch = fetch,
   read?: ConsoleRead
 ): Promise<Actor | Response> {
-  if (url.hostname === CODEX_API_HOSTNAME) return requireOperator(request, env, requestContext.requestId);
-  if (url.hostname !== env.CONSOLE_HOST) {
-    throw adminRouteNotFound();
-  }
   assertConsoleBrowserWrite(request, env, url);
   const principal = read
     ? await read.readOnly("initial_session", () => verifyConsoleAccess(request, env, currentTime()))
@@ -65,126 +129,13 @@ export async function authorizeConsole(
         }
       });
     }
-    if (wantsHtml(request) && request.method === "POST" && url.pathname.startsWith("/me/credentials/")) {
-      return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:memberHref("credentials"),
-        label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，请重新打开个人订阅。"});
-    }
-    const command = wantsHtml(request) ? memberKeyCommand(url.pathname, request.method) : null;
-    if (command?.write) {
-      let returnTarget: string | undefined;
-      try { const address = memberKeyAddress(command); returnTarget = memberHref("keys", address.keyId, address.serviceId); } catch { /* the login page is the safe return */ }
-      return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget,label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次密钥操作没有执行。重新登录后查看当前状态。"});
-    }
-    if (request.method === "POST" && (url.pathname.startsWith("/admin/ui/users") || url.pathname.startsWith("/admin/ui/services"))) {
-      return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", cookie: clearConsoleSessionCookie(), message: "登录已失效，这次管理操作没有执行。重新登录后查看当前状态。" });
-    }
-    if (wantsHtml(request) && request.method === "POST") {
-      const installation=/^\/admin\/ui\/runtime-installations\/([a-z][a-z0-9-]{0,63})$/.exec(url.pathname);
-      const client=runtimeClientRevokeCommand(url.pathname)!==null;
-      if(installation||client)return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:installation?adminHref("runtime", {installation: installation[1]}):runtimeMemberHref(),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"登录已失效，这次工具服务操作没有执行。重新登录后查看当前状态。"});
-    }
+    const expired = expiredCommandOutcome(request, url);
+    if (expired) return expired;
     throw adminAuthRequired();
   }
-  const finishRead = async (pending: Response | Promise<Response>): Promise<Response> => {
-    const response = await pending;
-    await assertConsoleReadAuthority(request, env, principal.id, principal.email, principal.role, principal.sessionEpoch, currentTime, read);
-    return response;
-  };
-  if(url.pathname==="/me/verification"){
-    const result=await verification(request,env,principal,{fetch:fetcher,now:currentTime},request.method==="POST"?await readOwnBody(request):{});
-    return finishRead(jsonResponse(result,{headers:{"Cache-Control":"private, no-store"}}));
-  }
-  if (url.pathname.startsWith("/me/credentials") && isOwnConsolePath(url.pathname, request.method)) {
-    const deps = { fetch: fetcher, now: currentTime };
-    const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
-    const done = () => new Response(null, { status: 303, headers: { ...headers, Location: memberHref("credentials") } });
-    if (url.pathname === "/me/credentials") {
-      return finishRead(jsonResponse(await readPersonalSubscriptions(env, principal, currentTime()), { headers }));
-    }
-    if (url.pathname === "/me/credentials/complete") {
-      try {
-        const body = await readOwnBody(request);
-        const callbackUrl = nullableStringField(body, "callback_url");
-        if (!callbackUrl) throw new HttpError(400, "Submit the Codex callback address.", "invalid_request_error", "missing_oauth_code");
-        await completePersonalSignIn(env, deps, principal, request, callbackUrl, requestContext.requestId);
-        return done();
-      } catch (error) {
-        if (!wantsHtml(request) || !(error instanceof HttpError)) throw error;
-        return personalSubscriptionAuthorizationPage(principal, requestContext.requestId, { error });
-      }
-    }
-    if (url.pathname === "/me/credentials/cancel") {
-      const state = nullableStringField(await readOwnBody(request), "state");
-      if (state) await cancelPersonalSignIn(env, principal, request, state, currentTime());
-      return done();
-    }
-    const id = /^\/me\/credentials\/(personal_[a-f0-9-]{36})\//.exec(url.pathname)?.[1] ?? null;
-    if (id && url.pathname.endsWith("/disconnect")) {
-      const body = await readOwnBody(request);
-      if (body.confirm !== "1" && body.confirm !== true) {
-        throw new HttpError(400, "Confirm disconnecting the connection and its bound keys.", "invalid_request_error", "confirmation_required");
-      }
-      await disconnectPersonal(env, principal, request, id, currentTime(), requestContext.requestId);
-      return done();
-    }
-    const pending = await startPersonalSignIn(env, principal, request, id, currentTime());
-    if (wantsHtml(request)) return finishRead(personalSubscriptionAuthorizationPage(principal, requestContext.requestId, { pending }));
-    return finishRead(jsonResponse({ authorizeUrl: pending.authorizeUrl, redirectUri: pending.redirectUri }, { headers }));
-  }
-  if (url.pathname === "/me/service-accounts" && request.method === "GET") return finishRead(jsonResponse({services:await listDelegatedServices(env,principal)}, {headers:{"Cache-Control":"no-store"}}));
-  const delegated = /^\/me\/service-accounts\/([^/]+)(.*)$/.exec(url.pathname);
-  if (delegated) {
-    const id = decodeURIComponent(delegated[1]!);
-    // A document's delegation reads share its bounded read; other service calls fail as before.
-    const service = await (read ? read.readOnly("initial_session", () => delegatedService(env, principal, id)) : delegatedService(env, principal, id));
-    const suffix = delegated[2]!;
-    const scopedUrl = new URL(url); scopedUrl.pathname = `/me${suffix}`;
-    const now = new Date(requestContext.startedAt);
-    let response: Response;
-    if (suffix === "" && request.method === "GET") {
-      response = wantsHtml(request) ? await memberConsoleResponse({request,env,url:scopedUrl,principal,service,now,requestId:requestContext.requestId,unchangedRevision:request.headers.get("X-Console-Revision"),read})
-        : jsonResponse({service}, {headers:{"Cache-Control":"no-store"}});
-    } else if (suffix === "/credits" && request.method === "GET") response = meCreditResponse(await listSurfaceCreditStates(env,now,service.id));
-    else if (suffix === "/usage" && request.method === "GET") response = await memberUsageResponse({env,url:scopedUrl,principal,service,now});
-    else response = await ownKeyResponse(request,env,scopedUrl,principal,requestContext.requestId,now,service);
-    // Read projections cannot return an old delegation after intervening awaits.
-    // Writes are authorized by the committing operation and retain truthful outcomes.
-    if (request.method === "GET") {
-      await finishRead(response);
-      await (read ? read.readOnly("final_authority", () => delegatedService(env, principal, service.id)) : delegatedService(env, principal, service.id));
-    }
-    return response;
-  }
-  if (url.pathname === "/me" && request.method === "GET") return meResponse(principal);
-  if (url.pathname === "/me/credits" && request.method === "GET") {
-    return finishRead(meCreditResponse(await listSurfaceCreditStates(env, new Date(requestContext.startedAt), principal.id)));
-  }
-  if (url.pathname === "/me/service-availability" && request.method === "GET") {
-    return finishRead(serviceAvailabilityResponse(env));
-  }
-  if (url.pathname === "/me/usage" && request.method === "GET") {
-    return finishRead(memberUsageResponse({
-      env,
-      url,
-      principal,
-      now: new Date(requestContext.startedAt)
-    }));
-  }
-  if (isOwnConsolePath(url.pathname, request.method)) {
-    const client=runtimeClientRevokeCommand(url.pathname);
-    if(client) {
-      if(url.search)throw invalidRuntimeOperation();
-      let installation:string|undefined;
-      try {installation=await revokeRuntimeClient(request,env,client);}
-      catch(error) {
-        if(error instanceof HttpError&&[400,401,403,404].includes(error.status))throw error;
-        return consoleUnknownOutcome(runtimeMemberHref());
-      }
-      return memberConsoleResponse({request,env,url:new URL(runtimeMemberHref(installation,"clients"),url),principal,now:currentTime(),requestId:requestContext.requestId,runtimeRevoked:true});
-    }
-    const response = ownKeyResponse(request, env, url, principal, requestContext.requestId, new Date(requestContext.startedAt));
-    return request.method === "GET" ? finishRead(response) : response;
-  }
+  const own = await routeOwnConsole(request, env, url, principal, requestContext, currentTime, fetcher, read);
+  if (own) return own;
+  const finishRead = readUnderAuthority(request, env, principal, currentTime, read);
   // Exact non-personal installation resources share the active-session boundary.
   if (request.method === "GET" && isDashboardAppPath(url.pathname)) return dashboardAppResponse(url.pathname)!;
   if (request.method === "GET" && isConsolePage(url, env) && url.searchParams.has("area")) {
@@ -217,6 +168,139 @@ export async function authorizeConsole(
 }
 
 
+/** A read's response, once the session's authority is rechecked after it. */
+function readUnderAuthority(request: Request, env: Env, principal: ConsolePrincipal, currentTime: () => Date, read?: ConsoleRead) {
+  return async (pending: Response | Promise<Response>): Promise<Response> => {
+    const response = await pending;
+    await assertConsoleReadAuthority(request, env, principal.id, principal.email, principal.role, principal.sessionEpoch, currentTime, read);
+    return response;
+  };
+}
+
+/** The member's own addresses under `/me`, for every signed-in role. Null for any other address. */
+async function routeOwnConsole(request: Request, env: Env, url: URL, principal: ConsolePrincipal, requestContext: RequestContext,
+  currentTime: () => Date, fetcher: typeof fetch, read?: ConsoleRead): Promise<Response | null> {
+  const finishRead = readUnderAuthority(request, env, principal, currentTime, read);
+  if(url.pathname==="/me/verification"){
+    const result=await verification(request,env,principal,{fetch:fetcher,now:currentTime},request.method==="POST"?await readOwnBody(request):{});
+    return finishRead(jsonResponse(result,{headers:{"Cache-Control":"private, no-store"}}));
+  }
+  const credential = isOwnConsolePath(url.pathname, request.method) ? personalCredentialCommand(url.pathname) : null;
+  if (credential) {
+    const deps = { fetch: fetcher, now: currentTime };
+    const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
+    const done = () => new Response(null, { status: 303, headers: { ...headers, Location: memberHref("credentials") } });
+    if (credential.action === "list") {
+      return finishRead(jsonResponse(await readPersonalSubscriptions(env, principal, currentTime()), { headers }));
+    }
+    if (credential.action === "complete") {
+      try {
+        const body = await readOwnBody(request);
+        const callbackUrl = nullableStringField(body, "callback_url");
+        if (!callbackUrl) throw new HttpError(400, "Submit the Codex callback address.", "invalid_request_error", "missing_oauth_code");
+        await completePersonalSignIn(env, deps, principal, request, callbackUrl, requestContext.requestId);
+        return done();
+      } catch (error) {
+        if (!wantsHtml(request) || !(error instanceof HttpError)) throw error;
+        return personalSubscriptionAuthorizationPage(principal, requestContext.requestId, { error });
+      }
+    }
+    if (credential.action === "cancel") {
+      const state = nullableStringField(await readOwnBody(request), "state");
+      if (state) await cancelPersonalSignIn(env, principal, request, state, currentTime());
+      return done();
+    }
+    if (credential.action === "disconnect") {
+      const body = await readOwnBody(request);
+      if (body.confirm !== "1" && body.confirm !== true) {
+        throw new HttpError(400, "Confirm disconnecting the connection and its bound keys.", "invalid_request_error", "confirmation_required");
+      }
+      await disconnectPersonal(env, principal, request, credential.id!, currentTime(), requestContext.requestId);
+      return done();
+    }
+    const pending = await startPersonalSignIn(env, principal, request, credential.id ?? null, currentTime());
+    if (wantsHtml(request)) return finishRead(personalSubscriptionAuthorizationPage(principal, requestContext.requestId, { pending }));
+    return finishRead(jsonResponse({ authorizeUrl: pending.authorizeUrl, redirectUri: pending.redirectUri }, { headers }));
+  }
+  if (url.pathname === "/me/service-accounts" && request.method === "GET") return finishRead(jsonResponse({services:await listDelegatedServices(env,principal)}, {headers:{"Cache-Control":"no-store"}}));
+  const delegated = /^\/me\/service-accounts\/([^/]+)(.*)$/.exec(url.pathname);
+  if (delegated) {
+    const id = decodeURIComponent(delegated[1]!);
+    // A document's delegation reads share its bounded read; other service calls fail as before.
+    const service = await (read ? read.readOnly("initial_session", () => delegatedService(env, principal, id)) : delegatedService(env, principal, id));
+    const suffix = delegated[2]!;
+    const scopedUrl = new URL(url); scopedUrl.pathname = `/me${suffix}`;
+    const now = new Date(requestContext.startedAt);
+    let response: Response;
+    if (suffix === "" && request.method === "GET") {
+      response = wantsHtml(request) ? await memberConsoleResponse({request,env,url:scopedUrl,principal,service,now,requestId:requestContext.requestId,unchangedRevision:request.headers.get("X-Console-Revision"),read})
+        : jsonResponse({service}, {headers:{"Cache-Control":"no-store"}});
+    } else if (suffix === "/credits" && request.method === "GET") response = meCreditResponse(await listSurfaceCreditStates(env,now,service.id));
+    else if (suffix === "/usage" && request.method === "GET") response = await memberUsageResponse({env,url:scopedUrl,principal,service,now});
+    else response = await ownKeyResponse(request,env,scopedUrl,principal,requestContext.requestId,now,service);
+    // Read projections cannot return an old delegation after intervening awaits.
+    // Writes are authorized by the committing operation and retain truthful outcomes.
+    if (request.method === "GET") {
+      await finishRead(response);
+      await (read ? read.readOnly("final_authority", () => delegatedService(env, principal, service.id)) : delegatedService(env, principal, service.id));
+    }
+    return response;
+  }
+  if (url.pathname === "/me" && request.method === "GET") return meResponse(principal);
+  if (url.pathname === "/me/credits" && request.method === "GET") {
+    return finishRead(meCreditResponse(await listSurfaceCreditStates(env, new Date(requestContext.startedAt), principal.id)));
+  }
+  if (url.pathname === "/me/service-availability" && request.method === "GET") {
+    return finishRead(jsonResponse({
+      services: await readServiceAvailability(env, defaultCredentialProbe(env))
+    }, { headers: { "Cache-Control": "no-store" } }));
+  }
+  if (url.pathname === "/me/usage" && request.method === "GET") {
+    return finishRead(memberUsageResponse({
+      env,
+      url,
+      principal,
+      now: new Date(requestContext.startedAt)
+    }));
+  }
+  if (isOwnConsolePath(url.pathname, request.method)) {
+    const client=runtimeClientRevokeCommand(url.pathname);
+    if(client) {
+      if(url.search)throw invalidRuntimeOperation();
+      let installation:string|undefined;
+      try {installation=await revokeRuntimeClient(request,env,client);}
+      catch(error) {
+        if(error instanceof HttpError&&[400,401,403,404].includes(error.status))throw error;
+        return consoleUnknownOutcome(runtimeMemberHref());
+      }
+      return memberConsoleResponse({request,env,url:new URL(runtimeMemberHref(installation,"clients"),url),principal,now:currentTime(),requestId:requestContext.requestId,runtimeRevoked:true});
+    }
+    const response = ownKeyResponse(request, env, url, principal, requestContext.requestId, new Date(requestContext.startedAt));
+    return request.method === "GET" ? finishRead(response) : response;
+  }
+  return null;
+}
+
+/** A command whose session has expired: refused, with the read to reopen after login. Nothing it
+ * names ran. Null for any other request. */
+function expiredCommandOutcome(request: Request, url: URL): Response | null {
+  const refuse = (message: string, returnTarget?: string) => consoleLifecycleOutcome({rejected: true, next: "login", returnTarget, label: "重新登录", cookie: clearConsoleSessionCookie(), message});
+  const post = request.method === "POST";
+  if (post && (url.pathname.startsWith("/admin/ui/users") || url.pathname.startsWith("/admin/ui/services"))) return refuse("登录已失效，这次管理操作没有执行。重新登录后查看当前状态。");
+  if (!wantsHtml(request)) return null;
+  if (post && url.pathname.startsWith("/me/credentials/")) return refuse("登录已失效，请重新打开个人订阅。", memberHref("credentials"));
+  const command = memberKeyCommand(url.pathname, request.method);
+  if (command?.write) {
+    let returnTarget: string | undefined;
+    try { const address = memberKeyAddress(command); returnTarget = memberHref("keys", address.keyId, address.serviceId); } catch { /* the login page is the safe return */ }
+    return refuse("登录已失效，这次密钥操作没有执行。重新登录后查看当前状态。", returnTarget);
+  }
+  const installation = post ? runtimeInstallationCommand(url.pathname) : null;
+  if (installation || post && runtimeClientRevokeCommand(url.pathname) !== null) {
+    return refuse("登录已失效，这次工具服务操作没有执行。重新登录后查看当前状态。", installation ? adminHref("runtime", {installation}) : runtimeMemberHref());
+  }
+  return null;
+}
 
 async function ownKeyResponse(
   request: Request,
@@ -293,7 +377,7 @@ async function memberSubmissionReplay(env: Env, principal: ConsolePrincipal, req
 }
 
 async function ownKeyOperation(request: Request, env: Env, operation: MemberKeyOperation, keyId: string | undefined, principal: ConsolePrincipal,
-  actor: Parameters<typeof issueMemberKey>[1], body: JsonObject, now: Date, issuanceId?: string, fingerprint?: string, service?: ServiceContext): Promise<Response> {
+  actor: Actor, body: JsonObject, now: Date, issuanceId?: string, fingerprint?: string, service?: ServiceContext): Promise<Response> {
   const privateJson = { headers: { "Cache-Control": "no-store" } };
   const owner = service?.id ?? principal.id;
   const html = wantsHtml(request);
@@ -302,10 +386,10 @@ async function ownKeyOperation(request: Request, env: Env, operation: MemberKeyO
       return jsonResponse({ keys: await listMemberKeys(env, owner, now) }, privateJson);
     case "create": {
       rejectMemberCredentialChoice(body, Boolean(service));
-      const issued = await issueMemberKey(env, actor, owner, {
+      const issued = await issueApiKey(env, actor, owner, {
         name: body.name,
         ...(body.personal_codex_id ? {personal_codex_id:body.personal_codex_id as string} : {}),
-        surfaces: memberSurfaceIds(body),
+        grants: memberSurfaceIds(body).map(memberSurfaceGrant),
         expires_at: nullableStringField(body, "expires_at")
       }, now, issuanceId, fingerprint);
       if (html) return memberSecretPage({ principal, service, token: issued.token, key: memberKey(issued), requestId: actor.requestId ?? "" });
@@ -317,7 +401,7 @@ async function ownKeyOperation(request: Request, env: Env, operation: MemberKeyO
       return jsonResponse(result, privateJson);
     }
     case "replace": {
-      const result = await replaceMemberKey(env, actor, owner, keyId!, nullableStringField(body, "expires_at"), now, issuanceId, fingerprint);
+      const result = await replaceApiKey(env, actor, owner, keyId!, nullableStringField(body, "expires_at"), now, issuanceId, fingerprint);
       if (html) {
         return memberSecretPage({
           principal, service,
@@ -341,7 +425,7 @@ async function ownKeyOperation(request: Request, env: Env, operation: MemberKeyO
       return jsonResponse({key}, privateJson);
     }
     case "revoke": {
-      const result = await revokeMemberKey(env, actor, owner, keyId!, now);
+      const result = await revokeApiKey(env, actor, owner, keyId!, now);
       if (html) return memberMutationPage({principal,service, requestId: actor.requestId ?? "", keyId, message: result.already_revoked ? `密钥原本已撤销（${result.key_prefix}）。本次没有再次变更。` : `密钥已撤销（${result.key_prefix}）。这把密钥的后续新请求将被拒绝。已开始的任务可能继续。`});
       return jsonResponse(result, privateJson);
     }
@@ -373,6 +457,14 @@ function memberSurfaceIds(body: JsonObject): string[] {
     throw new HttpError(400, "surfaces must be an array of surface ids.", "invalid_request_error", "invalid_surface_grants");
   }
   return value;
+}
+
+/** A member's surface id (`codex`, `grok`, `xai`) as its grant. */
+function memberSurfaceGrant(value: string): SurfaceGrant {
+  if (!isSurfaceId(value)) {
+    throw new HttpError(400, `Unknown surface: ${value}`, "invalid_request_error", "invalid_surface_grants");
+  }
+  return surfaceGrant(value);
 }
 
 function rejectMemberCredentialChoice(body: JsonObject, delegated: boolean): void {

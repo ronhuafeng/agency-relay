@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { issueMemberKey } from "../../src/auth/api-keys";
+import { issueApiKey } from "../../src/auth/api-keys";
 import { handleRequest } from "../../src/router";
 import { makeFixture, type Fixture } from "../router/fixture";
 import { TEST_CODEX_USER_AGENT } from "../support/identity-version";
@@ -29,9 +29,9 @@ async function memberKey(f: Fixture, owner: string) {
   const at = f.deps.now().toISOString();
   seedCredential(f.db, { id: connection, kind: "personal", label: owner, at });
   seedPersonalConnection(f.db, { credential_id: connection, owner_user_id: owner, subject: "subject_" + owner });
-  const key = await issueMemberKey(f.env, {
+  const key = await issueApiKey(f.env, {
     actorKind: "console", userId: owner, role: "user", email, sessionEpoch: 0, requestId: null
-  }, owner, { name: owner + " key", personal_codex_id: connection, surfaces: ["codex"] }, f.deps.now());
+  }, owner, { name: owner + " key", personal_codex_id: connection, grants: ["surface:codex"] }, f.deps.now());
   return { token: key.token, id: key.id, owner, connection };
 }
 

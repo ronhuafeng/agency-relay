@@ -4,7 +4,7 @@ import { formatOperatorInstant } from "../format";
 import { Button } from "./components/button";
 import { Label } from "./components/label";
 import { NativeSelect, NativeSelectOption } from "./components/native-select";
-import { Field, ReturnFields } from "./fields";
+import { Field, ReturnField } from "./fields";
 
 const WEEKDAY_LABELS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const LIMIT_SOURCES = { default: "默认上限", weekday: "每周规则", date: "指定日期" };
@@ -34,11 +34,11 @@ function RemainingAllowance({ allowance, remainingPercent }: { readonly allowanc
  * The daily usage plan of one ChatGPT connection: what remains upstream, today's limit and the rules
  * that set it. Its region keeps the name 每日用量控制 and the address #daily-usage.
  */
-export function CredentialDailyUsage({ credentialId, settings, allowance, page }: {
+export function CredentialDailyUsage({ credentialId, settings, allowance, returnHref }: {
   readonly credentialId: string;
   readonly settings: DailyUsageSettings | null;
   readonly allowance: CodexLongAllowance | null;
-  readonly page: string;
+  readonly returnHref: string;
 }) {
   const head = <div className="sheet-head"><h2 id="daily-usage-title">每日用量控制</h2></div>;
   if (!settings) return <section className="sheet" id="daily-usage" tabIndex={-1} aria-labelledby="daily-usage-title">
@@ -50,7 +50,7 @@ export function CredentialDailyUsage({ credentialId, settings, allowance, page }
   </section>;
 
   const endpoint = `/admin/ui/credentials/${encodeURIComponent(credentialId)}/daily-usage#daily-usage`;
-  const fields = <><ReturnFields page={page}/><input type="hidden" name="revision" value={settings.revision}/></>;
+  const fields = <><ReturnField href={returnHref}/><input type="hidden" name="revision" value={settings.revision}/></>;
   const limit = settings.limit;
   const reached = limit !== null && (limit.percent === 0 ||
     settings.usedPercent !== null && settings.usedPercent >= limit.percent);

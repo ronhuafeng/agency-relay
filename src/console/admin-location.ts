@@ -2,23 +2,21 @@
  * targets and every href the console renders accept or emit exactly these locations.
  * A new page field is one row in DASHBOARD_VIEWS plus its reader. */
 import type { consolePagePaths } from "./generated/console-styles";
-import { isRuntimeSection, type RuntimeSection } from "./runtime-location";
-import { parseUsageTrendRange, parseUsageQuery, type ParsedUsageQuery, type UsageTrendRange } from "../usage/usage-query";
-import { parseRequestHistoryQuery, REQUEST_HISTORY_FIELDS, RequestHistoryDateRangeError } from "./request-history-query";
+import { isInstallationId, isRuntimeSection, type RuntimeSection } from "./runtime-location";
+import { parseUsageTrendRange, type ParsedUsageQuery, type UsageTrendRange } from "../usage/usage-query";
+import { parseRequestHistoryQuery, REQUEST_HISTORY_FIELDS, RequestHistoryDateRangeError, type RequestHistoryQuery } from "./request-history-query";
 import { isDashboardPageToken } from "./dashboard-page";
+import { isOperationId } from "./public-id";
 import { isCapabilitySource } from "../auth/credential-policy";
+import { SUBJECT_TYPES } from "../auth/types";
+import { TIMELINE_KINDS, TIMELINE_WINDOWS } from "./timeline-location";
 
 export const DASHBOARD_PEOPLE_PAGE_SIZE = 20;
 
-/** The timeline's windows: a number of days back from now, or every change ever recorded. */
-export const TIMELINE_WINDOWS = ["1d", "7d", "30d", "all"] as const;
-export type TimelineWindow = typeof TIMELINE_WINDOWS[number];
-export const TIMELINE_KINDS = ["change", "probe", "requests", "denials"] as const;
-/** The objects a timeline can be about, as `type:id`. */
-const TIMELINE_SUBJECT_TYPES = ["user", "api_key", "credential", "upstream", "operation", "tool", "policy"] as const;
+/** A timeline is about one recorded object, as `type:id`. */
 function isTimelineSubject(value: string): boolean {
   const colon = value.indexOf(":");
-  return colon > 0 && (TIMELINE_SUBJECT_TYPES as readonly string[]).includes(value.slice(0, colon))
+  return colon > 0 && (SUBJECT_TYPES as readonly string[]).includes(value.slice(0, colon))
     && value.length - colon - 1 >= 1 && value.length <= 256 && !CONTROL.test(value);
 }
 /** The catalog's record filter: the latest record through the chosen connection. */
@@ -56,15 +54,18 @@ interface DashboardViewDefinition {
   readonly styles?: readonly (keyof typeof consolePagePaths)[];
   /** The sub-object field that names a detail document, and that document's title. */
   readonly detail?: readonly [AdminField, string];
+  /** The fields that name the object a location shows; a write's result returns only to a
+   * location whose object fields all equal the result's. */
+  readonly object?: readonly AdminField[];
 }
 
 /** The organization pages, in navigation order. */
 export const DASHBOARD_VIEWS = {
   inbox: { title: "待处理", group: "inbox", fields: ["range"], ranged: true },
-  people: { title: "成员与服务", group: "accounts", fields: ["person", "task", "key", "tab", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"] },
-  credentials: { title: "上游连接", group: "upstream", fields: ["credential", "task", "page"], detail: ["credential", "连接详情"] },
+  people: { title: "成员与服务", group: "accounts", fields: ["person", "task", "key", "tab", "kind", "q", "page", "page_size", "key_q", "key_page"], detail: ["key", "密钥详情"], object: ["person", "key", "task", "tab"] },
+  credentials: { title: "上游连接", group: "upstream", fields: ["credential", "task", "page"], detail: ["credential", "连接详情"], object: ["credential", "task"] },
   catalog: { title: "接口目录", group: "upstream", fields: ["credential", "by", "q", "state", "coverage", "op"], detail: ["op", "操作详情"] },
-  runtime: { title: "工具服务", group: "upstream", fields: ["installation", "section", "q", "page"] },
+  runtime: { title: "工具服务", group: "upstream", fields: ["installation", "section", "q", "page"], object: ["installation", "section"] },
   timeline: { title: "时间线", group: "records", fields: ["subject", "kind_filter", "window", "entry"] },
   requests: { title: "请求记录", group: "records", fields: REQUEST_HISTORY_FIELDS, styles: ["requests"], detail: ["record", "请求记录详情"] },
   usage: { title: "用量报告", group: "records", fields: ["range", "person", "plan", "model", "q", "group"], ranged: true, styles: ["usage"] },
@@ -91,6 +92,10 @@ export function isRangedView(view: DashboardViewKey): view is RangedDashboardVie
   return definition(view).ranged === true;
 }
 
+export function dashboardViewObject(view: DashboardViewKey): readonly AdminField[] {
+  return definition(view).object ?? [];
+}
+
 export function dashboardViewStyles(view: DashboardViewKey): readonly (keyof typeof consolePagePaths)[] {
   return definition(view).styles ?? [];
 }
@@ -112,6 +117,8 @@ export interface AdminLocation {
   readonly query: AdminQuery;
   /** Present exactly on ranged pages. */
   readonly range: DashboardRange | null;
+  /** Present exactly on the request history page. */
+  readonly requests: RequestHistoryQuery | null;
 }
 
 export class DashboardInputError extends Error {}
@@ -153,21 +160,22 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
   if (task !== undefined && !(Object.hasOwn(DASHBOARD_TASKS, task) && DASHBOARD_TASKS[task as DashboardTask].view === view)) throw invalidDashboardQuery();
   if (
     view === "search" && !nonblank(raw("q"))
-    || raw("installation") !== undefined && !/^[a-z][a-z0-9-]{0,63}$/.test(raw("installation")!)
+    || raw("installation") !== undefined && !isInstallationId(raw("installation")!)
     || raw("section") !== undefined && (raw("installation") === undefined || !isRuntimeSection(raw("section")!))
     || view === "runtime" && raw("installation") === undefined && (params.has("q") || params.has("page"))
     || raw("kind") !== undefined && !["everyone", "human", "admin", "service", "denied"].includes(raw("kind")!)
     || raw("tab") !== undefined && (raw("tab") !== "defaults" || person !== undefined)
     || raw("page_size") !== undefined && !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === raw("page_size"))
     || raw("group") !== undefined && !["credential", "user", "model"].includes(raw("group")!)
-    || raw("window") !== undefined && !TIMELINE_WINDOWS.includes(raw("window")! as TimelineWindow)
-    || raw("kind_filter") !== undefined && !TIMELINE_KINDS.includes(raw("kind_filter")! as typeof TIMELINE_KINDS[number])
+    || raw("window") !== undefined && !(TIMELINE_WINDOWS as readonly string[]).includes(raw("window")!)
+    || raw("kind_filter") !== undefined && !(TIMELINE_KINDS as readonly string[]).includes(raw("kind_filter")!)
     || raw("subject") !== undefined && !isTimelineSubject(raw("subject")!)
     || raw("by") !== undefined && !["capability", "source"].includes(raw("by")!)
     || raw("state") !== undefined && !CATALOG_RECORD_STATES.includes(raw("state")! as typeof CATALOG_RECORD_STATES[number])
     || raw("coverage") !== undefined && raw("coverage") !== "all"
     || raw("entry") !== undefined && !/^[A-Za-z0-9_-]{1,80}$/.test(raw("entry")!)
-    || raw("op") !== undefined && !/^[a-z0-9][a-z0-9._:/-]{0,127}$/.test(raw("op")!)
+    || raw("op") !== undefined && !isOperationId(raw("op")!)
+    || view === "usage" && (["person", "plan", "model"] as const).some(field => raw(field) !== undefined && !nonblank(raw(field)))
     || credential !== undefined && (!/^[^:]+:\S/.test(credential) || !isCapabilitySource(credential.slice(0, credential.indexOf(":"))) || CONTROL.test(credential) || task !== undefined)
     || view === "credentials" && params.has("page") && credential === undefined
     || key !== undefined && (!nonblank(person) || !nonblank(key) || task !== undefined && task !== "configure-client")
@@ -179,13 +187,13 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     const value = raw(field);
     if (value !== undefined && !(field.endsWith("page") ? isDashboardPageToken(value) : freeText(value))) throw new DashboardInputError("invalid inventory query");
   }
+  let requests: RequestHistoryQuery | null = null;
   if (view === "requests") {
-    try { parseRequestHistoryQuery(url); } catch (error) {
+    try { requests = parseRequestHistoryQuery(url); } catch (error) {
       if (error instanceof RequestHistoryDateRangeError) throw error;
       throw new DashboardInputError("invalid request history query");
     }
   }
-  const range = isRangedView(view) ? parseDashboardRange(url, now) : null;
   // Identities are kept as given; filters and searches are trimmed and an empty one is no filter.
   const query: Record<string, string> = {};
   for (const field of accepted as readonly AdminField[]) {
@@ -194,22 +202,26 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     if (field === "person" || field === "key" || field === "credential" || field === "subject" || field === "op" || field === "entry") query[field] = value;
     else if (value.trim() && (field !== "audit_request_type" || raw("audit_request")?.trim())) query[field] = value.trim();
   }
+  const range = isRangedView(view) ? dashboardRange(view, query as AdminQuery, url, now) : null;
   if (range) query.range = range.trend.key;
-  return { view, query: query as AdminQuery, range };
+  return { view, query: query as AdminQuery, range, requests };
 }
 
-function parseDashboardRange(url: URL, now: Date): DashboardRange {
-  try {
-    const trend = parseUsageTrendRange(url, now);
-    const params = new URLSearchParams({from: trend.from, to: trend.to, limit: "1000"});
-    for (const [page, api] of [["q", "q"], ["person", "user_id"], ["plan", "plan_id"], ["model", "response_model"]]) {
-      if (url.searchParams.has(page)) params.set(api, url.searchParams.get(page)!);
-    }
-    const usage = url.searchParams.get("view") === "usage";
-    if (usage) params.set("breakdown", "credential");
-    const query = parseUsageQuery(new URL(`https://usage.invalid/?${params}`), {allowCredential: usage});
-    return {trend, query, emptyLabel: `${trend.from} 至 ${trend.to} UTC 没有用量记录`, rawUsageUrl: `/admin/usage?${params}`};
-  } catch { throw new DashboardInputError("invalid usage query"); }
+/** A ranged page's usage report: its recent range and the page's filters, as the usage readers
+ * and the usage API take them. */
+function dashboardRange(view: DashboardViewKey, query: AdminQuery, url: URL, now: Date): DashboardRange {
+  let trend: UsageTrendRange;
+  try { trend = parseUsageTrendRange(url, now); } catch { throw new DashboardInputError("invalid usage query"); }
+  const usage = view === "usage";
+  const filter = (value: string | undefined) => value?.trim() || null;
+  const report: ParsedUsageQuery = {mode: "range", scope: null, day: null, from: trend.from, to: trend.to, limit: 1000, byCredential: usage,
+    user_id: filter(query.person), plan_id: filter(query.plan), response_model: filter(query.model), q: filter(query.q)};
+  const api = new URLSearchParams({from: trend.from, to: trend.to, limit: "1000"});
+  for (const [field, value] of [["q", report.q], ["user_id", report.user_id], ["plan_id", report.plan_id], ["response_model", report.response_model]] as const) {
+    if (value !== null) api.set(field, value);
+  }
+  if (usage) api.set("breakdown", "credential");
+  return {trend, query: report, emptyLabel: `${trend.from} 至 ${trend.to} UTC 没有用量记录`, rawUsageUrl: `/admin/usage?${api}`};
 }
 
 /** The page a request names, before its fields are validated. */

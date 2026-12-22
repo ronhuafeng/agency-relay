@@ -1,7 +1,7 @@
 import { addSecondsIso, nowIso } from "../crypto";
 import { HttpError } from "../errors";
 import { GROK_OAUTH, completeOAuth, postOAuthToken, readOAuthTokenFields, type OAuthCallbackInput } from "../auth/oauth";
-import type { CredentialTokenRecord, GrokTokenMaterial } from "../auth/token-records";
+import type { CredentialTokenInput, CredentialTokenRecord } from "../auth/token-records";
 import type { AppDependencies } from "../types";
 import { reauthRequired } from "../auth/token-result";
 
@@ -25,14 +25,16 @@ export async function completeGrokOAuth(
   input: OAuthCallbackInput,
   credentialAccountId: string,
   now = new Date()
-): Promise<GrokTokenMaterial> {
+): Promise<CredentialTokenInput> {
   const token = await completeOAuth(env, deps, GROK_OAUTH, input, credentialAccountId, now);
   return {
     access_token: token.access_token,
     refresh_token: token.refresh_token,
     id_token: token.id_token,
     expires_at: token.expires_in ? addSecondsIso(token.expires_in, now) : undefined,
-    oidc_client_id: GROK_OAUTH.clientId
+    oidc_client_id: GROK_OAUTH.clientId,
+    status: "active",
+    last_refresh_at: nowIso(now)
   };
 }
 

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { expect, it } from "vitest";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner, delegatedService, readServiceOwner } from "../../src/auth/service-delegation";
-import { commitIssuedKey, renameMemberKey, replaceMemberKey, revokeAllMemberKeys, revokeMemberKey } from "../../src/auth/api-keys";
+import { commitIssuedKey, renameMemberKey, replaceApiKey, revokeAllMemberKeys, revokeApiKey } from "../../src/auth/api-keys";
 import type { Actor } from "../../src/auth/actor";
 import { commitUserStatus, type ConsolePrincipal } from "../../src/auth/principal";
 import { consumeSurfaceCredits, listSurfaceCreditStates } from "../../src/auth/credits";
@@ -71,7 +71,7 @@ it("transfers and removes delegation without altering service identity, policies
     await commitServiceOwner(f.env,operator,f.service.id,{owner_user_id:null,expected_revision:2},now);
     expect((await authenticate()).user.id).toBe(f.service.id);
     await expect(delegatedService(f.env,human("next"),f.service.id)).rejects.toMatchObject({status:404});
-    await revokeMemberKey(f.env,actor("admin","admin",f.service.id),f.service.id,f.key.id,now);
+    await revokeApiKey(f.env,actor("admin","admin",f.service.id),f.service.id,f.key.id,now);
     await expect(authenticate()).rejects.toMatchObject({code:"invalid_api_key"});
     const audits=db.sqlite.prepare("SELECT id,actor_user_id,meta FROM control_changes WHERE action='service.owner.change' ORDER BY rowid").all();
     expect(audits.map(row=>JSON.parse(String(row.meta)).credentials_unchanged)).toEqual([true,true,true]);
@@ -92,7 +92,7 @@ it("retains explicit owner assignment after admin demotion; human disable blocks
     expect(db.sqlite.prepare(`SELECT actor_user_id,actor_role FROM (${CHANGES_ABOUT})`).get("api_key",issued.id)).toEqual({actor_user_id:"owner",actor_role:"user"});
     await commitUserStatus(f.env,operator,"owner","disabled",now);
     await expect(delegatedService(f.env,human(),f.service.id)).rejects.toMatchObject({status:404});
-    await expect(revokeMemberKey(f.env,captured,f.service.id,issued.id,now)).rejects.toMatchObject({status:404});
+    await expect(revokeApiKey(f.env,captured,f.service.id,issued.id,now)).rejects.toMatchObject({status:404});
     expect(db.sqlite.prepare("SELECT status FROM users WHERE id=?").get(f.service.id)).toEqual({status:"active"});
     expect(db.sqlite.prepare("SELECT status FROM api_keys WHERE id=?").get(issued.id)).toEqual({status:"active"});
   }finally{db.close();}
@@ -110,8 +110,8 @@ it("keeps service families and consumption independent, allows recovery revocati
     await commitUserStatus(f.env,operator,f.service.id,"disabled",now);
     expect((await delegatedService(f.env,human(),f.service.id)).status).toBe("disabled");
     await expect(f.issue(delegated)).rejects.toMatchObject({code:"user_inactive"});
-    await expect(replaceMemberKey(f.env,delegated,f.service.id,key.id,undefined,now)).rejects.toMatchObject({code:"user_inactive"});
-    await revokeMemberKey(f.env,delegated,f.service.id,key.id,now);
+    await expect(replaceApiKey(f.env,delegated,f.service.id,key.id,undefined,now)).rejects.toMatchObject({code:"user_inactive"});
+    await revokeApiKey(f.env,delegated,f.service.id,key.id,now);
     expect(await revokeAllMemberKeys(f.env,delegated,f.service.id,now)).toEqual({revoked:1});
     await commitUserStatus(f.env,operator,f.service.id,"active",now);
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys WHERE user_id=? AND status='revoked'").get(f.service.id)).toEqual({count:2});
@@ -134,7 +134,7 @@ for(const operation of ["issue","replace","rename","revoke","revoke-all"] as con
       const f=await setup(db);serviceId=f.service.id;const who=actor("owner","user",serviceId);
       const beforeKeys=db.sqlite.prepare("SELECT * FROM api_keys").all();const beforeBindings=db.sqlite.prepare("SELECT * FROM api_key_surface_credentials").all();
       armed=true;
-      const outcome=await (operation==="issue"?f.issue(who):operation==="replace"?replaceMemberKey(f.env,who,serviceId,f.key.id,undefined,now):operation==="rename"?renameMemberKey(f.env,who,serviceId,f.key.id,"Renamed",now):operation==="revoke"?revokeMemberKey(f.env,who,serviceId,f.key.id,now):revokeAllMemberKeys(f.env,who,serviceId,now)).then(()=>true,()=>false);
+      const outcome=await (operation==="issue"?f.issue(who):operation==="replace"?replaceApiKey(f.env,who,serviceId,f.key.id,undefined,now):operation==="rename"?renameMemberKey(f.env,who,serviceId,f.key.id,"Renamed",now):operation==="revoke"?revokeApiKey(f.env,who,serviceId,f.key.id,now):revokeAllMemberKeys(f.env,who,serviceId,now)).then(()=>true,()=>false);
       const allowed=drift==="service-disable" && ["rename","revoke","revoke-all"].includes(operation);
       expect(outcome).toBe(allowed);
       expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE request_id='operation'").get()).toEqual({count:allowed?1:0});

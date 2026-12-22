@@ -17,9 +17,9 @@ interface UsageQueryFilters {
   q: string | null;
   limit: number;
 }
-export interface ParsedUsageQuery {
+/** A usage report query in the shape the usage readers take; its filters are the fields a report echoes. */
+export interface ParsedUsageQuery extends UsageQueryFilters {
   mode: "all" | "day" | "range";
-  filters: UsageQueryFilters;
   byCredential: boolean;
 }
 
@@ -56,17 +56,15 @@ export function parseUsageQuery(url: URL, options: { allowCredential?: boolean; 
   return {
     byCredential: url.searchParams.get("breakdown") === "credential",
     mode: scope === "all" || modeCount === 0 ? "all" : day ? "day" : "range",
-    filters: {
-      scope: scope === "all" ? "all" : null,
-      day,
-      from,
-      to,
-      user_id: userId,
-      plan_id: planId,
-      response_model: responseModel,
-      q: parseUsageSearch(url) || null,
-      limit
-    }
+    scope: scope === "all" ? "all" : null,
+    day,
+    from,
+    to,
+    user_id: userId,
+    plan_id: planId,
+    response_model: responseModel,
+    q: parseUsageSearch(url) || null,
+    limit
   };
 }
 
@@ -131,7 +129,7 @@ export interface UsageTrendRange {
   asOf: string;
 }
 
-/** Finite page ranges reuse the API's exact UTC date parser before any DB read. */
+/** A page's recent range: the last 1, 7 or 30 UTC days through today. */
 export function parseUsageTrendRange(url: URL, now: Date): UsageTrendRange {
   if (["scope", "day", "from", "to"].some(field => url.searchParams.has(field))) {
     throw new HttpError(400, "Choose range=1d, range=7d, or range=30d for the usage page; use the usage API for explicit dates.", "invalid_request_error", "invalid_usage_filters");
@@ -143,7 +141,6 @@ export function parseUsageTrendRange(url: URL, now: Date): UsageTrendRange {
   const count = key === "1d" ? 1 : key === "7d" ? 7 : 30;
   const to = utcDay(now);
   const from = utcDay(new Date(Date.parse(`${to}T00:00:00Z`) - (count - 1) * DAY_MS));
-  const validated = parseUsageQuery(new URL(`https://usage.invalid/?from=${from}&to=${to}&limit=100`));
-  return { key, from: validated.filters.from!, to: validated.filters.to!, asOf: now.toISOString(),
+  return { key, from, to, asOf: now.toISOString(),
     days: Array.from({length: count}, (_, index) => utcDay(new Date(Date.parse(`${from}T00:00:00Z`) + index * DAY_MS))) };
 }

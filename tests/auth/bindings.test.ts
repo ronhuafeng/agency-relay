@@ -131,7 +131,7 @@ describe("API key Surface Credential bindings", () => {
     expect(sqlite.prepare("SELECT count(*) AS count FROM api_key_surface_credentials").get()).toEqual({ count: 0 });
   });
 
-  it("rejects a credential from the wrong capability source before the key write", async () => {
+  it("rejects a credential from the wrong capability source without writing a key", async () => {
     const { env, sqlite } = fixture();
     await expect(commitIssuedKey(env, ACTOR, {
       user_id: "user_binding",
@@ -141,6 +141,24 @@ describe("API key Surface Credential bindings", () => {
       expires_at: "2099-01-01T00:00:00.000Z",
       selections: [{ surface_grant: "surface:codex", credential_id: "sub_a" }]
     }, NOW)).rejects.toMatchObject({ code: "invalid_credential" });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()).toEqual({ count: 0 });
+  });
+  it.each([["an unknown credential", "missing"], ["a ChatGPT credential", "auth_a"]])("refuses %s for a Grok grant as incompatible without writing a key", async (_label, credentialId) => {
+    const { env, sqlite } = fixture();
+    await expect(commitIssuedKey(env, ACTOR, {
+      user_id: "user_binding", name: "Wrong account", action: "key.create", grants: ["surface:grok"],
+      expires_at: "2099-01-01T00:00:00.000Z", selections: [{ surface_grant: "surface:grok", credential_id: credentialId }]
+    }, NOW)).rejects.toMatchObject({ status: 400, code: "invalid_credential" });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()).toEqual({ count: 0 });
+  });
+
+  it("refuses a retiring credential with the binding rule's one code and writes no key", async () => {
+    const { env, sqlite } = fixture();
+    sqlite.prepare("UPDATE credentials SET status = 'retiring' WHERE id = 'sub_a'").run();
+    await expect(commitIssuedKey(env, ACTOR, {
+      user_id: "user_binding", name: "Retiring", action: "key.create", grants: ["surface:grok"],
+      expires_at: "2099-01-01T00:00:00.000Z", selections: [{ surface_grant: "surface:grok", credential_id: "sub_a" }]
+    }, NOW)).rejects.toMatchObject({ status: 409, code: "credential_not_selectable" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys").get()).toEqual({ count: 0 });
   });
 });

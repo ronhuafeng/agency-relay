@@ -250,7 +250,7 @@ describe("Dashboard", () => {
       env, url: new URL("https://admin.example.test/admin?view=people"),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "binding-outcome",
-      mutationFlash: kind === "credential_binding" ? { kind, key_id: "key-one", surface_grant: `surface:${surface}` } : { kind, capability_source: "grok", credential_id: "grok-one" },
+      mutationFlash: kind === "credential_binding" ? { kind, key_id: "key-one", user_id: "member", surface_grant: `surface:${surface}` } : { kind, capability_source: "grok", credential_id: "grok-one" },
       loadCodexAccount: async () => softFailAccount
     })).text();
     const binding = await render("credential_binding");
@@ -387,8 +387,8 @@ describe("Dashboard", () => {
     expect(detail).toContain('data-key-id="key-Alex"');
     expect(detail).toContain('key=key-Alex');
     const keyDetail = await render("&person=Alex&key=key-Alex");
-    expect(keyDetail).toContain('action="/admin/ui/keys/key-Alex/revoke?person=Alex"');
-    expect(keyDetail).toContain('action="/admin/ui/keys/key-Alex/credential-bindings/codex?person=Alex"');
+    expect(keyDetail).toContain('action="/admin/ui/keys/key-Alex/revoke"');
+    expect(keyDetail).toContain('action="/admin/ui/keys/key-Alex/credential-bindings/codex"');
     // One allowance form per service, whose mode also stops the service.
     expect(detail.match(/data-action="credit-set"/g)).toHaveLength(3);
     const creditDoc = new JSDOM(detail).window.document;

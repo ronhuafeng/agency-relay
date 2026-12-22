@@ -1,9 +1,9 @@
-import type { Subject, SubjectType } from "../auth/changes";
+import type { Subject } from "../auth/changes";
+import type { SubjectType } from "../auth/types";
 import { REQUEST_RETENTION_DAYS } from "../usage/queries";
-import { readTimeline, type TimelineEntry, type TimelineKind, type TimelineViewer, type Timeline } from "../timeline/timeline";
-import { describeActor, describeChange, labelSubjects, readSubjects, subjectLabel, type SubjectLabels, type SubjectLinks } from "../timeline/describe";
-import type { TimelineWindow } from "./admin-location";
-import { timelineDays, type TimelineDay } from "./timeline-rows";
+import { readTimeline, type TimelineEntry, type TimelineViewer, type Timeline } from "../timeline/timeline";
+import type { TimelineKind, TimelineWindow } from "./timeline-location";
+import { describeActor, describeChange, labelSubjects, readSubjects, subjectLabel, timelineDays, type SubjectLabels, type SubjectLinks, type TimelineDay } from "./timeline-rows";
 import { formatOperatorInstant } from "./format";
 
 /**

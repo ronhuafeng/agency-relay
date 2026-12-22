@@ -7,7 +7,7 @@ import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor }
 import { HttpError, userNotFound } from "../errors";
 import { SURFACE_GRANTS, type SurfaceGrant } from "../plans/execution-plans";
 
-import { XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied, xaiGrantedSql } from "./xai-access";
+import { withXaiAuthority, XAI_SURFACE, xaiAccessDenied, xaiGrantedSql } from "./xai-access";
 
 type CreditSource = "personal" | "organization";
 type CreditMode = "unlimited" | "limited" | "disabled";
@@ -512,12 +512,6 @@ function requireState(states: SurfaceCreditState[], surfaceGrant: SurfaceGrant):
     throw creditReadUnavailable();
   }
   return state;
-}
-
-function withXaiAuthority<T extends { surface_grant: SurfaceGrant }>(value: T): T & { shared_provider_authority?: string } {
-  return value.surface_grant === "surface:xai"
-    ? { ...value, shared_provider_authority: XAI_SHARED_PROVIDER_AUTHORITY }
-    : value;
 }
 
 function creditReadUnavailable(): HttpError {

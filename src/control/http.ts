@@ -1,9 +1,9 @@
-import { listXaiAccess, setXaiAccess } from "../auth/xai-access";
-import { authorizeConsole } from "../console/http";
-import { assertConsoleReadAuthority } from "../console/read-authority";
-import { routeConsoleUiMutation } from "../console/mutations";
-import { isDashboardRoute, wantsHtml, isConsolePage } from "../console/request";
-import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, capabilitySourceField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";
+/**
+ * The operator JSON API. The operator host admits only `ADMIN_SECRET`; the console
+ * host reaches the routes its request classifier admits with an administrator session.
+ */
+import { listXaiAccess, setXaiAccess, withXaiAuthority } from "../auth/xai-access";
+import { commitLifecycle, ownerInput, publicService, optionalOAuthStartBody, readJsonObject, capabilitySourceField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, surfaceGrantsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";
 import { tokenAuthority } from "../auth/token-authority-stub";
 import { parseUsageQuery, parseUsageTrendRange, MAX_USAGE_RANGE_DAYS } from "../usage/usage-query";
 import { runtimeControlResponse } from "../runtime/control";
@@ -11,100 +11,58 @@ import { commitServiceOwner, readServiceOwner } from "../auth/service-delegation
 import { commitHumanUser } from "../auth/principal";
 import { commitServiceAccount, commitServiceName } from "../auth/service-accounts";
 import { commitCredentialAdmission } from "../auth/credential-admission";
-import { disconnectCredential } from "../auth/credential-defaults";
-import { routeConsoleLogin } from "../console/login";
-import { readTokenResult } from "../auth/token-result";
-import { credentialStatusResponse, credentialEventsResponse } from "../console/credential-status";
-import { credentialControlResponse } from "./credential-control";
-
-import { consoleResponse, consoleReadFailure } from "../console/dashboard";
-import { dashboardReadView } from "../console/admin-location";
-import { serviceDocumentId } from "../console/return-target";
-import { ConsoleRead } from "../console/read-recovery";
-import { consoleVersionedClientResponse, consoleStylesheetResponse } from "../console/app";
-import { beginCredentialOAuth, completeCredentialOAuth, createCredential, importCredential, issueApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding, setOrganizationCreditDefault } from "./operator-mutations";
-import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
+import {
+  commitCredentialDefault,
+  defaultCredentialProbe,
+  disconnectCredential,
+  migrateCredentialBindings,
+  previewCredentialRetirement,
+  PROVIDER_RESOURCE_BOUNDARY,
+  readAdminCredentialDefaults,
+  retryCredentialCleanup
+} from "../auth/credential-defaults";
+import { requireOperator } from "../auth/authenticate";
+import type { Actor } from "../auth/actor";
+import { beginCredentialOAuth, completeCredentialOAuth, createCredential, importCredential, refreshCredential, removeSurfaceCreditPolicy, setSurfaceCreditPolicy, setOrganizationCreditDefault } from "./operator-mutations";
+import { issueApiKey, revokeApiKey } from "../auth/api-keys";
 import { queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary, MEDIA_USAGE_ROW_FIELDS, USAGE_ROW_FIELDS } from "../usage/queries";
 import { listCredentials, publicCredential, requireCredential, sharedCredentialSource } from "../auth/credentials";
 import { getUser } from "../auth/access-store";
-import { listApiKeySurfaceCredentials } from "../auth/bindings";
-import { HttpError, adminRouteNotFound, credentialNotFound, jsonResponse, methodNotAllowed, publicInternalError, requiredTrimmedString, serviceNotFound, userNotFound } from "../errors";
-import { CODEX_API_HOSTNAME } from "../plans/execution-plans";
+import { listApiKeySurfaceCredentials, replaceApiKeySurfaceCredential } from "../auth/bindings";
+import { HttpError, adminRouteNotFound, credentialNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString, serviceNotFound, userNotFound } from "../errors";
 import { egressProxyReady } from "../egress/fetch";
 import { type AppDependencies, type RequestContext } from "../types";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates } from "../auth/credits";
-import { SURFACE_IDS, surfaceGrant, type SurfaceId } from "../plans/execution-plans";
+import { isSurfaceId, SURFACE_IDS, surfaceGrant, type SurfaceId } from "../plans/execution-plans";
 
-export async function routeAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
-  // Every console document is one bounded read whatever the caller's Accept header,
-  // so each failure names its view and stage. A caller that did not ask for HTML
-  // keeps the JSON internal error, referenced by the same read ID.
-  if (request.method === "GET" && url.hostname === env.CONSOLE_HOST
-    && (isConsolePage(url, env) || serviceDocumentId(url.pathname) !== null)) {
-    const read = new ConsoleRead(request.signal, dashboardReadView(url));
-    try { return await dispatchAdmin(request, env, url, deps, requestContext, read); }
-    catch (error) {
-      // No previous page or principal may escape if the final authority read failed.
-      if (error instanceof HttpError) throw error;
-      read.failure("console_read_failed", error);
-      if (!wantsHtml(request)) throw publicInternalError(read.id);
-      return consoleReadFailure(url, read.id);
-    }
-  }
-  return dispatchAdmin(request,env,url,deps,requestContext);
+/** The operator host: every `/admin/` route requires `ADMIN_SECRET`. */
+export async function routeOperatorApi(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
+  return operatorApiResponse(request, env, url, deps, requireOperator(request, env, requestContext.requestId));
 }
 
-async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext, read?: ConsoleRead): Promise<Response> {
-  if (url.hostname === env.CONSOLE_HOST && request.method === "GET" && url.search === "") {
-    const asset = consoleVersionedClientResponse(url.pathname) ?? consoleStylesheetResponse(url.pathname);
-    if (asset) return asset;
-  }
-  if (url.hostname === env.CONSOLE_HOST) {
-    const login = await routeConsoleLogin(request, env, url, deps, requestContext);
-    if (login) return login;
-  }
-  const authorized = await authorizeConsole(request, env, url, requestContext, deps.now, deps.fetch, read);
-  if (authorized instanceof Response) return authorized;
-  const admin = authorized;
-  if (["/admin/credential-status", "/admin/events/credentials"].includes(url.pathname)) {
-    if (url.hostname !== env.CONSOLE_HOST || request.method !== "GET" || admin.actorKind !== "console" || !admin.userId) {
-      throw new HttpError(403, "Console administrator required", "authentication_error", "admin_required");
-    }
-    if (url.pathname === "/admin/events/credentials") return credentialEventsResponse(request, env);
-    const response = await credentialStatusResponse(env, admin.userId, new Date(requestContext.startedAt));
-    await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now);
-    return response;
-  }
+/** The operator JSON routes for an authenticated actor; each committing operation rechecks its authority. */
+export async function operatorApiResponse(request: Request, env: Env, url: URL, deps: AppDependencies, admin: Actor): Promise<Response> {
   const operator = operatorMutationContext(env, deps, admin);
   const runtimeResponse = await runtimeControlResponse(request, env, url, operator);
   if (runtimeResponse) return runtimeResponse;
-  const credentialResponse = await credentialControlResponse(request, env, url, operator);
-  if (credentialResponse) return credentialResponse;
 
-  if (isConsolePage(url, env) && request.method === "GET") {
-    const response = await consoleResponse({
-      unchangedRevision: request.headers.get("X-Console-Revision"),
-      env,
-      url,
-      identity: admin,
-      now: new Date(requestContext.startedAt),
-      requestId: requestContext.requestId,
-      loadCodexAccount: async (credentialId) => {
-        try {
-          const freshToken = readTokenResult(await tokenAuthority(env, credentialId).fresh());
-          return await readCodexAccountSnapshot(deps.fetch, freshToken, request.signal);
-        } catch {
-          return unavailableCodexAccountSnapshot();
-        }
-      }
-    }, read);
-    if (admin.actorKind === "console") await assertConsoleReadAuthority(request, env, admin.userId, admin.email, "admin", admin.sessionEpoch, deps.now, read);
-    return response;
+  if (url.pathname === "/admin/credential-defaults" && request.method === "GET") {
+    return jsonResponse({
+      defaults: await readAdminCredentialDefaults(env, defaultCredentialProbe(env))
+    }, { headers: { "Cache-Control": "no-store" } });
   }
-
-  // Console mutations (console host only — allowlist).
-  if (url.hostname === env.CONSOLE_HOST && url.pathname.startsWith("/admin/ui/")) {
-    return routeConsoleUiMutation(request, env, url, deps, requestContext, admin);
+  const setDefault = new RegExp(`^/admin/credential-defaults/(${SURFACE_IDS.join("|")})$`).exec(url.pathname);
+  if (setDefault && request.method === "PUT") {
+    const body = await readJsonObject(request);
+    const grant = surfaceGrant(setDefault[1] as SurfaceId);
+    await commitCredentialDefault(env, admin, {
+      surface_grant: grant,
+      credential_id: requiredTrimmedString(body, "credential_id")
+    }, operator.now);
+    return jsonResponse({
+      surface_grant: grant,
+      provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY
+    });
   }
 
   if (url.pathname === "/admin/users" && request.method === "POST") {
@@ -158,13 +116,12 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   const createKeyMatch = /^\/admin\/users\/([^/]+)\/keys$/.exec(url.pathname);
   if (createKeyMatch && request.method === "POST") {
     const body = await readJsonObject(request);
-    const issued = await issueApiKey(operator, {
-      user_id: decodeURIComponent(createKeyMatch[1]),
-      name: typeof body.name === "string" ? body.name : "",
-      grants: stringArrayField(body, "grants") ?? [],
+    const issued = await issueApiKey(env, admin, decodeURIComponent(createKeyMatch[1]), {
+      name: body.name ?? "",
+      grants: surfaceGrantsField(body),
       expires_at: nullableStringField(body, "expires_at"),
       credential_bindings: "credential_bindings" in body ? credentialBindingsField(body) : undefined
-    });
+    }, operator.now);
     return jsonResponse({
       api_key: issued.token,
       key: {
@@ -184,7 +141,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   const revokeKeyMatch = /^\/admin\/keys\/([^/]+)$/.exec(url.pathname);
   if (revokeKeyMatch && request.method === "DELETE") {
     const keyId = decodeURIComponent(revokeKeyMatch[1]);
-    return jsonResponse(await revokeApiKey(operator, keyId));
+    return jsonResponse(await revokeApiKey(env, admin, null, keyId, operator.now));
   }
 
   const xaiAccess = /^\/admin\/users\/([^/]+)\/xai-access(?:\/([^/]+))?$/.exec(url.pathname);
@@ -215,7 +172,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
         kind: "surface_credit_states",
         user_id: userId,
         period: "utc_month",
-        states: (await listSurfaceCreditStates(env, deps.now(), userId)).map(publicCreditState)
+        states: (await listSurfaceCreditStates(env, deps.now(), userId)).map(withXaiAuthority)
       }, { headers: { "Cache-Control": "no-store" } });
     }
     if (surface && request.method === "PUT") {
@@ -225,11 +182,11 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
         surface,
         ...creditPolicyField(body)
       });
-      return jsonResponse({ kind: "surface_credit_state", state: publicCreditState(state) });
+      return jsonResponse({ kind: "surface_credit_state", state: withXaiAuthority(state) });
     }
     if (surface && request.method === "DELETE") {
       const removed = await removeSurfaceCreditPolicy(operator, { user_id: userId, surface });
-      return jsonResponse({ deleted: removed.deleted, state: publicCreditState(removed.state) });
+      return jsonResponse({ deleted: removed.deleted, state: withXaiAuthority(removed.state) });
     }
     throw methodNotAllowed();
   }
@@ -263,7 +220,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     return jsonResponse({ credential: publicCredential(credential) }, { status: 201 });
   }
 
-  const credentialMatch = /^\/admin\/credentials\/([^/]+)(?:\/(refresh|import|oauth\/start|oauth\/complete|pause|resume))?$/.exec(url.pathname);
+  const credentialMatch = /^\/admin\/credentials\/([^/]+)(?:\/(refresh|import|oauth\/start|oauth\/complete|pause|resume|retirement|migrate|force-disconnect|cleanup))?$/.exec(url.pathname);
   if (credentialMatch) {
     const credentialId = decodeURIComponent(credentialMatch[1]!);
     const action = credentialMatch[2];
@@ -328,6 +285,29 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
         diagnostics: { refresh_available: result.refresh_available, secrets_echoed: false }
       }, { status: 201 });
     }
+    if (action === "retirement" && request.method === "GET") {
+      return jsonResponse(await previewCredentialRetirement(env, source, credentialId), { headers: { "Cache-Control": "no-store" } });
+    }
+    if (action === "migrate" && request.method === "POST") {
+      const body = await readJsonObject(request);
+      return jsonResponse(await migrateCredentialBindings(env, admin, {
+        capability_source: source,
+        credential_id: credentialId,
+        replacement_credential_id: requiredTrimmedString(body, "replacement_credential_id"),
+        key_ids: stringArrayField(body, "key_ids") ?? [],
+        default_surfaces: (stringArrayField(body, "default_surfaces") ?? []).map(surface => {
+          if (!isSurfaceId(surface)) throw new HttpError(400, `Surface must be ${SURFACE_IDS.join(", ")}`, "invalid_request_error", "invalid_surface");
+          return surfaceGrant(surface);
+        })
+      }, operator.now));
+    }
+    const cleanup = () => tokenAuthority(env, credentialId).revoke();
+    if (action === "force-disconnect" && request.method === "POST") {
+      return jsonResponse(await disconnectCredential(env, admin, { capability_source: source, credential_id: credentialId, force: true }, cleanup, operator.now));
+    }
+    if (action === "cleanup" && request.method === "POST") {
+      return jsonResponse(await retryCredentialCleanup(env, admin, { capability_source: source, credential_id: credentialId }, cleanup, operator.now));
+    }
     throw methodNotAllowed();
   }
 
@@ -340,11 +320,11 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     }
     if (surfaceId && request.method === "PUT") {
       const body = await readJsonObject(request);
-      const binding = await setApiKeyCredentialBinding(operator, {
+      const binding = await replaceApiKeySurfaceCredential(env, {
         api_key_id: keyId,
         surface_grant: surfaceGrant(surfaceId),
         credential_id: requiredTrimmedString(body, "credential_id")
-      });
+      }, admin, operator.now);
       return jsonResponse({ binding });
     }
     throw methodNotAllowed();
@@ -366,40 +346,20 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   throw adminRouteNotFound();
 }
 
-export function isAdminSurface(request: Request, url: URL, env: Env): boolean {
-  if (url.hostname === CODEX_API_HOSTNAME) {
-    return url.pathname.startsWith("/admin/");
-  }
-  return isDashboardRoute(request, url, env);
-}
-
 async function routeAdminUsage(env: Env, url: URL): Promise<Response> {
   if (!hasQueryParams(url)) {
     return jsonResponse(usageQueryGuide(), { headers: { "Cache-Control": "no-store" } });
   }
 
-  const parsed = parseUsageQuery(url, {allowCredential: true});
-  const query = {
-    mode: parsed.mode,
-    byCredential: parsed.byCredential,
-    day: parsed.filters.day,
-    from: parsed.filters.from,
-    to: parsed.filters.to,
-    user_id: parsed.filters.user_id,
-    plan_id: parsed.filters.plan_id,
-    q: parsed.filters.q,
-    limit: parsed.filters.limit
-  };
-  const [summary, media] = await Promise.all([queryUsageSummary(env, {
-    ...query,
-    response_model: parsed.filters.response_model,
-  }), queryMediaUsageSummary(env, query)]);
+  const query = parseUsageQuery(url, {allowCredential: true});
+  const { mode: _mode, byCredential, ...filters } = query;
+  const [summary, media] = await Promise.all([queryUsageSummary(env, query), queryMediaUsageSummary(env, query)]);
   return jsonResponse({
     kind: "usage_summary",
     source: ["usage_daily", "media_usage_daily"],
     timezone: "UTC",
-    granularity: parsed.byCredential ? "user_plan_model_credential" : "user_plan_model",
-    filters: parsed.filters,
+    granularity: byCredential ? "user_plan_model_credential" : "user_plan_model",
+    filters,
     totals: summary.totals,
     rows: summary.rows,
     media_totals: media.totals,

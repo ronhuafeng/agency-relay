@@ -37,7 +37,7 @@ function expiryControl(now:Date,id:string):SelectControl {
   return {id,name:"expires_at",label:"有效期",required:false,value:"",options:[30,90,180,365].map(days=>({value:days===90?"":new Date(now.getTime()+days*86400000).toISOString(),label:`${days} 天`,disabled:false}))};
 }
 function ReturnField({keyId}: {keyId?:string}) {
-  const scope = useMemberScope(); const memberHref = scope.href; return <input type="hidden" name="key_return" value={memberHref("keys",keyId)}/>; }
+  const scope = useMemberScope(); const memberHref = scope.href; return <input type="hidden" name="return" value={memberHref("keys",keyId)}/>; }
 /** Revocation names the owning account in its confirmation. Inside the key's action group it
  * reads like its siblings; as the only commit of the bulk popover it is that panel's primary action. */
 function RevokeForm({action,message,details,submitLabel,keyId,primary=false,ownerEmail}: {ownerEmail:string;action:string;message:string;details?:string;submitLabel:string;keyId?:string;primary?:boolean}) {
@@ -60,7 +60,7 @@ function TaskEvidence({item,requestsHref}: {item:MemberKeyFact;requestsHref:stri
 }
 function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmail:string}) {
   const scope = useMemberScope(); const memberHref = scope.href; const key = item.key;
-  const hidden = {key_return: memberHref("keys",key.id)};
+  const hidden = {return: memberHref("keys",key.id)};
   const serviceDisabled = scope.service?.status === "disabled";
   const reconnectBinding = item.bindings.some(binding => binding.state === "personal-reauth");
   const replacementReason = serviceDisabled ? "service-disabled" : item.replacement.reason ?? "unknown";

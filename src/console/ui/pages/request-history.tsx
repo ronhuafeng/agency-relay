@@ -47,8 +47,8 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
         <Fact label="记录 ID"><span className="technical">{row.id}</span></Fact>
         <Fact label="时间"><time dateTime={row.at}>{row.at.slice(0, 10)} {row.at.slice(11, 19)} UTC</time></Fact>
         <Fact label="账号"><a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}>{row.account}</a></Fact>
-        <Fact label="密钥"><a href={adminHref("people",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.currentKeyName}</a></Fact>
-        <Fact label="操作"><span className="two-line"><span>{row.operation}</span><code className="technical">{row.catalogMethod} <PathSegments path={row.path}/></code></span></Fact>
+        <Fact label="密钥"><a href={adminHref("people",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.keyName}</a></Fact>
+        <Fact label="操作"><span className="two-line"><span>{row.operation}</span><code className="technical">{row.method} <PathSegments path={row.path}/></code></span></Fact>
         <Fact label="连接">{row.credentialKey ? <a href={adminHref("credentials",{credential:row.credentialKey})}>{connection ?? row.credentialId}</a> : row.credentialId ?? "个人订阅"}</Fact>
         <Fact label="结果"><StateWord {...outcome} /></Fact>
         <Fact label="耗时" fact="latency" state={row.latencyMs === null ? "unrecorded" : String(row.latencyMs)}>{duration(row.latencyMs)}</Fact>
@@ -60,7 +60,7 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
     </div>
     <div className="sheet-head"><h3>本次请求的证据</h3></div>
     <div className="sheet-pad"><dl className="fact-list request-facts" aria-label="本次请求的证据">
-      <Fact label="准入计次" fact="admission" state={model.detailAdmission === "unavailable" ? "unavailable" : model.detailAdmission ? `charged:${model.detailAdmission.credit_charge}` : "none"}>{model.detailAdmission === "unavailable" ? "暂时无法读取回执" : model.detailAdmission ? `${formatNumber(model.detailAdmission.credit_charge)} credits · 放行即计` : "未读到计次回执"}</Fact>
+      <Fact label="准入计次" fact="admission" state={model.charge === "unavailable" ? "unavailable" : model.charge ? `charged:${model.charge.credits}` : "none"}>{model.charge === "unavailable" ? "暂时无法读取回执" : model.charge ? `${formatNumber(model.charge.credits)} credits · 放行即计` : "未读到计次回执"}</Fact>
       <Fact label="上游 HTTP" fact="upstream-status" state={row.upstreamStatus === null ? "unrecorded" : String(row.upstreamStatus)}>{row.upstreamStatus ?? "未记录"}</Fact>
       <Fact label="Relay 终态" fact="relay-result" state={row.status}>{row.status === "ok" ? "记录成功" : "记录失败"}</Fact>
       <Fact label="客户端结果" fact="client-result" state="client-check">需在客户端核对</Fact>
@@ -83,12 +83,12 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
         <Fact label="Execution Plan">{row.plan}</Fact>
         <Fact label="规范路径（记录）"><PathSegments path={row.path}/></Fact>
         <Fact label="请求方法（记录）" fact="method" state="unrecorded">未记录</Fact>
-        <Fact label="当前目录方法">{row.catalogMethod}</Fact>
+        <Fact label="当前目录方法">{row.method}</Fact>
         <Fact label="服务名称">{row.service}（当前目录标签）</Fact>
         <Fact label="账号标识（记录）">{row.userId}</Fact>
         <Fact label="当前账号名称">{row.account}（非历史快照）</Fact>
         <Fact label="密钥标识（记录）">{row.keyId}</Fact>
-        <Fact label="当前密钥名称">{row.currentKeyName}（非历史快照）</Fact>
+        <Fact label="当前密钥名称">{row.keyName}（非历史快照）</Fact>
         <Fact label="上游凭据标识">{row.credentialId ?? "个人订阅"}</Fact>
         <Fact label="安全错误码">{row.errorCode ?? "未记录"}</Fact>
         <Fact label="输入／缓存令牌">{row.inputTokens === null ? "未记录" : formatNumber(row.inputTokens)} / {row.cachedTokens === null ? "未记录" : formatNumber(row.cachedTokens)}</Fact>
@@ -233,7 +233,7 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
             const connection = row.credentialId ? connections.get(row.credentialId) : undefined;
             return <TableRow role="row" key={row.id} data-request-record={row.id} data-state={row.id === q.record ? "selected" : undefined}>
               <TableCell role="cell"><time dateTime={row.at} title={row.at}><span>{row.at.slice(11, 19)}</span><span>{row.at.slice(0, 10)}</span></time></TableCell>
-              <TableCell role="cell"><span className="two-line"><span><a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}>{row.account}</a></span><span className="caption">{row.currentKeyName}</span></span></TableCell>
+              <TableCell role="cell"><span className="two-line"><span><a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}>{row.account}</a></span><span className="caption">{row.keyName}</span></span></TableCell>
               <TableCell role="cell"><span className="two-line"><span>{row.operation}</span><span className="caption">{[row.service, connection].filter(Boolean).join(" · ")}</span></span></TableCell>
               <TableCell role="cell"><StateWord {...result(row)}/></TableCell>
               <TableCell role="cell" className="number">{duration(row.latencyMs)}</TableCell>

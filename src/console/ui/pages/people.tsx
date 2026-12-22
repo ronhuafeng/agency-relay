@@ -165,7 +165,7 @@ function AccountHead({ model, personUrl }: { readonly model: ConsolePeopleModel;
       {exhausted ? <Button asChild><a href={`${personUrl}#credit-${exhausted.surface}`} data-dashboard-link="">调整 {PRODUCT_ACCESS[exhausted.surface].label} 额度</a></Button> : null}
       {user.status === "active" && !model.givingAccess ? <Button asChild variant={exhausted ? "outline" : "default"}><TaskLink href={inventoryUrl(personUrl, { task: "give-access" }, "give-access")}><Icon name="plus" />创建密钥</TaskLink></Button> : null}
       <form className="inline-form" id={SECTION.personStatus} aria-label="账号访问状态" method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/status`} data-action="user-status" data-next-status={next} {...confirmationAttributes(warning)}>
-        <ConfirmationFallback message={warning.primary} details={warning.details} /><input type="hidden" name="person_return" value={personUrl} /><input type="hidden" name="status" value={next} /><input type="hidden" name="confirm" value="1" />
+        <ConfirmationFallback message={warning.primary} details={warning.details} /><input type="hidden" name="return" value={personUrl} /><input type="hidden" name="status" value={next} /><input type="hidden" name="confirm" value="1" />
         <Button type="submit" variant="outline" className={next === "disabled" ? "danger-action" : undefined}>{next === "disabled" ? "停用账号" : "启用账号"}</Button>
       </form>
     </div>
@@ -201,7 +201,7 @@ function Credits({ model, personUrl }: { readonly model: ConsolePeopleModel; rea
   const resets = [...new Set((model.creditStates ?? []).map(state => state.reset_at.slice(0, 10)))];
   return <section className="sheet" id={SECTION.credits} tabIndex={-1} data-credit-allowances="true" aria-labelledby="credits-title">
     <div className="sheet-head"><h2 id="credits-title">服务与额度</h2><span className="caption">本月 · UTC{resets.length === 1 ? ` · ${resets[0]} 重置` : ""} · 这个账号的密钥共用</span></div>
-    <PersonCredits model={model} person={model.selectedUser!} personReturn={personUrl} today={service => {
+    <PersonCredits model={model} person={model.selectedUser!} returnHref={personUrl} today={service => {
       const row = model.today?.find(entry => entry.surface === service);
       return { word: model.today === null ? { tone: "no", label: "暂时无法读取" } : todayWord(row),
         connections: (row?.connections ?? []).map(connection => ({ label: connection.personal ? "个人连接" : connection.label, href: connection.personal ? null : credentialHref(connection.source, connection.id) })) };
@@ -251,7 +251,7 @@ function XaiConnectionAccess({ model, personUrl }: { readonly model: ConsolePeop
           <span className="two-line"><a href={credentialHref("grok", connection.credential_id)} data-dashboard-link="">{connection.label}</a>
             <span className="caption">{connection.granted ? "已授权" : "未授权"}</span></span>
           <form method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/xai-access/${encodeURIComponent(connection.credential_id)}`} className="inline-form" {...confirmationAttributes(confirmation)}>
-            <input type="hidden" name="expected_revision" value={connection.revision} /><input type="hidden" name="action" value={connection.granted ? "revoke" : "grant"} /><input type="hidden" name="confirm" value="1" /><input type="hidden" name="person_return" value={personUrl} />
+            <input type="hidden" name="expected_revision" value={connection.revision} /><input type="hidden" name="action" value={connection.granted ? "revoke" : "grant"} /><input type="hidden" name="confirm" value="1" /><input type="hidden" name="return" value={personUrl} />
             <ConfirmationFallback message={confirmation.primary} details={confirmation.details} /><Button type="submit" variant="outline" disabled={!connection.granted && user.status !== "active"}>{connection.granted ? "收回权限" : "授予权限"}</Button>
           </form>
         </li>;
@@ -332,7 +332,7 @@ function ServiceManager({ model, personUrl }: { readonly model: ConsolePeopleMod
         </NativeSelect>
         <p className="caption">更改管理人会保留已有的 {formatNumber(model.serviceOwnerKeys.filter(key => key.status === "active").length)} 个未撤销密钥，需要时单独撤销或更换。<a href={memberHref("keys", undefined, user.id)}>管理服务密钥</a></p>
         {model.serviceOwnerKeys.length ? <div id={`service-owner-keys-${user.id}`}><ServiceKeys keys={model.serviceOwnerKeys} ownerStatus={user.status} nowMs={model.nowMs} href={id => memberHref("keys", id, user.id)} /></div> : null}
-        <input type="hidden" name="expected_revision" value={owner.revision ?? 0} /><input type="hidden" name="person_return" value={personUrl} /><input type="hidden" name="confirm" value="1" />
+        <input type="hidden" name="expected_revision" value={owner.revision ?? 0} /><input type="hidden" name="return" value={personUrl} /><input type="hidden" name="confirm" value="1" />
         <ConfirmationFallback message={warning.primary} details={warning.details} /><Button type="submit" variant="outline">更新管理人</Button>
       </form>}
   </section>;
@@ -358,10 +358,10 @@ function AccountFacts({ model, personUrl }: { readonly model: ConsolePeopleModel
     <div className="sheet-pad">
       <dl className="fact-list">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>
       {service ? <form className="board-form" method="post" action={`/admin/ui/services/${encodeURIComponent(user.id)}/name`} autoComplete="off" data-dashboard-draft="service-name" data-draft-scope={user.id}>
-        <ServiceNameField model={model} /><input type="hidden" name="person_return" value={personUrl} /><Button type="submit" variant="outline">保存名称</Button>
+        <ServiceNameField model={model} /><input type="hidden" name="return" value={personUrl} /><Button type="submit" variant="outline">保存名称</Button>
       </form> : <div className="person-identity-actions">
-        {user.can_sign_in ? <TaskEditorIsland control={{ id: `role-${user.id}`, label: "更改角色", action: `/admin/ui/users/${encodeURIComponent(user.id)}/role`, submitLabel: roleLabel, fields: [], hidden: { role, confirm: "1", person_return: personUrl }, confirmation: roleWarning.primary, confirmationDetails: roleWarning.details }} /> : null}
-        <TaskEditorIsland control={{ id: `email-${user.id}`, label: "更改登录邮箱", action: `/admin/ui/users/${encodeURIComponent(user.id)}/email`, submitLabel: "迁移邮箱", fields: [{ label: "新的组织邮箱", name: "email", type: "email", required: true, maxLength: 254, autoComplete: "off", value: emailError?.email ?? "", invalid: Boolean(emailError) }], hidden: { confirm: "1", person_return: personUrl }, confirmation: emailWarning.primary, confirmationDetails: emailWarning.details, confirmEmail: true, draftKind: "person", draftScope: user.id }} />
+        {user.can_sign_in ? <TaskEditorIsland control={{ id: `role-${user.id}`, label: "更改角色", action: `/admin/ui/users/${encodeURIComponent(user.id)}/role`, submitLabel: roleLabel, fields: [], hidden: { role, confirm: "1", return: personUrl }, confirmation: roleWarning.primary, confirmationDetails: roleWarning.details }} /> : null}
+        <TaskEditorIsland control={{ id: `email-${user.id}`, label: "更改登录邮箱", action: `/admin/ui/users/${encodeURIComponent(user.id)}/email`, submitLabel: "迁移邮箱", fields: [{ label: "新的组织邮箱", name: "email", type: "email", required: true, maxLength: 254, autoComplete: "off", value: emailError?.email ?? "", invalid: Boolean(emailError) }], hidden: { confirm: "1", return: personUrl }, confirmation: emailWarning.primary, confirmationDetails: emailWarning.details, confirmEmail: true, draftKind: "person", draftScope: user.id }} />
       </div>}
     </div>
     <div className="sheet-foot">

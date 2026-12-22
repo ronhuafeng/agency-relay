@@ -141,7 +141,7 @@ describe('task-oriented console layouts',()=>{
   it('keeps member creation and selected/missing keys exact',async()=>{
     const f=fixture(); const doc=await f.open('/admin?area=me&view=keys','member');
     const form=doc.querySelector('[data-member-key-create]')!;
-    expect(form.querySelector<HTMLInputElement>('input[name="key_return"]')?.value).toBe('/admin?area=me&view=keys');
+    expect(form.querySelector<HTMLInputElement>('input[name="return"]')?.value).toBe('/admin?area=me&view=keys');
     expect(doc.querySelectorAll('[data-key-id]')).toHaveLength(2);
     const header=doc.querySelector('[data-member-key-collection] header')!;
     expect(header.querySelector('[data-member-create-toggle]')?.getAttribute('aria-label')).toBe('创建密钥');
@@ -164,7 +164,7 @@ describe('task-oriented console layouts',()=>{
     expect(selected.querySelectorAll('[data-member-key-row]')).toHaveLength(2);
     for(const row of selected.querySelectorAll('[data-member-key-row]')) {
       const id=row.getAttribute('data-member-key-row')!;
-      expect(row.querySelector<HTMLInputElement>('input[name="key_return"]')?.value).toBe(`/admin?area=me&view=keys&key=${id}`);
+      expect(row.querySelector<HTMLInputElement>('input[name="return"]')?.value).toBe(`/admin?area=me&view=keys&key=${id}`);
     }
     const absent=await f.open('/admin?area=me&view=keys&key=foreign','member');
     expect(absent.querySelector('[data-key-state="missing"]')).not.toBeNull();expect(absent.querySelector('[data-member-key-row]:not([hidden])')).toBeNull();

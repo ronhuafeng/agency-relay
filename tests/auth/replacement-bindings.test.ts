@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { readMemberAccess } from "../../src/console/member-access";
-import { replaceMemberKey } from "../../src/auth/api-keys";
+import { replaceApiKey } from "../../src/auth/api-keys";
 import type { Actor } from "../../src/auth/actor";
 import { seedCredential, seedKey, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
@@ -42,7 +42,7 @@ it.each([
     seed(db,[surface]);db.sqlite.prepare("UPDATE credentials SET status=? WHERE capability_source=?").run(status,surface==="codex"?"chatgpt":"grok");
     const model=await readMemberAccess(env,"owner",now);
     expect(model.keys.known&&model.keys.value[0]?.replacement.allowed).toBe(allowed);
-    const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
+    const outcome=await replaceApiKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(outcome).toBe(allowed?"issued":"replacement_bindings_unavailable");
     if(!allowed)assertNoIssuance(db);
   }finally{db.close();}
@@ -62,7 +62,7 @@ it.each([[["codex"]],[["grok"]],[["codex","grok"]],[["codex","grok","xai"]]] as 
   const db=createTestD1();const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper",CONSOLE_EMAIL_DOMAIN:"example.com"} as Env;
   try{
     seed(db,surfaces);
-    const issued=await replaceMemberKey(env,actor,"owner","source",null,now);
+    const issued=await replaceApiKey(env,actor,"owner","source",null,now);
     const expected=surfaces.map(surface=>({surface_grant:`surface:${surface}`,credential_id:account(surface)}));
     expect(issuedBindings(db)).toEqual(expected);expect(bindingsOf(db,issued.replacement.id)).toEqual(expected);
     expect([...issued.replacement.grants].sort()).toEqual(expected.map(row=>row.surface_grant));
@@ -77,7 +77,7 @@ it("rejects a source without bindings in the projection and the service, without
     seed(db,["codex","grok"]);db.sqlite.exec("DELETE FROM api_key_surface_credentials");
     const model=await readMemberAccess(env,"owner",now);
     expect(model.keys.known&&model.keys.value[0]?.replacement).toEqual({allowed:false,reason:"binding"});
-    const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
+    const outcome=await replaceApiKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(outcome).toBe("replacement_bindings_unavailable");assertNoIssuance(db);
   }finally{db.close();}
 });
@@ -100,13 +100,13 @@ it.each([
   const env={DB:db.binding,API_KEY_HASH_PEPPER:"synthetic-pepper",CONSOLE_EMAIL_DOMAIN:"example.com"} as Env;
   try{
     seed(db,["codex","grok"]);other=createTestD1({file,migrations:"none"});drift=true;
-    const outcome=await replaceMemberKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
+    const outcome=await replaceApiKey(env,actor,"owner","source",null,now).then(()=>"issued",error=>error.code as string);
     expect(outcome).toBe("replacement_bindings_unavailable");expect(drift).toBe(false);assertNoIssuance(db);
     // A usable changed set is replaceable again, and a fresh replacement copies
     // that set exactly; an unusable one stays blocked in the projection.
     const model=await readMemberAccess(env,"owner",now);expect(model.keys.known&&model.keys.value[0]?.replacement.allowed).toBe(heldAfter!==null);
     if(heldAfter!==null){
-      await replaceMemberKey(env,actor,"owner","source",null,now);
+      await replaceApiKey(env,actor,"owner","source",null,now);
       expect(issuedBindings(db)).toEqual(heldAfter.map(surface=>({surface_grant:`surface:${surface}`,credential_id:account(surface)})));
     }
   }finally{other?.close();db.close();rmSync(directory,{recursive:true,force:true});}

@@ -52,7 +52,7 @@ export interface CreditPolicyControl {
   readonly clientLabel: string;
   readonly personId: string;
   readonly personLabel: string;
-  readonly personReturn?: string;
+  readonly returnHref?: string;
   readonly mode: CreditPolicyMode;
   readonly monthlyAllowance: string;
 }

@@ -4,6 +4,34 @@
  */
 import { HttpError } from "./errors";
 import { firstString } from "./records";
+import type { CredentialTokenInput } from "./auth/token-records";
+
+/** What an operator supplies to import a credential: a pasted session, or the token fields. */
+export interface CredentialImportInput {
+  session?: string | null;
+  access_token?: string | null;
+  refresh_token?: string | null;
+  id_token?: string | null;
+  oidc_issuer?: string | null;
+  oidc_client_id?: string | null;
+  expires_at?: string | null;
+  upstream_account_id?: string | null;
+  email?: string | null;
+}
+
+/** An imported token ready to store, and how it was read. */
+export interface ImportedToken {
+  token: CredentialTokenInput;
+  import_source: string;
+  warnings: string[];
+  /** The expiry is Relay's default, not one the provider or operator stated. */
+  expires_at_defaulted: boolean;
+}
+
+/** A supplied field's trimmed value; absent when empty. */
+export function importField(value: unknown): string | undefined {
+  return firstString(value) || undefined;
+}
 
 const ACCESS_TOKEN_CLOCK_SKEW_MS = 120_000;
 

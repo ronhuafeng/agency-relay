@@ -3,7 +3,8 @@ import type {OperatorMutationContext} from "../control/operator-mutations";
 import {HttpError,jsonResponse} from "../errors";
 import {readBoundedText} from "./bounded-body";
 import {headerMediaType,isRecord} from "../records";
-import {changeRuntimeInstallation,configureRuntimeInstallation,invalidRuntimeOperation,readRuntimeAccess,readRuntimeInstallation,readRuntimeOperation,setRuntimeAccess} from "./installations";
+import {changeRuntimeInstallation,configureRuntimeInstallation,invalidRuntimeOperation,readRuntimeAccess,readRuntimeInstallation,readRuntimeOperation,setRuntimeAccess,type InstallationChange} from "./installations";
+import type {Actor} from "../auth/actor";
 import {runtimeInstallations} from "./profiles";
 
 const PREFIX="/admin/runtime-installations";
@@ -11,7 +12,58 @@ export function isRuntimeControlPath(path:string):boolean {
   return path===PREFIX || /^\/admin\/runtime-installations\/[a-z][a-z0-9-]{0,63}(?:\/access\/[^/]{1,200}|\/operations\/[A-Za-z0-9_-]{1,96})?$/.test(path);
 }
 
-/** Shared operator/browser API. routeAdmin owns authentication and Origin checks;
+/** One Runtime installation command, decoded by `runtimeChange` from the JSON API or a native form. */
+export type RuntimeChange =
+  | {action:"configure";path?:string}
+  | {action:"access";subject:string;state:"granted"|"revoked";expectedRevision:number;expiresAt:string|null}
+  | InstallationChange;
+
+/** The exact field grammar of every Runtime command. Value rules stay with the lifecycle that commits them. */
+export function runtimeChange(fields:Record<string,unknown>):RuntimeChange {
+  const only=(...allowed:string[])=>{if(Object.keys(fields).some(key=>key!=="action"&&!allowed.includes(key)))throw invalidRuntimeOperation();};
+  const common={expectedRevision:fields.expectedRevision as number,operationId:fields.operationId as string};
+  const revisioned=["expectedRevision","operationId"];
+  switch(fields.action) {
+    case "configure":
+      only("path");
+      return {action:"configure",path:fields.path as string|undefined};
+    case "access": {
+      only("subject","state","expectedRevision","expiresAt");
+      const {subject,state,expiresAt}=fields;
+      if(typeof subject!=="string"||!subject||(state!=="granted"&&state!=="revoked")||(expiresAt!==null&&typeof expiresAt!=="string"))throw invalidRuntimeOperation();
+      return {action:"access",subject,state,expectedRevision:fields.expectedRevision as number,expiresAt};
+    }
+    case "supply":
+      only(...revisioned,"material","appId","appSecret","authority","credentialHeader");
+      return {...common,action:"supply",material:fields.material as string|undefined,appId:fields.appId as string|undefined,
+        appSecret:fields.appSecret as string|undefined,authority:fields.authority as "same"|"rebind",credentialHeader:fields.credentialHeader as string|undefined};
+    case "path":
+      only(...revisioned,"path");
+      return {...common,action:"path",path:fields.path as string};
+    case "rename":
+      only(...revisioned,"label");
+      return {...common,action:"rename",label:fields.label as string};
+    case "tools":
+      only(...revisioned,"names");
+      return {...common,action:"tools",names:fields.names};
+    case "enable": case "disable": case "retire": case "recover":
+      only(...revisioned);
+      return {...common,action:fields.action};
+    default:
+      throw invalidRuntimeOperation();
+  }
+}
+
+export function commitRuntimeChange(env:Env,actor:Actor,id:string,change:RuntimeChange,now:Date) {
+  if(change.action==="configure")return configureRuntimeInstallation(env,actor,id,now,change.path);
+  if(change.action==="access") {
+    const {subject,state,expectedRevision,expiresAt}=change;
+    return setRuntimeAccess(env,actor,id,subject,{state,expectedRevision,expiresAt},now);
+  }
+  return changeRuntimeInstallation(env,actor,id,change,now);
+}
+
+/** Shared operator/browser API. The router owns authentication and Origin checks;
  * the lifecycle owns current-actor checks in each committing SQL operation. */
 export async function runtimeControlResponse(request:Request,env:Env,url:URL,operator:OperatorMutationContext):Promise<Response|null> {
   if(!isRuntimeControlPath(url.pathname))return null;
@@ -32,39 +84,10 @@ export async function runtimeControlResponse(request:Request,env:Env,url:URL,ope
       :await readRuntimeInstallation(env,actor,id!));
     if(request.method!==(subject?"PUT":"POST"))throw method();
     const body=await readBody(request);
-    if(subject) {
-      keys(body,["state","expectedRevision","expiresAt"]);
-      if(body.state!=="granted"&&body.state!=="revoked")throw invalidRuntimeOperation();
-      if(body.expiresAt!==null&&typeof body.expiresAt!=="string")throw invalidRuntimeOperation();
-      return respond(await setRuntimeAccess(env,actor,id!,decodeURIComponent(subject),{state:body.state,expectedRevision:body.expectedRevision as number,expiresAt:body.expiresAt},operator.now));
-    }
-    if(body.action==="configure") {
-      keys(body,["action","path"]);
-      return respond(await configureRuntimeInstallation(env,actor,id!,operator.now,body.path as string|undefined));
-    }
-    const common={expectedRevision:body.expectedRevision as number,operationId:body.operationId as string};
-    const allowed=["action","expectedRevision","operationId"];
-    if(body.action==="supply") {
-      keys(body,[...allowed,"material","appId","appSecret","authority","credentialHeader"]);
-      return respond(await changeRuntimeInstallation(env,actor,id!,{...common,action:"supply",material:body.material as string|undefined,
-        appId:body.appId as string|undefined,appSecret:body.appSecret as string|undefined,authority:body.authority as "same"|"rebind",
-        credentialHeader:body.credentialHeader as string|undefined},operator.now));
-    }
-    if(body.action==="path") {
-      keys(body,[...allowed,"path"]);
-      return respond(await changeRuntimeInstallation(env,actor,id!,{...common,action:"path",path:body.path as string},operator.now));
-    }
-    if(body.action==="rename") {
-      keys(body,[...allowed,"label"]);
-      return respond(await changeRuntimeInstallation(env,actor,id!,{...common,action:"rename",label:body.label as string},operator.now));
-    }
-    if(body.action==="tools") {
-      keys(body,[...allowed,"names"]);
-      return respond(await changeRuntimeInstallation(env,actor,id!,{...common,action:"tools",names:body.names},operator.now));
-    }
-    keys(body,allowed);
-    if(body.action!=="enable"&&body.action!=="disable"&&body.action!=="retire"&&body.action!=="recover")throw invalidRuntimeOperation();
-    return respond(await changeRuntimeInstallation(env,actor,id!,{...common,action:body.action},operator.now));
+    // The address names the access subject; its body carries only the change.
+    if(subject&&("action" in body||"subject" in body))throw invalidRuntimeOperation();
+    const change=runtimeChange(subject?{...body,action:"access",subject:decodeURIComponent(subject)}:body);
+    return respond(await commitRuntimeChange(env,actor,id!,change,operator.now));
   } catch(error) {
     if(error instanceof HttpError)throw error;
     // Never pass storage, crypto, RPC or JSON exception text to the global logger.
@@ -73,7 +96,6 @@ export async function runtimeControlResponse(request:Request,env:Env,url:URL,ope
 }
 
 function method(){return new HttpError(405,"Method not allowed.","invalid_request_error","method_not_allowed");}
-function keys(body:Record<string,unknown>,allowed:string[]) {if(Object.keys(body).some(key=>!allowed.includes(key)))throw invalidRuntimeOperation();}
 async function readBody(request:Request):Promise<Record<string,unknown>> {
   if(headerMediaType(request.headers.get("Content-Type"))!=="application/json")throw invalidRuntimeOperation();
   try {

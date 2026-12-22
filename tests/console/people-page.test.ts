@@ -184,11 +184,11 @@ describe("one key", () => {
     expect(text(head.querySelector("h2"))).toBe("Laptop");
     expect(head.querySelector<HTMLElement>(".key-state")?.dataset.keyState).toBe("active");
     expect(Object.fromEntries(href(head.querySelector('a[href*="task=configure-client"]')).searchParams)).toEqual({ view: "people", person: "wang", key: "k-wang", task: "configure-client" });
-    expect(head.querySelector('form[data-action="revoke-key"]')?.getAttribute("action")).toBe("/admin/ui/keys/k-wang/revoke?person=wang");
+    expect(head.querySelector('form[data-action="revoke-key"]')?.getAttribute("action")).toBe("/admin/ui/keys/k-wang/revoke");
     const codex = doc.querySelector('[data-key-binding="codex"]')!;
     expect(codex.getAttribute("data-credential-id")).toBe("team");
     expect(text(codex.querySelector(".key-binding-connection"))).toBe("Team Codex");
-    expect(codex.querySelector('form[data-action="credential-binding-set"]')?.getAttribute("action")).toBe("/admin/ui/keys/k-wang/credential-bindings/codex?person=wang");
+    expect(codex.querySelector('form[data-action="credential-binding-set"]')?.getAttribute("action")).toBe("/admin/ui/keys/k-wang/credential-bindings/codex");
     expect(Object.fromEntries(href(doc.querySelector(".object-timeline .sheet-head a")).searchParams)).toMatchObject({ subject: "api_key:k-wang" });
     expect(href(doc.querySelector(".object-crumb a[href*='person=wang']")).search).toBe("?view=people&person=wang");
   });

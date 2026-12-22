@@ -327,9 +327,9 @@ function bindProfile(profile: ProviderRelayProfile, { name, ...operation }: Plan
   };
   const pattern = pathTemplatePattern(plan, plan.path);
   if (pattern) plan.pattern = pattern;
-  // A headers-time terminal never reads the body, so it cannot carry an observer, a control mode or a body-named resource.
+  // A headers-time terminal never reads the body, so it cannot carry an observer, a control mode or a created resource.
   if (plan.terminalAt === "headers" && (plan.usageObserver !== "none" || plan.mode !== "transparent" || plan.bindsOutputFiles
-    || plan.createdResource === "file")) {
+    || plan.createdResource !== undefined)) {
     throw new Error(`Execution Plan ${plan.id} settles at headers but observes its response`);
   }
   const capability = plan.mediaCapability, video = isVideoCapability(capability);
@@ -445,9 +445,9 @@ function codexPlans(): ExecutionPlan[] {
     operation("audio_transcriptions", "POST /backend-api/transcribe", CHATGPT,
       { realTask: true, aliases: ["/v1/audio/transcriptions", "/backend-api/codex/audio/transcriptions"] }),
     operation("realtime_calls", "POST /backend-api/codex/realtime/calls", CHATGPT,
-      { realTask: true, createdResource: "call", aliases: ["/v1/realtime/calls"] }),
+      { realTask: true, createdResource: "call", terminalAt: "body", aliases: ["/v1/realtime/calls"] }),
     operation("live", "POST /backend-api/codex/live", CHATGPT,
-      { realTask: true, createdResource: "call", aliases: ["/v1/live"] }),
+      { realTask: true, createdResource: "call", terminalAt: "body", aliases: ["/v1/live"] }),
     operation("realtime_websocket", "WS /backend-api/codex/realtime", { ...OPENAI, path: "/v1/realtime" },
       { aliases: ["/v1/realtime"], ownedResource: { kind: "call", query: "call_id" } }),
     operation("live_websocket", "WS /backend-api/codex/live", { ...OPENAI, path: "/v1/live" }, { aliases: ["/v1/live"] }),

@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
-import { issueMemberKey, replaceMemberKey } from "../../src/auth/api-keys";
+import { issueApiKey, replaceApiKey } from "../../src/auth/api-keys";
 import { handleRequest } from "../../src/router";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { tokenAuthority } from "../../src/auth/token-authority-stub";
@@ -112,10 +112,10 @@ describe("native credential task commit boundary", () => {
     expect(f.bindings()).toEqual(before);
     expect(f.defaults()).toEqual([{surface_grant: "surface:grok", credential_id: "new"}, {surface_grant: "surface:xai", credential_id: "old"}]);
     // Create through the real issuance boundary. The returned one-time token is never inspected or recorded.
-    const issued = await issueMemberKey(f.env, actor, "member", {name: "Synthetic new mapping", surfaces: ["grok"]}, NOW, "fresh");
+    const issued = await issueApiKey(f.env, actor, "member", {name: "Synthetic new mapping", grants: ["surface:grok"]}, NOW, "fresh");
     expect(f.db.sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id=?").get(issued.id)).toEqual({credential_id: "new"});
     expect(f.bindings().filter(row => row.api_key_id !== "fresh")).toEqual(before);
-    const replacement = await replaceMemberKey(f.env, actor, "member", "keep", undefined, NOW, "replacement");
+    const replacement = await replaceApiKey(f.env, actor, "member", "keep", undefined, NOW, "replacement");
     expect(f.db.sqlite.prepare("SELECT credential_id FROM api_key_surface_credentials WHERE api_key_id=? ORDER BY surface_grant").all(replacement.replacement.id)).toEqual([{credential_id:"old"},{credential_id:"old"}]);
     expect(replacement.old_key_remains_active).toBe(true);
     expect(f.bindings().filter(row => ["move","keep"].includes(String(row.api_key_id)))).toEqual(before);
@@ -150,7 +150,7 @@ describe("native credential task commit boundary", () => {
     expect(blocked.querySelector('form[data-action="create-setup-package"]')).toBeNull();
     expect(blocked.querySelector('[data-issuance-blocker="permission"] a')?.getAttribute('href')).toBe('/admin?view=people&person=member#xai-access');
     expect(blocked.querySelector('form[data-local-config-sync]')).not.toBeNull();
-    const stale = await f.request(replace!.getAttribute('action')!,[['confirm','1'],['key_return','/admin?view=people&person=member&key=move']]);
+    const stale = await f.request(replace!.getAttribute('action')!,[['confirm','1'],['return','/admin?view=people&person=member&key=move']]);
     expect(stale.status).toBe(403);
     expect(f.db.sqlite.prepare("SELECT count(*) AS n FROM api_keys WHERE user_id='member'").get()).toEqual({n:2});
   });

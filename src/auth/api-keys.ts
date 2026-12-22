@@ -18,7 +18,7 @@ import type { Actor } from "./actor";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import { keyLifecycle, type KeyLifecycle } from "./key-state";
 import { HttpError, keyNotActive, keyNotFound, userInactive, userNotFound } from "../errors";
-import { isSurfaceId, surfaceGrant, type SurfaceGrant } from "../plans/execution-plans";
+import type { SurfaceGrant } from "../plans/execution-plans";
 import type { ApiKeyRow } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -114,31 +114,46 @@ export async function assertIssuanceAdmissible(env: Env, userId: string, grants:
   await assertIssuanceEntitlement(env, userId, grants, now);
 }
 
-export async function issueMemberKey(
+/**
+ * Issues a key to `ownerId` for exact surface grants. Each grant binds the organization default
+ * unless the caller names its bindings; only the owner's own console session may name its personal
+ * ChatGPT connection for Codex.
+ */
+export async function issueApiKey(
   env: Env,
   actor: Actor,
-  userId: string,
-  input: { name: unknown; surfaces: readonly string[]; expires_at?: string | null; personal_codex_id?: string | null },
+  ownerId: string,
+  input: {
+    name: unknown;
+    grants: readonly SurfaceGrant[];
+    expires_at?: string | null;
+    credential_bindings?: readonly SurfaceCredentialSelection[];
+    personal_codex_id?: string | null;
+  },
   now = new Date(),
   issuanceId?: string,
   submissionFingerprint?: string
 ): Promise<IssuedApiKey> {
-  const grants = memberSurfaces(input.surfaces);
+  const grants = [...input.grants];
+  if (grants.length === 0) {
+    throw new HttpError(400, "Choose at least one surface.", "invalid_request_error", "missing_surface_grants");
+  }
   const personal = input.personal_codex_id;
   if (personal != null && (!personal || !grants.includes("surface:codex"))) {
     throw new HttpError(400, "Select Codex to use a personal ChatGPT connection.", "invalid_request_error", "invalid_personal_codex_selection");
   }
-  if (personal != null && (actor.actorKind !== "console" || actor.userId !== userId || actor.delegatedServiceId !== undefined)) {
+  if (personal != null && (actor.actorKind !== "console" || actor.userId !== ownerId || actor.delegatedServiceId !== undefined)) {
     throw personalCodexUnavailable();
   }
   const name = normalizeKeyName(input.name);
   const expiresAt = resolveKeyExpiry(input.expires_at, now);
-  await assertIssuanceAdmissible(env, userId, grants, now);
+  await assertIssuanceAdmissible(env, ownerId, grants, now);
   const defaults = personal == null ? grants : grants.filter(surface => surface !== "surface:codex");
-  const selections = defaults.length ? await selectIssuanceDefaults(env, defaults, defaultCredentialProbe(env), userId) : [];
+  const selections = input.credential_bindings ? [...input.credential_bindings]
+    : defaults.length ? await selectIssuanceDefaults(env, defaults, defaultCredentialProbe(env), ownerId) : [];
   if (personal != null) selections.push({ surface_grant: "surface:codex", credential_id: personal });
   return commitIssuedKey(env, actor, {
-    user_id: userId,
+    user_id: ownerId,
     name,
     grants,
     expires_at: expiresAt,
@@ -150,21 +165,27 @@ export async function issueMemberKey(
   }, now);
 }
 
-export async function replaceMemberKey(
+/**
+ * Creates a replacement without touching the existing key: an expired source stays expired and a
+ * live one needs separate revocation. `ownerId` scopes the key to its owner; null is the
+ * administrator's unscoped address.
+ */
+export async function replaceApiKey(
   env: Env,
   actor: Actor,
-  userId: string,
+  ownerId: string | null,
   keyId: string,
   expiresAt: string | null | undefined,
   now = new Date(),
   issuanceId?: string,
   submissionFingerprint?: string
 ): Promise<{ replacement: IssuedApiKey; previous: PublicApiKey; old_key_remains_active: boolean }> {
-  const existing = await ownedKey(env, userId, keyId);
+  const existing = await addressedKey(env, ownerId, keyId);
   if (existing.status !== "active") {
     throw keyNotActive();
   }
   const replacement = await commitReplacement(env, actor, existing, expiresAt, now, issuanceId, submissionFingerprint);
+  // The replacement committed only while its owner was active.
   const previous = publicApiKey(existing, now, "active");
   return { replacement, previous, old_key_remains_active: previous.lifecycle.state === "active" };
 }
@@ -177,7 +198,7 @@ export async function renameMemberKey(
   name: unknown,
   now = new Date()
 ): Promise<PublicApiKey> {
-  const existing = await ownedKey(env, userId, keyId);
+  const existing = await addressedKey(env, userId, keyId);
   const nextName = normalizeKeyName(name);
   const guard = keyActorAuthority(env, actor, userId);
   const results = await env.DB.batch([
@@ -200,15 +221,15 @@ export async function renameMemberKey(
   return publicApiKey({ ...existing, name: nextName }, now, owner);
 }
 
-export async function revokeMemberKey(
+/** Revokes one key; `ownerId` as for `replaceApiKey`. Revoking a revoked key reports it unchanged. */
+export async function revokeApiKey(
   env: Env,
   actor: Actor,
-  userId: string,
+  ownerId: string | null,
   keyId: string,
   now = new Date()
 ): Promise<{ id: string; revoked: true; already_revoked: boolean; key_prefix: string }> {
-  const existing = await ownedKey(env, userId, keyId);
-  return revokeKey(env, actor, existing, now);
+  return revokeKey(env, actor, await addressedKey(env, ownerId, keyId), now);
 }
 
 export async function revokeAllMemberKeys(
@@ -347,22 +368,9 @@ export async function revokeKey(
   return { id: current.id, revoked: true, already_revoked: true, key_prefix: current.key_prefix };
 }
 
-/** The grants for a member request's surface ids (`codex`, `grok`, `xai`), as the console sends them. */
-function memberSurfaces(values: readonly string[]): SurfaceGrant[] {
-  if (values.length === 0) {
-    throw new HttpError(400, "Choose at least one surface.", "invalid_request_error", "missing_surface_grants");
-  }
-  return values.map((value) => {
-    if (!isSurfaceId(value)) {
-      throw new HttpError(400, `Unknown surface: ${value}`, "invalid_request_error", "invalid_surface_grants");
-    }
-    return surfaceGrant(value);
-  });
-}
-
-async function ownedKey(env: Env, userId: string, keyId: string): Promise<ApiKeyRow> {
+async function addressedKey(env: Env, ownerId: string | null, keyId: string): Promise<ApiKeyRow> {
   const key = await getApiKeyById(env, keyId);
-  if (!key || key.user_id !== userId) {
+  if (!key || (ownerId !== null && key.user_id !== ownerId)) {
     throw keyNotFound();
   }
   return key;

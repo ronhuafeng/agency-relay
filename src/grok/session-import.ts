@@ -5,11 +5,15 @@ import { GROK_OAUTH } from "../auth/oauth";
 import { assertSupportedGrokOidcIssuer } from "./oauth";
 import { asRecord, firstString, looksLikeJson } from "../records";
 import { HttpError, requiredTrimmedString } from "../errors";
-import { rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../session-import";
-import type { GrokTokenMaterial } from "../auth/token-records";
+import { importField, rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken, type CredentialImportInput, type ImportedToken } from "../session-import";
 
-interface ParsedGrokSession extends GrokTokenMaterial {
+interface ParsedGrokSession {
+  access_token: string;
+  refresh_token?: string;
+  id_token?: string;
   oidc_client_id: string;
+  expires_at?: string;
+  upstream_account_id?: string;
   import_source: "grok_session" | "access_token_only";
   warnings: string[];
 }
@@ -70,12 +74,18 @@ export function parseGrokSessionArtifact(content: string, now = new Date()): Par
 
 
 
-/** Validates operator-supplied Grok token fields. Refresh material is all or nothing. */
-export function normalizeGrokImport(input: Record<string, unknown>): GrokTokenMaterial {
-  const access_token = requiredTrimmedString(input, "access_token");
-  const refresh_token = optionalString(input, "refresh_token");
-  const oidc_issuer = optionalString(input, "oidc_issuer");
-  const oidc_client_id = optionalString(input, "oidc_client_id");
+/** A Grok import: a pasted session, or the token fields, whose refresh material is all or nothing.
+ * A Grok token that states no expiry is stored without one. */
+export function normalizeGrokImport(input: CredentialImportInput, now: Date): ImportedToken {
+  const session = input.session?.trim();
+  if (session) {
+    const { import_source, warnings, ...parsed } = parseGrokSessionArtifact(session, now);
+    return { token: { ...parsed, status: "active", last_refresh_at: now.toISOString() }, import_source, warnings, expires_at_defaulted: false };
+  }
+  const access_token = requiredTrimmedString({ ...input }, "access_token");
+  const refresh_token = importField(input.refresh_token);
+  const oidc_issuer = importField(input.oidc_issuer);
+  const oidc_client_id = importField(input.oidc_client_id);
   const hasAnyRefreshMaterial = Boolean(refresh_token || oidc_issuer || oidc_client_id);
   const hasCompleteRefreshMaterial = Boolean(refresh_token && oidc_issuer && oidc_client_id);
   if (hasAnyRefreshMaterial && !hasCompleteRefreshMaterial) {
@@ -90,14 +100,17 @@ export function normalizeGrokImport(input: Record<string, unknown>): GrokTokenMa
     assertSupportedGrokOidcIssuer(oidc_issuer);
   }
   return {
-    access_token,
-    refresh_token,
-    oidc_client_id,
-    expires_at: optionalString(input, "expires_at"),
-    upstream_account_id: optionalString(input, "upstream_account_id")
+    token: {
+      access_token,
+      refresh_token,
+      oidc_client_id,
+      expires_at: importField(input.expires_at),
+      upstream_account_id: importField(input.upstream_account_id),
+      status: "active",
+      last_refresh_at: now.toISOString()
+    },
+    import_source: "manual_fields",
+    warnings: [],
+    expires_at_defaulted: false
   };
-}
-
-function optionalString(input: Record<string, unknown>, field: string): string | undefined {
-  return firstString(input[field]) || undefined;
 }

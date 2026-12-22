@@ -1,11 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { commitHumanUser } from "../../src/auth/principal";
+import { issueApiKey, replaceApiKey, revokeApiKey } from "../../src/auth/api-keys";
 import {
-  issueApiKey,
-  issueReplacementApiKey,
   removeSurfaceCreditPolicy,
-  revokeApiKey,
   setSurfaceCreditPolicy,
   type OperatorMutationContext
 } from "../../src/control/operator-mutations";
@@ -18,12 +16,11 @@ describe("Operator Mutation contracts", () => {
   it("rejects missing resources before writes or audit", async () => {
     const { ctx, sqlite } = fixture();
 
-    await expect(issueApiKey(ctx, {
-      user_id: "missing",
+    await expect(issueApiKey(ctx.env, ctx.actor, "missing", {
       name: "Missing",
       grants: ["surface:grok"]
-    })).rejects.toMatchObject({ status: 404, code: "user_not_found" });
-    await expect(revokeApiKey(ctx, "missing")).rejects.toMatchObject({
+    }, ctx.now)).rejects.toMatchObject({ status: 404, code: "user_not_found" });
+    await expect(revokeApiKey(ctx.env, ctx.actor, null, "missing", ctx.now)).rejects.toMatchObject({
       status: 404,
       code: "key_not_found"
     });
@@ -44,9 +41,9 @@ describe("Operator Mutation contracts", () => {
   it.each([false, true])("reports operator source liveness accurately without blocking renewal (expired=%s)", async expired => {
     const {ctx, sqlite}=fixture();
     const user=await commitHumanUser(ctx.env,ctx.actor,"source@example.test",ctx.now);
-    const issued=await issueApiKey(ctx,{user_id:user.id,name:"Work",grants:["surface:codex"],credential_bindings:[{surface_grant:"surface:codex",credential_id:"auth_test"}]});
+    const issued=await issueApiKey(ctx.env,ctx.actor,user.id,{name:"Work",grants:["surface:codex"],credential_bindings:[{surface_grant:"surface:codex",credential_id:"auth_test"}]},ctx.now);
     if(expired)sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE id=?").run("2020-01-01T00:00:00.000Z",issued.id);
-    const result=await issueReplacementApiKey(ctx,issued.id,"2026-09-09T12:00:00.000Z");
+    const result=await replaceApiKey(ctx.env,ctx.actor,null,issued.id,"2026-09-09T12:00:00.000Z",ctx.now);
     expect(result.replacement.expires_at).toBe("2026-09-09T12:00:00.000Z");
     expect(result.old_key_remains_active).toBe(!expired);
     expect(sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys").get()).toEqual({count:2});
@@ -56,18 +53,17 @@ describe("Operator Mutation contracts", () => {
   it("audits each committed key change once and keeps key material out of audit", async () => {
     const { ctx, sqlite } = fixture();
     const user = await commitHumanUser(ctx.env, ctx.actor, "user@example.test", ctx.now);
-    const issued = await issueApiKey(ctx, {
-      user_id: user.id,
+    const issued = await issueApiKey(ctx.env, ctx.actor, user.id, {
       name: "Operator key",
       grants: ["surface:codex", "surface:grok"],
       credential_bindings: [
         { surface_grant: "surface:codex", credential_id: "auth_test" },
         { surface_grant: "surface:grok", credential_id: "sub_test" }
       ]
-    });
+    }, ctx.now);
 
-    const first = await revokeApiKey(ctx, issued.id);
-    const second = await revokeApiKey(ctx, issued.id);
+    const first = await revokeApiKey(ctx.env, ctx.actor, null, issued.id, ctx.now);
+    const second = await revokeApiKey(ctx.env, ctx.actor, null, issued.id, ctx.now);
     expect(first.already_revoked).toBe(false);
     expect(second.already_revoked).toBe(true);
 

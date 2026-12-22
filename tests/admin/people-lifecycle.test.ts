@@ -20,9 +20,9 @@ it("returns native role/email outcomes to the exact member and bounded list cont
   seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin" });
   seedUser(fixture.db, { id: "target", email: "target@example.com" });
   const token = await consoleCookie(fixture, "admin@example.com");
-  const person_return = "/admin?view=people&person=target&q=target&page=2";
+  const returnTo = "/admin?view=people&person=target&q=target&page=2";
   for (const [action, input] of [["role", { role: "admin" }], ["email", { email: " Next+Work@Example.com " }]] as const) {
-    const response = await form(fixture, token, "target", action, { ...input, person_return });
+    const response = await form(fixture, token, "target", action, { ...input, return: returnTo });
     expect(response.status).toBe(200);
     const doc = new JSDOM(await response.text()).window.document;
     const destination = new URL(doc.querySelector("main")?.getAttribute("data-dashboard-url") ?? "", host);
@@ -31,13 +31,13 @@ it("returns native role/email outcomes to the exact member and bounded list cont
     expect(destination.searchParams.get("page")).toBe("2");
     expect(doc.querySelector(`[data-mutation-flash="user_${action}"]`)).not.toBeNull();
   }
-  const invalid = await form(fixture, token, "target", "email", { email: "new@other.test", person_return });
+  const invalid = await form(fixture, token, "target", "email", { email: "new@other.test", return: returnTo });
   expect(invalid.status).toBe(400);
   const invalidDoc = new JSDOM(await invalid.text()).window.document;
   expect(invalidDoc.querySelector('form[action="/admin/ui/users/target/email"] input[name="email"]')?.getAttribute("value")).toBe("new@other.test");
   expect(invalidDoc.querySelector('[data-mutation-input-error] [data-error-code]')?.getAttribute("data-error-code")).toBe("invalid_email_domain");
   expect(fixture.db.users.get("target")?.email).toBe("next+work@example.com");
-  const outside = await form(fixture, token, "target", "role", { role: "user", person_return: "https://evil.test/admin?view=people&person=target" });
+  const outside = await form(fixture, token, "target", "role", { role: "user", return: "https://evil.test/admin?view=people&person=target" });
   const outsideDoc = new JSDOM(await outside.text()).window.document;
   expect(outsideDoc.querySelector("main")?.getAttribute("data-dashboard-url")).toBe("/admin?view=people&person=target");
 });

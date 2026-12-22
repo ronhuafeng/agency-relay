@@ -307,7 +307,7 @@ check of model discovery, HTTP Responses, continuation and usage attribution. Se
 
 ## Explicit rebinding and retirement (organization credentials)
 
-Existing exact-key seams are `GET /admin/keys/:id/credential-bindings` and `PUT /admin/keys/:id/credential-bindings/:surface` with a compatible `credential_id`. Organization endpoints omit personal bindings and cannot move them. Rebinding changes only the selected key/surface; it must not change the key's surface grants, other keys/surfaces or provider token material.
+Existing exact-key seams are `GET /admin/keys/:id/credential-bindings` and `PUT /admin/keys/:id/credential-bindings/:surface` with a compatible `credential_id`. Organization endpoints omit personal bindings and cannot move them. Rebinding changes only the selected key/surface; it must not change the key's surface grants, other keys/surfaces or provider token material. The write commits first and a refusal names the one rule that failed: an unknown key `404 key_not_found`, a revoked key `409 key_not_active`, a surface the key does not hold `400 surface_not_granted`, an unknown credential or one that is not a shared credential of the surface's provider `400 invalid_credential`. The schema's binding triggers own which credential a key may newly be bound to, for an explicit issuance binding and a rebinding alike: a paused, retiring or disconnected credential is `409 credential_not_selectable` and an ungranted xAI team `403 xai_access_denied`, whether it held before the request or changed just before its commit.
 
 Normal retirement with live bindings is **Migrate bindings and disconnect**:
 

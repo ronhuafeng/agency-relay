@@ -3,10 +3,12 @@
  * Accepts the token fields nested under `tokens` or at the top level.
  */
 import { HttpError } from "../errors";
-import { rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken } from "../session-import";
+import { importField, rejectExpiredAccessToken, requireSessionAccessToken, requireSessionText, sessionExpiry, sessionRecord, sessionRefreshToken, warnMissingSessionRefreshToken, type CredentialImportInput, type ImportedToken } from "../session-import";
 import { asRecord, firstString, looksLikeJson } from "../records";
 import { codexJwtClaims } from "./oauth";
-import type { CredentialTokenInput } from "../auth/token-records";
+
+/** An imported Codex token that states no expiry is treated as expiring after this long. */
+const DEFAULT_IMPORTED_EXPIRY_MS = 60 * 60 * 1000;
 
 interface ParsedCodexSession {
   access_token: string;
@@ -90,20 +92,27 @@ export function parseCodexSessionArtifact(content: string, now = new Date()): Pa
   };
 }
 
-export function codexTokenFromParsedSession(
-  parsed: ParsedCodexSession,
-  now = new Date()
-): CredentialTokenInput {
-  const defaultExpiry = new Date(now.getTime() + 60 * 60 * 1000).toISOString();
+/** A Codex import: a pasted session, whose account and email the operator may name, or the token fields. */
+export function normalizeCodexImport(input: CredentialImportInput, now: Date): ImportedToken {
+  const session = input.session?.trim();
+  const parsed = session ? parseCodexSessionArtifact(session, now) : null;
+  const accessToken = parsed?.access_token ?? importField(input.access_token);
+  if (!accessToken) throw new HttpError(400, "access_token is required", "invalid_request_error", "missing_access_token");
+  const expiresAt = parsed ? parsed.expires_at : importField(input.expires_at);
   return {
-    access_token: parsed.access_token,
-    refresh_token: parsed.refresh_token,
-    id_token: parsed.id_token,
-    expires_at: parsed.expires_at ?? defaultExpiry,
-    upstream_account_id: parsed.account_id,
-    upstream_email: parsed.email,
-    status: "active",
-    last_refresh_at: now.toISOString()
+    token: {
+      access_token: accessToken,
+      refresh_token: parsed ? parsed.refresh_token : importField(input.refresh_token),
+      id_token: parsed ? parsed.id_token : importField(input.id_token),
+      expires_at: expiresAt ?? new Date(now.getTime() + DEFAULT_IMPORTED_EXPIRY_MS).toISOString(),
+      upstream_account_id: importField(input.upstream_account_id) ?? parsed?.account_id,
+      upstream_email: importField(input.email) ?? parsed?.email,
+      status: "active",
+      last_refresh_at: now.toISOString()
+    },
+    import_source: parsed?.import_source ?? "manual_fields",
+    warnings: parsed?.warnings ?? [],
+    expires_at_defaulted: expiresAt === undefined
   };
 }
 

@@ -6,6 +6,8 @@ import { handleRequest } from "../../src/router";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
 import { admin, makeFixture } from "../router/fixture";
 
+const NOW = new Date("2026-07-28T00:00:00.000Z");
+
 describe("Grok credential import and refresh classification", () => {
   it("normalizes Grok imports without requiring secrets in D1 metadata", () => {
     const grok = normalizeGrokImport({
@@ -13,7 +15,7 @@ describe("Grok credential import and refresh classification", () => {
       refresh_token: "xai-refresh",
       oidc_issuer: "https://auth.x.ai",
       oidc_client_id: "grok-build"
-    });
+    }, NOW).token;
     expect(grok).toMatchObject({
       access_token: "xai",
       refresh_token: "xai-refresh",
@@ -26,7 +28,7 @@ describe("Grok credential import and refresh classification", () => {
     expect(() => normalizeGrokImport({
       access_token: "xai",
       refresh_token: "xai-refresh"
-    })).toThrow(expect.objectContaining({
+    }, NOW)).toThrow(expect.objectContaining({
       code: "incomplete_grok_oidc_refresh_material"
     }));
     expect(() => normalizeGrokImport({
@@ -34,15 +36,22 @@ describe("Grok credential import and refresh classification", () => {
       refresh_token: "xai-refresh",
       oidc_issuer: "https://attacker.example",
       oidc_client_id: "grok-build"
-    })).toThrow(expect.objectContaining({
+    }, NOW)).toThrow(expect.objectContaining({
       code: "unsupported_grok_oidc_issuer"
     }));
-    expect(normalizeGrokImport({ access_token: "access-only", upstream_account_id: "team-1" })).toEqual({
-      access_token: "access-only",
-      refresh_token: undefined,
-      oidc_client_id: undefined,
-      expires_at: undefined,
-      upstream_account_id: "team-1"
+    expect(normalizeGrokImport({ access_token: "access-only", upstream_account_id: "team-1" }, NOW)).toEqual({
+      token: {
+        access_token: "access-only",
+        refresh_token: undefined,
+        oidc_client_id: undefined,
+        expires_at: undefined,
+        upstream_account_id: "team-1",
+        status: "active",
+        last_refresh_at: NOW.toISOString()
+      },
+      import_source: "manual_fields",
+      warnings: [],
+      expires_at_defaulted: false
     });
   });
 

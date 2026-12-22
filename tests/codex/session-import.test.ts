@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  codexTokenFromParsedSession,
+  normalizeCodexImport,
   parseCodexSessionArtifact
 } from "../../src/codex/session-import";
 import { HttpError } from "../../src/errors";
@@ -28,10 +28,24 @@ describe("parseCodexSessionArtifact", () => {
     });
     expect(parsed.warnings.some((w) => w.includes("sessionToken"))).toBe(false);
 
-    const token = codexTokenFromParsedSession(parsed, new Date("2026-07-28T00:00:00.000Z"));
-    expect(token.access_token).toBe("at_live");
-    expect(token.refresh_token).toBe("rt_live");
-    expect(token.upstream_email).toBe("user@example.com");
+  });
+
+  // An import that states no expiry gets Relay's one default and says so; a stated one is kept.
+  it("reports a defaulted expiry for a session and for fields alike", () => {
+    const now = new Date("2026-07-28T00:00:00.000Z");
+    const defaulted = "2026-07-28T01:00:00.000Z";
+    const session = normalizeCodexImport({ session: JSON.stringify({ tokens: { access_token: "at", refresh_token: "rt" }, email: "user@example.com" }) }, now);
+    expect(session).toMatchObject({ import_source: "codex_session", expires_at_defaulted: true,
+      token: { access_token: "at", refresh_token: "rt", upstream_email: "user@example.com", expires_at: defaulted } });
+    expect(normalizeCodexImport({ access_token: "at" }, now)).toMatchObject({ import_source: "manual_fields", expires_at_defaulted: true, token: { expires_at: defaulted } });
+    const stated = "2026-07-28T05:00:00.000Z";
+    expect(normalizeCodexImport({ session: JSON.stringify({ access_token: "at", expires_at: stated }) }, now))
+      .toMatchObject({ expires_at_defaulted: false, token: { expires_at: stated } });
+    expect(normalizeCodexImport({ access_token: "at", expires_at: stated }, now))
+      .toMatchObject({ expires_at_defaulted: false, token: { expires_at: stated } });
+    // The operator may name the account and email a pasted session belongs to.
+    expect(normalizeCodexImport({ session: JSON.stringify({ access_token: "at", email: "a@example.com" }), email: "b@example.com", upstream_account_id: "acct" }, now).token)
+      .toMatchObject({ upstream_email: "b@example.com", upstream_account_id: "acct" });
   });
 
   it("ignores sessionToken and accepts bare access token", () => {

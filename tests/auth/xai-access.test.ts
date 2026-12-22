@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { setXaiAccess, XAI_SURFACE } from "../../src/auth/xai-access";
-import { replaceMemberKey } from "../../src/auth/api-keys";
+import { replaceApiKey } from "../../src/auth/api-keys";
 import { migrateCredentialBindings } from "../../src/auth/credential-defaults";
 import { handleRequest } from "../../src/router";
 import { seedCredential, setDefaultCredential } from "../support/rows";
@@ -73,7 +73,7 @@ describe("connection-specific xAI access", () => {
     const created = await f.issue(f.owner);
     expect(created.status).toBe(201);
     const first = await created.json() as {api_key: string; key: {id: string}};
-    const second = (await replaceMemberKey(f.env, operator, f.owner, first.key.id, undefined, f.deps.now())).replacement;
+    const second = (await replaceApiKey(f.env, operator, f.owner, first.key.id, undefined, f.deps.now())).replacement;
     expect(await f.call(first.api_key, "/v1/batches", "GET")).toBe(204);
     // Both keys now compete for the final unit. A duplicate debit would fail
     // both the ledger read and the independent provider invocation count.
@@ -94,7 +94,7 @@ describe("connection-specific xAI access", () => {
     expect((await f.access(f.owner, false)).status).toBe(409);
     expect((await f.access(f.owner, true)).status).toBe(409);
     for (const key of [first.api_key, second.token]) expect(await f.call(key, "/v1/models", "GET")).toBe(403);
-    await expect(replaceMemberKey(f.env, operator, f.owner, first.key.id, undefined, f.deps.now())).rejects.toMatchObject({status: 403});
+    await expect(replaceApiKey(f.env, operator, f.owner, first.key.id, undefined, f.deps.now())).rejects.toMatchObject({status: 403});
     expect(f.calls).toHaveLength(4);
     expect((await f.env.DB.prepare("SELECT action FROM control_changes WHERE action LIKE 'xai_access.%' ORDER BY rowid").all()).results)
       .toEqual([{action: "xai_access.grant"}, {action: "xai_access.revoke"}]);
@@ -141,7 +141,7 @@ describe("connection-specific xAI access", () => {
     const create = await f.issue(f.owner);
     expect(create.status).toBe(201);
     const {key} = await create.json() as {key: {id: string}};
-    const replace = (await replaceMemberKey(f.env, operator, f.owner, key.id, undefined, f.deps.now())).replacement;
+    const replace = (await replaceApiKey(f.env, operator, f.owner, key.id, undefined, f.deps.now())).replacement;
     const migrate = () => migrateCredentialBindings(f.env, operator, {
       capability_source: "grok", credential_id: source, replacement_credential_id: "destination", key_ids: [replace.id], default_surfaces: []
     });

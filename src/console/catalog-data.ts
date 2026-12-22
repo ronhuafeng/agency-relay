@@ -9,7 +9,7 @@ import type { ConsolePrincipal } from "../auth/principal";
 import { effectiveEgress, policySnapshot, type Policy } from "../egress/settings";
 import { executionPlanById, PROVIDER_RELAY_PROFILES, surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../plans/upstreams";
-import { readSubjects } from "../timeline/describe";
+import { readSubjects } from "./timeline-rows";
 import { serviceLabel } from "./client-setup";
 import { connectionTestPlan } from "../verification/catalog";
 import { probeConnections } from "../verification/service";

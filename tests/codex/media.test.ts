@@ -76,6 +76,30 @@ it("binds both sideband forms to the call creator before charging", async () => 
   expect(JSON.stringify(rows.results)).not.toContain("rtc_fixture");
 });
 
+it("records a call creation whose call cannot be bound to its caller as a failed attempt", async () => {
+  const { f, send, foreign } = await mediaFixture();
+  const fetch = f.deps.fetch;
+  let location = "/v1/realtime/calls/rtc_taken";
+  f.deps.fetch = async (url, init) => {
+    await fetch(url, init);
+    return new Response("v=0 answer", { status: 201, headers: { Location: location, "Content-Type": "application/sdp" } });
+  };
+  const created = await handleRequest(new Request("https://api.trustedtunnel.app/v1/realtime/calls", {
+    method: "POST", headers: { Authorization: "Bearer " + foreign }, body: "v=0 offer"
+  }), f.env, f.ctx, f.deps);
+  expect(created.status).toBe(201);
+  expect(created.headers.get("location")).toBe(location);
+  expect(await created.text()).toBe("v=0 answer");
+  await f.ctx.flush();
+  // Another account's existing call ID and an ID that cannot be stored are both refused, never released.
+  expect(await send("/v1/realtime/calls", "POST")).toBe(502);
+  location = "/v1/realtime/calls/bad.id";
+  expect(await send("/v1/realtime/calls", "POST")).toBe(502);
+  expect(f.db.audit.filter(row => row.plan_id === "codex.realtime_calls").map(row => [row.status, row.upstream_status, row.error_code]))
+    .toEqual([["ok", 201, null], ["error", 201, "invalid_media_metadata"], ["error", 201, "invalid_media_metadata"]]);
+  expect(await send("/v1/realtime?call_id=rtc_taken", "WS")).toBe(404);
+});
+
 it("binds file creation before releasing it and rejects unknown, expired and foreign finalization", async () => {
   const { f, send, foreign } = await mediaFixture();
   f.accountResponses.set("/backend-api/files", { file_id: "file_fixture" });

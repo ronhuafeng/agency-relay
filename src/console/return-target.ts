@@ -2,7 +2,7 @@
  * action/API URL, external origin, secret-like value or repeated field. This module
  * owns only that envelope; the destination page's own grammar decides its query.
  * Authority remains with the destination's current server-side role and object checks. */
-import { parseAdminLocation } from "./admin-location";
+import { adminLocationSearch, dashboardViewObject, parseAdminLocation, type AdminQuery, type DashboardViewKey } from "./admin-location";
 import { parseMemberLocation } from "./member-location";
 import { isSafePublicId } from "./public-id";
 import { CONSOLE_SECTIONS } from "./sections";
@@ -40,6 +40,22 @@ export function consoleReturnTarget(value: string): string | null {
   if (service !== null || query.has('area')) return typeof parseMemberLocation(url, service !== null, now) === 'string' ? null : value;
   try { parseAdminLocation(url, now); return value; } catch { return null; }
 }
+/** The page a console form's result is shown on: the form's `return` when it is a console location
+ * of the result's page whose object fields all equal the result's `object`; otherwise the object's
+ * own page. A result is never shown on another object's page or outside the console. */
+export function consoleResultPage(value: string | undefined, view: DashboardViewKey, object: AdminQuery, now: Date): string {
+  const own = `/admin${adminLocationSearch(view, object)}`;
+  const target = value ? consoleReturnTarget(value) : null;
+  if (target === null) return own;
+  const url = new URL(target, 'https://console.invalid');
+  if (!isConsoleDocumentPath(url.pathname) || url.searchParams.has('area')) return own;
+  try {
+    const location = parseAdminLocation(url, now);
+    if (location.view !== view || dashboardViewObject(view).some(field => location.query[field] !== object[field])) return own;
+    return `/admin${adminLocationSearch(view, location.query)}`;
+  } catch { return own; }
+}
+
 export function consoleLoginHref(target: string): string {
   const safe = consoleReturnTarget(target);
   return safe && safe !== '/' ? `/login?${new URLSearchParams({return: safe})}` : '/login';

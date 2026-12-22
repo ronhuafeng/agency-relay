@@ -10,3 +10,8 @@ export function isSafePublicId(value: string): boolean {
 export function isUtcDay(value: string): boolean {
   return isUtcCalendarDay(value) && value <= "9998-12-31";
 }
+/** An operation id as a console address names it: a declared id, or an unconnected capability's
+ * `id:reference`. Whether it names an operation is the catalog's lookup. */
+export function isOperationId(value: string): boolean {
+  return /^[a-z0-9][a-z0-9._:/-]{0,127}$/.test(value);
+}

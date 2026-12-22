@@ -10,12 +10,13 @@ export const XAI_SURFACE = "surface:xai";
 /** The one statement of what the xAI surface delegates, wherever a response describes it. */
 export const XAI_SHARED_PROVIDER_AUTHORITY =
   "The xAI surface delegates the bound connection's shared provider team and requires a separate grant on that connection. It does not isolate those team resources.";
-export function xaiAccessDenied(): HttpError {
-  return new HttpError(403, "Access to this shared xAI connection has not been granted.", "authentication_error", "xai_access_denied");
+/** A surface row as a response describes it: the xAI row also states the shared provider authority it delegates. */
+export function withXaiAuthority<T extends { surface_grant: string }>(value: T): T & { shared_provider_authority?: string } {
+  return value.surface_grant === XAI_SURFACE ? { ...value, shared_provider_authority: XAI_SHARED_PROVIDER_AUTHORITY } : value;
 }
 
-export function mapXaiBindingError(error: unknown): unknown {
-  return error instanceof Error && error.message.includes("xai_access_denied") ? xaiAccessDenied() : error;
+export function xaiAccessDenied(): HttpError {
+  return new HttpError(403, "Access to this shared xAI connection has not been granted.", "authentication_error", "xai_access_denied");
 }
 
 /** The xAI grant rule at an SQL boundary. Inputs are SQL expressions owned by the caller, never request values. */

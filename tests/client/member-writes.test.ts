@@ -53,7 +53,7 @@ describe("member mutation outcomes", () => {
     const form = element("form", HTMLFormElement);
     form.action = "/me/keys/selected/revoke";
     const wrongReturn = "/admin?area=me&view=keys&key=another";
-    form.insertAdjacentHTML("beforeend", '<input name="key_return" value="' + wrongReturn + '">');
+    form.insertAdjacentHTML("beforeend", '<input name="return" value="' + wrongReturn + '">');
     const response = new Response(html(confirmed(wrongReturn)), {headers: {"Content-Type":"text/html"}});
     const fetch = vi.fn().mockResolvedValue(response);
     vi.stubGlobal("fetch",fetch); dispose = initializeMutations(memberWrites()); submit(form);

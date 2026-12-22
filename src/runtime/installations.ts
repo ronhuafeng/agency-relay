@@ -51,7 +51,7 @@ export async function readRuntimeInstallation(env:Env,actor:Actor,id:string) {
     credential_ready:Boolean(row?.credential_ref && row.phase==="ready"),phase:row?.phase??"ready",operation_id:row?.operation_id??null};
 }
 
-type InstallationChange = {expectedRevision:number;operationId:string} & (
+export type InstallationChange = {expectedRevision:number;operationId:string} & (
   | {action:"supply";material?:string;appId?:string;appSecret?:string;authority:"same"|"rebind";credentialHeader?:string}
   | {action:"path";path:string}
   | {action:"rename";label:string}

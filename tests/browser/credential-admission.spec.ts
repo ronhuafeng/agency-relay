@@ -139,7 +139,10 @@ for (const script of [true, false]) test.describe(`credential admission script $
     await expectNoPageOverflow(page);
 
     worker.stubCodexAllowance(71, "2026-06-26T00:00:00Z");
+    // The last result already shows this connection's address, so going there is only a fragment
+    // change; reading the page again picks up the new allowance.
     await page.goto(target + "#daily-usage");
+    await page.reload();
     await expect(section.locator('[data-daily-usage-plan="exceeds"]')).toContainText("30%");
     await expect(section.locator('[data-subscription-remaining="available"]')).toContainText("29%");
     await section.getByRole("button", { name: "保存每日规则" }).click();

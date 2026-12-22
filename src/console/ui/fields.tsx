@@ -8,9 +8,9 @@ import { Icon } from "./icon";
 import { useId } from "react";
 import { Field as FieldPrimitive, FieldLabel } from "./components/field";
 
-/** The page of a connection's bound keys a credential form returns to. */
-export function ReturnFields({ page }: { readonly page: string }) {
-  return <input type="hidden" name="return_page" value={page} />;
+/** The page a form's result is shown on when it is the result object's own page. */
+export function ReturnField({ href }: { readonly href: string }) {
+  return <input type="hidden" name="return" value={href} />;
 }
 
 /**

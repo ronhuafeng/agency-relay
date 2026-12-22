@@ -1,7 +1,6 @@
 import { findEndUserAuthByKeyPrefix, touchApiKey, type EndUserAuthCandidate } from "./access-store";
 import { HttpError, adminAuthRequired, invalidApiKey, userInactive } from "../errors";
 import { hmacSha256Hex, keyPrefix, parseIsoMillis, timingSafeEqualHex, timingSafeEqualString } from "../crypto";
-import { SURFACE_GRANTS, type SurfaceGrant } from "../plans/execution-plans";
 import type { AuthenticatedUser } from "./types";
 import { keyIsExpired } from "./key-state";
 import { operatorSecretActor, type Actor } from "./actor";
@@ -88,29 +87,6 @@ export function assertKeyAdmits<K extends Pick<EndUserAuthCandidate["apiKey"], "
     throw userInactive();
   }
   return candidate;
-}
-
-/** Validate grants for new key issuance — surface+env only, non-empty. */
-export function assertIssuableSurfaceGrants(grants: string[]): SurfaceGrant[] {
-  if (grants.length === 0) {
-    throw new HttpError(
-      400,
-      "Surface grants must be a non-empty list of surface:<surface> grants",
-      "invalid_request_error",
-      "missing_surface_grants"
-    );
-  }
-  for (const grant of grants) {
-    if (!(SURFACE_GRANTS as readonly string[]).includes(grant)) {
-      throw new HttpError(
-        400,
-        `Invalid or non-issuable grant: ${grant}`,
-        "invalid_request_error",
-        "invalid_surface_grants"
-      );
-    }
-  }
-  return grants as SurfaceGrant[];
 }
 
 function bearerToken(request: Request): string | undefined {

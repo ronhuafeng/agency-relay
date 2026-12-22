@@ -14,7 +14,7 @@ import {StateWord} from "../state-word";
 import {TimelineList} from "../timeline-list";
 import type {ToolListModel,ToolObjectModel} from "../../dashboard-data";
 import {ObjectCrumb} from "../people-parts";
-import type {RuntimeAdminModel} from "../../../runtime/console";
+import type {RuntimeAdminModel} from "../../runtime-data";
 import {larkHostedTools,larkToolGroups,larkToolsByName} from "../../../runtime/connectors/lark-doc/profile";
 import {FeishuChangeSummary,NativeFeishuToolTree,type FeishuGroup} from "../feishu-tool-tree";
 import {feishuToolChanges} from "../../feishu-tool-changes";
@@ -522,8 +522,8 @@ function ToolMembers({model,selected,delegated}:{readonly model:RuntimeAdminMode
         <TableCell>{selected.state !== "retired" && selected.phase === "ready" && (revoke || member.canGrant) ?
           <form method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(selected.id)}`}
             data-confirmation={confirmation} data-confirmation-details={confirmationDetails}>
-            <input type="hidden" name="action" value="access"/><input type="hidden" name="returnSearch" value={model.search}/>
-            <input type="hidden" name="returnPage" value={model.page}/><input type="hidden" name="confirm" value="1"/>
+            <input type="hidden" name="action" value="access"/><input type="hidden" name="return" value={runtimeAdminHref(selected.id, "members", model.search, model.page)}/>
+            <input type="hidden" name="confirm" value="1"/>
             <input type="hidden" name="subject" value={member.id}/><input type="hidden" name="expectedRevision" value={member.revision}/>
             <input type="hidden" name="state" value={revoke ? "revoked" : "granted"}/><input type="hidden" name="expiresAt" value=""/>
             <ConfirmationFallback message={confirmation} details={confirmationDetails}/>

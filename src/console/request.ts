@@ -46,10 +46,23 @@ export function isConsolePage(url: URL, env: Env): boolean {
   return isConsoleDocumentPath(url.pathname) && (url.pathname !== "/" || url.hostname === env.CONSOLE_HOST);
 }
 
+/** A personal subscription command: the list (GET), a new or renewed handoff, or a disconnect (POST). */
+export interface PersonalCredentialCommand {
+  action: "list" | "connect" | "complete" | "cancel" | "reconnect" | "disconnect";
+  /** The personal connection a reconnect or disconnect names. */
+  id?: string;
+}
+export function personalCredentialCommand(pathname: string): PersonalCredentialCommand | null {
+  const plain = /^\/me\/credentials(?:\/(connect|complete|cancel))?$/.exec(pathname);
+  if (plain) return {action: (plain[1] ?? "list") as PersonalCredentialCommand["action"]};
+  const named = /^\/me\/credentials\/(personal_[a-f0-9-]{36})\/(disconnect|reconnect)$/.exec(pathname);
+  return named ? {action: named[2] as "disconnect" | "reconnect", id: named[1]} : null;
+}
+
 export function isOwnConsolePath(pathname: string, method: string): boolean {
   if (pathname === "/me/verification") return method==="GET" || method==="POST";
-  if (pathname === "/me/credentials") return method === "GET";
-  if (["/me/credentials/connect", "/me/credentials/complete", "/me/credentials/cancel"].includes(pathname) || /^\/me\/credentials\/personal_[a-f0-9-]{36}\/(disconnect|reconnect)$/.test(pathname)) return method === "POST";
+  const credential = personalCredentialCommand(pathname);
+  if (credential) return method === (credential.action === "list" ? "GET" : "POST");
   if (runtimeClientRevokeCommand(pathname)) return method === "POST";
   if (pathname === "/me/service-accounts") return method === "GET";
   if (memberKeyCommand(pathname, method)) return true;
