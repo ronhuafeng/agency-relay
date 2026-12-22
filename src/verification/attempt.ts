@@ -9,7 +9,6 @@ export interface Scope {
   generation: string;
   revision: string;
   egress: UpstreamEgress;
-  colo: string;
 }
 export interface Evidence extends Omit<Scope, "actor"> {
   started: number;
@@ -24,8 +23,8 @@ export async function reserve(db: D1Database, s: Scope, now: number) {
   const result = await db
     .prepare(
       `INSERT INTO probes
-    (id,actor,operation,upstream,connection,generation,revision,egress,colo,started)
-    SELECT ?,?,?,?,?,?,?,?,?,?
+    (id,actor,operation,upstream,connection,generation,revision,egress,started)
+    SELECT ?,?,?,?,?,?,?,?,?
     WHERE (SELECT COUNT(*) FROM probes WHERE actor=? AND started>?)<12
     AND (SELECT COUNT(*) FROM probes WHERE finished IS NULL AND started>?)<8
     AND NOT EXISTS (SELECT 1 FROM probes WHERE operation=? AND upstream=? AND connection=? AND egress=?
@@ -40,7 +39,6 @@ export async function reserve(db: D1Database, s: Scope, now: number) {
       s.generation,
       s.revision,
       s.egress,
-      s.colo,
       iso(now),
       s.actor,
       iso(now - 60000),

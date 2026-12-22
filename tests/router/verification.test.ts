@@ -22,7 +22,6 @@ const scope = {
   generation: "",
   revision: "1",
   egress: "direct",
-  colo: "MRS",
 } as const;
 const action = { action: "L1", upstream: "chatgpt", egress: "direct", confirm: true };
 it("separates edge, application, content and malformed responses", async () => {
@@ -219,7 +218,7 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   expect((await read()).history.map((r) => r.operation).sort()).toEqual(["L2", "codex.models"]);
   expect(
     f.db.sqlite
-      .prepare("SELECT COUNT(*) AS n FROM request_audit WHERE is_probe=1 AND egress IN ('direct','proxy')")
+      .prepare("SELECT COUNT(*) AS n FROM request_audit WHERE is_probe=1")
       .get(),
   ).toMatchObject({ n: 2 });
   f.db.sqlite.prepare("UPDATE api_keys SET revoked_at='2026-06-24T00:00:00.000Z' WHERE user_id=?").run(DASHBOARD_ADMIN_ID);

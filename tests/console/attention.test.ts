@@ -84,8 +84,8 @@ describe("attention", () => {
 
   it("reports an origin whose latest test through the egress in force failed, and not an older failure", async () => {
     const { db, env } = setup();
-    const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, colo, started, finished, outcome)
-      VALUES (?, 'admin', 'L1', ?, '', '', '1', ?, 'SJC', ?, ?, ?)`);
+    const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, outcome)
+      VALUES (?, 'admin', 'L1', ?, '', '', '1', ?, ?, ?, ?)`);
     probe.run("p1", "xai", "direct", "2026-12-21T09:00:00.000Z", "2026-12-21T09:00:01.000Z", "timeout");
     probe.run("p2", "openai", "direct", "2026-12-21T08:00:00.000Z", "2026-12-21T08:00:01.000Z", "timeout");
     probe.run("p3", "openai", "direct", "2026-12-21T09:00:00.000Z", "2026-12-21T09:00:01.000Z", "success");

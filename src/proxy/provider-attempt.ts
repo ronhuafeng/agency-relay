@@ -192,8 +192,7 @@ async function commitTerminalOutcome(
   try {
     await commitProviderAttemptAccounting(input.env, {
       audit_id: input.attemptId,
-      egress:input.requestContext.egress,
-      probe:input.requestContext.probe === true,
+      probe: input.requestContext.probe === true,
       request_id: input.requestContext.requestId,
       plan_id: input.plan.id,
       user_id: input.auth.user.id,

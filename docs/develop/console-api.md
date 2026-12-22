@@ -33,7 +33,7 @@ This map starts at the browser. It covers calls made by the website, including n
 
 | View | Server reads | Available decision |
 | --- | --- | --- |
-| `inbox` (default) | `loadInbox`: `readAttention`, request totals from `request_audit_daily` and `admission_denials`, the latest changes | See what needs action with its impact and one action each, and whether traffic is healthy. |
+| `inbox` (default) | `loadInbox`: `readAttention`, request totals from `request_outcomes_hourly` and `admission_denials`, the latest changes | See what needs action with its impact and one action each, and whether traffic is healthy. |
 | `search` | Parallel person, credential and exact request lookups via `dashboardPeoplePage`, `listCredentials` and `readRequestHistory` for eligible request IDs | Open a matching object or its full inventory. Each category reports unavailable reads separately from empty results. |
 | `people` | `loadPeople`: the account list with today's requests and refusals, the account page, the key page (with the `configure-client` task) and the organization defaults tab | Identify an account or key before editing identity, ownership, grants, keys, limits or organization defaults. |
 | `credentials` | `loadConnectionList`, `loadConnectionDetail`, issuance defaults or linked keys, retirement, usage and daily settings | Connect, test, inspect impact and timeline, configure defaults, migrate or retire. |

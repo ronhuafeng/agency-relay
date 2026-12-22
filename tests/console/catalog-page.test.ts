@@ -127,8 +127,8 @@ describe("catalog by capability", () => {
     expect(page.querySelector('[data-retest="blocked"]')).not.toBeNull();
     expect(page.querySelector('form[data-action="connection-test"]')).toBeNull();
 
-    db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, colo, started, finished, status, outcome)
-      VALUES ('p1', 'admin', 'L2', 'chatgpt', 'team', 'stale-generation', '1', 'proxy', 'SJC', ?, ?, 200, 'success')`).run(ago(5), ago(5));
+    db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
+      VALUES ('p1', 'admin', 'L2', 'chatgpt', 'team', 'stale-generation', '1', 'proxy', ?, ?, 200, 'success')`).run(ago(5), ago(5));
     const stale = await open(env, "&credential=chatgpt:team");
     expect(stale.querySelector("[data-connection-test]")?.getAttribute("data-connection-test")).toBe("已失效");
   });
@@ -138,8 +138,8 @@ describe("catalog by upstream source", () => {
   it("lists each source's egress, both egress tests and the one egress action that applies", async () => {
     const { db, env } = setup();
     db.sqlite.prepare(`INSERT INTO egress_selections (upstream, origin, selection, seq, updated_at) VALUES ('xai', 'https://api.x.ai', 'proxy', 3, ?)`).run(ago(60 * 20));
-    db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, colo, started, finished, status, outcome)
-      VALUES ('o1', 'admin', 'L1', 'chatgpt', '', '', '1', 'direct', 'SJC', ?, ?, 403, 'edge')`).run(ago(2), ago(2));
+    db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
+      VALUES ('o1', 'admin', 'L1', 'chatgpt', '', '', '1', 'direct', ?, ?, 403, 'edge')`).run(ago(2), ago(2));
     const page = await open(env, "&by=source");
     const source = (id: string) => page.querySelector(`tr[data-source="${id}"]`);
     expect([...page.querySelectorAll("tr[data-source]")].map(node => node.getAttribute("data-source")))

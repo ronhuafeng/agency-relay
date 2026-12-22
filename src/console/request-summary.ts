@@ -1,12 +1,14 @@
 /**
  * What the request records page shows beside its list: the daily trend, the results, the
- * operations that failed most and the refusals of the same period. Requests are counted from the
- * per-day aggregate (`request_audit_daily`), a few rows per day whatever the traffic; refusals
- * from the denial ledger, which never enters the list because a refused request was not admitted.
+ * operations that failed most and the refusals of the same period. Real requests are counted from
+ * the hourly outcomes (`request_outcomes_hourly`), a few rows per hour whatever the traffic;
+ * refusals from the denial ledger, which never enters the list because a refused request was not admitted.
  */
 import { executionPlanById } from "../plans/execution-plans";
 import { listCredentials } from "../auth/credentials";
 import { capabilitySourceLabel } from "../auth/credential-policy";
+import { outcomeDayHours, outcomeHour } from "../catalog/records";
+import { statedRetentionDays } from "../usage/queries";
 import type { RequestHistoryQuery } from "./request-history-query";
 
 const DAY_MS = 86_400_000;
@@ -67,28 +69,33 @@ const narrowedBeyondAggregate = (query: RequestHistoryQuery) => Boolean(query.us
 export async function readRequestSummary(env: Env, query: RequestHistoryQuery, now: Date): Promise<RequestSummary> {
   const period = summaryPeriod(query, now);
   const first = period.days[0]!, last = period.days.at(-1)!;
+  const hours = outcomeDayHours(first, last);
   const plan = query.plan ? [query.plan] : [];
   const planSql = query.plan ? " AND plan_id = ?" : "";
   const denialsApplicable = !query.request && !query.recordId;
   const [trend, results, failing, denials] = await Promise.all([
-    env.DB.prepare(`SELECT day, SUM(requests) AS observed, SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS failed
-      FROM request_audit_daily WHERE day >= ? AND day <= ?${planSql} GROUP BY day ORDER BY day`)
-      .bind(first, last, ...plan).all<DailyRequests>().then(result => result.results ?? []).catch(() => null),
-    narrowedBeyondAggregate(query) ? null : readResults(env, query).catch(() => null),
+    env.DB.prepare(`SELECT substr(hour, 1, 10) AS day, SUM(requests) AS observed, SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS failed
+      FROM request_outcomes_hourly WHERE hour >= ? AND hour < ?${planSql} GROUP BY day ORDER BY day`)
+      .bind(...hours, ...plan).all<DailyRequests>().then(result => result.results ?? []).catch(() => null),
+    narrowedBeyondAggregate(query) ? null : readResults(env, query, now).catch(() => null),
     query.plan ? [] : env.DB.prepare(`SELECT plan_id AS plan, SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS failed, SUM(requests) AS total
-      FROM request_audit_daily WHERE day >= ? AND day <= ? GROUP BY plan_id HAVING failed > 0 ORDER BY failed DESC, plan_id LIMIT ?`)
-      .bind(first, last, FAILING_LIMIT).all<{ plan: string; failed: number; total: number }>().then(result => result.results ?? []).catch(() => null),
+      FROM request_outcomes_hourly WHERE hour >= ? AND hour < ? GROUP BY plan_id HAVING failed > 0 ORDER BY failed DESC, plan_id LIMIT ?`)
+      .bind(...hours, FAILING_LIMIT).all<{ plan: string; failed: number; total: number }>().then(result => result.results ?? []).catch(() => null),
     denialsApplicable ? readDenials(env, query, first, last).catch(() => null) : { total: 0, reasons: [] }
   ]);
   return { period, trend, results, partial: Boolean(query.user || query.key || query.credential), failing, denials, denialsApplicable };
 }
 
-async function readResults(env: Env, query: RequestHistoryQuery): Promise<RequestResults> {
+/** The list's results: its dates, or the retained window when it names no start. */
+async function readResults(env: Env, query: RequestHistoryQuery, now: Date): Promise<RequestResults> {
   const where: string[] = [], values: string[] = [];
-  if (query.from) { where.push("day >= ?"); values.push(query.from); }
-  if (query.to) { where.push("day <= ?"); values.push(query.to); }
+  const retention = statedRetentionDays(env);
+  const start = query.from ? outcomeDayHours(query.from, query.from)[0]
+    : retention === null ? null : outcomeHour(new Date(now.getTime() - retention * DAY_MS));
+  if (start) { where.push("hour >= ?"); values.push(start); }
+  if (query.to) { where.push("hour < ?"); values.push(outcomeDayHours(query.to, query.to)[1]); }
   if (query.plan) { where.push("plan_id = ?"); values.push(query.plan); }
-  const rows = (await env.DB.prepare(`SELECT status, SUM(requests) AS n FROM request_audit_daily ${where.length ? `WHERE ${where.join(" AND ")}` : ""} GROUP BY status`)
+  const rows = (await env.DB.prepare(`SELECT status, SUM(requests) AS n FROM request_outcomes_hourly ${where.length ? `WHERE ${where.join(" AND ")}` : ""} GROUP BY status`)
     .bind(...values).all<{ status: string; n: number }>()).results ?? [];
   const count = (predicate: (status: string) => boolean) => rows.filter(row => predicate(row.status)).reduce((sum, row) => sum + row.n, 0);
   return { all: count(() => true), ok: count(status => status === "ok"), error: count(status => status === "error"), unknown: count(status => status !== "ok" && status !== "error") };

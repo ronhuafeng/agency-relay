@@ -79,8 +79,8 @@ describe("credit history retention", () => {
       (day, key_id, user_id, surface_grant, credential_id, reason, denials, first_at, last_at) VALUES (?, ?, 'member', 'surface:codex', '', 'scope_denied', 1, ?, ?)`);
     denial.run("2026-11-21", "old", "2026-11-21T03:16:59.999Z", "2026-11-21T03:16:59.999Z");
     denial.run("2026-11-21", "edge", "2026-11-21T03:17:00.000Z", "2026-11-21T03:17:00.000Z");
-    const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, colo, started)
-      VALUES (?, 'admin', 'L1', 'chatgpt', 'none', '0', 'r1', 'direct', 'SJC', ?)`);
+    const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started)
+      VALUES (?, 'admin', 'L1', 'chatgpt', 'none', '0', 'r1', 'direct', ?)`);
     probe.run("old", "2026-10-01T00:00:00.000Z");
     probe.run("recent", "2026-12-20T00:00:00.000Z");
     db.sqlite.prepare(`INSERT INTO control_changes (id, at, actor_kind, action, result, subjects)

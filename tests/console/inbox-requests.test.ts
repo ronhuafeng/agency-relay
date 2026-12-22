@@ -68,7 +68,7 @@ describe("inbox request totals", () => {
 
   it("states the totals as unreadable, never zero, while the rest of the inbox stays readable", async () => {
     const { db, env } = setup();
-    const failure = db.failReads("request_audit_daily");
+    const failure = db.failReads("request_outcomes_hourly");
     const document = await open(env, "?view=inbox&range=7d");
     expect(failure.fired).toBeGreaterThan(0);
     expect(requests(document).querySelector("[role=alert][data-read-state=unavailable]")).not.toBeNull();
@@ -90,7 +90,7 @@ describe("inbox request totals", () => {
   it.each(["view=inbox&range=today", "view=inbox&range=all", "view=inbox&range=7d&range=30d", "view=inbox&range=7d&day=2026-06-24"])(
     "rejects %s before reading the totals", async query => {
       const { db, env } = setup();
-      const failure = db.failReads("request_audit_daily");
+      const failure = db.failReads("request_outcomes_hourly");
       const page = await read(env, `?${query}`);
       expect(page.status).toBe(400);
       expect(failure.fired).toBe(0);

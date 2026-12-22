@@ -2,6 +2,7 @@ import { EXECUTION_PLANS } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../plans/upstreams";
 import { egressProxyReady } from "../egress/fetch";
 import { effectiveEgress, policySnapshot } from "../egress/settings";
+import { nextUtcDayStart, utcDayStart } from "../records";
 import { CATALOG_OPERATIONS } from "./catalog";
 
 /**
@@ -22,6 +23,11 @@ export const RECORD_WINDOW_MS = 30 * DAY_MS;
 export function outcomeHour(at: Date | string): string {
   const time = typeof at === "string" ? Date.parse(at) : at.getTime();
   return new Date(Math.ceil(time / HOUR_MS) * HOUR_MS).toISOString().slice(0, 13);
+}
+
+/** The hours `[first, end)` of an inclusive UTC day range, for `hour >= ? AND hour < ?`. */
+export function outcomeDayHours(from: string, to: string): [string, string] {
+  return [outcomeHour(utcDayStart(from)), outcomeHour(nextUtcDayStart(to))];
 }
 
 /** Whose records: every connection or one (administrator), or the requests of a member's accounts. */
@@ -45,15 +51,15 @@ function scopeSql(scope: RecordScope): { sql: string; values: unknown[] } {
 export async function readOperationRecords(env: Pick<Env, "DB">, scope: RecordScope, now: Date): Promise<Map<string, OperationRecord>> {
   const filter = scopeSql(scope);
   // SQLite returns the other columns of the row that holds MAX(last_at) in each group.
-  const rows = (await env.DB.prepare(`SELECT plan_id, status = 'ok' AS ok, SUM(requests) AS n, MAX(last_at) AS at, upstream_status, error_code
-      FROM request_outcomes_hourly WHERE ${filter.sql} AND hour >= ? GROUP BY plan_id, status = 'ok'`)
+  const rows = (await env.DB.prepare(`SELECT plan_id, status = 'error' AS failed, SUM(requests) AS n, MAX(last_at) AS at, upstream_status, error_code
+      FROM request_outcomes_hourly WHERE ${filter.sql} AND hour >= ? GROUP BY plan_id, status = 'error'`)
     .bind(...filter.values, outcomeHour(new Date(now.getTime() - RECORD_WINDOW_MS)))
-    .all<{ plan_id: string; ok: number; n: number; at: string; upstream_status: number | null; error_code: string | null }>()).results;
+    .all<{ plan_id: string; failed: number; n: number; at: string; upstream_status: number | null; error_code: string | null }>()).results;
   const records = new Map<string, OperationRecord>();
   for (const row of rows) {
     const record = records.get(row.plan_id) ?? { total: 0, failed: 0, lastOk: null, lastError: null };
     record.total += row.n;
-    if (row.ok) record.lastOk = row.at;
+    if (!row.failed) record.lastOk = row.at;
     else {
       record.failed += row.n;
       record.lastError = { at: row.at, upstreamStatus: row.upstream_status, errorCode: row.error_code };
@@ -123,7 +129,7 @@ export async function readUpstreamSources(env: Pick<Env, "DB"> & { EGRESS_PROXY?
     env.DB.prepare(`SELECT upstream, egress, MAX(started) AS at, outcome, status FROM probes
       WHERE operation = 'L1' AND finished IS NOT NULL GROUP BY upstream, egress`)
       .all<{ upstream: string; egress: UpstreamEgress; at: string; outcome: string; status: number | null }>(),
-    env.DB.prepare(`SELECT plan_id, SUM(requests) AS total, SUM(CASE WHEN status = 'ok' THEN 0 ELSE requests END) AS failed
+    env.DB.prepare(`SELECT plan_id, SUM(requests) AS total, SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS failed
       FROM request_outcomes_hourly WHERE hour >= ? GROUP BY plan_id`)
       .bind(outcomeHour(new Date(now.getTime() - DAY_MS)))
       .all<{ plan_id: string; total: number; failed: number }>()

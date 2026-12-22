@@ -50,8 +50,8 @@ it("gives each service's latest denial and today's count for it", async () => {
 
 it("gives a connection's latest test, which stops speaking for it once the generation, egress or revision moves", async () => {
   const { db, env } = setup();
-  const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, colo, started, finished, status, outcome)
-    VALUES (?, 'admin', 'L2', 'chatgpt', ?, '3', 'r9', 'proxy', 'SJC', ?, ?, ?, ?)`);
+  const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
+    VALUES (?, 'admin', 'L2', 'chatgpt', ?, '3', 'r9', 'proxy', ?, ?, ?, ?)`);
   probe.run("p1", "team", "2026-12-21T10:00:00.000Z", "2026-12-21T10:00:01.000Z", 401, "denied");
   probe.run("p2", "team", "2026-12-21T11:08:00.000Z", "2026-12-21T11:08:01.000Z", 200, "success");
   probe.run("p3", "other", "2026-12-21T11:09:00.000Z", null, null, "running");
@@ -70,8 +70,8 @@ it("gives each upstream origin its egress, the administrator's selection, the la
   db.sqlite.prepare("INSERT INTO egress_selections (upstream, origin, selection, seq, updated_at) VALUES ('openai', 'https://api.openai.com', NULL, 3, '2026-12-19T16:00:00.000Z')").run();
   db.sqlite.prepare(`INSERT INTO control_changes (id, at, actor_kind, actor_user_id, action, result, subjects)
     VALUES ('chg_x', '2026-12-19T15:00:00.000Z', 'console', 'li', 'egress.set', 'ok', '[["upstream","xai"]]')`).run();
-  const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, colo, started, finished, status, outcome)
-    VALUES (?, 'li', 'L1', 'xai', '', '', '1', ?, 'SJC', ?, ?, ?, ?)`);
+  const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
+    VALUES (?, 'li', 'L1', 'xai', '', '', '1', ?, ?, ?, ?, ?)`);
   probe.run("p1", "proxy", "2026-12-19T15:41:00.000Z", "2026-12-19T15:41:01.000Z", 200, "reached");
   probe.run("p2", "direct", "2026-12-19T15:40:00.000Z", "2026-12-19T15:40:01.000Z", 403, "edge");
   probe.run("p3", "direct", "2026-12-18T15:40:00.000Z", "2026-12-18T15:40:01.000Z", 200, "reached");

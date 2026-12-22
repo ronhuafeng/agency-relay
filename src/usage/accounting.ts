@@ -4,11 +4,9 @@ import { nowIso } from "../crypto";
 import { planCostBasis } from "../plans/execution-plans";
 import type { UsageObserver } from "../plans/execution-plans";
 import { apiEquivalentValue } from "./api-value";
-import type { UpstreamEgress } from "../plans/upstreams";
 
 interface RequestAuditSubject {
-  egress?:UpstreamEgress;
-  probe?:boolean;
+  probe?: boolean;
   request_id?: string | null;
   plan_id: string;
   user_id: string;
@@ -38,8 +36,8 @@ function prepareAuditInsert(
      (id, request_id, plan_id, user_id, key_id, credential_id, response_model, status, upstream_status, error_code, latency_ms,
       input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, total_tokens,
       provider_cost_usd_ticks, created_at,
-      api_equivalent_usd_ticks, terminal_event, usage_observer, egress, is_probe)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      api_equivalent_usd_ticks, terminal_event, usage_observer, is_probe)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(
     input.id,
     input.request_id ?? null,
@@ -61,7 +59,8 @@ function prepareAuditInsert(
     nowIso(now),
     input.apiEquivalentUsdTicks ?? null,
     input.terminal_event?.replace(/^response\./, "") ?? null,
-    input.usage_observer,input.egress??null,Number(!!input.probe)
+    input.usage_observer,
+    Number(!!input.probe)
   );
 }
 
@@ -86,7 +85,8 @@ export async function commitProviderAttemptAccounting(
     && planCostBasis(input.plan_id) === "openai_standard"
     ? apiEquivalentValue(input.usage_capture) : null;
   await prepareAuditInsert(env, {
-    id: input.audit_id, egress:input.egress,probe:input.probe,
+    id: input.audit_id,
+    probe: input.probe,
     usage_observer: input.usage_observer,
     request_id: input.request_id,
     plan_id: input.plan_id,

@@ -334,11 +334,6 @@ describe("router admission", () => {
     expect((await models()).status).toBe(200);
     expect(proxied).toHaveLength(1);
     expect(fixture.fetchCalls).toHaveLength(1);
-    // Ordinary traffic records the egress each request actually used.
-    expect(fixture.db.sqlite.prepare("SELECT egress, is_probe FROM request_audit ORDER BY rowid").all()).toEqual([
-      { egress: "proxy", is_probe: 0 },
-      { egress: "direct", is_probe: 0 }
-    ]);
     // Restore the table default; the policy snapshot is isolate-wide and later tests share it.
     await switchEgress(fixture.env, { actorKind: "console", email: null, userId: created.user.id, role: "admin", requestId: null }, "chatgpt", null, 2, now);
   });

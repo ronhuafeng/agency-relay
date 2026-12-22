@@ -168,7 +168,7 @@ function seedLedgers(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Dat
   const denial = sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at) VALUES (?,?,?,?,?,?,?,?,?)`);
   denial.run(day, "person-01-key", "person-01", "surface:xai", "preview-xai", "reauth_required", 23, ago(67), ago(4));
   denial.run(day, "member-key", "member", "surface:codex", "", "surface_credit_exhausted", 41, ago(176), ago(6));
-  const probe = sqlite.prepare(`INSERT INTO probes (id,actor,operation,upstream,connection,generation,revision,egress,colo,started,finished,status,outcome) VALUES (?, 'admin', ?, ?, ?, '', '1', ?, 'SJC', ?, ?, ?, ?)`);
+  const probe = sqlite.prepare(`INSERT INTO probes (id,actor,operation,upstream,connection,generation,revision,egress,started,finished,status,outcome) VALUES (?, 'admin', ?, ?, ?, '', '1', ?, ?, ?, ?, ?)`);
   probe.run("probe-preview-codex", "L2", "chatgpt", "preview-codex", "proxy", ago(1), ago(1), 200, "success");
   probe.run("probe-preview-xai", "L2", "grok_cli", "preview-xai", "direct", ago(66), ago(66), 401, "denied");
   probe.run("probe-preview-origin", "L1", "xai", "", "proxy", ago(40 * 60), ago(40 * 60), 200, "reached");

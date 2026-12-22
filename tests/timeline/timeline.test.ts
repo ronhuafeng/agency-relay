@@ -32,8 +32,8 @@ function ledger() {
     VALUES (?, ?, ?, 'surface:codex', ?, ?, ?, ?, ?)`);
   denial.run("2026-12-21", "k_wang", "wang", "team", "reauth_required", 20, "2026-12-21T10:00:01.000Z", "2026-12-21T11:04:00.000Z");
   denial.run("2026-12-21", "k_li", "li", "team", "reauth_required", 3, "2026-12-21T10:30:00.000Z", "2026-12-21T10:40:00.000Z");
-  db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, colo, started, finished, status, outcome)
-    VALUES ('p1', 'admin', 'L2', 'chatgpt', 'team', '1', 'r', 'proxy', 'SJC', '2026-12-21T10:02:00.000Z', '2026-12-21T10:02:01.000Z', 401, 'denied')`).run();
+  db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
+    VALUES ('p1', 'admin', 'L2', 'chatgpt', 'team', '1', 'r', 'proxy', '2026-12-21T10:02:00.000Z', '2026-12-21T10:02:01.000Z', 401, 'denied')`).run();
   return { env: { DB: db.binding } };
 }
 

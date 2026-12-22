@@ -102,7 +102,7 @@ export async function verification(
         `WITH ranked AS (SELECT *,ROW_NUMBER() OVER
       (PARTITION BY operation,upstream,connection,egress,generation,revision,outcome='success' ORDER BY started DESC) AS n
       FROM probes WHERE actor=? OR (?=1 AND operation IN ('L1','L2')))
-      SELECT operation,upstream,connection,egress,generation,revision,colo,started,finished,status,outcome FROM ranked WHERE n=1 ORDER BY started DESC LIMIT 1000`,
+      SELECT operation,upstream,connection,egress,generation,revision,started,finished,status,outcome FROM ranked WHERE n=1 ORDER BY started DESC LIMIT 1000`,
       )
       .bind(user.id, Number(admin))
       .all<Omit<Evidence, "started" | "finished"> & { started: string; finished: string | null }>()
@@ -191,7 +191,6 @@ export async function verification(
     actor: user.id,
     upstream: u.id,
     egress,
-    colo: String(request.cf?.colo ?? "local").slice(0, 8),
   } as const;
   const context: RequestContext = { requestId: crypto.randomUUID(), startedAt: now };
   const fetcher = egressFetch(env, deps.fetch, { once: { origin: u.origin, egress }, context });

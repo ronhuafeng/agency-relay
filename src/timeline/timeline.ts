@@ -34,7 +34,7 @@ export interface ProbeEntry {
   upstream: string; connection: string; egress: string; outcome: string; status: number | null;
 }
 export interface RequestsEntry {
-  kind: "requests"; day: string; at: string; from: string | null; to: string | null;
+  kind: "requests"; day: string; at: string; from: string; to: string;
   total: number; failed: number; bySurface: Record<string, number>;
 }
 export interface DenialsEntry {
@@ -207,18 +207,12 @@ function requestFilter(scope: { users?: readonly string[]; subject?: Subject }):
 async function readRequests(env: Pick<Env, "DB">, scope: { users?: readonly string[]; subject?: Subject }, query: TimelineQuery): Promise<RequestsEntry[]> {
   const filter = requestFilter(scope);
   if (!filter) return [];
-  // The whole organization's day totals come from the daily aggregate, without request times.
-  const whole = !scope.users && !scope.subject;
-  const rows = (await (whole
-    ? env.DB.prepare(`SELECT day, plan_id, SUM(requests) AS total, SUM(CASE WHEN status = 'ok' THEN 0 ELSE requests END) AS failed,
-          NULL AS first, NULL AS last FROM request_audit_daily WHERE day >= ? AND day < ? GROUP BY day, plan_id`)
-      .bind(query.since.slice(0, 10), dayAfter(query.until))
-    // One object's requests come from the hourly outcomes, in the window's whole hours.
-    : env.DB.prepare(`SELECT substr(hour, 1, 10) AS day, plan_id, SUM(requests) AS total,
-          SUM(CASE WHEN status = 'ok' THEN 0 ELSE requests END) AS failed, MIN(first_at) AS first, MAX(last_at) AS last
-        FROM request_outcomes_hourly WHERE ${filter.sql} AND hour >= ? AND hour < ? GROUP BY day, plan_id`)
-      .bind(...filter.values, outcomeHour(query.since), outcomeHour(query.until))
-  ).all<{ day: string; plan_id: string; total: number; failed: number; first: string | null; last: string | null }>()).results;
+  // Requests come from the hourly outcomes, in the window's whole hours.
+  const rows = (await env.DB.prepare(`SELECT substr(hour, 1, 10) AS day, plan_id, SUM(requests) AS total,
+        SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS failed, MIN(first_at) AS first, MAX(last_at) AS last
+      FROM request_outcomes_hourly WHERE ${filter.sql} AND hour >= ? AND hour < ? GROUP BY day, plan_id`)
+    .bind(...filter.values, outcomeHour(query.since), outcomeHour(query.until))
+    .all<{ day: string; plan_id: string; total: number; failed: number; first: string; last: string }>()).results;
   const days = new Map<string, RequestsEntry>();
   for (const row of rows) {
     const entry = days.get(row.day) ?? { kind: "requests", day: row.day, at: "", from: row.first, to: row.last, total: 0, failed: 0, bySurface: {} };
@@ -226,12 +220,11 @@ async function readRequests(env: Pick<Env, "DB">, scope: { users?: readonly stri
     entry.failed += row.failed;
     const surface = surfaceOf(row.plan_id);
     entry.bySurface[surface] = (entry.bySurface[surface] ?? 0) + row.total;
-    if (row.first && (!entry.from || row.first < entry.from)) entry.from = row.first;
-    if (row.last && (!entry.to || row.last > entry.to)) entry.to = row.last;
+    if (row.first < entry.from) entry.from = row.first;
+    if (row.last > entry.to) entry.to = row.last;
     days.set(row.day, entry);
   }
-  // A day without request times sorts at its end, or at the window's end for today.
-  return [...days.values()].map(entry => ({ ...entry, at: entry.to ?? minIso(`${entry.day}T23:59:59.999Z`, query.until) }));
+  return [...days.values()].map(entry => ({ ...entry, at: entry.to }));
 }
 
 function denialFilter(scope: { users?: readonly string[]; subject?: Subject }): { sql: string; values: unknown[] } | null {
@@ -259,8 +252,3 @@ async function readDenials(env: Pick<Env, "DB">, scope: { users?: readonly strin
   }));
 }
 
-function dayAfter(iso: string): string {
-  return new Date(Date.parse(`${iso.slice(0, 10)}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
-}
-
-const minIso = (a: string, b: string) => a < b ? a : b;

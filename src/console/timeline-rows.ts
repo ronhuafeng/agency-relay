@@ -118,7 +118,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
     case "requests": {
       const bySurface = Object.entries(entry.bySurface).sort((a, b) => b[1] - a[1]).map(([surface, n]) => `${serviceLabel(surface)} ${formatNumber(n)}`).join(" · ");
       return {
-        key: `requests:${entry.day}`, at: entry.at, sortAt: entry.from ?? `${entry.day}T00:00:00.000Z`, time: entry.from ? span(entry.from, entry.to) : "全天", icon: "requests", kind: "requests",
+        key: `requests:${entry.day}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "requests", kind: "requests",
         title: `${formatNumber(entry.total)} 次请求，${formatNumber(entry.failed)} 次失败`, caption: presentText(bySurface),
         status: null, merged: true, entryId: null,
         link: context.member ? null : { label: "在请求记录中查看", href: adminHref("requests", { audit_from: entry.day, audit_to: entry.day }) }
