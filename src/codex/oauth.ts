@@ -95,7 +95,7 @@ export async function refreshCodexToken(
   return codexTokenFromOAuthResponse(token.credential_id, parsed, token, now);
 }
 
-export function codexTokenFromOAuthResponse(credentialId: string, parsed: OAuthTokenFields, previous: CredentialTokenRecord, now = new Date()): CredentialTokenRecord {
+function codexTokenFromOAuthResponse(credentialId: string, parsed: OAuthTokenFields, previous: CredentialTokenRecord, now = new Date()): CredentialTokenRecord {
   if (!parsed.access_token) {
     throw new HttpError(502, "Codex token response did not include an access token", "upstream_error", "missing_access_token");
   }

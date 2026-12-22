@@ -9,7 +9,7 @@ import type { CapabilitySource } from "../auth/credential-policy";
  * one Provider profile declaration.
  */
 export const CODEX_API_HOSTNAME = "api.trustedtunnel.app";
-export const XAI_API_HOSTNAME = "xai.trustedtunnel.app";
+const XAI_API_HOSTNAME = "xai.trustedtunnel.app";
 /** Any one provider path segment except an encoded slash. */
 const PROVIDER_PATH_SEGMENT = "(?![^/]*%2[fF])[^/]{1,200}";
 /** Shared with the Grok owner check. xAI file routes keep PROVIDER_PATH_SEGMENT. */

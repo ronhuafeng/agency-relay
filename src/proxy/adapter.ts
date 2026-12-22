@@ -185,7 +185,7 @@ const RESPONSE_HEADER_DENYLIST = new Set([
  * connection-owned headers, credentials and session state, and Agency Relay's own control headers
  * are removed.
  */
-export function forwardableResponseHeaders(upstream: Headers): Headers {
+function forwardableResponseHeaders(upstream: Headers): Headers {
   return filteredHeaders(upstream, RESPONSE_HEADER_DENYLIST, false);
 }
 
@@ -193,7 +193,7 @@ export function forwardableResponseHeaders(upstream: Headers): Headers {
  * The headers a forwarder returns for a response it observes as `transport`: the forwardable
  * upstream headers, with the Content-Type a successful event stream left out. Null: not observed.
  */
-export function observedResponseHeaders(
+function observedResponseHeaders(
   upstream: Response,
   transport: TransportObservation["transport"] | null
 ): Headers {
@@ -205,7 +205,7 @@ export function observedResponseHeaders(
 }
 
 /** A plan's upstream URL with the query the identity projection settled on. */
-export function withSearch(target: URL, search: string): string {
+function withSearch(target: URL, search: string): string {
   const url = new URL(target);
   url.search = search;
   return url.href;

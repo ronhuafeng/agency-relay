@@ -21,22 +21,19 @@ import { logProviderAttemptOutcome } from "./attempt-outcome-log";
  * Every error code a Provider Attempt records. The request-history read projects exactly this set,
  * so a recorded code is always recognized and a code no writer produces cannot linger there.
  */
-export const PROVIDER_ATTEMPT_ERROR_CODES = [
-  "upstream_redirect_rejected",
-  "provider_websocket_handshake_invalid",
-  "provider_upstream_transport_error",
-  "client_request_aborted",
-  "missing_egress_proxy_binding",
-  "missing_egress_proxy_secret",
-  "provider_response_read_failed",
-  "provider_control_response_read_failed",
-  "provider_control_response_too_large",
-  "xai_file_binding_failed",
-  "video_start_response_invalid",
-  "video_job_binding_failed"
-] as const;
-
-export type ProviderAttemptErrorCode = (typeof PROVIDER_ATTEMPT_ERROR_CODES)[number];
+export type ProviderAttemptErrorCode =
+  | "upstream_redirect_rejected"
+  | "provider_websocket_handshake_invalid"
+  | "provider_upstream_transport_error"
+  | "client_request_aborted"
+  | "missing_egress_proxy_binding"
+  | "missing_egress_proxy_secret"
+  | "provider_response_read_failed"
+  | "provider_control_response_read_failed"
+  | "provider_control_response_too_large"
+  | "xai_file_binding_failed"
+  | "video_start_response_invalid"
+  | "video_job_binding_failed";
 
 export interface ProviderAttemptOutcome {
   requestStatus: "ok" | "error";
