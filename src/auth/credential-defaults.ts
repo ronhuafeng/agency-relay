@@ -121,7 +121,7 @@ export async function previewCredentialRetirement(env: Env, source: CapabilitySo
       SELECT CASE WHEN action IN ('credential.cleanup','credential.cleanup_retry') THEN json_extract(meta,'$.token_cleanup') END AS outcome
       FROM control_change_subjects s JOIN control_changes c ON c.id = s.change_id
       WHERE s.subject_type = 'credential' AND s.subject_id = ? AND action IN ('credential.disconnect','credential.force_disconnect','credential.cleanup','credential.cleanup_retry')
-        AND CASE WHEN json_valid(meta) THEN json_extract(meta,'$.capability_source') END = ?
+        AND json_extract(meta,'$.capability_source') = ?
       ORDER BY c.at DESC, c.rowid DESC LIMIT 1
     `).bind(credentialId, source).first<{outcome: string | null}>() : null
   ]);
