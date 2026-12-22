@@ -59,6 +59,18 @@ it("starts unconfigured and denies implicit access even to an administrator", as
   } finally {db.close();}
 });
 
+it("binds Feishu docs only to a Feishu app, never to a token string",async()=>{
+  const {db,env}=setup();const fixture=await credentialFixture();env.RUNTIME_CREDENTIALS=fixture.namespace;
+  try {
+    await configureRuntimeInstallation(env,operator,"lark-doc",now);
+    await expect(changeRuntimeInstallation(env,operator,"lark-doc",{action:"supply",expectedRevision:1,operationId:"token",authority:"rebind",material:"t-synthetic-tenant"},now))
+      .rejects.toMatchObject({status:400,code:"runtime_invalid_operation"});
+    expect(await readRuntimeInstallation(env,operator,"lark-doc")).toMatchObject({revision:1,credential_ready:false,phase:"ready"});
+    await changeRuntimeInstallation(env,operator,"lark-doc",{action:"supply",expectedRevision:1,operationId:"app",authority:"rebind",appId:"cli_synthetic",appSecret:"synthetic-app-secret"},now);
+    expect(await readRuntimeInstallation(env,operator,"lark-doc")).toMatchObject({revision:2,credential_ready:true});
+  } finally {await fixture.dispose();db.close();}
+});
+
 // Accept explicitly granted eligible members only. A different installation,
 // administrator role or another member is not equivalent authority.
 it("requires a ready credential, explicit access and current eligible human",async()=>{

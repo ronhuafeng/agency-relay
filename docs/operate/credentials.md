@@ -81,14 +81,10 @@ their Feishu authorization under **My tool services → Feishu Docs**, then gran
 their MCP client access to that service in its login flow.
 
 [Surfaces](../product/surfaces.md#runtime-mcp-authorization) owns which Feishu
-identity a tool call uses. An existing binding
-with a manual TAT supports application-capable tools until that token expires.
-Relay refreshes
+identity a tool call uses. Relay refreshes
 each member's token on demand and stores the rotated tokens encrypted.
 For OpenAPI calls with TAT, Relay checks the scopes returned by the OAuth
-client-credentials exchange. A manual TAT does not supply scope evidence for
-OpenAPI tools. It remains usable for eligible hosted MCP tools.
-Reconnect when Feishu no longer accepts renewal. See
+client-credentials exchange. Reconnect when Feishu no longer accepts renewal. See
 [Feishu remote tools and permissions](https://open.feishu.cn/document/mcp_open_tools/developers-call-remote-mcp-server)
 and [Feishu user token refresh](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token-v3).
 

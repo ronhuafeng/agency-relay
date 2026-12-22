@@ -119,12 +119,10 @@ export async function relayRuntimeRequest(request:Request,env:Env,ctx:Pick<Execu
       .catch(error=>{throw error instanceof RelayFailure?error:new RelayFailure("upstream_credential_unavailable");});
     const larkAuthority=larkUserAuthority(admission);
     const member=selected.some(tool=>tool.identity!=="tat")?await readCredential(secrets.readLarkUser(larkAuthority)):null;
-    // A legacy manual TAT comes from a binding that cannot exchange UATs.
     // A disconnected or expired member grant is not evidence of missing scopes.
-    const appOnly=!member&&selected.some(tool=>tool.identity==="both")&&await readCredential(secrets.larkUserStatus(larkAuthority))==="app_required";
     const tools={uat:[] as string[],tat:[] as string[]};
     for(const tool of selected){
-      const identity=larkToolIdentity(tool,member?.scopes??null,appOnly);
+      const identity=larkToolIdentity(tool,member?.scopes??null);
       if(identity)tools[identity].push(tool.name);
     }
     const apiAppTools=selected.filter(tool=>tool.openApi&&tools.tat.includes(tool.name));
@@ -209,7 +207,7 @@ export async function relayRuntimeRequest(request:Request,env:Env,ctx:Pick<Execu
       upstream=page.response;
       toolCount=page.toolCount;
       hasNextPage=page.hasNextPage;
-      if(toolCount===0&&!member&&!appOnly&&!tools.tat.length&&selected.some(tool=>tool.identity!=="tat")) {
+      if(toolCount===0&&!member&&!tools.tat.length&&selected.some(tool=>tool.identity!=="tat")) {
         discoveryError="lark_user_authorization_required";
       }
     } else if(message?.method==="call"&&message.id!==null&&selected[0]?.openApi) {

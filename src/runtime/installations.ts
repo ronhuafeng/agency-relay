@@ -118,7 +118,7 @@ export async function changeRuntimeInstallation(env:Env,actor:Actor,id:string,in
       if(declared.profile!=="lark.doc"||input.authority!=="rebind"||input.material!==undefined||!isLarkAppCredential(app))throw invalidRuntimeOperation();
       material=app;
     } else {
-      if(typeof input.material!=="string"||!/^[\x21-\x7e]{1,4096}$/.test(input.material))throw invalidRuntimeOperation();
+      if(declared.profile==="lark.doc"||typeof input.material!=="string"||!/^[\x21-\x7e]{1,4096}$/.test(input.material))throw invalidRuntimeOperation();
       material=input.material;
     }
     const currentHeader=row.credential_header??RUNTIME_PROFILES[declared.profile].credentialHeader;

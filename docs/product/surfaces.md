@@ -208,8 +208,7 @@ access to the named service. Its candidate tools are those currently enabled by
 the administrator, including tools added after consent. The catalogue can also
 list tools without an execution mapping; those cannot be enabled. For a tool that
 supports member identity, Relay uses UAT when the member token has the required scopes.
-When those scopes are absent, a dual-identity tool can use TAT. A binding with
-only a manual TAT can use application tools. A disconnected or expired UAT
+When those scopes are absent, a dual-identity tool can use TAT. A disconnected or expired UAT
 does not establish missing scopes. Each call uses one identity with no retry
 under a different identity. Discovery can merge one bounded JSON tool list per
 identity. Feishu consent without an explicit tool list is invalid.

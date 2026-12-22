@@ -171,7 +171,7 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
   };
   const runtime=createMiniflare({modules:true,script:compiled.outputFiles[0]!.text,
     compatibilityDate:"2026-06-24",compatibilityFlags:["nodejs_compat","enable_request_signal","request_signal_passthrough"],bindings,d1Databases:{DB:"runtime-test"},
-    serviceBindings:{SYNTHETIC_UPSTREAM:options.upstream??syntheticMcp},
+    serviceBindings:{SYNTHETIC_UPSTREAM:async(request:Request)=>await seededLarkTenant(request)??(options.upstream??syntheticMcp)(request)},
     durableObjects:{RUNTIME_OAUTH:{className:"RuntimeOAuthFixture",useSQLite:true},RUNTIME_CREDENTIALS:{className:"RuntimeCredentialsFixture",useSQLite:true}},
     ...(persist?{resourcePersistencePath:persist}:{})
   });
@@ -189,8 +189,8 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
     const cookies=new Map<string,string>();
     for(const id of ["member","other","admin"]) cookies.set(id,`__Host-agency-console=${await createConsoleSession(env,{id,email:`${id}@example.test`,sessionEpoch:0})}`);
     const admin=async(id:string,body:unknown)=>runtime.dispatchFetch(`https://api.trustedtunnel.app/admin/runtime-installations/${id}`,{method:"POST",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify(body)}) as Promise<Response>;
-    if(!restored&&!options.unconfigured)for(const [id,material] of [["google-stitch","synthetic-stitch-key"],["lark-doc","synthetic-feishu-key"]] as const) {
-      for(const body of [{action:"configure"},{action:"supply",expectedRevision:1,operationId:"initial",authority:"rebind",material},{action:"enable",expectedRevision:2,operationId:"enable"}]) {
+    if(!restored&&!options.unconfigured)for(const [id,credential] of [["google-stitch",{material:"synthetic-stitch-key"}],["lark-doc",SEEDED_LARK_APP]] as const) {
+      for(const body of [{action:"configure"},{action:"supply",expectedRevision:1,operationId:"initial",authority:"rebind",...credential},{action:"enable",expectedRevision:2,operationId:"enable"}]) {
         const response=await admin(id,body);const ok=response.ok;await response.body?.cancel();if(!ok)throw new Error("Synthetic Runtime setup failed");
       }
       const granted=await runtime.dispatchFetch(`https://api.trustedtunnel.app/admin/runtime-installations/${id}/access/member`,{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state:"granted",expectedRevision:0,expiresAt:null})});
@@ -199,6 +199,14 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
     const expire=(kind:string,value="")=>runtime.dispatchFetch("https://fixture.internal/expire",{method:"POST",body:JSON.stringify({kind,value})}) as Promise<Response>;
     return {issuer,runtime,db,env,cookies,admin,expire,dispose:()=>runtime.dispose() as Promise<void>};
   } catch(error){await runtime.dispose();throw error;}
+}
+
+/** The seeded lark-doc binding is a Feishu app; its tenant exchange yields "synthetic-feishu-key". */
+const SEEDED_LARK_APP={appId:"cli_fixture",appSecret:"synthetic-feishu-app-secret"};
+async function seededLarkTenant(request:Request):Promise<Response|null> {
+  if(request.url!=="https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal")return null;
+  const body=await request.clone().json() as {app_id?:string};
+  return body.app_id===SEEDED_LARK_APP.appId?Response.json({code:0,tenant_access_token:"synthetic-feishu-key",expire:7200}):null;
 }
 
 /** External task seam only. Authentication and projection remain production. */

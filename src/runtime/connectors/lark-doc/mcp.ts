@@ -61,10 +61,11 @@ export function larkToolPage(id:McpId,tools:Record<string,unknown>[],offset=0) {
     toolCount:page.length,hasNextPage};
 }
 
-export function larkToolIdentity(tool:LarkTool,memberScopes:readonly string[]|null,appOnly:boolean):"uat"|"tat"|null {
+export function larkToolIdentity(tool:LarkTool,memberScopes:readonly string[]|null):"uat"|"tat"|null {
   if(tool.identity==="tat")return "tat";
-  if(memberScopes&&hasLarkToolScopes(tool,memberScopes))return "uat";
-  return tool.identity==="both"&&(memberScopes!==null||appOnly)?"tat":null;
+  if(!memberScopes)return null;
+  if(hasLarkToolScopes(tool,memberScopes))return "uat";
+  return tool.identity==="both"?"tat":null;
 }
 
 export function hasLarkToolScopes(tool:LarkTool,scopes:readonly string[]):boolean {

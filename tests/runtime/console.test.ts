@@ -61,6 +61,7 @@ it("uses a Feishu app's cached TAT and renews it without changing client consent
 it("configures both connectors through native forms and moves only the selected OAuth resource",async()=>{
   const dispatches:Array<{url:string;credential:boolean;tools:string|null;authorization:boolean}>=[];
   const f=await oauthFixture(undefined,{unconfigured:true,upstream:async request=>{
+    if(request.url.endsWith("/tenant_access_token/internal"))return Response.json({code:0,tenant_access_token:"fixture-credential",expire:7200});
     dispatches.push({url:request.url,credential:request.headers.get("X-Connector-Key")==="fixture-credential",
       tools:request.headers.get("X-Lark-MCP-Allowed-Tools"),authorization:request.headers.has("Authorization")});
     await request.body?.cancel();
@@ -92,17 +93,18 @@ it("configures both connectors through native forms and moves only the selected 
     expect(duplicate.status).toBe(409);
     expect((await duplicate.text()).includes('data-error-code="runtime_path_taken"')).toBe(true);
     await send("lark-doc",{action:"configure",path:"/project-docs"});
-    for(const id of ["google-stitch","lark-doc"]) {
-      await send(id,{action:"supply",expectedRevision:"1",operationId:"bind",authority:"rebind",credentialHeader:"X-Connector-Key",material:"fixture-credential"});
+    for(const [id,credential] of [["google-stitch",{material:"fixture-credential"}],["lark-doc",{appId:"cli_console",appSecret:"fixture-app-secret"}]] as const) {
+      await send(id,{action:"supply",expectedRevision:"1",operationId:"bind",authority:"rebind",credentialHeader:"X-Connector-Key",...credential});
       await send(id,{action:"enable",expectedRevision:"2",operationId:"enable"});
       await send(id,{action:"access",expectedRevision:"0",subject:"member",state:"granted",expiresAt:""});
     }
     const stitch=await authorizedTokens(f,RESOURCE);
     const lark=await authorizedTokens(f,docs);
-    await expectStatus(await post("lark-doc",{action:"supply",expectedRevision:"3",operationId:"header-rotation",
+    await expectStatus(await post("google-stitch",{action:"supply",expectedRevision:"3",operationId:"header-rotation",
       authority:"same",credentialHeader:"X-Other-Key",material:"fixture-credential"}),400);
-    await expectStatus(await request(docs,lark.tokens.access_token),200);
-    expect(dispatches).toEqual([{url:"https://mcp.feishu.cn/mcp",credential:true,tools:"fetch-doc",authorization:false}]);
+    // An admitted member without a Feishu account connection reaches the member-authorization gate.
+    await expectStatus(await request(docs,lark.tokens.access_token),403);
+    expect(dispatches).toEqual([]);
 
     const move={action:"path",expectedRevision:"3",operationId:"move",path:"/team-docs"};
     await send("lark-doc",move);
@@ -111,9 +113,9 @@ it("configures both connectors through native forms and moves only the selected 
     const reuse=await post("google-stitch",{...move,path:"/project-docs"});
     await expectStatus(reuse,409);
     await expectStatus(await request(RESOURCE,stitch.tokens.access_token),200);
-    expect(dispatches[1]).toEqual({url:"https://stitch.googleapis.com/mcp",credential:true,tools:null,authorization:false});
+    expect(dispatches).toEqual([{url:"https://stitch.googleapis.com/mcp",credential:true,tools:null,authorization:false}]);
     const next=await authorizedTokens(f,moved);
-    await expectStatus(await request(moved,next.tokens.access_token),200);
+    await expectStatus(await request(moved,next.tokens.access_token),403);
   } finally {await f.dispose();}
 },20000);
 
