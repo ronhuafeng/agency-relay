@@ -15,8 +15,12 @@ import { CATALOG_OPERATIONS } from "./catalog";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
-/** Records are read from the request ledger's retention window. */
-export const RECORD_WINDOW_MS = 30 * DAY_MS;
+
+/**
+ * Records are read from the request window: the last `days` (REQUEST_AUDIT_RETENTION_DAYS, as
+ * `statedRetentionDays` reads it), or everything the ledgers hold while the window is not stated.
+ */
+const windowStart = (now: Date, days: number | null): Date | null => days === null ? null : new Date(now.getTime() - days * DAY_MS);
 
 /**
  * The first whole UTC hour at or after an instant, as `request_outcomes_hourly.hour` spells it.
@@ -49,13 +53,14 @@ function scopeSql(scope: RecordScope): { sql: string; values: unknown[] } {
     : { sql: "user_id IN (SELECT value FROM json_each(?))", values: [JSON.stringify(scope.userIds)] };
 }
 
-/** Each plan's real (non-probe) requests in the window's whole hours, with the latest success and failure. */
-export async function readOperationRecords(env: Pick<Env, "DB">, scope: RecordScope, now: Date): Promise<Map<string, OperationRecord>> {
+/** Each plan's real (non-probe) requests in the request window's whole hours, with the latest success and failure. */
+export async function readOperationRecords(env: Pick<Env, "DB">, scope: RecordScope, now: Date, days: number | null): Promise<Map<string, OperationRecord>> {
   const filter = scopeSql(scope);
+  const start = windowStart(now, days);
   // SQLite returns the other columns of the row that holds MAX(last_at) in each group.
   const rows = (await env.DB.prepare(`SELECT plan_id, status = 'error' AS failed, SUM(requests) AS n, MAX(last_at) AS at, upstream_status, error_code
       FROM request_outcomes_hourly WHERE ${filter.sql} AND hour >= ? GROUP BY plan_id, status = 'error'`)
-    .bind(...filter.values, outcomeHour(new Date(now.getTime() - RECORD_WINDOW_MS)))
+    .bind(...filter.values, start ? outcomeHour(start) : "")
     .all<{ plan_id: string; failed: number; n: number; at: string; upstream_status: number | null; error_code: string | null }>()).results;
   const records = new Map<string, OperationRecord>();
   for (const row of rows) {
@@ -78,13 +83,13 @@ export interface ServiceDenial { surfaceGrant: string; reason: string; at: strin
  * Refusals are counted per service, not per operation: an admission check refuses the key for the
  * service before an operation is reached.
  */
-export async function readServiceDenials(env: Pick<Env, "DB">, scope: RecordScope, now: Date): Promise<ServiceDenial[]> {
+export async function readServiceDenials(env: Pick<Env, "DB">, scope: RecordScope, now: Date, days: number | null): Promise<ServiceDenial[]> {
   const filter = scopeSql(scope);
   const today = now.toISOString().slice(0, 10);
   return (await env.DB.prepare(`SELECT surface_grant AS surfaceGrant, reason, MAX(last_at) AS at,
       SUM(CASE WHEN day = ? THEN denials ELSE 0 END) AS today
     FROM admission_denials WHERE ${filter.sql} AND last_at >= ? GROUP BY surface_grant`)
-    .bind(today, ...filter.values, new Date(now.getTime() - RECORD_WINDOW_MS).toISOString())
+    .bind(today, ...filter.values, windowStart(now, days)?.toISOString() ?? "")
     .all<ServiceDenial>()).results;
 }
 

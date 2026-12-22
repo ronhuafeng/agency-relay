@@ -12,6 +12,7 @@ import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../plans/upstre
 import { serviceName, readSubjects } from "../timeline/describe";
 import { connectionTestPlan } from "../verification/catalog";
 import { probeConnections } from "../verification/service";
+import { statedRetentionDays } from "../usage/queries";
 import { PROBE_OUTCOME } from "./attention-copy";
 import { connectionTestFact, connectionTestWord } from "./connections-data";
 import { rowFilterMatches } from "./client/filters";
@@ -299,9 +300,10 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
   const scope: RecordScope = chosen ? { credentialId: chosen.id } : { organization: true };
   const surfaces = chosen ? surfacesOf(chosen.source) : null;
 
+  const days = statedRetentionDays(env);
   const [records, denials, test, policy, sources, choices] = await Promise.all([
-    readOperationRecords(env, scope, now),
-    readServiceDenials(env, scope, now),
+    readOperationRecords(env, scope, now, days),
+    readServiceDenials(env, scope, now, days),
     chosen ? readConnectionTest(env, chosen.id) : null,
     policySnapshot(env.DB, true),
     by === "source" ? readUpstreamSources(env, now) : null,
@@ -414,7 +416,7 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
     });
   }
 
-  const selection = selectedId ? selectionOf(selectedId, chosen?.label ?? null, records, denialBy, policy, now, links, here) : null;
+  const selection = selectedId ? selectionOf(selectedId, chosen?.label ?? null, records, denialBy, policy, days, now, links, here) : null;
   const ofSurfaces = (operation: CatalogOperation) => !surfaces || surfaces.includes(operation.surface);
   return {
     scope: viewer.role, by, q, state, coverage, href: here(), fields,
@@ -446,7 +448,7 @@ function successMeaning(operation: CatalogOperation): string {
 
 /** The selected operation's facts and its records in the page's scope; undefined when no connected operation has the id. */
 function selectionOf(id: string, connection: string | null, records: ReadonlyMap<string, OperationRecord>, denials: ReadonlyMap<string, ServiceDenial>,
-  policy: Policy, now: Date, links: CatalogLinks, here: (changes?: CatalogPageFields) => string): CatalogSelection | undefined {
+  policy: Policy, days: number | null, now: Date, links: CatalogLinks, here: (changes?: CatalogPageFields) => string): CatalogSelection | undefined {
   const operation = operationById(id);
   if (!operation?.connected) return undefined;
   const plan = executionPlanById(operation.planIds[0]!)!;
@@ -477,7 +479,7 @@ function selectionOf(id: string, connection: string | null, records: ReadonlyMap
     id: operation.id, name: operation.name,
     routes: operation.routes.map(route => routeText(operation, route)),
     facts, references: operation.references.map(reference => reference.text),
-    scope: `${connection ? `经${connection}` : "全部连接"} · 近 30 天`, records: lines,
+    scope: `${connection ? `经${connection}` : "全部连接"}${days ? ` · 近 ${days} 天` : ""}`, records: lines,
     timelineHref: links.timeline(`operation:${operation.id}`), requestsHref: links.requests(plan.id), closeHref: here({ op: null })
   };
 }
@@ -594,7 +596,8 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
   const fields = { surface: requested ? surface : null, q: q || null, show: showAll ? "all" : null, op: query.op };
   const here = (changes: Partial<typeof fields> = {}) => links.page({ ...fields, ...changes });
   const scope: RecordScope = { userIds: [viewer.ownerId] };
-  const [records, denials] = service ? await Promise.all([readOperationRecords(env, scope, now), readServiceDenials(env, scope, now)]) : [new Map<string, OperationRecord>(), []];
+  const days = statedRetentionDays(env);
+  const [records, denials] = service ? await Promise.all([readOperationRecords(env, scope, now, days), readServiceDenials(env, scope, now, days)]) : [new Map<string, OperationRecord>(), []];
   const denial = denials.find(entry => entry.surfaceGrant === `surface:${surface}`);
 
   const ofService = CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === surface);
@@ -614,7 +617,7 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
       id: operation.id, name: operation.name, path: operationPath(operation),
       protocol: PROTOCOL[operation.protocol!], credit: operation.chargesCredit ? 1 : 0, personalOnly: operation.personalOnly === true,
       now: pick(accessOf(operation, service!, links)), record,
-      note: earlier ? earlier.label : !operation.chargesCredit ? "不计额度" : merged ? `近 30 天 ${formatNumber(merged.total)} 次` : null,
+      note: earlier ? earlier.label : !operation.chargesCredit ? "不计额度" : merged ? `${days ? `近 ${days} 天 ` : ""}${formatNumber(merged.total)} 次` : null,
       href: here({ op: operation.id }), selected: operation.id === query.op
     });
   }

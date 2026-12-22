@@ -21,17 +21,20 @@ it("gives each operation's requests through one connection, with its latest succ
   request.run("r2", "codex.responses", "li", "team", "ok", 200, null, "2026-12-21T09:00:00.000Z", 0);
   request.run("r3", "codex.responses", "wang", "team", "error", 502, "upstream_error", "2026-12-19T14:02:00.000Z", 0);
   request.run("r4", "codex.responses", "wang", "team", "error", 500, "upstream_error", "2026-12-18T00:00:00.000Z", 0);
-  // Outside the 30-day window, through another connection, and a probe: none counts.
+  // Outside a 30-day window, through another connection, and a probe: none counts.
   request.run("r5", "codex.responses", "wang", "team", "ok", 200, null, "2026-11-21T11:07:59.999Z", 0);
   request.run("r6", "codex.responses", "wang", "other", "ok", 200, null, "2026-12-21T11:00:00.000Z", 0);
   request.run("r7", "codex.models", "wang", "team", "ok", 200, null, "2026-12-21T11:00:00.000Z", 1);
 
-  const records = await readOperationRecords(env, { credentialId: "team" }, NOW);
+  const records = await readOperationRecords(env, { credentialId: "team" }, NOW, 30);
   expect([...records]).toEqual([["codex.responses", {
     total: 4, failed: 2, lastOk: "2026-12-21T10:58:00.000Z",
     lastError: { at: "2026-12-19T14:02:00.000Z", upstreamStatus: 502, errorCode: "upstream_error" }
   }]]);
-  const mine = await readOperationRecords(env, { userIds: ["li"] }, NOW);
+  // The window is the configured one: two days leave out r4, and an unstated window counts r5 too.
+  expect((await readOperationRecords(env, { credentialId: "team" }, NOW, 2)).get("codex.responses")).toMatchObject({ total: 3, failed: 1 });
+  expect((await readOperationRecords(env, { credentialId: "team" }, NOW, null)).get("codex.responses")).toMatchObject({ total: 5, failed: 2 });
+  const mine = await readOperationRecords(env, { userIds: ["li"] }, NOW, 30);
   expect([...mine]).toEqual([["codex.responses", { total: 1, failed: 0, lastOk: "2026-12-21T09:00:00.000Z", lastError: null }]]);
 });
 
@@ -42,11 +45,11 @@ it("gives each service's latest denial and today's count for it", async () => {
   denial.run("2026-12-20", "surface:codex", "surface_credit_exhausted", 9, "2026-12-20T08:00:00.000Z", "2026-12-20T09:00:00.000Z");
   denial.run("2026-12-21", "surface:codex", "surface_credit_exhausted", 41, "2026-12-21T08:12:00.000Z", "2026-12-21T11:02:00.000Z");
   denial.run("2026-12-20", "surface:grok", "surface_disabled", 2, "2026-12-20T08:00:00.000Z", "2026-12-20T08:01:00.000Z");
-  expect(await readServiceDenials(env, { userIds: ["wang"] }, NOW)).toEqual([
+  expect(await readServiceDenials(env, { userIds: ["wang"] }, NOW, 30)).toEqual([
     { surfaceGrant: "surface:codex", reason: "surface_credit_exhausted", at: "2026-12-21T11:02:00.000Z", today: 41 },
     { surfaceGrant: "surface:grok", reason: "surface_disabled", at: "2026-12-20T08:01:00.000Z", today: 0 }
   ]);
-  expect(await readServiceDenials(env, { userIds: ["li"] }, NOW)).toEqual([]);
+  expect(await readServiceDenials(env, { userIds: ["li"] }, NOW, 30)).toEqual([]);
 });
 
 it("gives a connection's latest test, which stops speaking for it once the generation, egress or revision moves", async () => {

@@ -49,9 +49,9 @@ it("serves every console read of request totals by seeking the hourly outcomes, 
   const { db, env, insert, bound } = database();
   insert.run("a", "codex.responses", "wang", "k1", "team", "ok", 200, null, "2026-12-21T10:05:00.000Z", 0, null);
   bound.length = 0;
-  await readOperationRecords(env, { organization: true }, NOW);
-  await readOperationRecords(env, { credentialId: "team" }, NOW);
-  await readOperationRecords(env, { userIds: ["wang"] }, NOW);
+  await readOperationRecords(env, { organization: true }, NOW, 30);
+  await readOperationRecords(env, { credentialId: "team" }, NOW, 30);
+  await readOperationRecords(env, { userIds: ["wang"] }, NOW, 30);
   await readUpstreamSources(env, NOW);
   for (const subject of [["credential", "team"], ["api_key", "k1"], ["user", "wang"], undefined] as const) {
     await readTimeline(env, { role: "admin" }, { ...(subject ? { subject: [...subject] } : {}), since: "2026-12-14T11:08:00.000Z", until: NOW.toISOString(), limit: 50 } as never);
