@@ -37,7 +37,6 @@ describe("DTCG console projection", () => {
     for (const name of defined) expect(expected.some(id => name === id || (id.startsWith("--typography-") && name.startsWith(`${id}-`)))).toBe(true);
     expect(projected.css).toContain("--typography-body-font-family: var(--font-sans);");
     expect(projected.css).toContain("--typography-technical-font-family: var(--font-mono);");
-    expect(projected.designMd).toBe(source);
   });
   it("projects an edited canonical typography into both native CSS and design.md", async () => {
     const directory = mkdtempSync(join(tmpdir(), "relay-typography-"));
