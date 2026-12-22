@@ -197,8 +197,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .table-wrap { overflow:auto; max-width:100%; }
 /* Reading pages keep a measure. Tables keep the workspace. */
 .shell main.console-main[data-dashboard-view=usage] { max-width:880px; }
-.shell main.console-main:has([data-show-detail=false]) { max-width:720px; }
-.tone-badge.tone-neutral { color:var(--color-muted-foreground); }
 /* Workspace boundaries do not jump when a different page is selected. */
 @media (min-width:1000px) {
   body:has(.shell) :is(.site-header, .shell) { width:min(1920px,100%); margin-inline:auto; }
@@ -296,7 +294,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 [data-action=give-access] .access-option:has(input[type=checkbox]:checked){grid-template-columns:minmax(0,1fr);gap:var(--space-compact);border-top-color:var(--color-foreground);padding-block:var(--space-content)}
 [data-action=give-access] .access-option:has(input[type=checkbox]:checked) .access-choice-body>strong{color:var(--color-foreground)}
 [data-action=give-access] .access-option:has(input[type=checkbox]:checked) .access-choice-promise{color:var(--color-foreground)}
-.person-access-head h2{margin:0}
 [data-action=give-access] .access-option{display:grid;grid-template-columns:minmax(0,1fr);align-items:start; border:0; padding:0; gap:var(--space-related);}
 [data-action=give-access] .access-fieldset>legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(min-width:1000px){
@@ -453,7 +450,7 @@ a[aria-current=true]:active { background:var(--color-accent); }
 .offline-page a.retry:active { background:var(--color-primary); color:var(--color-primary-foreground); transform:translate(2px,2px); box-shadow:none; }
 
 /* Names share one size. Section titles share another. */
-:is(.panel-head h2,.panel-head h3,.console-simple h2,.workspace-section>h2,.person-access-head h2,.setup-detail h3,[data-slot=alert-dialog-title]){font-size:var(--size-metric);font-weight:var(--typography-section-title-font-weight);letter-spacing:-.03em;line-height:var(--typography-page-title-line-height)}
+:is(.panel-head h2,.panel-head h3,.console-simple h2,.workspace-section>h2,.setup-detail h3,[data-slot=alert-dialog-title]){font-size:var(--size-metric);font-weight:var(--typography-section-title-font-weight);letter-spacing:-.03em;line-height:var(--typography-page-title-line-height)}
 
 /* Confirmation stays with its action. The checkbox and sentence stay on one row. */
 :is(.console-simple,.board-form,.inline-form) label.confirmation-fallback,
@@ -487,10 +484,6 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 [data-task-help] ol,[data-task-help] ul { padding-inline-start:var(--space-section); display:grid; gap:var(--space-compact); }
 /* Task-sized administrator workspaces. The document owns scrolling. */
 .account-snapshot .reset-panel { grid-column:1/-1; }
-.admin-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:0 var(--space-page); padding:0; margin:0; }
-.admin-facts>div { display:grid; grid-template-columns:minmax(0,120px) minmax(0,1fr); gap:var(--space-compact); padding-block:var(--space-compact); align-items:baseline; min-width:0; }
-.admin-facts :is(dt,dd) { margin:0; font-size:var(--typography-body-font-size); overflow-wrap:anywhere; }
-.admin-facts dt { color:var(--color-muted-foreground); }
 
 /* Remaining task workspaces use the document for scrolling, not nested inventories. */
 .shell main.console-main:is([data-dashboard-view=people],[data-dashboard-view=requests],[data-dashboard-view=usage]) { max-width:none; }
@@ -500,7 +493,7 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 [data-assigned-service-impact] li li { padding-block:var(--space-related); }
 [data-request-detail] .data-note { max-width:90ch; }
 .console-simple [data-member-view=keys] { container:member-workspace / inline-size; }
-:is(.member-key-inventory,.member-setup-config) { min-width:0; display:grid; gap:var(--space-content); align-content:start; }
+.member-key-inventory { min-width:0; display:grid; gap:var(--space-content); align-content:start; }
 .console-simple [data-member-view] .section-links { margin:0; }
 .console-simple [data-member-view] :is(.services,.key-facts) { overflow-wrap:anywhere; }
 .console-simple [data-member-view=quota] .services { grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); align-items:start; }

@@ -282,13 +282,6 @@
         "unit": "px"
       }
     },
-    "stat": {
-      "$type": "dimension",
-      "$value": {
-        "value": 32,
-        "unit": "px"
-      }
-    },
     "hero-min": {
       "$type": "dimension",
       "$value": {

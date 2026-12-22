@@ -19,7 +19,7 @@ const structural = authoredProperties.structural;
 export default {
   ignoreDisables: true,
   plugins: [tokenPolicy],
-  // Generated tokens are owned by console:check. This config lints authored styles.
+  // Generated styles are owned by console:build and design:check. This config lints authored styles.
   ignoreFiles: ["src/console/generated/**"],
   rules: {
     "color-no-hex": true,
@@ -29,7 +29,7 @@ export default {
       tokens,
       aliases,
       structural,
-      runtime: ["--dashboard-scroll-inset", "--sidebar-width", "--sidebar-width-icon"],
+      runtime: ["--dashboard-scroll-inset", "--sidebar-width"],
     },
   },
 };

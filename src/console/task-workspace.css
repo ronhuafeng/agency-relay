@@ -203,11 +203,6 @@
   .runtime-authorization-facts { grid-template-columns:minmax(0,1fr); }
 }
 
-.runtime-installation-picker[data-catalog] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:var(--space-content); }
-.runtime-installation-picker[data-catalog] .runtime-installation-choice { display:grid; grid-template-columns:minmax(0,1fr) max-content; align-items:center; gap:var(--space-related); padding:var(--space-page); border-radius:var(--rounded-container); }
-.runtime-installation-picker[data-catalog] .runtime-installation-choice strong { font:var(--typography-section-title); }
-.runtime-installation-picker[data-catalog] .runtime-installation-choice .caption { grid-column:1/-1; grid-row:2; }
-.runtime-installation-picker[data-catalog] .runtime-installation-choice:hover { border-color:var(--color-ring); }
 .runtime-service-list,.runtime-member-panel { border-radius:var(--rounded-container); }
 .runtime-service-item:first-child>a { border-start-start-radius:inherit; border-start-end-radius:inherit; }
 .runtime-service-item>a:hover { background:var(--color-accent); border-radius:var(--rounded-container); }

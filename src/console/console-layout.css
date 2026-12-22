@@ -96,10 +96,6 @@ body { max-width:100%; margin:0; min-width:0; background:var(--color-background)
 .panel-head h2,.panel-head h3 { font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
 [data-slot=card-header]>.action-link { margin-left:auto; }
 [data-slot=card-content]:has(> .attention-list) { padding:0 var(--space-content); }
-.tone-badge { font:var(--typography-label-font-weight) var(--typography-technical-font-size)/var(--typography-section-title-line-height) var(--font-sans); letter-spacing:0; display:inline-flex; align-items:center; gap:calc(var(--space-inset) - var(--control-divider)); width:fit-content; max-width:100%; padding:var(--space-tight) calc(var(--space-related) - var(--control-divider)); border:1px solid var(--color-border); border-radius:var(--rounded-control); background:var(--color-secondary); color:var(--color-muted-foreground); font-size:var(--typography-caption-font-size); font-weight:var(--weight-medium); line-height:var(--typography-label-line-height); white-space:normal; }
-.tone-badge.tone-ok { color:var(--color-ok); background:color-mix(in srgb,var(--color-ok) 7%,var(--color-card)); border-color:color-mix(in srgb,var(--color-ok) 25%,var(--color-border)); }
-.tone-badge.tone-bad { color:var(--color-destructive); background:color-mix(in srgb,var(--color-destructive) 6%,var(--color-card)); border-color:color-mix(in srgb,var(--color-destructive) 25%,var(--color-border)); }
-.tone-badge.tone-warn { color:var(--color-warn); }
 .inventory-search { display:flex; align-items:center; gap:var(--space-related); min-width:0; margin:0 0 var(--space-compact); margin-bottom:var(--space-compact); }
 .inventory-search label { min-width:0; flex:1; }
 .inventory-pages { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-related) var(--space-content); font-size:var(--typography-technical-font-size); color:var(--color-muted-foreground); padding:var(--space-related) 0; justify-content:flex-end; }
@@ -134,8 +130,7 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .person-access { padding:var(--control-divider) calc(var(--space-inset) - var(--control-divider)); background:var(--color-secondary); border-radius:var(--rounded-control); font-size:var(--typography-caption-font-size); }
 .person-detail[data-slot=card] { display:grid; gap:0; align-content:start; max-width:none; }
 .person-detail>.workspace-section { border:0; border-bottom:1px solid var(--color-line-soft); padding:var(--space-content); border-radius:0; }
-.person-detail .workspace-section>h2,.person-detail .person-access-head>h2 { font-size:var(--typography-body-font-size); line-height:var(--typography-section-title-line-height); }
-.person-access-head { display:flex; align-items:center; gap:var(--space-compact) var(--space-content); flex-wrap:wrap; justify-content:space-between; }
+.person-detail .workspace-section>h2 { font-size:var(--typography-body-font-size); line-height:var(--typography-section-title-line-height); }
 .person-detail>.workspace-section:last-child { border-bottom:0; }
 /* In-page jump list, not tabs: every section stays rendered in reading order. */
 /* Links inside a row of facts carry a quiet underline so they read as links, not as values. */
@@ -444,7 +439,7 @@ summary[data-slot=button]::-webkit-details-marker { display:none; }
 .decision-facts dt { font:var(--typography-caption); color:var(--color-muted-foreground); }
 .decision-facts dd { margin:var(--space-micro) 0 0; font-weight:var(--typography-label-font-weight); overflow-wrap:anywhere; }
 
-.request-evidence h3,.setup-selected-action h3 { margin:0; font:var(--typography-section-title); }
+.setup-selected-action h3 { margin:0; font:var(--typography-section-title); }
 
 
 .console-toast:not([hidden]) { position:fixed; z-index:50; inset-inline:0; bottom:calc(var(--space-page) + env(safe-area-inset-bottom)); width:fit-content; max-width:90vw; margin:auto; padding:var(--space-compact) var(--space-page); pointer-events:none; border-radius:var(--rounded-container); background:var(--color-code-surface); color:var(--color-code-foreground); box-shadow:none; }

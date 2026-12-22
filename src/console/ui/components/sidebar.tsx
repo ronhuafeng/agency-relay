@@ -15,7 +15,6 @@ function SidebarProvider({
       style={
         {
           "--sidebar-width": "16rem",
-          "--sidebar-width-icon": "3rem",
           ...style,
         } as React.CSSProperties
       }

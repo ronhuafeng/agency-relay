@@ -123,8 +123,6 @@ export function initializeCredentialStatus(): () => void {
       if (root.hasAttribute("data-mgmt-state") && !authorizing) root.dataset.mgmtState = status.state;
       if (!authorizing) root.querySelectorAll<HTMLElement>("[data-credential-status]").forEach(badge => {
         if (badge.textContent !== status.statusLabel) badge.textContent = status.statusLabel;
-        badge.classList.remove(...tones.map(tone => `tone-${tone}`));
-        badge.classList.add(`tone-${status.tone}`);
         updateStateWord(badge, status.tone);
       });
       if (!authorizing) {
