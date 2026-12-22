@@ -370,11 +370,15 @@ it("reconnects a client whose registration lapsed only after the member allows i
     const page=await (await f.runtime.dispatchFetch(denied.target.href,{headers:{Cookie:denied.cookie}})).text();
     expect(page).toContain("重新连接这个客户端");
     expect(page).toContain(lapsed);
+    // The lapsed client's own name is gone; it is named for the host its codes go to.
+    expect(page).toContain("127.0.0.1:1234 的客户端");
     const refusal=await denied.decide("deny");
     expect(new URL(refusal.headers.get("Location")!).searchParams.get("error")).toBe("access_denied");
     expect(await (await tokenRequest(f,{grant_type:"refresh_token",client_id:lapsed,refresh_token:"x",resource:RESOURCE})).json()).toEqual({error:"invalid_client"});
     const reconnected=await authorizedTokens(f,RESOURCE,"member",lapsed);
     expect((await resourceRequest(f,reconnected.tokens.access_token)).status).toBe(200);
+    const inventory=await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/clients`,{headers:{Cookie:f.cookies.get("member")!}})).json() as {consents:{client_id:string;client_name:string}[]};
+    expect(inventory.consents.find(consent=>consent.client_id===lapsed)?.client_name).toBe("127.0.0.1:1234 的客户端");
     const again=await pendingConsent(f,RESOURCE,lapsed);
     expect(await (await f.runtime.dispatchFetch(again.target.href,{headers:{Cookie:again.cookie}})).text()).not.toContain("重新连接这个客户端");
     const start=(clientId:string,redirect:string)=>{

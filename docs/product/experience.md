@@ -226,7 +226,8 @@ A one-time setup package is part of the key creation response. Later local confi
 ## Runtime client consent
 
 An eligible member reviews their organization account, the client's self-asserted
-name and public registration ID, the callback origin, the exact installation URI
+name (or, for a client that registered without one or is reconnecting after its
+registration lapsed, its callback host) and public registration ID, the callback origin, the exact installation URI
 and the `runtime.use` permission before Allow or Deny. The registration ID also
 appears when revoking a client, so a member can distinguish two registrations
 with the same name. For Stitch, consent grants the installation's tools, including

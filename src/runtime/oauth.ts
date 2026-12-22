@@ -51,7 +51,9 @@ const FAMILY_MS=30*86400000;
  * family ends. Each issued code or token renews this horizon. */
 const REGISTRATION_MS=90*86400000;
 const CLIENT_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const UNNAMED_CLIENT="MCP client";
+/** A name Relay can stand behind: codes go only to this host. A client's own
+ * client_name is self-asserted, and a lapsed client's name is gone. */
+const callbackClientName=(redirect:string)=>`${new URL(redirect).host} 的客户端`;
 const unavailable=():OAuthReply=>({status:503,body:{error:"temporarily_unavailable"},reason:"unavailable"});
 const invalid=(status=400,error="invalid_request",reason:RuntimeOAuthReason="request_invalid"):OAuthReply=>({status,body:{error},reason});
 
@@ -76,6 +78,9 @@ export class RuntimeOAuth extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS refresh_consent ON refresh_tokens(consent);
       CREATE INDEX IF NOT EXISTS access_consent ON access_tokens(consent);
       CREATE INDEX IF NOT EXISTS access_expires ON access_tokens(expires);`);
+    // One-time: clients stored under the former placeholder take their callback host's name. Removed once the organization object has run it.
+    for(const row of ctx.storage.sql.exec<{id:string;redirect:string}>("SELECT id,redirect FROM clients WHERE name='MCP client'").toArray())
+      ctx.storage.sql.exec("UPDATE clients SET name=? WHERE id=?",callbackClientName(row.redirect),row.id);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS relay_leases (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,subject TEXT NOT NULL,
       installation TEXT NOT NULL,consent TEXT NOT NULL,authority_revision INTEGER NOT NULL,
@@ -109,7 +114,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
       this.ctx.storage.sql.exec("DELETE FROM clients WHERE expires<=?",now);
       if(this.ctx.storage.sql.exec<{count:number}>("SELECT count(*) AS count FROM clients").one().count>=100)
         return invalid(429,"invalid_request","capacity_reached");
-      const client:RegisteredClient={id:crypto.randomUUID(),name:typeof body.client_name==="string"?body.client_name.trim():UNNAMED_CLIENT,redirect:body.redirect_uris[0],expires:now+86400000};
+      const client:RegisteredClient={id:crypto.randomUUID(),name:typeof body.client_name==="string"?body.client_name.trim():callbackClientName(body.redirect_uris[0]),redirect:body.redirect_uris[0],expires:now+86400000};
       this.ctx.storage.sql.exec("INSERT INTO clients VALUES (?,?,?,?)",client.id,client.name,client.redirect,client.expires);
       return {status:201,body:{client_id:client.id,client_name:client.name,redirect_uris:[client.redirect],
         token_endpoint_auth_method:"none",grant_types:["authorization_code","refresh_token"],response_types:["code"],scope:RUNTIME_SCOPE,client_id_issued_at:Math.floor(now/1000)}};
@@ -131,7 +136,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
       // after its registration lapsed. Consent re-registers it, so a member
       // reconnects instead of deleting and re-adding the connector.
       const reconnect=!this.client(query.client_id??"")&&CLIENT_ID.test(query.client_id??"")&&validRedirect(query.redirect_uri??"");
-      const client=reconnect?{id:query.client_id!,name:UNNAMED_CLIENT,redirect:query.redirect_uri!,expires:0}:this.client(query.client_id??"");
+      const client=reconnect?{id:query.client_id!,name:callbackClientName(query.redirect_uri!),redirect:query.redirect_uri!,expires:0}:this.client(query.client_id??"");
       const installations=await this.bounded(runtimeResources(this.env),deadline);
       const installation=installations.find(item=>item.resource===query.resource);
       if(!client)return invalid(400,"invalid_request","client_unknown");
@@ -169,7 +174,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
         return invalid(403,"access_denied",authority?"authority_changed":"authority_missing");
       const connector=Object.hasOwn(RUNTIME_PROFILES,authority.profile)?authority.profile as RuntimeProfileId:undefined;
       const registered=this.client(pending.query.client_id!);
-      const client=pending.reconnect&&!registered?{id:pending.query.client_id!,name:UNNAMED_CLIENT,redirect:pending.query.redirect_uri!,expires:0}:registered;
+      const client=pending.reconnect&&!registered?{id:pending.query.client_id!,name:callbackClientName(pending.query.redirect_uri!),redirect:pending.query.redirect_uri!,expires:0}:registered;
       if(!client||!redirectMatches(client.redirect,pending.query.redirect_uri!))return {...invalid(400,"invalid_request","client_unknown"),connector};
       const reconnect=pending.reconnect&&!registered;
       if(!pending.principal) {

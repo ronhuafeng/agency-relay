@@ -94,7 +94,8 @@ therefore start a fresh authorization after its family ends; the ended family
 stays ended. Relay never issues an expired ID again. A client that presents an
 unknown ID in the issued UUID form with a callback that registration would
 accept reaches a reconnect consent page that names the ID and callback origin;
-only Allow registers that ID with that callback, under the same registration
+its former self-asserted name is gone, so the client is named for its callback
+host, the one fact Relay enforces. Only Allow registers that ID with that callback, under the same registration
 rate and capacity limits, and Deny stores nothing. This grants no more than
 an open registration followed by consent would. The caps are
 100 registrations organization-wide and five live client consents per

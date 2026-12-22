@@ -7,10 +7,10 @@ export function RuntimeConsent({client_id,client_name,callbackOrigin,resource,sc
   return <section className="gate runtime-consent">
     {reconnect?<>
       <h1>重新连接这个客户端？</h1>
-      <p className="lede">重新连接的客户端 · <code>{client_id.slice(0,8)}</code></p>
+      <p className="lede">{client_name} · <code>{client_id.slice(0,8)}</code></p>
       <section className="runtime-recovery" aria-labelledby="runtime-reconnect-title" data-runtime-reconnect="client">
         <p id="runtime-reconnect-title" className="runtime-recovery-title">Relay 已没有这个客户端的登记</p>
-        <p>通常是以前连接过、登记已过期的客户端。允许后，会按下面的回调来源重新登记。请确认你刚才是在这个客户端里选择了重新连接。</p>
+        <p>通常是以前连接过、登记已过期的客户端。它原来的名称已经无法核实，这里按回调来源命名：允许后，授权只会交给这个来源。请确认你刚才是在这个客户端里选择了重新连接。</p>
       </section>
     </>:<>
       <h1>允许这个客户端使用服务？</h1>
