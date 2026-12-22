@@ -1,7 +1,9 @@
 import { EXECUTION_PLANS } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../plans/upstreams";
 import { egressProxyReady } from "../egress/fetch";
-import { effectiveEgress, policySnapshot } from "../egress/settings";
+import type { CapabilitySource } from "../auth/credential-policy";
+import { effectiveEgress, policySnapshot, type Policy } from "../egress/settings";
+import { connectionTestTargets } from "../verification/catalog";
 import { nextUtcDayStart, utcDayStart } from "../records";
 import { CATALOG_OPERATIONS } from "./catalog";
 
@@ -97,9 +99,13 @@ export async function readConnectionTest(env: Pick<Env, "DB">, credentialId: str
       WHERE connection = ? AND operation = 'L2' ORDER BY started DESC LIMIT 1`).bind(credentialId).first<ConnectionTest>();
 }
 
-/** A test speaks for the connection only while its generation, egress and route revision are current. */
-export function connectionTestCurrent(test: ConnectionTest, current: { generation: string; egress: UpstreamEgress; revision: string }): boolean {
-  return test.generation === current.generation && test.egress === current.egress && test.revision === current.revision;
+/**
+ * A test speaks for the connection only while its generation is the connection's and its egress and
+ * route revision are those one of the provider's test plans reads through now.
+ */
+export function connectionTestCurrent(test: ConnectionTest, connection: { source: CapabilitySource; generation: string }, policy: Policy): boolean {
+  return test.generation === connection.generation
+    && connectionTestTargets(policy, connection.source).some(target => target.egress === test.egress && target.revision === test.revision);
 }
 
 export interface UpstreamSource {

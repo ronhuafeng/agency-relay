@@ -21,9 +21,9 @@ export interface AttentionCopy {
   action: { label: string; href: string } | null;
 }
 
-/** A finished test's outcome in words. */
+/** A test outcome in words: the one label of each probe outcome. */
 export const PROBE_OUTCOME: Readonly<Record<string, string>> = {
-  edge: "被上游的边缘网络拦截", denied: "上游拒绝", conditions: "需要条件", invalid: "响应不符合预期",
+  edge: "被上游的边缘网络拦截", denied: "上游拒绝", conditions: "需要条件", invalid: "返回内容不可用",
   timeout: "超时", transport: "连接失败", reached: "可达"
 };
 

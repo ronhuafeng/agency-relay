@@ -170,11 +170,11 @@ export async function verification(
   if (
     !choice ||
     !plan ||
-    !item?.route?.scenario ||
+    !item?.scenario ||
     (plan.personalOnly && choice.kind !== "personal") ||
     (action !== "verify" && action !== "L2") ||
-    (action === "verify" && (item.egress !== egress || revision !== item.route.revision)) ||
-    (action === "L2" && !plan.id.endsWith(".models"))
+    (action === "verify" && (item.egress !== egress || revision !== item.revision)) ||
+    (action === "L2" && !item.connectionTest)
   )
     throw forbidden();
   await attempt(
@@ -184,9 +184,9 @@ export async function verification(
       operation: action === "verify" ? plan.id : "L2",
       connection: choice.connection,
       generation: choice.generation,
-      revision: item.route.revision,
+      revision: item.revision,
     },
-    item.route.scenario,
+    item.scenario,
     deps.now,
     async (signal) => {
       const candidate = await findEndUserAuthByKeyId(env, choice.keyId);

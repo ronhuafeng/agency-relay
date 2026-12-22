@@ -2,7 +2,7 @@ import { consoleWritesBlocked } from "./mutations";
 
 /** The parts of the test service's read that choose what a connection test sends. */
 interface TestRead {
-  items: Array<{ id: string; upstream: string; egress: string; route: { grant: string; scenario?: string } | null }>;
+  items: Array<{ id: string; upstream: string; egress: string; grant: string; connectionTest: boolean }>;
   choices: Array<{ connection: string; grant: string; generation: string }>;
 }
 
@@ -33,7 +33,7 @@ export function initializeCredentialWorkspace(root: ParentNode): void {
         const read = await fetch("/me/verification", { cache: "no-store", redirect: "error", credentials: "same-origin", headers: { Accept: "application/json" } });
         const data = read.ok ? readTest(await read.json()) : null;
         if (!data) { say("暂时无法读取测试条件，请刷新页面后再试。"); return; }
-        const models = (grant: string) => data.items.find(item => item.id.endsWith(".models") && item.route?.scenario && item.route.grant === grant);
+        const models = (grant: string) => data.items.find(item => item.connectionTest && item.grant === grant);
         const choice = data.choices.find(candidate => candidate.connection === button.dataset.connection && models(candidate.grant));
         const item = choice && models(choice.grant);
         if (!choice || !item) { say("需要条件：用你自己的、绑定到这条连接的有效密钥才能测试。"); return; }

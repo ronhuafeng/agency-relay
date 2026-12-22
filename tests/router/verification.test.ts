@@ -8,7 +8,7 @@ import {
   importSharedCredential,
 } from "./fixture";
 import { attempt, classify, reserve } from "../../src/verification/attempt";
-import { catalog, unprobedReason } from "../../src/verification/catalog";
+import { catalog, connectionTestPlan, unprobedReason } from "../../src/verification/catalog";
 import { listExecutionPlans } from "../../src/plans/execution-plans";
 import { egressFetch } from "../../src/egress/fetch";
 import { policySnapshot } from "../../src/egress/settings";
@@ -70,23 +70,23 @@ it("does not turn a stalled provider into a success", async () => {
     sqlite.close();
   }
 });
-it("retains missing operations, isolates MCP and catches orphan plans", () => {
+it("gives every plan one test item with a reviewed disposition, and each service one connection test", () => {
   const plans = listExecutionPlans();
   const items = catalog(new Map());
-  expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
+  expect(items.map((i) => i.id)).toEqual(plans.map((p) => p.id));
   for (const p of plans) {
-    const row = items.find((i) => i.id.split("#")[0] === p.id);
-    expect(row?.route?.path, p.id).toBe(p.path);
+    const item = items.find((i) => i.id === p.id)!;
     // A disposition is a reviewed probe or a declared reason, never a fallback.
-    expect(row?.route?.reason || row?.route?.scenario, p.id).toBeTruthy();
-    if (row?.route?.scenario) expect([p.method, p.creditCharge]).toEqual(["GET", 0]);
+    expect(item.reason || item.scenario, p.id).toBeTruthy();
+    if (item.scenario) expect([p.method, p.creditCharge, p.pattern ?? null], p.id).toEqual(["GET", 0, null]);
   }
   const catalogPlan = plans.find((p) => p.id === "grok.language_models")!;
   expect(unprobedReason(catalogPlan)).toBeTruthy();
   expect(unprobedReason({ ...catalogPlan, id: "grok.undeclared_catalog" })).toBeUndefined();
-  expect(items.filter((i) => i.id.includes("personal_mcp"))).toHaveLength(5);
-  expect(catalog(new Map(), plans.slice(1)).find((i) => i.id === "codex.models")?.route).toBeNull();
-  expect(items.find((i) => i.ref.includes("/api/pull"))?.route).toBeNull();
+  // A connection test reads its service's free model list; a free voice list is a probe, not a connection test.
+  expect(items.filter((i) => i.connectionTest).map((i) => i.id).sort()).toEqual(["codex.models", "grok.models", "xai.models"]);
+  expect(items.find((i) => i.id === "codex.voices")).toMatchObject({ scenario: "voices", connectionTest: false });
+  expect(["codex", "grok", "xai", "openai"].map((surface) => connectionTestPlan(surface)?.id)).toEqual(["codex.models", "grok.models", "xai.models", undefined]);
 });
 it("keeps a one-off direct request isolated from production traffic and never proxies websocket", async () => {
   const sends: string[] = [];
@@ -192,7 +192,7 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   const read = async () =>
     (await (await admin(f, url, { method: "GET" })).json()) as {
       choices: { connection: string }[];
-      items: { id: string; route: null | { revision: string } }[];
+      items: { id: string; revision: string }[];
     };
   const probed = () => f.db.sqlite.prepare("SELECT operation FROM probes ORDER BY operation").all().map((r) => r.operation);
   const page = await read();
@@ -200,10 +200,11 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   expect(Object.keys(page).sort()).toEqual(["choices", "items"]);
   expect(probed()).toEqual(["L2"]);
   expect(JSON.stringify(page)).not.toContain("private-marker");
+  // An interface without a plan is never a test item.
   for (const id of ["openai.live_multipart", "openai.realtime_multipart"]) {
-    expect(page.items.find((i) => i.id === id)?.route).toBeNull();
+    expect(page.items.find((i) => i.id === id)).toBeUndefined();
   }
-  const revision = page.items.find((i) => i.id === "codex.models")!.route!.revision;
+  const revision = page.items.find((i) => i.id === "codex.models")!.revision;
   const verify = () =>
     admin(f, url, {
       method: "POST",

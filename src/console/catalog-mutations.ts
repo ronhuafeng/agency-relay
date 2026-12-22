@@ -6,11 +6,10 @@ import { type JsonObject, requireConfirmation } from "../control/input";
 import { egressProxyReady } from "../egress/fetch";
 import { effectiveEgress, POLICY_BOUND_MS, policySnapshot } from "../egress/settings";
 import { HttpError } from "../errors";
-import { executionPlanById } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../plans/upstreams";
 import type { AppDependencies } from "../types";
+import { connectionTestPlan } from "../verification/catalog";
 import { probeConnections, verification } from "../verification/service";
-import { CONNECTION_TEST_PLAN } from "./catalog-data";
 import { consoleUnknownOutcome } from "./dashboard";
 import type { DashboardMutationFlash } from "./dashboard-data";
 import { consoleReturnTarget } from "./return-target";
@@ -52,7 +51,7 @@ export async function catalogMutation(request: Request, env: Env, deps: AppDepen
       const credential = text(body, "credential");
       const colon = credential.indexOf(":");
       const surface = text(body, "surface");
-      const plan = Object.hasOwn(CONNECTION_TEST_PLAN, surface) ? executionPlanById(CONNECTION_TEST_PLAN[surface as keyof typeof CONNECTION_TEST_PLAN]) : undefined;
+      const plan = connectionTestPlan(surface);
       const id = credential.slice(colon + 1);
       if (colon <= 0 || !isCapabilitySource(credential.slice(0, colon)) || !plan) throw refused();
       // The test reads through the administrator's own key bound to this connection, at its current generation.

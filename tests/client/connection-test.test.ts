@@ -13,9 +13,9 @@ const page = `<div data-credential-detail="grok:team">
 </div>`;
 const read = {
   items: [
-    { id: "grok.responses", upstream: "grok_cli", egress: "proxy", route: { grant: "surface:grok", scenario: "responses" } },
-    { id: "grok.models", upstream: "grok_cli", egress: "proxy", route: { grant: "surface:grok", scenario: "models" } },
-    { id: "xai.models", upstream: "xai", egress: "direct", route: { grant: "surface:xai", scenario: "models" } }
+    { id: "grok.responses", upstream: "grok_cli", egress: "proxy", grant: "surface:grok", connectionTest: false },
+    { id: "grok.models", upstream: "grok_cli", egress: "proxy", grant: "surface:grok", connectionTest: true },
+    { id: "xai.models", upstream: "xai", egress: "direct", grant: "surface:xai", connectionTest: true }
   ],
   choices: [
     { connection: "other", grant: "surface:grok", generation: "g-other" },

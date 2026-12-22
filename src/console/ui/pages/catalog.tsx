@@ -46,7 +46,7 @@ function Scope({ catalog }: { readonly catalog: CatalogPageModel }) {
         <ConnectionSelect catalog={catalog} id="catalog-connection" />
         <Button type="submit" variant="outline">查看</Button>
       </form>
-      {connection ? <div className="catalog-test" data-connection-test={connection.test.label}>
+      {connection ? <div className="catalog-test" data-connection-test-outcome={connection.test.outcome ?? "none"} data-connection-test-current={connection.test.current ? "true" : "false"}>
         <span className="caption">连接测试 · 用免费的模型目录读取走一遍真实准入</span>
         <span className="catalog-test-result"><StateWord tone={connection.test.tone} label={connection.test.label} /><span className="caption">{connection.test.detail}</span></span>
         {connection.status ? <span className="caption" data-connection-status="">连接{connection.status}</span> : null}

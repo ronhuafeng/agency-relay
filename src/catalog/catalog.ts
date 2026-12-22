@@ -182,9 +182,9 @@ export const CATALOG: readonly CatalogGroup[] = [
     capabilities: UNCONNECTED_CAPABILITIES.map((entry) => capability(NOT_CONNECTED_GROUP, {
       id: entry.id,
       name: entry.name,
-      // An unconnected interface is identified by its capability name and reference, as before.
+      // An unconnected interface is identified by its capability and its reference.
       operations: entry.references.map((reference) => ({
-        id: `${entry.name} ${reference}`,
+        id: `${entry.id}:${reference}`,
         name: reference,
         planIds: [],
         unconnected: { surface: UNCONNECTED_SURFACE, reference }

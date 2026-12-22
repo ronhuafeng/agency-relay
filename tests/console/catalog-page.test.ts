@@ -122,7 +122,7 @@ describe("catalog by capability", () => {
   it("shows the chosen connection's test only while it still speaks for the connection, and who can repeat it", async () => {
     const { db, env } = setup();
     const page = await open(env, "&credential=chatgpt:team");
-    expect(page.querySelector("[data-connection-test]")?.getAttribute("data-connection-test")).toBe("尚未测试");
+    expect(page.querySelector("[data-connection-test-outcome]")?.getAttribute("data-connection-test-outcome")).toBe("none");
     // The administrator has no key bound to Team, so a test cannot go through real admission.
     expect(page.querySelector('[data-retest="blocked"]')).not.toBeNull();
     expect(page.querySelector('form[data-action="connection-test"]')).toBeNull();
@@ -130,7 +130,8 @@ describe("catalog by capability", () => {
     db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
       VALUES ('p1', 'admin', 'L2', 'chatgpt', 'team', 'stale-generation', '1', 'proxy', ?, ?, 200, 'success')`).run(ago(5), ago(5));
     const stale = await open(env, "&credential=chatgpt:team");
-    expect(stale.querySelector("[data-connection-test]")?.getAttribute("data-connection-test")).toBe("已失效");
+    const test = stale.querySelector("[data-connection-test-outcome]");
+    expect([test?.getAttribute("data-connection-test-outcome"), test?.getAttribute("data-connection-test-current")]).toEqual(["success", "false"]);
   });
 });
 
@@ -236,7 +237,8 @@ describe("catalog actions", () => {
     expect(f.db.sqlite.prepare("SELECT operation, connection, outcome FROM probes").all())
       .toEqual([{ operation: "L2", connection: SHARED_CREDENTIAL_ID, outcome: "success" }]);
     const page = new JSDOM(await done.text()).window.document;
-    expect(page.querySelector("[data-connection-test]")?.getAttribute("data-connection-test")).toBe("通过");
+    const result = page.querySelector("[data-connection-test-outcome]");
+    expect([result?.getAttribute("data-connection-test-outcome"), result?.getAttribute("data-connection-test-current")]).toEqual(["success", "true"]);
     expect(page.querySelector('form[data-action="connection-test"] input[name="surface"]')?.getAttribute("value")).toBe("codex");
   });
 });

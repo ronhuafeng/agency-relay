@@ -4,7 +4,7 @@ import type { AuthManagementAction, AuthManagementProjection, StatusTone } from 
 import { actionButtonLabel, operatorHintForState, statusToneForState } from "../../auth-management";
 import { attentionCopy, PROBE_OUTCOME } from "../../attention-copy";
 import { PRODUCT_ACCESS, productAccessLabels, type ProductAccessId } from "../../client-setup";
-import { connectionServices, type ConnectionDetailFacts, type ConnectionSummary, type ConnectionTestFact } from "../../connections-data";
+import { connectionServices, connectionTestWord, type ConnectionDetailFacts, type ConnectionSummary, type ConnectionTestFact } from "../../connections-data";
 import { formatNumber, formatOperatorInstant, formatRecentInstant, personLabel, presentText } from "../../format";
 import { keyStateWord } from "../../key-label";
 import { keyLifecycle } from "../../../auth/key-state";
@@ -74,21 +74,13 @@ function stateCaption(connection: Connection, summary: ConnectionSummary | undef
   return connection.projection.lastRefreshAt ? `上次刷新 ${formatRecentInstant(connection.projection.lastRefreshAt, now)}` : null;
 }
 
-function testWord(test: ConnectionTestFact): { tone: Tone; label: string } {
-  if (test.outcome === "running") return { tone: "no", label: "测试中" };
-  if (!test.current) return { tone: "no", label: test.outcome === "success" ? "通过（已过时）" : "未通过（已过时）" };
-  if (test.outcome === "success") return { tone: "ok", label: "通过" };
-  if (test.outcome === "conditions") return { tone: "warn", label: "需要条件" };
-  return { tone: "bad", label: "未通过" };
-}
-
 function TestResult({ test, now }: { readonly test: ConnectionTestFact | null; readonly now: Date }) {
   if (!test) return <span className="two-line"><StateWord tone="no" label="尚未测试" /></span>;
-  const word = testWord(test);
-  const reason = test.outcome !== "success" && test.outcome !== "running" ? PROBE_OUTCOME[test.outcome] ?? test.outcome : null;
+  const word = connectionTestWord(test);
+  const reason = test.outcome !== "success" && test.outcome !== "running" && word.label !== "需要条件" ? PROBE_OUTCOME[test.outcome] ?? test.outcome : null;
   return <span className="two-line" data-connection-test-outcome={test.outcome} data-connection-test-current={test.current ? "true" : "false"}>
     <StateWord {...word} />
-    <span className="caption">{formatRecentInstant(test.at, now)}{reason && word.label !== "需要条件" ? ` · ${reason}` : ""}</span>
+    <span className="caption">{formatRecentInstant(test.at, now)}{reason ? ` · ${reason}` : ""}</span>
   </span>;
 }
 

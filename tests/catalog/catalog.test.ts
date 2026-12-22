@@ -3,20 +3,9 @@ import {
   CATALOG,
   CATALOG_OPERATIONS,
   operationById,
-  operationOfPlan,
-  type CatalogOperation
+  operationOfPlan
 } from "../../src/catalog/catalog";
 import { EXECUTION_PLANS, executionPlanById } from "../../src/plans/execution-plans";
-// Independent oracles while the two classifications this catalog replaces still exist.
-import { external, references } from "../../src/verification/references";
-import { scenarioFor } from "../../src/verification/catalog";
-
-const capabilityById = new Map(CATALOG.flatMap((group) => group.capabilities).map((entry) => [entry.id, entry]));
-
-/** Operations that hold a reference, found by scanning every operation rather than through an index. */
-function holdersOfReference(referenceId: string): CatalogOperation[] {
-  return CATALOG_OPERATIONS.filter((entry) => entry.references.some((reference) => reference.id === referenceId));
-}
 
 describe("operation catalog", () => {
   it("places every Execution Plan in exactly one operation", () => {
@@ -36,34 +25,6 @@ describe("operation catalog", () => {
       }
     }
     expect(operationOfPlan("codex.not_a_plan")).toBeUndefined();
-  });
-
-  it("keeps every upstream reference of references.ts reachable with its text and family", () => {
-    for (const [id, family, source, text] of references) {
-      const holders = holdersOfReference(id);
-      expect(holders, id).toHaveLength(1);
-      const [holder] = holders;
-      expect(holder?.references.find((reference) => reference.id === id)?.text).toBe(text);
-      expect(holder?.upstream, id).toBe(source);
-      // A family is a capability; a family of one unconnected interface is that operation.
-      const capabilityName = holder ? capabilityById.get(holder.capabilityId)?.name : undefined;
-      expect(holder?.connected ? capabilityName : holder?.name, id).toBe(family);
-    }
-    for (const [label, text] of external) {
-      const id = `${label} ${text}`;
-      const holders = holdersOfReference(id);
-      expect(holders, id).toHaveLength(1);
-      expect(holders[0]?.connected).toBe(false);
-      expect(holders[0]?.references[0]?.text).toBe(text);
-      expect(holders[0] ? capabilityById.get(holders[0].capabilityId)?.name : undefined).toBe(label);
-    }
-  });
-
-  it("holds no reference that references.ts lacks", () => {
-    const known = new Set([...references.map(([id]) => id), ...external.map(([label, text]) => `${label} ${text}`)]);
-    const held = CATALOG_OPERATIONS.flatMap((entry) => entry.references.map((reference) => reference.id));
-    expect(held.filter((id) => !known.has(id))).toEqual([]);
-    expect(new Set(held).size).toBe(held.length);
   });
 
   it("derives route facts from the plans", () => {
@@ -112,12 +73,6 @@ describe("operation catalog", () => {
     expect(operationOfPlan("codex.audio_transcriptions")?.evidence).toBe("tested");
     expect(operationOfPlan("codex.set_voice")?.evidence).toBe("untested");
     expect(operationOfPlan("codex.hangup")?.evidence).toBe("exploring");
-  });
-
-  it("carries the probe scenarios of the verification catalog", () => {
-    for (const plan of EXECUTION_PLANS) {
-      expect(operationOfPlan(plan.id)?.scenario, plan.id).toBe(scenarioFor(plan));
-    }
   });
 
   it("has unique group, capability and operation ids", () => {

@@ -53,7 +53,7 @@ async function setup() {
   const generation = (db.sqlite.prepare("SELECT updated_at FROM credentials WHERE id = 'team'").get() as { updated_at: string }).updated_at;
   const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
     VALUES (?, 'admin', 'L2', ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  probe.run("p-team", "chatgpt", "team", generation, codexModels.route!.revision, codexModels.egress, "2026-12-21T11:40:00.000Z", "2026-12-21T11:40:01.000Z", 200, "success");
+  probe.run("p-team", "chatgpt", "team", generation, codexModels.revision, codexModels.egress, "2026-12-21T11:40:00.000Z", "2026-12-21T11:40:01.000Z", 200, "success");
   // Recorded before the connection's current generation: no longer current.
   probe.run("p-grok", "grok_cli", "grok-team", "", "1", "direct", "2026-12-21T09:00:00.000Z", "2026-12-21T09:00:01.000Z", 401, "denied");
 

@@ -1,17 +1,22 @@
-import { listExecutionPlans, type ExecutionPlan } from "../plans/execution-plans";
-import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
+import { surfaceSource, type CapabilitySource } from "../auth/credential-policy";
+import { CATALOG_OPERATIONS, operationOfPlan, type ProbeScenario } from "../catalog/catalog";
 import { effectiveEgress, type Policy } from "../egress/settings";
-import { external, references } from "./references";
+import { executionPlanById, listExecutionPlans, type ExecutionPlan } from "../plans/execution-plans";
+import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../plans/upstreams";
 
-const scenarios = new Map([
-  ["codex.models", "codex.models"],
-  ["codex.voices", "voices"],
-  ["grok.models", "models"],
-  ["xai.models", "models"],
-]);
-export function scenarioFor(p: ExecutionPlan) {
-  return p.creditCharge === 0 && p.method === "GET" && !p.upgrade && !p.pattern ? scenarios.get(p.id) : undefined;
+/**
+ * What a test can send: each plan with the probe scenario its catalog operation declares, the egress
+ * it leaves through now and the route revision a recorded test is current for. A connection's test
+ * is its service's free model-list read.
+ */
+
+/** The probe scenario of a plan, as its catalog operation declares it. */
+export function scenarioFor(p: ExecutionPlan): ProbeScenario | undefined {
+  return operationOfPlan(p.id)?.scenario;
 }
+
+const isConnectionTest = (scenario: ProbeScenario | undefined) => scenario === "codex.models" || scenario === "models";
+
 /**
  * Free read-only plans reviewed and left without a probe. Every other plan has a scenario or a
  * reason that follows from its declared facts (credit charge, resource pattern, method); a plan
@@ -37,57 +42,52 @@ export function unprobedReason(p: ExecutionPlan): string | undefined {
   if (p.method !== "GET") return "需单独授权或隔离测试资源";
   return unprobed[p.id];
 }
-const methods: Record<string, string[]> = {
-  "codex.personal_mcp_post": ["initialize", "tools/list", "tools/call"],
-  "codex.personal_mcp_get": ["events"],
-  "codex.personal_mcp_delete": ["terminate"],
-};
-export function catalog(policy: Policy, plans: readonly ExecutionPlan[] = listExecutionPlans()) {
-  const byId = new Map(plans.map((p) => [p.id, p]));
-  const entries = references.flatMap(([id, label, source, ref]) => {
-    const p = byId.get(id);
-    const upstream = p?.upstream.id ?? (source as UpstreamId);
-    const origin = UPSTREAMS[upstream].origin;
-    const setting = policy.get(origin);
-    const egress = effectiveEgress(policy, origin, p?.upgrade === "websocket");
-    return (methods[id] ?? [""]).map((method) => ({
-      id: method ? id + "#" + method : id,
-      label,
-      upstream,
-      ref: ref + " " + method,
-      egress,
-      route: p
-        ? {
-            path: p.path,
-            aliases: p.aliases ?? [],
-            grant: p.surfaceGrant,
-            personal: !!p.personalOnly,
-            revision: JSON.stringify([
-              1,
-              p.method,
-              p.path,
-              p.upstream,
-              p.surfaceGrant,
-              p.credentialSlot,
-              p.upgrade,
-              p.personalOnly,
-              p.upgrade ? 0 : (setting?.seq ?? 0),
-            ]),
-            scenario: scenarioFor(p),
-            reason: unprobedReason(p) ?? null,
-          }
-        : null,
-    }));
-  });
-  return [
-    ...entries,
-    ...external.map(([label, ref]) => ({
-      id: label + " " + ref,
-      label,
-      ref,
-      upstream: null,
-      egress: null,
-      route: null,
-    })),
-  ];
+
+export interface TestItem {
+  /** The plan id. */
+  id: string;
+  upstream: UpstreamId;
+  egress: UpstreamEgress;
+  grant: string;
+  /** The route revision a test of this plan records; a test is current only while it matches. */
+  revision: string;
+  scenario: ProbeScenario | null;
+  reason: string | null;
+  /** The plan is its service's connection test. */
+  connectionTest: boolean;
+}
+
+function testItem(policy: Policy, p: ExecutionPlan): TestItem {
+  const origin = UPSTREAMS[p.upstream.id].origin;
+  const scenario = scenarioFor(p);
+  return {
+    id: p.id,
+    upstream: p.upstream.id,
+    egress: effectiveEgress(policy, origin, p.upgrade === "websocket"),
+    grant: p.surfaceGrant,
+    revision: JSON.stringify([
+      1, p.method, p.path, p.upstream, p.surfaceGrant, p.credentialSlot, p.upgrade, p.personalOnly,
+      p.upgrade ? 0 : (policy.get(origin)?.seq ?? 0),
+    ]),
+    scenario: scenario ?? null,
+    reason: unprobedReason(p) ?? null,
+    connectionTest: isConnectionTest(scenario),
+  };
+}
+
+export function catalog(policy: Policy): TestItem[] {
+  return listExecutionPlans().map((p) => testItem(policy, p));
+}
+
+/** The plan a connection test of this service reads; undefined for anything but a catalog service. */
+export function connectionTestPlan(surface: string): ExecutionPlan | undefined {
+  const operation = CATALOG_OPERATIONS.find((entry) => entry.surface === surface && isConnectionTest(entry.scenario));
+  return operation ? executionPlanById(operation.planIds[0]!) : undefined;
+}
+
+/** Where a connection test of this provider reads now: each of its services' test plans. */
+export function connectionTestTargets(policy: Policy, source: CapabilitySource): TestItem[] {
+  return listExecutionPlans()
+    .filter((p) => isConnectionTest(scenarioFor(p)) && surfaceSource(p.surfaceGrant) === source)
+    .map((p) => testItem(policy, p));
 }

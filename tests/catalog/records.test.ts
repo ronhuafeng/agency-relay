@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished } from "vitest";
 import { connectionTestCurrent, readConnectionTest, readOperationRecords, readServiceDenials, readUpstreamSources } from "../../src/catalog/records";
+import { connectionTestTargets } from "../../src/verification/catalog";
 import { createTestD1 } from "../support/sqlite-d1";
 import { seedUser } from "../support/rows";
 
@@ -50,17 +51,25 @@ it("gives each service's latest denial and today's count for it", async () => {
 
 it("gives a connection's latest test, which stops speaking for it once the generation, egress or revision moves", async () => {
   const { db, env } = setup();
+  const policy = new Map();
+  // The revision is opaque: the test records whatever the ChatGPT connection test reads through now.
+  const [target] = connectionTestTargets(policy, "chatgpt");
   const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
-    VALUES (?, 'admin', 'L2', 'chatgpt', ?, '3', 'r9', 'proxy', ?, ?, ?, ?)`);
-  probe.run("p1", "team", "2026-12-21T10:00:00.000Z", "2026-12-21T10:00:01.000Z", 401, "denied");
-  probe.run("p2", "team", "2026-12-21T11:08:00.000Z", "2026-12-21T11:08:01.000Z", 200, "success");
-  probe.run("p3", "other", "2026-12-21T11:09:00.000Z", null, null, "running");
+    VALUES (?, 'admin', 'L2', 'chatgpt', ?, '3', ?, ?, ?, ?, ?, ?)`);
+  probe.run("p1", "team", target!.revision, target!.egress, "2026-12-21T10:00:00.000Z", "2026-12-21T10:00:01.000Z", 401, "denied");
+  probe.run("p2", "team", target!.revision, target!.egress, "2026-12-21T11:08:00.000Z", "2026-12-21T11:08:01.000Z", 200, "success");
+  probe.run("p3", "other", target!.revision, target!.egress, "2026-12-21T11:09:00.000Z", null, null, "running");
   const test = await readConnectionTest(env, "team");
-  expect(test).toEqual({ at: "2026-12-21T11:08:00.000Z", finished: "2026-12-21T11:08:01.000Z", outcome: "success", status: 200, egress: "proxy", generation: "3", revision: "r9" });
-  expect(connectionTestCurrent(test!, { generation: "3", egress: "proxy", revision: "r9" })).toBe(true);
-  expect(connectionTestCurrent(test!, { generation: "4", egress: "proxy", revision: "r9" })).toBe(false);
-  expect(connectionTestCurrent(test!, { generation: "3", egress: "direct", revision: "r9" })).toBe(false);
-  expect(connectionTestCurrent(test!, { generation: "3", egress: "proxy", revision: "r10" })).toBe(false);
+  expect(test).toEqual({ at: "2026-12-21T11:08:00.000Z", finished: "2026-12-21T11:08:01.000Z", outcome: "success", status: 200, egress: target!.egress, generation: "3", revision: target!.revision });
+  const chatgpt = { source: "chatgpt", generation: "3" } as const;
+  expect(connectionTestCurrent(test!, chatgpt, policy)).toBe(true);
+  expect(connectionTestCurrent(test!, { ...chatgpt, generation: "4" }, policy)).toBe(false);
+  // A Grok connection's tests read other plans.
+  expect(connectionTestCurrent(test!, { source: "grok", generation: "3" }, policy)).toBe(false);
+  expect(connectionTestCurrent({ ...test!, egress: target!.egress === "proxy" ? "direct" : "proxy" }, chatgpt, policy)).toBe(false);
+  expect(connectionTestCurrent({ ...test!, revision: "r10" }, chatgpt, policy)).toBe(false);
+  // A later egress switch of the origin moves the revision a current test must match.
+  expect(connectionTestCurrent(test!, chatgpt, new Map([["https://chatgpt.com", { selection: target!.egress, seq: 4, changed: 0 }]]))).toBe(false);
   expect(await readConnectionTest(env, "unknown")).toBeNull();
 });
 

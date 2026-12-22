@@ -12,6 +12,15 @@ export interface Scope {
 }
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/** A probe aborts at 8 seconds; one still unfinished after this long never will, and reads as timed out. */
+export const PROBE_RUNNING_MS = 15_000;
+
+/** A probe's outcome as of now: `running` while it can still finish, `timeout` once it cannot. */
+export function probeOutcomeAt(probe: { at: string; finished: string | null; outcome: string }, now: Date): string {
+  if (probe.finished !== null) return probe.outcome;
+  return Date.parse(probe.at) > now.getTime() - PROBE_RUNNING_MS ? "running" : "timeout";
+}
+
 export async function reserve(db: D1Database, s: Scope, now: number) {
   const id = crypto.randomUUID();
   const result = await db
@@ -36,12 +45,12 @@ export async function reserve(db: D1Database, s: Scope, now: number) {
       iso(now),
       s.actor,
       iso(now - 60000),
-      iso(now - 15000),
+      iso(now - PROBE_RUNNING_MS),
       s.operation,
       s.upstream,
       s.connection,
       s.egress,
-      iso(now - 15000),
+      iso(now - PROBE_RUNNING_MS),
     )
     .run();
   if (!result.meta.changes) throw new HttpError(429, "Probe busy", "invalid_request_error", "verification_busy");

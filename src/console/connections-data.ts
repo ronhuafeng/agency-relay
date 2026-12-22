@@ -1,10 +1,11 @@
 import type { CredentialRow } from "../auth/credentials";
 import { surfaceSource, type CapabilitySource } from "../auth/credential-policy";
 import { CATALOG_OPERATIONS } from "../catalog/catalog";
-import { readConnectionTest, type ConnectionTest } from "../catalog/records";
+import { connectionTestCurrent, readConnectionTest, type ConnectionTest } from "../catalog/records";
 import { policySnapshot, type Policy } from "../egress/settings";
 import type { UpstreamEgress } from "../plans/upstreams";
-import { catalog } from "../verification/catalog";
+import { probeOutcomeAt } from "../verification/attempt";
+import { connectionTestTargets } from "../verification/catalog";
 import { readConnectionAttention, readServiceAttention, type AttentionItem } from "./attention";
 import { PRODUCT_ACCESS, type ProductAccessId } from "./client-setup";
 import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, type TimelinePageModel } from "./timeline-data";
@@ -15,36 +16,33 @@ import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, type TimelinePageModel } from 
  * (bound keys and accounts, the services it is the new-key default for, accounts with xAI access).
  */
 
-/** A probe that has not finished after this long is reported as timed out, as the test service does. */
-const RUNNING_MS = 15_000;
-
 /** The services a connection of this source serves. */
 export function connectionServices(source: CapabilitySource): ProductAccessId[] {
   return (Object.keys(PRODUCT_ACCESS) as ProductAccessId[]).filter(id => surfaceSource(PRODUCT_ACCESS[id].grant) === source);
 }
 
-/** Where a connection test of this source reads now: each service's free model list, through its current egress. */
-function testTargets(policy: Policy, source: CapabilitySource): Array<{ egress: UpstreamEgress; revision: string }> {
-  return catalog(policy).flatMap(item => item.id.endsWith(".models") && item.route?.scenario && surfaceSource(item.route.grant) === source
-    ? [{ egress: item.egress, revision: item.route.revision }] : []);
-}
-
 export interface ConnectionTestFact {
   at: string;
-  /** `running` while the probe is in flight; otherwise the recorded outcome (`success`, `denied`, …). */
+  /** `running` while the probe can still finish, `timeout` once it cannot; otherwise the recorded outcome (`success`, `denied`, …). */
   outcome: string;
   status: number | null;
   /** Whether the test still speaks for the connection: same generation, egress and route revision. */
   current: boolean;
 }
 
-function testFact(test: ConnectionTest | null, credential: Pick<CredentialRow, "updated_at" | "capability_source">, policy: Policy, now: Date): ConnectionTestFact | null {
+/** A connection's latest test as of now. A shared connection's generation is its row's last update, as the test service records it. */
+export function connectionTestFact(test: ConnectionTest | null, connection: { source: CapabilitySource; generation: string }, policy: Policy, now: Date): ConnectionTestFact | null {
   if (!test) return null;
-  const outcome = test.finished === null ? Date.parse(test.at) > now.getTime() - RUNNING_MS ? "running" : "timeout" : test.outcome;
-  // A shared connection's generation is its row's last update, as the test service records it.
-  const current = test.generation === credential.updated_at
-    && testTargets(policy, credential.capability_source).some(target => target.revision === test.revision && target.egress === test.egress);
-  return { at: test.at, outcome, status: test.status, current };
+  return { at: test.at, outcome: probeOutcomeAt(test, now), status: test.status, current: connectionTestCurrent(test, connection, policy) };
+}
+
+/** A connection test in one word of the design's connection-test family. */
+export function connectionTestWord(test: Pick<ConnectionTestFact, "outcome" | "current">): { tone: "ok" | "bad" | "warn" | "no"; label: string } {
+  if (test.outcome === "running") return { tone: "no", label: "测试中" };
+  if (!test.current) return { tone: "no", label: test.outcome === "success" ? "通过（已过时）" : "未通过（已过时）" };
+  if (test.outcome === "success") return { tone: "ok", label: "通过" };
+  if (test.outcome === "conditions") return { tone: "warn", label: "需要条件" };
+  return { tone: "bad", label: "未通过" };
 }
 
 export interface ConnectionSummary {
@@ -89,7 +87,7 @@ async function summaries(env: Env, credentials: readonly CredentialRow[], now: D
     const row = rows.results.find(candidate => candidate.id === credential.id);
     connections[credential.id] = {
       keys: row?.keys ?? 0, users: row?.users ?? 0, lastOk: row?.last_ok ?? null,
-      test: testFact(tests[index] ?? null, credential, policy, now),
+      test: connectionTestFact(tests[index] ?? null, { source: credential.capability_source, generation: credential.updated_at }, policy, now),
       conditions: attention.filter(item => item.object.type === "credential" && item.object.id === credential.id)
     };
   });
@@ -132,7 +130,7 @@ export async function loadConnectionDetail(env: Env, credential: CredentialRow, 
     loadTimelinePage(env, { role: "admin" }, { subject: ["credential", id], limit: OBJECT_TIMELINE_LIMIT }, now),
     policySnapshot(env.DB, true)
   ]);
-  const target = testTargets(policy, credential.capability_source)[0];
+  const target = connectionTestTargets(policy, credential.capability_source)[0];
   return {
     summary: connections[id]!,
     accounts: { members: accounts?.members ?? 0, services: accounts?.services ?? 0 },

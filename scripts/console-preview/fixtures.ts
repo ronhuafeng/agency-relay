@@ -185,7 +185,7 @@ function seedCatalog(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Dat
   sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,created_at) VALUES ('admin-key','admin','display_admin','invalid-preview-hash','测试密钥','admin-family',?,?)`)
     .run(new Date(now.getTime() + 30 * 86400000).toISOString(), ago(3000));
   sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('admin-key','surface:codex','preview-codex',?,?)`).run(ago(3000), ago(3000));
-  const revision = probeCatalog(new Map()).find(entry => entry.id === "codex.models")?.route?.revision ?? "1";
+  const revision = probeCatalog(new Map()).find(entry => entry.id === "codex.models")?.revision ?? "1";
   sqlite.prepare("UPDATE probes SET generation=?, revision=? WHERE id='probe-preview-codex'").run(updated, revision);
   const request = sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,credential_id,usage_observer,status,upstream_status,error_code,latency_ms,created_at)
     VALUES (?,?,?,'member','member-key','preview-codex','none',?,?,?,40,?)`);

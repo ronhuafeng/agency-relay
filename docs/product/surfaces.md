@@ -33,7 +33,7 @@ Each request uses the key's stored binding in `api_key_surface_credentials`; a m
 
 Open **接口目录** (administrators) or **接口** (members). Search by operation name, path or alias, and filter by the latest record. Rows list only connected operations unless all are asked for; a missing plan stays listed as not connected. Each row reads stored facts only: whether it is charged, its capability evidence and the latest record through the selected connection. A member sees only the services their own live keys reach, and a shared connection only as its service.
 
-The [reference inventory](../../src/verification/references.ts) includes upstream and local protocol references, including App Server and external services. They require their own runtime and authorization. A reference cannot admit a request. HTTP, WebSocket and MCP operations are distinct.
+The [operation catalog](../../src/catalog/) holds every upstream and local protocol reference, including App Server and external services; an interface without a plan is listed as not connected. They require their own runtime and authorization. A reference cannot admit a request. HTTP, WebSocket and MCP operations are distinct.
 
 A **connection test** is the explicit probe: an administrator tests a shared connection through one of their own active keys bound to it, using the existing admission and credential authorities and no plaintext key. It sends fixed zero-charge catalog reads only and reports 通过, 未通过 or 需要条件; a missing grant, resource or account prerequisite is a reason to stop, never a failure of the connection. Writes and paid work require separate arrangements. An origin's egress is tested and switched on its upstream source row.
 

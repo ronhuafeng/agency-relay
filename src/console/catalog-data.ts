@@ -1,6 +1,6 @@
 import { CATALOG, CATALOG_OPERATIONS, operationById, type CatalogOperation, type CatalogSurface, type CapabilityEvidence } from "../catalog/catalog";
 import {
-  connectionTestCurrent, readConnectionTest, readOperationRecords, readServiceDenials, readUpstreamSources,
+  readConnectionTest, readOperationRecords, readServiceDenials, readUpstreamSources,
   type ConnectionTest, type OperationRecord, type RecordScope, type ServiceDenial, type UpstreamSource
 } from "../catalog/records";
 import { capabilitySourceLabel, isCapabilitySource, type CapabilitySource, type CredentialStatus } from "../auth/credential-policy";
@@ -10,8 +10,10 @@ import { effectiveEgress, policySnapshot, type Policy } from "../egress/settings
 import { executionPlanById, PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../plans/upstreams";
 import { serviceName, readSubjects } from "../timeline/describe";
-import { catalog as probeCatalog } from "../verification/catalog";
+import { connectionTestPlan } from "../verification/catalog";
 import { probeConnections } from "../verification/service";
+import { PROBE_OUTCOME } from "./attention-copy";
+import { connectionTestFact, connectionTestWord } from "./connections-data";
 import { rowFilterMatches } from "./client/filters";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant } from "./format";
@@ -98,7 +100,8 @@ export interface ConnectionHeader {
   label: string;
   /** The connection's state when it does not serve requests now. */
   status: string | null;
-  test: { tone: Tone; label: string; detail: string };
+  /** `outcome` and `current` as the connection pages state them; `outcome` is null before any test. */
+  test: { tone: Tone; label: string; detail: string; outcome: string | null; current: boolean };
   /** The surface the reader's retest reads through, or why the reader cannot run one. */
   retest: { surface: CatalogSurface } | { blocked: string };
 }
@@ -187,20 +190,12 @@ export type CatalogViewer =
 const EVIDENCE: Record<CapabilityEvidence, string> = { tested: "已实测", untested: "未实测", exploring: "探索中" };
 const PROTOCOL: Record<NonNullable<CatalogOperation["protocol"]>, string> = { http: "HTTP", websocket: "WebSocket", mcp: "MCP" };
 const EGRESS: Record<UpstreamEgress, string> = { proxy: "代理", direct: "直连" };
-const PROBE_REASON: Readonly<Record<string, string>> = {
-  denied: "上游拒绝", transport: "请求失败", invalid: "返回内容不可用", edge: "边缘拦截", timeout: "超时"
-};
-/** A test that has not finished within this long never will: the probe aborts at 8 seconds. */
-const PROBE_RUNNING_MS = 15_000;
 const NO_RECORD: RecordView = { state: "none", tone: "no", label: "尚无记录", at: null };
 
 /** The surfaces a connection of this provider serves. */
 function surfacesOf(source: CapabilitySource): CatalogSurface[] {
   return Object.values(PROVIDER_RELAY_PROFILES).filter(profile => profile.credentialSlot === source).map(profile => profile.id);
 }
-
-/** The free model-list read each surface's connection test performs. */
-export const CONNECTION_TEST_PLAN: Readonly<Record<CatalogSurface, string>> = { codex: "codex.models", grok: "grok.models", xai: "xai.models" };
 
 const when = (at: string, now: Date) => formatRecentInstant(at, now, "");
 
@@ -258,26 +253,22 @@ function filterText(operation: CatalogOperation, capability: string): string {
     .join(" ").normalize("NFKC").toLocaleLowerCase();
 }
 
-function testView(test: ConnectionTest | null, current: boolean, now: Date): ConnectionHeader["test"] {
-  if (!test) return { tone: "no", label: "尚未测试", detail: "还没有这条连接的测试记录" };
+function testView(test: ConnectionTest | null, fact: ReturnType<typeof connectionTestFact>, now: Date): ConnectionHeader["test"] {
+  if (!test || !fact) return { tone: "no", label: "尚未测试", detail: "还没有这条连接的测试记录", outcome: null, current: false };
+  const word = connectionTestWord(fact);
+  const view = { ...word, outcome: fact.outcome, current: fact.current };
   const detail = `经${EGRESS[test.egress]}出口 · ${formatRecentInstant(test.at, now)}`;
-  if (!test.finished && now.getTime() - Date.parse(test.at) < PROBE_RUNNING_MS) return { tone: "warn", label: "进行中", detail };
-  if (!current) return { tone: "no", label: "已失效", detail: `${detail} · 之后连接、出口或路由已变化` };
-  if (test.outcome === "success") return { tone: "ok", label: "通过", detail };
-  if (test.outcome === "conditions") return { tone: "warn", label: "需要条件", detail: `检查授权或额度 · ${detail}` };
-  const reason = PROBE_REASON[test.outcome] ?? (test.finished ? "未通过" : "超时");
-  return { tone: "bad", label: "未通过", detail: `${reason}${test.status ? ` · 上游 ${test.status}` : ""} · ${detail}` };
+  if (fact.outcome === "running") return { ...view, detail };
+  if (!fact.current) return { ...view, detail: `${detail} · 之后连接、出口或路由已变化` };
+  if (fact.outcome === "success") return { ...view, detail };
+  if (fact.outcome === "conditions") return { ...view, detail: `检查授权或额度 · ${detail}` };
+  return { ...view, detail: `${PROBE_OUTCOME[fact.outcome] ?? fact.outcome}${test.status ? ` · 上游 ${test.status}` : ""} · ${detail}` };
 }
 
 function egressTest(test: UpstreamSource["tests"][UpstreamEgress], now: Date): EgressTestView {
   if (!test) return { tone: "no", label: "未测试" };
   if (test.outcome === "reached") return { tone: "ok", label: `可达 ${when(test.at, now)}` };
-  return { tone: "bad", label: `${PROBE_REASON[test.outcome] ?? "未通过"}${test.status ? ` · 上游 ${test.status}` : ""} · ${when(test.at, now)}` };
-}
-
-/** The connection test's route revision for one plan under the current egress policy. */
-function testRevision(policy: Policy, planId: string): string | undefined {
-  return probeCatalog(policy).find(entry => entry.id === planId)?.route?.revision;
+  return { tone: "bad", label: `${PROBE_OUTCOME[test.outcome] ?? "未通过"}${test.status ? ` · 上游 ${test.status}` : ""} · ${when(test.at, now)}` };
 }
 
 interface SharedConnection {
@@ -387,15 +378,13 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
   // The chosen connection: its latest test, whether that test still speaks for it, and the retest.
   let connection: ConnectionHeader | null = null;
   if (chosen) {
-    const candidates = surfacesOf(chosen.source).map(surface => ({ surface, plan: executionPlanById(CONNECTION_TEST_PLAN[surface])! }));
-    const current = test !== null && candidates.some(({ plan }) => connectionTestCurrent(test, {
-      generation: chosen.updatedAt, egress: effectiveEgress(policy, UPSTREAMS[plan.upstream.id].origin, false), revision: testRevision(policy, plan.id) ?? ""
-    }));
+    const candidates = surfacesOf(chosen.source).map(surface => ({ surface, plan: connectionTestPlan(surface)! }));
+    const fact = connectionTestFact(test, { source: chosen.source, generation: chosen.updatedAt }, policy, now);
     const probe = candidates.find(({ plan }) => choices.some(choice => choice.connection === chosen.id && choice.grant === plan.surfaceGrant));
     connection = {
       value: `${chosen.source}:${chosen.id}`, label: chosen.label,
       status: chosen.status !== "active" ? humanStatusLabel(projectStoredState(chosen.status, null, now.getTime())) : chosen.admission === "paused" ? "已暂停接收请求" : null,
-      test: testView(test, current, now),
+      test: testView(test, fact, now),
       retest: probe ? { surface: probe.surface } : { blocked: "测试经你自己的密钥走真实准入；你还没有绑定这条连接的有效密钥。" }
     };
   }
