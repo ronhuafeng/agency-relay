@@ -38,7 +38,6 @@ local-secrets/
 !.codex/config.toml
 */**/.codex/
 auth.json
-**/auth.json
 worker-secret.json
 password.txt
 cloudflare-gateway-token.txt
@@ -51,7 +50,6 @@ npm-shrinkwrap.json
 yarn.lock
 bun.lock
 bun.lockb
-.dev.vars.diag
 
 # Local Codex session journals are operator context, not repository truth.
 codex_journal.md

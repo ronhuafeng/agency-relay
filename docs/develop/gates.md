@@ -35,10 +35,8 @@ protection may enforce this signal; it is not a separate correctness proof.
 
 Local/task verification and repository admission have different scopes. During
 implementation, select the smallest native evidence that can falsify the changed
-boundary. For repository admission, every pull request targeting `main` and every
-push to `main` runs all mandatory CI contract groups plus the full Chromium and
-WebKit console-browser suites. A hard prerequisite failure may block dependent
-evidence; that is a blocked candidate, not a pass and not a reason for a manual
+boundary; repository admission is the [CI run](#ci-admission-and-safe-evidence).
+A hard prerequisite failure may block dependent evidence; that is a blocked candidate, not a pass and not a reason for a manual
 one-off substitute. Repair or update the candidate and let the normal workflow run
 again.
 
@@ -92,10 +90,8 @@ A bounded probe not observing a behavior is negative evidence for that experimen
 
 The [Runtime OAuth client test](../../tests/runtime/oauth-codex.test.ts) uses the
 installed Codex CLI selected by `CODEX_TEST_BIN` or `codex` on `PATH`. It checks
-that the binary starts before allocating fixture resources. CI installs the one
-version pinned by the [Codex CLI action](../../.github/actions/codex/action.yml),
-with lifecycle scripts disabled, and records it in a separate step. A missing
-client fails the test.
+that the binary starts before allocating fixture resources; a missing client fails
+the test. CI installs it with the [Codex CLI action](../../.github/actions/codex/action.yml).
 
 Bound the experiment, not the implementation. Do not repeatedly mutate/retry a product to seek a green sample. Preserve valid historical transport constraints and prefer one owning regression seam over duplicated proof stacks.
 
@@ -114,7 +110,7 @@ Node 26 (`node:sqlite`), OpenSSL and loopback sockets. Use a task-specific
 `PLAYWRIGHT_BROWSERS_PATH` when installing a separate runtime so cleanup cannot
 remove another task's browsers.
 
-Local checks use platform system fonts. The [browser workflow](../../.github/workflows/console-browser.yml)
+Local checks use platform system fonts. The browser job of the [CI workflow](../../.github/workflows/ci.yml)
 sets `BROWSER_REFERENCE_FONTS=1` in its Linux reference environment, and the
 [visual spec](../../tests/browser/visual.spec.ts) verifies those font inputs. Do not
 replace checksums to hide an environment change.
@@ -135,10 +131,9 @@ support beyond what a spec observes, or operating-system installation.
 
 ### CI admission and safe evidence
 
-The [CI workflow](../../.github/workflows/ci.yml) calls the reusable
-[browser workflow](../../.github/workflows/console-browser.yml): every pull request
-targeting `main` and every push to `main` runs the complete console suite in both
-Chromium and WebKit, without changed-path selection or a partial-engine shortcut.
+Every pull request targeting `main` and every push to `main` runs all mandatory
+[CI workflow](../../.github/workflows/ci.yml) contract groups and its browser job: the
+complete console suite in both Chromium and WebKit, without changed-path selection or a partial-engine shortcut.
 Automatic retries stay off; a rerun is a separate attempt and cannot turn a failed
 candidate into success.
 
