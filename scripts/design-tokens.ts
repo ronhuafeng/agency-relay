@@ -67,109 +67,51 @@ function typography(tokens: TokenNormalizedSet, id: string): string {
   ].join("\n");
 }
 
-function frontmatter(light: TokenNormalizedSet, dark: TokenNormalizedSet): string {
-  const colors = ["primary", "primary-foreground", "background", "card", "foreground", "muted-foreground", "border", "input", "secondary", "accent", "ok", "warn", "destructive", "destructive-foreground"];
-  const palette = [
-    ...colors.map((name) => `  ${name}: "${hex(light, `color.${name}`)}"`),
-    ...colors.map((name) => `  dark-${name}: "${hex(dark, `color.${name}`)}"`),
+/**
+ * The design.md frontmatter the resolver declares under `$extensions`: which resolved tokens it
+ * shows and the component recipes. A recipe value is design.md text, or `{token}` for a resolved
+ * dimension. Colors appear for the light theme, then for the dark theme with a `dark-` prefix.
+ */
+interface DesignMdProjection {
+  readonly version: string;
+  readonly name: string;
+  readonly description: string;
+  readonly colors: Readonly<Record<string, string>>;
+  readonly typography: Readonly<Record<string, string>>;
+  readonly rounded: Readonly<Record<string, string>>;
+  readonly spacing: Readonly<Record<string, string>>;
+  readonly components: Readonly<Record<string, Readonly<Record<string, string | { readonly token: string }>>>>;
+}
+
+function designMdProjection(resolver: URL): DesignMdProjection {
+  const projection = JSON.parse(readFileSync(resolver, "utf8")).$extensions?.["dev.agency-relay.design-md"];
+  if (!projection) throw new Error("The token resolver declares no design.md projection.");
+  return projection;
+}
+
+function frontmatter(projection: DesignMdProjection, light: TokenNormalizedSet, dark: TokenNormalizedSet): string {
+  const entries = <T>(map: Readonly<Record<string, T>>, line: (key: string, value: T) => string) => Object.entries(map).map(([key, value]) => line(key, value));
+  const components = Object.entries(projection.components).flatMap(([name, recipe]) => [`  ${name}:`,
+    ...entries(recipe, (key, value) => `    ${key}: ${typeof value === "string" ? `"${value}"` : dimension(light, value.token)}`)]);
+  return [
+    "---",
+    `version: ${projection.version}`,
+    `name: ${projection.name}`,
+    `description: ${projection.description}`,
+    "colors:",
+    ...entries(projection.colors, (name, id) => `  ${name}: "${hex(light, id)}"`),
+    ...entries(projection.colors, (name, id) => `  dark-${name}: "${hex(dark, id)}"`),
+    "typography:",
+    ...entries(projection.typography, (name, id) => `  ${name}:\n${typography(light, id)}`),
+    "rounded:",
+    ...entries(projection.rounded, (name, id) => `  ${name}: ${dimension(light, id)}`),
+    "spacing:",
+    ...entries(projection.spacing, (name, id) => `  ${name}: ${dimension(light, id)}`),
+    "components:",
+    ...components,
+    "---",
+    ""
   ].join("\n");
-  const target = dimension(light, "control.target");
-  const content = dimension(light, "space.content");
-  const menu = dimension(light, "control.menu");
-  const divider = dimension(light, "control.divider");
-  const button = (name: string, background: string, text: string) => [
-    `  ${name}:`,
-    `    backgroundColor: "${background}"`,
-    `    textColor: "${text}"`,
-    name.endsWith("-dark") ? "" : `    typography: "{typography.label}"`,
-    `    rounded: "{rounded.control}"`,
-    `    height: ${target}`,
-  ].filter(Boolean).join("\n");
-  return `---
-version: alpha
-name: Agency Relay Console
-description: Cyan actions, a task rail for the organization and a task bar for personal spaces, cool white workspaces and deep indigo dark surfaces.
-colors:
-${palette}
-typography:
-  page-title:
-${typography(light, "typography.page-title")}
-  section-title:
-${typography(light, "typography.section-title")}
-  body:
-${typography(light, "typography.body")}
-  label:
-${typography(light, "typography.label")}
-  caption:
-${typography(light, "typography.caption")}
-  input-phone:
-${typography(light, "typography.input-phone")}
-  technical:
-${typography(light, "typography.technical")}
-rounded:
-  none: ${dimension(light, "rounded.none")}
-  control: ${dimension(light, "rounded.control")}
-  container: ${dimension(light, "rounded.container")}
-spacing:
-  micro: ${dimension(light, "space.micro")}
-  related: ${dimension(light, "space.related")}
-  compact: ${dimension(light, "space.compact")}
-  content: ${content}
-  section: ${dimension(light, "space.section")}
-  page: ${dimension(light, "space.page")}
-  wide: ${dimension(light, "space.wide")}
-components:
-${button("button-primary", "{colors.primary}", "{colors.primary-foreground}")}
-${button("button-secondary", "{colors.card}", "{colors.foreground}")}
-  button-destructive:
-    backgroundColor: "{colors.destructive}"
-    textColor: "{colors.destructive-foreground}"
-    rounded: "{rounded.control}"
-    height: ${target}
-  task-card:
-    backgroundColor: "{colors.card}"
-    textColor: "{colors.foreground}"
-    rounded: "{rounded.container}"
-    padding: ${content}
-  selected-row:
-    backgroundColor: "{colors.accent}"
-    textColor: "{colors.foreground}"
-  account-menu:
-    backgroundColor: "{colors.card}"
-    textColor: "{colors.foreground}"
-    rounded: "{rounded.container}"
-    width: ${menu}
-  caption:
-    textColor: "{colors.muted-foreground}"
-    typography: "{typography.caption}"
-  divider:
-    backgroundColor: "{colors.border}"
-    height: ${divider}
-  badge-success:
-    textColor: "{colors.ok}"
-  badge-warning:
-    textColor: "{colors.warn}"
-${button("button-primary-dark", "{colors.dark-primary}", "{colors.dark-primary-foreground}")}
-${button("button-secondary-dark", "{colors.dark-card}", "{colors.dark-foreground}")}
-${button("button-destructive-dark", "{colors.dark-destructive}", "{colors.dark-destructive-foreground}")}
-  page-dark:
-    backgroundColor: "{colors.dark-background}"
-    textColor: "{colors.dark-foreground}"
-  badge-dark:
-    backgroundColor: "{colors.dark-secondary}"
-    textColor: "{colors.dark-muted-foreground}"
-  badge-success-dark:
-    textColor: "{colors.dark-ok}"
-  badge-warning-dark:
-    textColor: "{colors.dark-warn}"
-  selected-row-dark:
-    backgroundColor: "{colors.dark-accent}"
-    textColor: "{colors.dark-foreground}"
-  divider-dark:
-    backgroundColor: "{colors.dark-border}"
-    height: ${divider}
----
-`;
 }
 
 function designBody(source: string): string {
@@ -211,7 +153,7 @@ export async function projectDesignTokens(designMdSource?: string, filename = ne
   };
   const runtime = { css: String(file.contents).replace(/^--/gm, "  --"), theme };
   if (designMdSource === undefined) return runtime;
-  const designMd = `${frontmatter(light, dark)}${designBody(designMdSource)}`;
+  const designMd = `${frontmatter(designMdProjection(filename), light, dark)}${designBody(designMdSource)}`;
   lintDesignMd(designMd);
   return { ...runtime, designMd };
 }

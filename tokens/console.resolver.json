@@ -24,5 +24,119 @@
         "dark": [{ "$ref": "dark.tokens.json" }]
       }
     }
+  },
+  "$extensions": {
+    "dev.agency-relay.design-md": {
+      "version": "alpha",
+      "name": "Agency Relay Console",
+      "description": "Cyan actions, a task rail for the organization and a task bar for personal spaces, cool white workspaces and deep indigo dark surfaces.",
+      "colors": {
+        "primary": "color.primary",
+        "primary-foreground": "color.primary-foreground",
+        "background": "color.background",
+        "card": "color.card",
+        "foreground": "color.foreground",
+        "muted-foreground": "color.muted-foreground",
+        "border": "color.border",
+        "input": "color.input",
+        "secondary": "color.secondary",
+        "accent": "color.accent",
+        "ok": "color.ok",
+        "warn": "color.warn",
+        "destructive": "color.destructive",
+        "destructive-foreground": "color.destructive-foreground"
+      },
+      "typography": {
+        "page-title": "typography.page-title",
+        "section-title": "typography.section-title",
+        "body": "typography.body",
+        "label": "typography.label",
+        "caption": "typography.caption",
+        "input-phone": "typography.input-phone",
+        "technical": "typography.technical"
+      },
+      "rounded": { "none": "rounded.none", "control": "rounded.control", "container": "rounded.container" },
+      "spacing": {
+        "micro": "space.micro",
+        "related": "space.related",
+        "compact": "space.compact",
+        "content": "space.content",
+        "section": "space.section",
+        "page": "space.page",
+        "wide": "space.wide"
+      },
+      "components": {
+        "button-primary": {
+          "backgroundColor": "{colors.primary}",
+          "textColor": "{colors.primary-foreground}",
+          "typography": "{typography.label}",
+          "rounded": "{rounded.control}",
+          "height": { "token": "control.target" }
+        },
+        "button-secondary": {
+          "backgroundColor": "{colors.card}",
+          "textColor": "{colors.foreground}",
+          "typography": "{typography.label}",
+          "rounded": "{rounded.control}",
+          "height": { "token": "control.target" }
+        },
+        "button-destructive": {
+          "backgroundColor": "{colors.destructive}",
+          "textColor": "{colors.destructive-foreground}",
+          "rounded": "{rounded.control}",
+          "height": { "token": "control.target" }
+        },
+        "task-card": {
+          "backgroundColor": "{colors.card}",
+          "textColor": "{colors.foreground}",
+          "rounded": "{rounded.container}",
+          "padding": { "token": "space.content" }
+        },
+        "selected-row": { "backgroundColor": "{colors.accent}", "textColor": "{colors.foreground}" },
+        "account-menu": {
+          "backgroundColor": "{colors.card}",
+          "textColor": "{colors.foreground}",
+          "rounded": "{rounded.container}",
+          "width": { "token": "control.menu" }
+        },
+        "caption": { "textColor": "{colors.muted-foreground}", "typography": "{typography.caption}" },
+        "divider": {
+          "backgroundColor": "{colors.border}",
+          "height": { "token": "control.divider" }
+        },
+        "badge-success": { "textColor": "{colors.ok}" },
+        "badge-warning": { "textColor": "{colors.warn}" },
+        "button-primary-dark": {
+          "backgroundColor": "{colors.dark-primary}",
+          "textColor": "{colors.dark-primary-foreground}",
+          "rounded": "{rounded.control}",
+          "height": { "token": "control.target" }
+        },
+        "button-secondary-dark": {
+          "backgroundColor": "{colors.dark-card}",
+          "textColor": "{colors.dark-foreground}",
+          "rounded": "{rounded.control}",
+          "height": { "token": "control.target" }
+        },
+        "button-destructive-dark": {
+          "backgroundColor": "{colors.dark-destructive}",
+          "textColor": "{colors.dark-destructive-foreground}",
+          "rounded": "{rounded.control}",
+          "height": { "token": "control.target" }
+        },
+        "page-dark": { "backgroundColor": "{colors.dark-background}", "textColor": "{colors.dark-foreground}" },
+        "badge-dark": {
+          "backgroundColor": "{colors.dark-secondary}",
+          "textColor": "{colors.dark-muted-foreground}"
+        },
+        "badge-success-dark": { "textColor": "{colors.dark-ok}" },
+        "badge-warning-dark": { "textColor": "{colors.dark-warn}" },
+        "selected-row-dark": { "backgroundColor": "{colors.dark-accent}", "textColor": "{colors.dark-foreground}" },
+        "divider-dark": {
+          "backgroundColor": "{colors.dark-border}",
+          "height": { "token": "control.divider" }
+        }
+      }
+    }
   }
 }

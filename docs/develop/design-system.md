@@ -22,8 +22,10 @@ The repository path `design.md` is the single agent-facing design
 contract. “DESIGN.md” elsewhere refers to the external format/specification, not
 a second file; do not create an uppercase duplicate.
 
-`tokens/console.resolver.json` selects the canonical DTCG inputs. One projection
-implementation supplies both runtime tokens and the `design.md` token frontmatter.
+`tokens/console.resolver.json` selects the canonical DTCG inputs and, under its
+`$extensions`, declares the `design.md` frontmatter: description, the tokens it
+shows and the component recipes. One projection implementation supplies both
+runtime tokens and that frontmatter, serializing resolved values only.
 
 Every token has one name. Its runtime CSS custom property is its DTCG id with `.`
 replaced by `-`, Terrazzo's default naming: `color.card` is `--color-card`,
