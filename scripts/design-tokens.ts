@@ -34,6 +34,14 @@ const config = defineConfig({
   })],
 }, { cwd: new URL("../", import.meta.url) });
 
+/** The dark scheme states only the tokens whose value differs; every other token cascades from :root. */
+function darkDifferencesOnly(css: string): string {
+  const [light, dark, ...rest] = css.split("@media (prefers-color-scheme: dark)");
+  if (dark === undefined || rest.length > 0) throw new Error("tokens.css must have exactly one dark scheme.");
+  const lightDeclarations = new Set(light!.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("--")));
+  return `${light}@media (prefers-color-scheme: dark)${dark.split("\n").filter((line) => !lightDeclarations.has(line.trim())).join("\n")}`;
+}
+
 function hex(tokens: TokenNormalizedSet, id: string): string {
   const token = tokens[id];
   if (!token || token.$type !== "color" || !token.$value.hex) throw new Error(`Missing resolved color ${id}.`);
@@ -151,7 +159,7 @@ export async function projectDesignTokens(designMdSource?: string, filename = ne
     light: { background: hex(light, "color.background"), card: hex(light, "color.card") },
     dark: { background: hex(dark, "color.background"), card: hex(dark, "color.card") },
   };
-  const runtime = { css: String(file.contents).replace(/^--/gm, "  --"), theme };
+  const runtime = { css: darkDifferencesOnly(String(file.contents).replace(/^--/gm, "  --")), theme };
   if (designMdSource === undefined) return runtime;
   const designMd = `${frontmatter(designMdProjection(filename), light, dark)}${designBody(designMdSource)}`;
   lintDesignMd(designMd);
