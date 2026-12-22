@@ -11,8 +11,12 @@ export function accountRole(user: Account): string {
   return user.account_kind === "service" ? "服务账号" : user.role === "admin" ? "管理员" : "成员";
 }
 
-export function PeopleCrumb({ trail }: { readonly trail: ReadonlyArray<{ readonly label: string; readonly href?: string }> }) {
-  return <nav className="people-crumb" aria-label="位置"><a href={adminHref("people")} data-dashboard-link="">成员与服务</a>
+type Crumb = { readonly label: string; readonly href?: string };
+const PEOPLE_ROOT: Crumb = { label: "成员与服务", href: adminHref("people") };
+
+/** Where an object page sits: its list page, then the object. */
+export function ObjectCrumb({ root = PEOPLE_ROOT, trail }: { readonly root?: Crumb; readonly trail: ReadonlyArray<Crumb> }) {
+  return <nav className="object-crumb" aria-label="位置"><a href={root.href} data-dashboard-link="">{root.label}</a>
     {trail.map(step => <span key={step.label}><Icon name="arrow" />{step.href ? <a href={step.href} data-dashboard-link="">{step.label}</a> : <span aria-current="page">{step.label}</span>}</span>)}</nav>;
 }
 

@@ -40,8 +40,9 @@ describe("tool service object page", () => {
     f.change("c-old", 600, "runtime.configure", [["tool", "google-stitch"]]);
     f.change("c-new", 10, "runtime.access.granted", [["tool", "google-stitch"], ["user", "member"]]);
     f.change("c-other", 5, "runtime.configure", [["tool", "lark-doc"]]);
-    const { response, doc } = await f.open("/admin?view=runtime&installation=google-stitch");
+    const { response, doc } = await f.open("/admin?view=runtime&installation=google-stitch&section=timeline");
     expect(response.status).toBe(200);
+    expect(doc.querySelector('nav[aria-label="服务管理"] [aria-current="page"]')?.textContent).toBe("时间线");
     const timeline = doc.querySelector('section[aria-labelledby="tool-timeline"]');
     expect(timeline).not.toBeNull();
     const rows = [...timeline!.querySelectorAll(".timeline-row")];
@@ -50,6 +51,12 @@ describe("tool service object page", () => {
     expect(timeline!.textContent).not.toContain("飞书文档");
     const full = new URL(timeline!.querySelector('a[href*="view=timeline"]')!.getAttribute("href")!, "https://admin.example.test");
     expect(Object.fromEntries(full.searchParams)).toEqual({ view: "timeline", subject: "tool:google-stitch", window: "all" });
+    // The head names the newest change on every tab; the timeline itself is its own tab.
+    const settings = await f.open("/admin?view=runtime&installation=google-stitch");
+    expect(settings.doc.querySelector('section[aria-labelledby="tool-timeline"]')).toBeNull();
+    const latest = [...settings.doc.querySelectorAll(".tool-facts > div")].find(fact => fact.querySelector("dt")?.textContent === "最近变更");
+    expect(latest?.textContent).toContain("member@example.com");
+    expect(new URL(latest!.querySelector("a")!.getAttribute("href")!, "https://admin.example.test").searchParams.get("section")).toBe("timeline");
   });
 
   it("counts only current grants of active accounts as the service's delegated accounts", async () => {
@@ -61,14 +68,25 @@ describe("tool service object page", () => {
     f.grant("lark-doc", "admin");
     const { doc } = await f.open("/admin?view=runtime&installation=google-stitch");
     expect(doc.querySelector("[data-tool-delegated]")?.getAttribute("data-tool-delegated")).toBe("1");
-    const empty = await f.open("/admin?view=runtime&installation=lark-doc");
+    const empty = await f.open("/admin?view=runtime&installation=lark-doc&section=timeline");
     expect(empty.doc.querySelector('section[aria-labelledby="tool-timeline"]')?.textContent).toContain("还没有记录到这个服务的变更");
   });
 
-  it("shows no object sections without a selection", async () => {
+  it("lists every service with its current grants and latest change, and no object sections", async () => {
     const f = setup();
+    f.grant("google-stitch", "member");
+    f.grant("google-stitch", "other", "granted", "2026-06-01T00:00:00.000Z");
+    f.grant("google-stitch", "former");
+    f.change("c-old", 600, "runtime.configure", [["tool", "google-stitch"]]);
+    f.change("c-new", 10, "runtime.access.granted", [["tool", "google-stitch"], ["user", "member"]]);
     const { doc } = await f.open("/admin?view=runtime");
-    expect(doc.querySelectorAll('#runtime-installations li')).toHaveLength(2);
+    const rows = Object.fromEntries([...doc.querySelectorAll("[data-runtime-installation]")].map(row => [row.getAttribute("data-runtime-installation"), row]));
+    expect(Object.keys(rows).sort()).toEqual(["google-stitch", "lark-doc"]);
+    expect(rows["google-stitch"]!.querySelector("[data-tool-delegated]")?.getAttribute("data-tool-delegated")).toBe("1");
+    expect(rows["lark-doc"]!.querySelector("[data-tool-delegated]")?.getAttribute("data-tool-delegated")).toBe("0");
+    expect(rows["google-stitch"]!.querySelector("time")?.getAttribute("datetime")).toBe(new Date(now.getTime() - 10 * 60_000).toISOString());
+    expect(rows["lark-doc"]!.querySelector("time")).toBeNull();
+    expect(doc.querySelector("#runtime-detail")).toBeNull();
     expect(doc.querySelector('section[aria-labelledby="tool-timeline"]')).toBeNull();
   });
 });

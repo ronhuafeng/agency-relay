@@ -12,9 +12,10 @@ import {adminHref,runtimeAdminHref} from "../href";
 import {Icon} from "../icon";
 import {StateWord} from "../state-word";
 import {TimelineList} from "../timeline-list";
-import type {ToolObjectModel} from "../../dashboard-data";
+import type {ToolListModel,ToolObjectModel} from "../../dashboard-data";
+import {ObjectCrumb} from "../people-parts";
 import type {RuntimeAdminModel} from "../../../runtime/console";
-import {larkHostedTools,larkToolGroups,larkToolIdentities,larkToolsByName} from "../../../runtime/connectors/lark-doc/profile";
+import {larkHostedTools,larkToolGroups,larkToolsByName} from "../../../runtime/connectors/lark-doc/profile";
 import {FeishuChangeSummary,NativeFeishuToolTree,type FeishuGroup} from "../feishu-tool-tree";
 import {feishuToolChanges} from "../../feishu-tool-changes";
 import {larkPermissionMessage} from "../../../runtime/connectors/lark-doc/permissions";
@@ -381,6 +382,8 @@ const feishuDomainTitles: Readonly<Record<string,string>> = {
   docx:"云文档", wiki:"知识库", bitable:"多维表格", calendar:"日历", contact:"通讯录", im:"消息",
   drive:"云空间", sheets:"电子表格", task:"任务", approval:"审批", minutes:"妙记", mail:"邮箱",
 };
+/** Whose token calls a tool, short enough for a table column. */
+const toolIdentity={uat:"成员",tat:"应用",both:"成员，应用备用"} as const;
 const hostedToolOrder = new Map(["search-doc","fetch-doc","search-user","add-comments","list-docs","get-user"]
   .map((name,index)=>[name,index]));
 
@@ -396,21 +399,17 @@ function FeishuToolSelection({installation,domains,draft}:{readonly installation
     tools:[...larkHostedTools].sort((a,b)=>(hostedToolOrder.get(a.name)??hostedToolOrder.size)-(hostedToolOrder.get(b.name)??hostedToolOrder.size)).map(tool=>({
       name:tool.name,title:tool.label,description:tool.group?larkToolGroups[tool.group]:undefined,
       scopes:[...tool.scopes],supplementalScopes:tool.supplementalScopes?[...tool.supplementalScopes]:undefined,
-      authority:`${tool.writes?"写入 · ":""}${larkToolIdentities[tool.identity]}`,enabled:enabled.has(tool.name),
+      authority:toolIdentity[tool.identity],writes:tool.writes,enabled:enabled.has(tool.name),
     })),
   },...orderedDomains.map(([name,tools])=>({name,title:feishuDomainTitles[name]??name,tools:tools.map(tool=>{
     const executable=larkToolsByName.get(tool.name);
     return {name:tool.name,title:tool.name,description:tool.description,docsUrl:tool.docsUrl,scopes:tool.scopes,alternatives:tool.alternatives,
-      highRisk:executable?.highRisk,
-      authority:executable?`${executable.highRisk?"高风险写入 · ":executable.writes?"写入 · ":""}${larkToolIdentities[executable.identity]}`
+      writes:executable?.writes,highRisk:executable?.highRisk,
+      authority:executable?toolIdentity[executable.identity]
         :tool.scopes.length?"当前执行方式未接入":"核实应用权限后可接入",
       enabled:executable?enabled.has(tool.name):undefined};
   })}))];
-  return <section className="feishu-tools-section" aria-labelledby="feishu-tools-title">
-    <div className="feishu-tools-intro">
-      <h3 id="feishu-tools-title">飞书工具</h3>
-      <p>选择客户端可使用的飞书工具。保存后，已授权的客户端刷新列表即可看到更新。</p>
-    </div>
+  return <section className="feishu-tools-section" aria-label="飞书工具">
     <RuntimeAction installation={installation} action="tools" message="保存飞书工具设置？"
       details="关闭的工具会停止接受新调用。已授权的客户端可使用新增工具，Relay 仍会检查飞书权限。">
       <NativeFeishuToolTree groups={groups}/>
@@ -454,120 +453,163 @@ function toolState(row:Installation):{tone:Tone;label:string;attention:boolean} 
   return {tone:"ok",label:"可用",attention:false};
 }
 const callable=(row:Installation)=>row.state==="enabled"&&row.phase==="ready"&&row.credential_ready;
+const toolPurpose=(row:Installation)=>row.profile==="lark.doc"
+  ?`成员飞书身份 · 已启用 ${formatNumber(row.feishu_tools?.length??0)} 个工具`:"共享上游账号";
+const accounts=(count:number|null|undefined)=>count===null||count===undefined?"暂时无法读取":`${formatNumber(count)} 个账号`;
 
-export function RuntimeAdminPage({model,tool}:{readonly model:RuntimeAdminModel;readonly tool?:ToolObjectModel|null}) {
-  const selected=model.installations.find(row=>row.id===model.selectedId);
-  const editable=selected&&selected.phase==="ready"&&selected.state!=="unconfigured"&&selected.state!=="retired";
-  const feishu=selected?.profile==="lark.doc";
-  const sections: {id:RuntimeSection;label:string}[]=[{id:"settings",label:"服务配置"}];
-  if(selected&&selected.state!=="unconfigured")sections.push({id:"members",label:"成员资格"});
-  if(editable&&feishu)sections.push({id:"tools",label:"飞书工具"});
-  const state=selected?toolState(selected):null;
-  return <div className="runtime-admin-workspace">
-    <p className="page-intro">由管理员保存凭据、再委托给账号使用的外部工具。工具服务由部署配置提供。</p>
-    <div className="page-grid">
-    <nav className="sheet span-4 tool-list" id="runtime-installations" aria-label="已审查的工具服务">
-      {model.installations.length?<ul className="value-rows">{model.installations.map(row=>{const word=toolState(row);return <li key={row.id} aria-current={row.id===model.selectedId?"true":undefined}>
-        <span className="two-line"><TaskLink href={runtimeAdminHref(row.id)} current={row.id===model.selectedId}>{row.label}</TaskLink><span className="caption">{row.profile==="lark.doc"?"应用配置、成员资格与飞书工具":"服务配置与成员资格"}</span></span>
-        <StateWord {...word}/>
-      </li>;})}</ul>:<p className="sheet-pad empty">还没有工具服务。工具服务由部署配置提供，每个服务需要明确的访问地址和上游凭据。</p>}
-    </nav>
-    {selected&&state?<section className="page-stack span-8 runtime-admin-detail" id="runtime-detail" tabIndex={-1} aria-label={`${selected.label} 管理`}>
-      <section className="sheet" aria-label="状态与动作">
-        <div className="tool-object">
-          <div className="tool-object-body">
-            <p className="eyebrow" data-tone={state.attention?"warn":undefined}>{state.attention?<><Icon name="attention"/><span className="sr-only">需要留意：</span></>:null}工具服务</p>
-            <h2>{selected.label}</h2>
-            <p><StateWord {...state}/> <span className="caption">· {selected.state==="unconfigured"?"尚未配置":installationState[selected.state]}</span></p>
-          </div>
-          <div className="tool-object-actions">{editable&&selected.state==="enabled"?<RuntimeAction installation={selected} action="disable" label="停用服务" message="停用此服务？后续调用被拒绝，旧客户端授权失效。" details="凭据与成员资格保留。重新启用后客户端需要重新授权。"/>:editable&&selected.credential_ready?<RuntimeAction installation={selected} action="enable" label="启用服务" variant="default" message={feishu?"启用此服务？获准成员可允许客户端访问此服务。":"启用此服务？获准成员可使用团队共享上游账号的工具。"} details="成员通过 OAuth 授权使用。启用不是上游健康或任务成功证明。"/>:null}</div>
-        </div>
-        <div className="tool-object-notes">
-        {selected.phase!=="ready"?<section className="runtime-recovery" aria-label="服务恢复" data-runtime-recovery={selected.phase}><p role="alert">{selected.phase==="writing"?"凭据写入结果未确认。不要重新提交凭据。当前无法调用服务。":"权限变更已记录，但旧凭据清理待完成。当前无法调用服务。"}</p><RuntimeAction installation={selected} action="recover" label={selected.phase==="writing"?"放弃未确认凭据并停用":"重试清理"} message={selected.phase==="writing"?"放弃这次凭据写入？服务将停用，旧客户端授权失效。":"继续当前版本的凭据清理？"} details={selected.phase==="writing"?"全部凭据会被清除；不会重复写入候选凭据。":"不重新写入凭据，不恢复旧授权。"}/></section>:selected.state==="unconfigured"?<section className="runtime-recovery" aria-label="建立服务配置"><p>建立配置后，再绑定上游凭据并授予成员资格。</p><RuntimeAction installation={selected} action="configure" label="建立配置" message="建立此已审查服务的配置？" details="初始状态为停用，尚无上游凭据和成员资格。"><RuntimePathField installation={selected}/></RuntimeAction></section>:selected.state==="retired"?<p role="status" data-runtime-blocker="retired">服务已退役。此服务的路径仍保留，无法再次启用。</p>:!selected.credential_ready?<p className="runtime-recovery" role="status">先绑定上游凭据，再启用服务。{model.section!=="settings"?<> <TaskLink href={runtimeAdminHref(selected.id)}>打开服务配置</TaskLink></>:null}</p>:null}
-      </div>
-        <dl className="fact-list tool-facts"><dt>{selected.state==="unconfigured"?"建议地址":"服务地址"}</dt><dd><code className="technical">{selected.resource}</code></dd><dt>上游凭据</dt><dd>{selected.credential_ready?"已保存":"不可用或未确认"}</dd><dt>上游探测</dt><dd>未探测</dd><dt>凭据请求头</dt><dd><code className="technical">{selected.credential_header}</code></dd><dt>版本</dt><dd className="caption">{selected.profile} · 配置版本 {selected.revision} · 权限版本 {selected.authority_revision}</dd></dl>
-      </section>
-      {tool?<section className="sheet" aria-labelledby="tool-impact">
-        <div className="sheet-head"><h2 id="tool-impact">影响</h2></div>
-        <ul className="value-rows">
-          <li data-tool-delegated={tool.delegated??"unavailable"}><span className="two-line">{selected.state==="unconfigured"?<span>还没有成员资格</span>:<TaskLink href={runtimeAdminHref(selected.id,"members")}>{tool.delegated===null?"成员资格暂时无法读取":`${formatNumber(tool.delegated)} 个账号获准使用`}</TaskLink>}<span className="caption">{callable(selected)?"获准的账号可以授权客户端调用这个服务。":"恢复可用之前，获准的账号都无法调用这个服务。"}</span></span><Icon name="arrow"/></li>
-          <li><span className="two-line"><span>已保存的上游凭据</span><span className="caption">{selected.phase==="writing"?"上一次写入的结果未知，直到这次写入被放弃。":selected.phase!=="ready"?"旧凭据的清理尚未完成。":selected.credential_ready?"由管理员保存，只写不读。":"尚未保存可用凭据。"}</span></span><StateWord {...(selected.phase!=="ready"?{tone:"warn",label:"未知"}:selected.credential_ready?{tone:"ok",label:"已保存"}:{tone:"no",label:"未保存"})}/></li>
-        </ul>
-      </section>:null}
-      {tool?<section className="sheet" aria-labelledby="tool-timeline">
-        <div className="sheet-head"><h2 id="tool-timeline">时间线</h2><a className="text-link" href={adminHref("timeline",{subject:`tool:${selected.id}`,window:"all"})} data-dashboard-link="">完整时间线<Icon name="arrow"/></a></div>
-        {tool.timeline ? <TimelineList days={tool.timeline} empty="还没有记录到这个服务的变更。"/> : <p className="sheet-pad" role="alert">时间线暂时无法读取。</p>}
-      </section>:null}
-      <section className="sheet tool-manage" aria-label="管理">
-      {sections.length>1?<nav data-slot="tabs-list" data-variant="line" aria-label="服务管理">
-        {sections.map(section=><TaskLink key={section.id} data-slot="tabs-trigger"
-          aria-current={model.section===section.id?"page":undefined}
-          href={runtimeAdminHref(selected.id,section.id,section.id==="members"?model.search:"",section.id==="members"?model.page:1)}>{section.label}</TaskLink>)}
-      </nav>:<div className="sheet-head"><h2>服务配置</h2></div>}
-      <div className="tool-manage-body">
-        {model.section==="members"?
-        <section className="runtime-member-access" aria-label="成员使用资格"><header className="runtime-section-head"><h3>成员使用资格</h3><span className="caption">{feishu?"按服务授予资格":"共享上游账号 · 可写入"}</span></header>
-          <p>浏览器授予的服务使用资格不设期限。成员决定允许哪些客户端访问此服务。</p>
-          {!feishu?<p className="caption">获准成员使用共享上游账号。资源不按成员隔离。</p>:null}
-          <form method="get" action="/admin" role="search" aria-label="搜索可授权成员" data-dashboard-search="true" className="runtime-member-search"><input type="hidden" name="view" value="runtime"/><input type="hidden" name="section" value="members"/><input type="hidden" name="installation" value={selected.id}/><Field control={{label:"组织邮箱或成员 ID",name:"q",value:model.search,maxLength:256}}/><Button type="submit" variant="outline">搜索成员</Button></form>
-          {model.members === null ? <p role="alert" data-read-state="unavailable">成员资格暂时无法读取。 <a href={runtimeAdminHref(selected.id,"members",model.search,model.page)}>重新读取</a></p> : <>
-          <Table className="runtime-member-table" aria-label="成员服务资格"><TableHeader><TableRow><TableHead>成员</TableHead><TableHead>服务使用资格</TableHead><TableHead>到期（UTC）</TableHead><TableHead>操作</TableHead></TableRow></TableHeader><TableBody>{model.members.map(member=>{
-            const expired = member.state === "expired";
-            const revoke = member.state === "granted" || (expired && !member.canGrant);
-            const subject = member.email ?? member.id;
-            const accessLabel = expired ? "已过期" : member.state === "granted" ? "已授予" : "未授予";
-            const confirmation = revoke
-              ? `撤回 ${subject} 的「${selected.label}」使用资格？${expired ? "此授权已过期。" : "后续调用被拒绝。"}`
-              : `授予 ${subject} 不设期限的「${selected.label}」使用资格？${feishu ? "可允许客户端访问此服务。" : "可使用团队共享上游账号的工具。"}`;
-            const confirmationDetails = `${selected.resource}。${revoke ? "保留记录，不影响其他成员和浏览器登录。" : feishu ? "成员允许客户端访问整个服务。管理员以后新增的工具对已有客户端生效，调用时仍要检查飞书权限。" : "通过 OAuth 使用，不保证资源隔离。"}`;
-            return <TableRow key={member.id}>
-              <TableCell>{subject}{member.status !== "active" ? <span className="record-subline">成员已停用</span> : null}</TableCell>
-              <TableCell><Badge data-access-state={member.state ?? "absent"}>{accessLabel}</Badge></TableCell>
-              <TableCell>{member.state === "granted" || expired
-                ? (member.expires_at ? <time dateTime={member.expires_at}>{formatOperatorInstant(member.expires_at,"second")}</time> : "不设期限") : "—"}</TableCell>
-              <TableCell>{selected.state !== "retired" && selected.phase === "ready" && (revoke || member.canGrant) ?
-                <form method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(selected.id)}`}
-                  data-confirmation={confirmation} data-confirmation-details={confirmationDetails}>
-                  <input type="hidden" name="action" value="access"/><input type="hidden" name="returnSearch" value={model.search}/>
-                  <input type="hidden" name="returnPage" value={model.page}/><input type="hidden" name="confirm" value="1"/>
-                  <input type="hidden" name="subject" value={member.id}/><input type="hidden" name="expectedRevision" value={member.revision}/>
-                  <input type="hidden" name="state" value={revoke ? "revoked" : "granted"}/><input type="hidden" name="expiresAt" value=""/>
-                  <ConfirmationFallback message={confirmation} details={confirmationDetails}/>
-                  <Button type="submit" variant={revoke ? "outline" : "default"}>{revoke ? "撤回资格" : "授予资格"}</Button>
-                </form> : "当前不可修改"}</TableCell>
-            </TableRow>;
-          })}</TableBody></Table>
-          {!model.members.length?<p className="empty">{model.search?"没有匹配的成员。":"还没有可授权的成员。"}</p>:null}<nav className="runtime-member-pagination" aria-label="成员分页">{model.page>1?<TaskLink href={runtimeAdminHref(selected.id,"members",model.search,model.page-1)}>上一页</TaskLink>:null}{model.more?<TaskLink href={runtimeAdminHref(selected.id,"members",model.search,model.page+1)}>下一页</TaskLink>:null}</nav>
-          </>}
-        </section>:null}
-        {model.section==="settings"&&editable?<section className="runtime-configuration" aria-label="服务配置">
-          <section className="runtime-credential-panel" aria-label="服务名称">
-            <RuntimeAction className="runtime-name-form" installation={selected} action="rename" label="保存名称" message="更改显示名称？" details="服务地址和上游权限不变。"><Field control={{label:"服务名称",name:"label",value:selected.label,maxLength:64,required:true}}/></RuntimeAction>
-          </section>
-          <section className="runtime-credential-panel" aria-label="服务路径">
-            <RuntimeAction installation={selected} action="path" label="保存路径" message="更改服务路径？旧地址将关闭，已有客户端授权失效。" details="获准成员需要在客户端更新地址并重新授权。旧路径继续保留。"><RuntimePathField installation={selected}/><p className="caption">更改路径后，旧地址关闭，已有客户端授权失效。</p></RuntimeAction>
-          </section><section className="runtime-credential-panel" aria-label="上游凭据"><header className="runtime-section-head"><h3>上游凭据</h3><span className="caption">凭据只写</span></header>
-          {feishu?<>
-            <p className="caption">保存应用凭据会重新绑定服务，已有客户端需要重新授权。成员和应用令牌自动续期时，原客户端授权继续有效。</p>
-            <RuntimeAction installation={selected} action="supply" label="保存飞书应用" variant="default" message="保存飞书应用凭据？已有客户端授权将失效。" details="成员保留工具服务使用资格，客户端需要重新授权。">
-              <input type="hidden" name="authority" value="rebind"/>
-              <Field control={{label:"凭据请求头名",name:"credentialHeader",value:selected.credential_header,required:true,maxLength:64}}/>
-              <Field control={{label:"App ID",name:"appId",required:true,autoComplete:"off",maxLength:128}}/>
-              <Field control={{label:"App Secret",name:"appSecret",type:"password",required:true,autoComplete:"off",maxLength:256}}/>
-            </RuntimeAction>
-          </>:<div className="runtime-credential-editor">
-            {selected.credential_ready?<fieldset className="runtime-credential-modes"><legend className="sr-only">凭据操作</legend><label><input type="radio" name={`credential-mode-${selected.id}`} value="same" defaultChecked/>同一上游账号</label><label><input type="radio" name={`credential-mode-${selected.id}`} value="rebind"/>更改请求头或账号</label></fieldset>:null}
-            {selected.credential_ready?<div data-credential-mode="same"><RuntimeAction installation={selected} action="supply" label="更新凭据" variant="default" message="确认新凭据仍属于同一上游账号及同一权限？" details="保存后清理旧凭据，已有客户端授权保留。不要将不同上游账号当成材料轮换。"><input type="hidden" name="authority" value="same"/><p className="caption">同一账号和权限下更新凭据，会保留已有客户端授权。</p><Field control={{label:"新的凭据",name:"material",type:"password",required:true,autoComplete:"off",maxLength:4096}}/></RuntimeAction></div>:null}
-            <div data-credential-mode="rebind"><RuntimeAction installation={selected} action="supply" label="绑定上游凭据" variant="default" message="保存请求头和凭据？旧客户端授权将失效。" details="旧上游资源和历史不会迁移。启用后获准成员使用新上游账号的共享工具权限。"><input type="hidden" name="authority" value="rebind"/><p className="caption">重新绑定后，已有客户端授权失效。</p><Field control={{label:"凭据请求头名",name:"credentialHeader",value:selected.credential_header,required:true,maxLength:64}}/><Field control={{label:"上游凭据",name:"material",type:"password",required:true,autoComplete:"off",maxLength:4096}}/></RuntimeAction></div>
-          </div>}
-        </section><section className="runtime-retirement" aria-label="退役服务"><p className="caption">退役后不能重新启用，已有客户端授权立即失效。</p><RuntimeAction installation={selected} action="retire" label="永久退役服务" variant="destructive" message="永久退役此服务？不能重新启用，客户端授权立即失效。" details="后续调用被拒绝并清理上游凭据；不撤回已执行的上游操作。"/></section></section>:null}
-      {model.section==="tools"&&model.openApiDomains
-        ?<FeishuToolSelection installation={selected} domains={model.openApiDomains}/>:null}
-    
-        {model.section==="settings"&&!editable?<p className="caption">{selected.state==="retired"?"服务已退役，配置不能再修改。":selected.state==="unconfigured"?"建立配置后，再绑定上游凭据。":"凭据处理完成后，才能修改配置。"}</p>:null}
-      </div>
-      </section>
-    </section>:model.selectedId?<section className="sheet span-8" data-runtime-missing=""><div className="sheet-head"><h2>没有这个工具服务</h2></div><div className="sheet-pad"><p className="caption">这个工具服务当前不可用。</p><TaskLink className="text-link" href={runtimeAdminHref()}>查看工具服务</TaskLink></div></section>:model.installations.length?<section className="sheet span-8"><p className="sheet-pad caption">选择一个工具服务，查看它的状态、影响和时间线，并管理成员资格与上游凭据。</p></section>:null}
+/** Every reviewed service in one table; a service opens as its own page. */
+function RuntimeList({installations,tools}:{readonly installations:readonly Installation[];readonly tools:ToolListModel|null}) {
+  if(!installations.length)return <section className="sheet"><p className="sheet-pad empty">还没有工具服务。工具服务由部署配置提供，每个服务需要明确的访问地址和上游凭据。</p></section>;
+  return <section className="sheet tool-list" aria-label="已审查的工具服务">
+    <Table aria-label="工具服务"><TableHeader><TableRow><TableHead>服务</TableHead><TableHead>状态</TableHead><TableHead>服务地址</TableHead><TableHead>获准账号</TableHead><TableHead>最近变更</TableHead></TableRow></TableHeader>
+      <TableBody>{installations.map(row=>{const changed=tools?.changed?.[row.id];return <TableRow key={row.id} data-runtime-installation={row.id}>
+        <TableCell><span className="two-line"><TaskLink href={runtimeAdminHref(row.id)}>{row.label}</TaskLink><span className="caption">{row.state==="unconfigured"?"尚未配置":toolPurpose(row)}</span></span></TableCell>
+        <TableCell><StateWord {...toolState(row)}/></TableCell>
+        <TableCell><code className="technical">{row.resource}</code></TableCell>
+        <TableCell data-tool-delegated={tools?.delegated?(tools.delegated[row.id]??0):"unavailable"}>{row.state==="unconfigured"?"—":accounts(tools?.delegated?(tools.delegated[row.id]??0):null)}</TableCell>
+        <TableCell className="caption">{tools?.changed===null?"暂时无法读取":changed?<time dateTime={changed}>{formatOperatorInstant(changed)}</time>:"—"}</TableCell>
+      </TableRow>;})}</TableBody></Table>
+  </section>;
+}
+
+/** The service's state, its one state action, and the four facts an administrator checks first. */
+function ToolHead({model,selected,tool,editable}:{readonly model:RuntimeAdminModel;readonly selected:Installation;readonly tool:ToolObjectModel|null|undefined;readonly editable:boolean}) {
+  const state=toolState(selected);
+  const feishu=selected.profile==="lark.doc";
+  const latest=tool?.timeline?.flatMap(day=>day.rows)[0];
+  return <section className="sheet object-head tool-head" aria-label="状态与动作">
+    <div className="object-state">
+      <p className="eyebrow" data-tone={state.attention?"warn":undefined}>{state.attention?<><Icon name="attention"/><span className="sr-only">需要留意：</span></>:null}工具服务 · {selected.profile}</p>
+      <h2>{selected.label}</h2>
+      <p><StateWord {...state}/><span className="muted"> · {selected.state==="unconfigured"?"尚未配置":installationState[selected.state]}</span></p>
     </div>
+    <div className="object-actions">{editable&&selected.state==="enabled"?<RuntimeAction installation={selected} action="disable" label="停用服务" message="停用此服务？后续调用被拒绝，旧客户端授权失效。" details="凭据与成员资格保留。重新启用后客户端需要重新授权。"/>:editable&&selected.credential_ready?<RuntimeAction installation={selected} action="enable" label="启用服务" variant="default" message={feishu?"启用此服务？获准成员可允许客户端访问此服务。":"启用此服务？获准成员可使用团队共享上游账号的工具。"} details="成员通过 OAuth 授权使用。启用不是上游健康或任务成功证明。"/>:null}</div>
+    {selected.phase!=="ready"?<section className="runtime-recovery tool-head-note" aria-label="服务恢复" data-runtime-recovery={selected.phase}><p role="alert">{selected.phase==="writing"?"凭据写入结果未确认。不要重新提交凭据。当前无法调用服务。":"权限变更已记录，但旧凭据清理待完成。当前无法调用服务。"}</p><RuntimeAction installation={selected} action="recover" label={selected.phase==="writing"?"放弃未确认凭据并停用":"重试清理"} message={selected.phase==="writing"?"放弃这次凭据写入？服务将停用，旧客户端授权失效。":"继续当前版本的凭据清理？"} details={selected.phase==="writing"?"全部凭据会被清除；不会重复写入候选凭据。":"不重新写入凭据，不恢复旧授权。"}/></section>
+      :selected.state==="unconfigured"?<section className="runtime-recovery tool-head-note" aria-label="建立服务配置"><p>建立配置后，再绑定上游凭据并授予成员资格。</p><RuntimeAction installation={selected} action="configure" label="建立配置" message="建立此已审查服务的配置？" details="初始状态为停用，尚无上游凭据和成员资格。"><RuntimePathField installation={selected}/></RuntimeAction></section>
+      :selected.state==="retired"?<p className="tool-head-note" role="status" data-runtime-blocker="retired">服务已退役。此服务的路径仍保留，无法再次启用。</p>
+      :!selected.credential_ready?<p className="runtime-recovery tool-head-note" role="status">先绑定上游凭据，再启用服务。{model.section!=="settings"?<> <TaskLink href={runtimeAdminHref(selected.id)}>打开服务配置</TaskLink></>:null}</p>:null}
+    <dl className="tool-facts">
+      <div><dt>{selected.state==="unconfigured"?"建议地址":"服务地址"}</dt><dd data-runtime-snippet=""><code className="technical">{selected.resource}</code><Button type="button" variant="ghost" size="icon" data-runtime-copy="" aria-label="复制服务地址" hidden><Icon name="copy"/></Button><span role="status" className="caption"/></dd></div>
+      <div><dt>上游凭据</dt><dd>{selected.phase==="writing"?"写入结果未确认":selected.phase!=="ready"?"旧凭据清理未完成":selected.credential_ready?"已保存 · 未探测":"未保存"}</dd></div>
+      <div><dt>获准账号</dt><dd data-tool-delegated={tool?.delegated??"unavailable"}>{selected.state==="unconfigured"?"还没有成员资格":<TaskLink href={runtimeAdminHref(selected.id,"members")}>{accounts(tool?.delegated)}</TaskLink>}{selected.state!=="unconfigured"&&!callable(selected)?<span className="caption">恢复可用前无法调用</span>:null}</dd></div>
+      <div><dt>最近变更</dt><dd>{tool?.timeline===null?"暂时无法读取":latest?<><time dateTime={latest.at}>{latest.when}</time> {latest.title}</>:"还没有记录"} · <TaskLink href={runtimeAdminHref(selected.id,"timeline")}>时间线</TaskLink></dd></div>
+    </dl>
+  </section>;
+}
+
+function ToolMembers({model,selected,delegated}:{readonly model:RuntimeAdminModel;readonly selected:Installation;readonly delegated:number|null|undefined}) {
+  const feishu=selected.profile==="lark.doc";
+  return <section className="tool-members" aria-label="成员使用资格">
+    <div className="tool-members-bar">
+      <form method="get" action="/admin" role="search" aria-label="搜索可授权成员" data-dashboard-search="true" className="runtime-member-search"><input type="hidden" name="view" value="runtime"/><input type="hidden" name="section" value="members"/><input type="hidden" name="installation" value={selected.id}/><Field control={{label:"组织邮箱或成员 ID",name:"q",value:model.search,maxLength:256}}/><Button type="submit" variant="outline">搜索成员</Button></form>
+      <p className="caption">{delegated===null||delegated===undefined?"获准账号数暂时无法读取":`${formatNumber(delegated)} 个账号获准`}</p>
+    </div>
+    {model.members === null ? <p role="alert" data-read-state="unavailable">成员资格暂时无法读取。 <a href={runtimeAdminHref(selected.id,"members",model.search,model.page)}>重新读取</a></p> : <div className="sheet">
+    <Table className="runtime-member-table" aria-label="成员服务资格"><TableHeader><TableRow><TableHead>成员</TableHead><TableHead>服务使用资格</TableHead><TableHead>到期（UTC）</TableHead><TableHead><span className="sr-only">操作</span></TableHead></TableRow></TableHeader><TableBody>{model.members.map(member=>{
+      const expired = member.state === "expired";
+      const revoke = member.state === "granted" || (expired && !member.canGrant);
+      const subject = member.email ?? member.id;
+      const accessLabel = expired ? "已过期" : member.state === "granted" ? "已授予" : "未授予";
+      const confirmation = revoke
+        ? `撤回 ${subject} 的「${selected.label}」使用资格？${expired ? "此授权已过期。" : "后续调用被拒绝。"}`
+        : `授予 ${subject} 不设期限的「${selected.label}」使用资格？${feishu ? "可允许客户端访问此服务。" : "可使用团队共享上游账号的工具。"}`;
+      const confirmationDetails = `${selected.resource}。${revoke ? "保留记录，不影响其他成员和浏览器登录。" : feishu ? "成员允许客户端访问整个服务。管理员以后新增的工具对已有客户端生效，调用时仍要检查飞书权限。" : "通过 OAuth 使用，不保证资源隔离。"}`;
+      return <TableRow key={member.id}>
+        <TableCell>{subject}{member.status !== "active" ? <span className="record-subline">成员已停用</span> : null}</TableCell>
+        <TableCell><Badge data-access-state={member.state ?? "absent"}>{accessLabel}</Badge></TableCell>
+        <TableCell>{member.state === "granted" || expired
+          ? (member.expires_at ? <time dateTime={member.expires_at}>{formatOperatorInstant(member.expires_at,"second")}</time> : "不设期限") : "—"}</TableCell>
+        <TableCell>{selected.state !== "retired" && selected.phase === "ready" && (revoke || member.canGrant) ?
+          <form method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(selected.id)}`}
+            data-confirmation={confirmation} data-confirmation-details={confirmationDetails}>
+            <input type="hidden" name="action" value="access"/><input type="hidden" name="returnSearch" value={model.search}/>
+            <input type="hidden" name="returnPage" value={model.page}/><input type="hidden" name="confirm" value="1"/>
+            <input type="hidden" name="subject" value={member.id}/><input type="hidden" name="expectedRevision" value={member.revision}/>
+            <input type="hidden" name="state" value={revoke ? "revoked" : "granted"}/><input type="hidden" name="expiresAt" value=""/>
+            <ConfirmationFallback message={confirmation} details={confirmationDetails}/>
+            <Button type="submit" variant={revoke ? "outline" : "default"}>{revoke ? "撤回资格" : "授予资格"}</Button>
+          </form> : <span className="caption">当前不可修改</span>}</TableCell>
+      </TableRow>;
+    })}</TableBody></Table>
+    {!model.members.length?<p className="sheet-pad empty">{model.search?"没有匹配的成员。":"还没有可授权的成员。"}</p>:null}
+    {model.page>1||model.more?<nav className="sheet-foot runtime-member-pagination" aria-label="成员分页">{model.page>1?<TaskLink href={runtimeAdminHref(selected.id,"members",model.search,model.page-1)}>上一页</TaskLink>:<span/>}{model.more?<TaskLink href={runtimeAdminHref(selected.id,"members",model.search,model.page+1)}>下一页</TaskLink>:null}</nav>:null}
+    </div>}
+    <p className="caption">浏览器授予的服务使用资格不设期限。获准成员在自己的工具页决定允许哪些客户端访问此服务；撤回后，这些客户端授权立即失效。{feishu?"":"获准成员使用共享上游账号，资源不按成员隔离。"}</p>
+  </section>;
+}
+
+/** One group of settings: what it changes on the left, its form on the right. */
+function ToolSetting({title,description,children}:{readonly title:string;readonly description:string;readonly children:import("react").ReactNode}) {
+  return <section className="sheet tool-setting" aria-label={title}>
+    <header><h2>{title}</h2><p className="caption">{description}</p></header>
+    <div className="tool-setting-body">{children}</div>
+  </section>;
+}
+
+function ToolSettings({selected}:{readonly selected:Installation}) {
+  const feishu=selected.profile==="lark.doc";
+  return <div className="tool-settings">
+    <ToolSetting title="名称与地址" description="名称只在控制台和授权页显示。更改路径后旧地址关闭，已有客户端授权失效。">
+      <RuntimeAction className="tool-setting-row" installation={selected} action="rename" label="保存名称" message="更改显示名称？" details="服务地址和上游权限不变。"><Field control={{label:"服务名称",name:"label",value:selected.label,maxLength:64,required:true}}/></RuntimeAction>
+      <RuntimeAction className="tool-setting-row" installation={selected} action="path" label="保存路径" message="更改服务路径？旧地址将关闭，已有客户端授权失效。" details="获准成员需要在客户端更新地址并重新授权。旧路径继续保留。"><div className="tool-setting-field"><RuntimePathField installation={selected}/></div></RuntimeAction>
+    </ToolSetting>
+    {feishu?<ToolSetting title="飞书应用凭据" description="凭据只写不读。保存会重新绑定服务，已有客户端需要重新授权；成员和应用令牌自动续期不影响授权。">
+      <RuntimeAction installation={selected} action="supply" label="保存飞书应用" variant="default" message="保存飞书应用凭据？已有客户端授权将失效。" details="成员保留工具服务使用资格，客户端需要重新授权。">
+        <input type="hidden" name="authority" value="rebind"/>
+        <Field control={{label:"凭据请求头名",name:"credentialHeader",value:selected.credential_header,required:true,maxLength:64}}/>
+        <div className="tool-setting-pair">
+          <Field control={{label:"App ID",name:"appId",required:true,autoComplete:"off",maxLength:128}}/>
+          <Field control={{label:"App Secret",name:"appSecret",type:"password",required:true,autoComplete:"off",maxLength:256}}/>
+        </div>
+      </RuntimeAction>
+    </ToolSetting>:<ToolSetting title="上游凭据" description="凭据只写不读。同一账号下更新凭据会保留客户端授权；更换请求头或账号会让已有客户端授权失效。">
+      <div className="runtime-credential-editor">
+        {selected.credential_ready?<fieldset className="runtime-credential-modes"><legend className="sr-only">凭据操作</legend><label><input type="radio" name={`credential-mode-${selected.id}`} value="same" defaultChecked/>同一上游账号</label><label><input type="radio" name={`credential-mode-${selected.id}`} value="rebind"/>更改请求头或账号</label></fieldset>:null}
+        {selected.credential_ready?<div data-credential-mode="same"><RuntimeAction installation={selected} action="supply" label="更新凭据" variant="default" message="确认新凭据仍属于同一上游账号及同一权限？" details="保存后清理旧凭据，已有客户端授权保留。不要将不同上游账号当成材料轮换。"><input type="hidden" name="authority" value="same"/><Field control={{label:"新的凭据",name:"material",type:"password",required:true,autoComplete:"off",maxLength:4096}}/></RuntimeAction></div>:null}
+        <div data-credential-mode="rebind"><RuntimeAction installation={selected} action="supply" label="绑定上游凭据" variant="default" message="保存请求头和凭据？旧客户端授权将失效。" details="旧上游资源和历史不会迁移。启用后获准成员使用新上游账号的共享工具权限。"><input type="hidden" name="authority" value="rebind"/><Field control={{label:"凭据请求头名",name:"credentialHeader",value:selected.credential_header,required:true,maxLength:64}}/><Field control={{label:"上游凭据",name:"material",type:"password",required:true,autoComplete:"off",maxLength:4096}}/></RuntimeAction></div>
+      </div>
+    </ToolSetting>}
+    <section className="tool-retirement" aria-label="退役服务">
+      <div><h2>永久退役服务</h2><p className="caption">退役后不能重新启用，已有客户端授权立即失效。路径保留，不会再分配。</p></div>
+      <RuntimeAction installation={selected} action="retire" label="永久退役服务" variant="destructive" message="永久退役此服务？不能重新启用，客户端授权立即失效。" details="后续调用被拒绝并清理上游凭据；不撤回已执行的上游操作。"/>
+    </section>
+    <p className="caption">{selected.profile} · 配置版本 {selected.revision} · 权限版本 {selected.authority_revision}</p>
   </div>;
+}
+
+export function RuntimeAdminPage({model,tool,tools}:{readonly model:RuntimeAdminModel;readonly tool?:ToolObjectModel|null;readonly tools?:ToolListModel|null}) {
+  const selected=model.installations.find(row=>row.id===model.selectedId);
+  if(!model.selectedId)return <div className="runtime-admin-workspace">
+    <p className="page-intro">由管理员保存凭据、再委托给账号使用的外部工具。工具服务由部署配置提供。</p>
+    <RuntimeList installations={model.installations} tools={tools??null}/>
+  </div>;
+  const root={label:"工具服务",href:runtimeAdminHref()};
+  if(!selected)return <div className="runtime-admin-workspace">
+    <ObjectCrumb root={root} trail={[{label:"没有这个工具服务"}]}/>
+    <section className="sheet" data-runtime-missing=""><div className="sheet-pad"><h2>没有这个工具服务</h2><p className="caption">这个工具服务当前不可用。</p><TaskLink className="text-link" href={runtimeAdminHref()}>查看工具服务<Icon name="arrow"/></TaskLink></div></section>
+  </div>;
+  const editable=selected.phase==="ready"&&selected.state!=="unconfigured"&&selected.state!=="retired";
+  const feishu=selected.profile==="lark.doc";
+  const sections:{id:RuntimeSection;label:string;count?:number|null}[]=[{id:"settings",label:"服务配置"}];
+  if(selected.state!=="unconfigured")sections.push({id:"members",label:"成员资格",count:tool?.delegated});
+  if(editable&&feishu)sections.push({id:"tools",label:"飞书工具",count:selected.feishu_tools?.length});
+  sections.push({id:"timeline",label:"时间线"});
+  return <section className="runtime-admin-workspace tool-object" id="runtime-detail" tabIndex={-1} aria-label={`${selected.label} 管理`}>
+    <ObjectCrumb root={root} trail={[{label:selected.label}]}/>
+    <ToolHead model={model} selected={selected} tool={tool} editable={editable}/>
+    <nav className="tool-tabs" data-slot="tabs-list" data-variant="line" aria-label="服务管理">
+      {sections.map(section=><TaskLink key={section.id} data-slot="tabs-trigger"
+        aria-current={model.section===section.id?"page":undefined}
+        href={runtimeAdminHref(selected.id,section.id,section.id==="members"?model.search:"",section.id==="members"?model.page:1)}>
+        {section.label}{section.count!==undefined&&section.count!==null?<span className="tool-tab-count" aria-hidden="true">{formatNumber(section.count)}</span>:null}</TaskLink>)}
+    </nav>
+    {model.section==="members"?<ToolMembers model={model} selected={selected} delegated={tool?.delegated}/>:null}
+    {model.section==="settings"?editable?<ToolSettings selected={selected}/>
+      :<p className="caption">{selected.state==="retired"?"服务已退役，配置不能再修改。":selected.state==="unconfigured"?"建立配置后，再绑定上游凭据。":"凭据处理完成后，才能修改配置。"}</p>:null}
+    {model.section==="tools"&&model.openApiDomains?<FeishuToolSelection installation={selected} domains={model.openApiDomains}/>:null}
+    {model.section==="timeline"?<section className="sheet" aria-labelledby="tool-timeline">
+      <div className="sheet-head"><h2 id="tool-timeline">最近变更</h2><a className="text-link" href={adminHref("timeline",{subject:`tool:${selected.id}`,window:"all"})} data-dashboard-link="">完整时间线<Icon name="arrow"/></a></div>
+      {tool?.timeline ? <TimelineList days={tool.timeline} empty="还没有记录到这个服务的变更。"/> : <p className="sheet-pad" role="alert">时间线暂时无法读取。</p>}
+    </section>:null}
+  </section>;
 }

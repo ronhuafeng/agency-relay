@@ -25,7 +25,7 @@ function DashboardPage({model}: {readonly model: ConsolePageModel}) {
     case "inbox": return <InboxPage inbox={model.inbox} range={model.range} now={new Date(model.nowMs)} />;
     case "catalog": return <CatalogPage catalog={model.catalog} />;
     case "timeline": return <TimelinePage timeline={model.timeline} />;
-    case "runtime": return <RuntimeAdminPage model={model} tool={model.tool}/>;
+    case "runtime": return <RuntimeAdminPage model={model} tool={model.tool} tools={model.tools}/>;
     case "credentials": return <CredentialsPage model={model} />;
     case "people": return <PeoplePage model={model} />;
     case "requests": return <RequestHistory model={model.history} completion={model.completion} summary={model.summary} choices={model.choices} now={new Date(model.nowMs)} retryHref={model.canonicalUrl} />;

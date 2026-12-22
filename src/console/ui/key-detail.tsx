@@ -18,7 +18,7 @@ import { configurationTargets } from "./task-help";
 import type { ConfigurationHelpProps } from "./configuration-instructions";
 import { adminHref, credentialHref } from "./href";
 import { StateWord } from "./state-word";
-import { ObjectTimeline, PeopleCrumb } from "./people-parts";
+import { ObjectTimeline, ObjectCrumb } from "./people-parts";
 
 type Key = NonNullable<ConsolePeopleModel["selectedKey"]>;
 type Person = NonNullable<ConsolePeopleModel["selectedUser"]>;
@@ -120,7 +120,7 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
 export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
   const key = model.selectedKey; const person = model.selectedUser!;
   const accountUrl = adminHref("people", {person: person.id});
-  if (!key) return <><PeopleCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: "没有这个密钥"}]}/>
+  if (!key) return <><ObjectCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: "没有这个密钥"}]}/>
     <section className="sheet" data-key-missing=""><div className="sheet-pad"><h2>没有这个密钥</h2><p className="caption">这个账号没有这个密钥。</p>
       <TaskLink className="text-link" href={`${accountUrl}#keys`}>查看这个账号的密钥</TaskLink></div></section></>;
   const keyUrl = adminHref("people", {person: person.id, key: key.id});
@@ -130,7 +130,7 @@ export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
   const revoke: Confirmation = {primary: `撤销 ${key.key_prefix}？此密钥立即且永久失效。`, details: "已经开始的请求或外部任务不保证立即停止。"};
   const grants = key.grants.flatMap(grant => { const client = clientFromGrant(grant); return client ? [{grant, client}] : []; });
   return <>
-    <PeopleCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: key.name}]}/>
+    <ObjectCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: key.name}]}/>
     <div className="page-grid people-object" id={SECTION.keyDetail} tabIndex={-1} data-key-detail={key.id}>
       <section className="sheet span-12 object-head" aria-label="状态与动作">
         <div className="object-state">

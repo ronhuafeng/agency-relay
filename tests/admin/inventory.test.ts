@@ -256,7 +256,7 @@ describe("complete dashboard inventories", () => {
     expect(detail.html).not.toContain('data-key-id=');
     // The key page owns the key; the account's own controls stay on the account page.
     expect(doc.querySelector('[data-action="credit-set"],[data-action="user-status"]')).toBeNull();
-    const parent = new URL(doc.querySelector('.people-crumb a[href*="person=person-100"]')!.getAttribute("href")!, "https://console.invalid");
+    const parent = new URL(doc.querySelector('.object-crumb a[href*="person=person-100"]')!.getAttribute("href")!, "https://console.invalid");
     expect(Object.fromEntries(parent.searchParams)).toEqual({ view: "people", person: "person-100" });
     expect(detail.html).not.toContain("private_hash_");
   });

@@ -1,26 +1,26 @@
-/* Tool services: the list beside one service's state, impact, timeline and management. */
-.tool-list .value-rows>li[aria-current] { background:var(--color-accent); box-shadow:inset 3px 0 0 var(--color-primary); }
-.tool-list .value-rows>li:first-child[aria-current] { border-start-start-radius:var(--rounded-container); border-start-end-radius:var(--rounded-container); }
-.tool-list .value-rows>li:last-child[aria-current] { border-end-start-radius:var(--rounded-container); border-end-end-radius:var(--rounded-container); }
-.tool-list .value-rows>li[aria-current] a { font-weight:var(--typography-label-font-weight); }
-.tool-object { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-content); align-items:start; padding:var(--space-section); }
-.tool-object-body { display:flex; flex-direction:column; gap:var(--space-tight); min-width:0; }
-.tool-object-body h2 { margin:0; font:var(--typography-page-title); }
-.tool-object-body p { margin:0; }
-.tool-object-actions { display:flex; flex-wrap:wrap; gap:var(--space-related); justify-content:flex-end; }
-.tool-object-actions form { margin:0; }
-.tool-object-notes:empty { display:none; }
-.tool-object-notes { padding:0 var(--space-section) var(--space-section); }
-.tool-object-notes>.runtime-recovery { border-radius:var(--rounded-control); }
-.tool-facts { padding:var(--space-content) var(--space-section); border-top:1px solid var(--color-line-soft); }
-.tool-manage>[data-slot=tabs-list] { padding:0 var(--space-section); border-bottom:1px solid var(--color-line-soft); }
-.tool-manage-body { display:grid; gap:var(--space-content); padding:var(--space-content) var(--space-section) var(--space-section); min-width:0; }
-.tool-manage-body>.caption { margin:0; }
-.runtime-admin-detail .value-rows>li>.ui-icon { width:16px; height:16px; color:var(--color-muted-foreground); }
+/* Tool services: the service list; one service's head, its four facts and its page tabs. */
+.tool-list { overflow-x:auto; }
+.tool-list table { min-width:44rem; }
+.tool-list td { vertical-align:top; }
+.tool-list code { overflow-wrap:anywhere; }
+.tool-object { display:flex; flex-direction:column; gap:var(--space-wide); min-width:0; overflow-wrap:anywhere; }
+.tool-head>:is(.tool-head-note,.tool-facts) { grid-column:1/-1; }
+.tool-head-note { margin:0; border-radius:var(--rounded-control); }
+.tool-facts { display:grid; grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)); gap:var(--space-compact) var(--space-wide); margin:0; padding-block-start:var(--space-content); border-top:1px solid var(--color-line-soft); }
+.tool-facts>div { display:flex; flex-direction:column; gap:var(--space-micro); min-width:0; }
+.tool-facts dt { color:var(--color-muted-foreground); font:var(--typography-caption); }
+.tool-facts dd { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-micro) var(--space-related); min-width:0; margin:0; }
+.tool-facts dd>code { min-width:0; overflow-wrap:anywhere; }
+.tool-facts dd[data-runtime-snippet] { flex-wrap:nowrap; align-items:flex-start; }
+:is(.tool-facts,.tool-list) a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+.tool-facts dd>[data-runtime-copy] { width:var(--control-target); height:var(--control-target); margin-block:calc(var(--space-related) * -1); }
+.tool-facts dd>[role=status]:empty { display:none; }
+.tool-tabs { overflow-x:auto; border-bottom:1px solid var(--color-border); }
+.tool-tab-count { margin-inline-start:var(--space-micro); color:var(--color-muted-foreground); font:var(--typography-caption); font-variant-numeric:tabular-nums; }
 @container console-main (max-width:900px) {
-  .tool-object { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }
-  .tool-object-actions { justify-content:flex-start; }
-  .tool-object-notes { padding:0 var(--space-content) var(--space-content); }
-  :is(.tool-facts,.tool-manage-body) { padding-inline:var(--space-content); }
-  .tool-manage>[data-slot=tabs-list] { padding-inline:var(--space-content); overflow-x:auto; }
+  .tool-object { gap:var(--space-section); }
+  .tool-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container console-main (max-width:520px) {
+  .tool-facts { grid-template-columns:minmax(0,1fr); }
 }

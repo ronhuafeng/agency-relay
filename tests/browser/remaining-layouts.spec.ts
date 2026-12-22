@@ -53,7 +53,7 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     await page.locator('[data-user-id="layout-long"]').getByRole('link',{name:'long.person.for.console.layout.and.precise.return@example.test',exact:true}).click();
     await expect(page.locator('[data-person-detail="layout-long"]')).toBeVisible();
     await inspect(page,info,'long-person','admin');
-    await expect(page.locator('.people-crumb').getByRole('link',{name:'成员与服务',exact:true})).toHaveAttribute('href','/admin?view=people');
+    await expect(page.locator('.object-crumb').getByRole('link',{name:'成员与服务',exact:true})).toHaveAttribute('href','/admin?view=people');
     await page.goBack();await expect(page).toHaveURL(/q=long.person/);await expect(page.locator('tr[data-user-id="layout-long"]')).toBeVisible();
     await page.goto('/admin?view=people&person=member#keys');
     expect(await page.locator('section#keys').evaluate(root=>[...root.querySelectorAll('a[data-slot="button"]')].filter(link=>link.checkVisibility()).every(link=>{
@@ -61,7 +61,7 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     }))).toBe(true);
     await page.locator('#keys [data-key-id="member-key"] a').click();
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
-    await page.locator('.people-crumb a[href*="person=member"]').click();await expect(page).toHaveURL(/person=member/);await expect(page).not.toHaveURL(/key=/);
+    await page.locator('.object-crumb a[href*="person=member"]').click();await expect(page).toHaveURL(/person=member/);await expect(page).not.toHaveURL(/key=/);
     await authenticate(context,worker,'member');
     for(const view of ['home','catalog','timeline','requests','usage','keys','key-detail'] as const) {
       await page.goto(LAYOUT_ROUTES.member[view]);await inspect(page,info,`member-${view}`,'member');

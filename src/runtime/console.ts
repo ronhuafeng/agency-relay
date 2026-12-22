@@ -67,7 +67,7 @@ export async function readRuntimeAdmin(env:Env,actor:Actor,selectedId:string|nul
   const selected=installations[selectedIndex];
   const configured=selected&&selected.state!=="unconfigured";
   const hasTools=configured&&selected.profile==="lark.doc"&&selected.phase==="ready"&&selected.state!=="retired";
-  const section:RuntimeSection=requestedSection==="tools"&&hasTools?"tools":
+  const section:RuntimeSection=requestedSection==="tools"&&hasTools?"tools":requestedSection==="timeline"&&selected?"timeline":
     configured&&(requestedSection==="members"||(!requestedSection&&(search||page>1)))?"members":"settings";
   let members:RuntimeAdminModel["members"]=[];
   let more=false;

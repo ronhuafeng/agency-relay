@@ -190,7 +190,7 @@ describe("one key", () => {
     expect(text(codex.querySelector(".key-binding-connection"))).toBe("Team Codex");
     expect(codex.querySelector('form[data-action="credential-binding-set"]')?.getAttribute("action")).toBe("/admin/ui/keys/k-wang/credential-bindings/codex?person=wang");
     expect(Object.fromEntries(href(doc.querySelector(".object-timeline .sheet-head a")).searchParams)).toMatchObject({ subject: "api_key:k-wang" });
-    expect(href(doc.querySelector(".people-crumb a[href*='person=wang']")).search).toBe("?view=people&person=wang");
+    expect(href(doc.querySelector(".object-crumb a[href*='person=wang']")).search).toBe("?view=people&person=wang");
   });
 
   it("configures a client from the key page and closes back to it", async () => {

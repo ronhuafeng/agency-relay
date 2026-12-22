@@ -32,7 +32,7 @@ test.describe("Feishu tool selection",()=>{
     const save=section.getByRole("button",{name:"保存工具设置",exact:true});
     await expect(domain).toHaveValue("hosted");
     await expect(save).toBeDisabled();
-    await expect(section.getByRole("checkbox",{name:"批量启停本组 10 项"})).toHaveAttribute("aria-checked","mixed");
+    await expect(section.getByRole("checkbox",{name:"全部启用 10 项"})).toHaveAttribute("aria-checked","mixed");
     await status.selectOption("enabled");
     await expect(addComment).toHaveCount(0);
     await status.selectOption("all");
@@ -56,12 +56,13 @@ test.describe("Feishu tool selection",()=>{
     await expect(section.getByText("calendar:calendar:readonly",{exact:true})).toHaveCount(0);
     await section.getByRole("button",{name:"calendar.v4.calendar.get的权限详情",exact:true}).click();
     await expect(section.getByText("calendar:calendar:readonly",{exact:true})).toBeVisible();
-    await section.getByRole("checkbox",{name:"批量启停当前结果 1 项"}).check();
+    await section.getByRole("checkbox",{name:"全部启用 1 项"}).check();
     await expect(calendar).toBeChecked();
     await search.fill("calendar.v4.calendar.list");
     await expect(calendarList).not.toBeChecked();
     await search.fill("unmatched-tool-fixture");
-    await expect(section.getByRole("list",{name:"飞书工具列表"})).toHaveCount(0);
+    await expect(section.getByRole("listitem")).toHaveCount(0);
+    await expect(section.getByRole("status").filter({hasText:"没有匹配的工具"})).toBeVisible();
     await confirm(page,section.locator("form"),"保存工具设置");
     await expect(page.getByRole("status").filter({hasText:"工具服务已更新"})).toBeVisible();
     await page.reload();
@@ -92,9 +93,9 @@ test.describe("Feishu tool selection",()=>{
     const tools=page.getByRole("region",{name:"飞书工具",exact:true});
     await tools.getByRole("combobox",{name:"业务域"}).selectOption("calendar");
     await tools.getByRole("combobox",{name:"工具状态"}).selectOption("disabled");
-    await expect(tools.getByRole("list",{name:"飞书工具列表"}).getByRole("listitem")).toHaveCount(25);
+    await expect(tools.getByRole("list",{name:"日历的工具"}).getByRole("listitem")).toHaveCount(25);
     for(const name of targets)await expect(tools.getByRole("checkbox",{name,exact:true})).toHaveCount(0);
-    await tools.getByRole("checkbox",{name:"批量启停当前结果 30 项"}).check();
+    await tools.getByRole("checkbox",{name:"全部启用 30 项"}).check();
     const save=tools.getByRole("button",{name:"保存工具设置",exact:true});
     await save.click();
     const dialog=page.getByRole("alertdialog");
@@ -148,7 +149,7 @@ test.describe("Feishu tool selection",()=>{
     await page.goto("/admin?view=runtime&installation=lark-doc&section=tools");
     const section=page.getByRole("region",{name:"飞书工具",exact:true});
     const domain=section.getByRole("combobox",{name:"业务域"});
-    const bulk=section.getByRole("checkbox",{name:/批量启停本组/});
+    const bulk=section.getByRole("checkbox",{name:/^全部启用/});
     await domain.selectOption("bitable");
     await bulk.check();
     await domain.selectOption("sheets");

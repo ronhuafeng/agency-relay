@@ -27,7 +27,7 @@ import { Icon } from "../icon";
 import { InventoryPages, inventorySearchControl } from "../inventory";
 import { adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "../href";
 import { StateWord } from "../state-word";
-import { accountRole, ObjectTimeline, PeopleCrumb } from "../people-parts";
+import { accountRole, ObjectTimeline, ObjectCrumb } from "../people-parts";
 
 /** Today's refusals in a few words: how many at least, and why. */
 function deniedWord(denied: number, reasons: number, topReason: string | null) {
@@ -372,12 +372,12 @@ function AccountFacts({ model, personUrl }: { readonly model: ConsolePeopleModel
 
 function AccountPage({ model }: { readonly model: ConsolePeopleModel }) {
   const user = model.selectedUser;
-  if (!user) return <><PeopleCrumb trail={[{ label: "没有这个账号" }]} />
+  if (!user) return <><ObjectCrumb trail={[{ label: "没有这个账号" }]} />
     <section className="sheet" data-person-missing=""><div className="sheet-pad"><h2>没有这个账号</h2><p className="caption">账号可能已被移除，或地址有误。</p>
       <DashLink className="text-link" href={adminHref("people")}>返回账号列表<Icon name="arrow" /></DashLink></div></section></>;
   const personUrl = adminHref("people", { person: user.id });
   return <>
-    <PeopleCrumb trail={[{ label: personLabel(user) }]} />
+    <ObjectCrumb trail={[{ label: personLabel(user) }]} />
     <div className="page-grid people-object" id={SECTION.personDetail} tabIndex={-1} data-person-detail={user.id}>
       <AccountHead model={model} personUrl={personUrl} />
       {model.givingAccess && user.status === "active" ? <GiveAccess model={model} personId={user.id} cancelHref={`${personUrl}#keys`} /> : null}

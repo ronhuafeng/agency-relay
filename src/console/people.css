@@ -4,7 +4,7 @@
 .people-page { display:flex; flex-direction:column; gap:var(--space-wide); max-width:1128px; }
 .people-page .muted { color:var(--color-muted-foreground); }
 .people-page .two-line { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; }
-.people-page .two-line a,.people-crumb a,.people-table a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+.people-page .two-line a,.object-crumb a,.people-table a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 
 /* List: intro and creation, tabs as links, the search and kind chips above the table. */
 .people-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:var(--space-content); }
@@ -40,11 +40,11 @@
 .people-defaults .sheet-foot p { margin:0; flex:1 1 320px; }
 
 /* An object page: the path back, then state beside its actions. */
-.people-crumb { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-control); color:var(--color-muted-foreground); }
-.people-crumb>span { display:inline-flex; align-items:center; gap:var(--space-control); min-width:0; overflow-wrap:anywhere; }
-.people-crumb a { display:inline-flex; align-items:center; min-height:var(--control-target); }
-.people-crumb .ui-icon { width:16px; height:16px; }
-.people-crumb + .people-object,.people-crumb + .sheet { margin-top:calc(var(--space-wide) * -1 + var(--space-related)); }
+.object-crumb { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-control); color:var(--color-muted-foreground); }
+.object-crumb>span { display:inline-flex; align-items:center; gap:var(--space-control); min-width:0; overflow-wrap:anywhere; }
+.object-crumb a { display:inline-flex; align-items:center; min-height:var(--control-target); }
+.object-crumb .ui-icon { width:16px; height:16px; }
+.object-crumb + .people-object,.object-crumb + .sheet { margin-top:calc(var(--space-wide) * -1 + var(--space-related)); }
 .object-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-content) var(--space-wide); align-items:start; padding:var(--space-section); }
 .object-state { display:flex; flex-direction:column; gap:var(--space-control); min-width:0; }
 .object-state h2 { margin:0; font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); overflow-wrap:anywhere; }
@@ -92,7 +92,7 @@
 
 @container console-main (max-width:900px) {
   .people-page { gap:var(--space-section); }
-  .people-crumb + .people-object,.people-crumb + .sheet { margin-top:calc(var(--space-section) * -1 + var(--space-related)); }
+  .object-crumb + .people-object,.object-crumb + .sheet { margin-top:calc(var(--space-section) * -1 + var(--space-related)); }
   .people-head .people-create { justify-content:flex-start; }
   .people-bar .chip-group { flex:1 1 100%; }
   .object-head { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }

@@ -110,7 +110,7 @@ describe('task-oriented console layouts',()=>{
     const detail=doc.querySelector('[data-person-detail="member"]')!;
     expect(detail.querySelector('a[aria-label$=" · display_first"]')?.getAttribute('href')).toBe('/admin?view=people&person=member&key=first');
     // The account is its own page; its path leads back to the list.
-    expect(doc.querySelector('.people-crumb a')?.getAttribute('href')).toBe('/admin?view=people');
+    expect(doc.querySelector('.object-crumb a')?.getAttribute('href')).toBe('/admin?view=people');
     expect(doc.querySelectorAll('tr[data-user-id]')).toHaveLength(0);
     for(const surface of ['codex','grok','xai']) {
       const policy=detail.querySelector(`[data-credit-surface="${surface}"]`)!;

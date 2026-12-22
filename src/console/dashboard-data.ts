@@ -167,7 +167,7 @@ interface ConsoleRequestsModel extends ConsolePageModelBase {
 }
 
 export type ConsolePageModel =
-  | (ConsolePageModelBase & RuntimeAdminModel & {view:"runtime"; tool: ToolObjectModel | null})
+  | (ConsolePageModelBase & RuntimeAdminModel & {view:"runtime"; tool: ToolObjectModel | null; tools: ToolListModel | null})
   | (ConsolePageModelBase & {view:"search"; results:Awaited<ReturnType<typeof findObjects>>})
   | ConsoleInboxModel
   | ConsoleCatalogModel
@@ -184,6 +184,26 @@ export interface ToolObjectModel {
   delegated: number | null;
   /** The latest changes naming the service; null when they could not be read. */
   timeline: TimelineDay[] | null;
+}
+
+/** What the tool service list shows beside each service; each part is null when it could not be read. */
+export interface ToolListModel {
+  /** Current grants of active accounts, by service. */
+  delegated: Readonly<Record<string, number>> | null;
+  /** When a change last named each service. */
+  changed: Readonly<Record<string, string>> | null;
+}
+
+async function readToolList(env: Env, now: Date): Promise<ToolListModel> {
+  const byId = <T,>(rows: readonly {id: string; value: T}[]) => Object.fromEntries(rows.map(row => [row.id, row.value]));
+  const [delegated, changed] = await Promise.all([
+    env.DB.prepare(`SELECT a.installation_id AS id, COUNT(*) AS value FROM runtime_installation_access a JOIN users u ON u.id = a.user_id
+      WHERE a.state = 'granted' AND (a.expires_at IS NULL OR a.expires_at > ?) AND u.status = 'active' GROUP BY a.installation_id`)
+      .bind(now.toISOString()).all<{id: string; value: number}>().then(result => byId(result.results)).catch(() => null),
+    env.DB.prepare(`SELECT subject_id AS id, MAX(at) AS value FROM control_change_subjects WHERE subject_type = 'tool' GROUP BY subject_id`)
+      .all<{id: string; value: string}>().then(result => byId(result.results)).catch(() => null)
+  ]);
+  return { delegated, changed };
 }
 
 async function readToolObject(env: Env, id: string, now: Date): Promise<ToolObjectModel> {
@@ -229,11 +249,12 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
     }
     case "runtime": {
       const installation = query.installation ?? null;
-      const [runtime, tool] = await Promise.all([
+      const [runtime, tool, tools] = await Promise.all([
         readRuntimeAdmin(input.env,input.identity,installation,query.section??null,query.q??"",Number(query.page??"1"),input.now),
-        installation ? readToolObject(input.env, installation, input.now) : null
+        installation ? readToolObject(input.env, installation, input.now) : null,
+        installation ? null : readToolList(input.env, input.now)
       ]);
-      model={...base,view,...runtime,tool};
+      model={...base,view,...runtime,tool,tools};
       break;
     }
     case "usage": {
