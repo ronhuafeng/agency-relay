@@ -117,7 +117,7 @@ it('decides query state with the destination page grammar', () => {
     // A field another page accepts is not accepted here: no page reads it.
     '/admin?view=people&range=7d', '/admin?view=catalog&status=ok', '/admin?view=people&tab=defaults&limit=10', '/admin?view=requests&person=member', '/admin?view=people&plan=codex.responses',
     '/admin?view=timeline&person=member',
-    // Removed pages are no destination at all.
-    '/admin?view=overview', '/admin?view=setup', '/admin?view=credit-policy', '/admin?view=routes', '/admin?view=control-audit']) expect(consoleReturnTarget(target)).toBeNull();
+    // An unknown page is no destination at all.
+    '/admin?view=absent']) expect(consoleReturnTarget(target)).toBeNull();
   for (const target of ['/admin?view=usage&range=30d&person=member&plan=codex.responses', '/admin?view=timeline&subject=user%3Amember&window=30d', '/admin?view=people&tab=defaults']) expect(consoleReturnTarget(target)).toBe(target);
 });

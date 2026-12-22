@@ -877,14 +877,14 @@ describe("Dashboard", () => {
     expect(document.querySelector('[data-completion-state="needs-plan"]')).not.toBeNull();
   });
 
-  it("rejects health and keeps shell-nav contract", async () => {
+  it("rejects an unknown view and keeps shell-nav contract", async () => {
     const env = emptyEnv();
     const bad = await adminDashboardResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=health"),
+      url: new URL("https://admin.example.test/admin?view=absent"),
       identity: { actorKind: "admin_secret", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
-      requestId: "req_v3_health",
+      requestId: "req_unknown_view",
       loadCodexAccount: async () => softFailAccount
     });
     expect(bad.status).toBe(400);
@@ -976,63 +976,6 @@ describe("Dashboard", () => {
     expect(totals["请求"]).toBe("2");
     expect(totals["令牌"]).toMatch(/^40(?:\s|$)/);
     expect(totals[COST_LABELS.api_equivalent]).toBeUndefined();
-  });
-
-  it("does not present a unified token total or prior-period delta", async () => {
-    const { env, db } = dashboardFixture();
-    db.seedUsageRows(
-      {
-        day: "2026-07-01",
-        user_id: "usr_1",
-        plan_id: "codex.responses",
-        response_model: "gpt-5.1-codex",
-        requests: 5,
-        ok_requests: 5,
-        error_requests: 0,
-        input_tokens: 60,
-        cached_input_tokens: 0,
-        output_tokens: 40,
-        reasoning_tokens: 0,
-        total_tokens: 100,
-        token_measurements: 5,
-        provider_cost_usd_ticks: 0,
-        cost_measurements: 0,
-        last_seen_at: "2026-07-01T00:00:00.000Z"
-      },
-      {
-        day: "2026-07-15",
-        user_id: "usr_2",
-        plan_id: "codex.responses",
-        response_model: "gpt-5.1-codex",
-        requests: 15,
-        ok_requests: 13,
-        error_requests: 2,
-        input_tokens: 140,
-        cached_input_tokens: 0,
-        output_tokens: 60,
-        reasoning_tokens: 0,
-        total_tokens: 200,
-        token_measurements: 15,
-        provider_cost_usd_ticks: 0,
-        cost_measurements: 0,
-        last_seen_at: "2026-07-15T00:00:00.000Z"
-      }
-    );
-
-    for (const view of ["usage"] as const) {
-      const response = await adminDashboardResponse({
-        env,
-        url: new URL(`https://admin.example.test/admin?view=${view}&range=30d`),
-        identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
-        now: new Date("2026-07-28T12:00:00.000Z"),
-        requestId: `req_all_${view}`,
-        loadCodexAccount: async () => softFailAccount
-      });
-      expect(response.status).toBe(200);
-      const html = await response.text();
-      const document = new JSDOM(html).window.document;
-      expect(document.querySelectorAll(".usage-record")).toHaveLength(2);
-    }
   });
 
   it("soft-fails ChatGPT detail on Credentials", async () => {

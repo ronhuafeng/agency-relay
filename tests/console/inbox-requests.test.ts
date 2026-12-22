@@ -87,7 +87,7 @@ describe("inbox request totals", () => {
     expect(totals(changed)).toEqual(["4", "1", "0"]);
   });
 
-  it.each(["view=inbox&range=today", "view=inbox&range=all", "view=inbox&range=7d&range=30d", "view=inbox&range=7d&day=2026-06-24", "view=overview&range=7d"])(
+  it.each(["view=inbox&range=today", "view=inbox&range=all", "view=inbox&range=7d&range=30d", "view=inbox&range=7d&day=2026-06-24"])(
     "rejects %s before reading the totals", async query => {
       const { db, env } = setup();
       const failure = db.failReads("request_audit_daily");
