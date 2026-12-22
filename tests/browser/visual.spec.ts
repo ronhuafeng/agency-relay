@@ -21,8 +21,8 @@ for (const scenario of [
   { width: 390, colorScheme: 'dark', identity: 'member', view: 'keys', subject: 'representative' },
   { width: 390, colorScheme: 'light', identity: 'member', view: 'keys&client=codex', subject: 'key configuration' },
   { width: 1440, colorScheme: 'light', identity: 'admin', view: 'people', subject: 'representative' },
-  { width: 390, colorScheme: 'dark', identity: 'admin', view: 'people&person=other', subject: 'person detail' },
-  { width: 1440, colorScheme: 'light', identity: 'admin', view: 'people&person=other', subject: 'person detail' },
+  { width: 390, colorScheme: 'dark', identity: 'admin', view: 'people&person=other&section=identity', subject: 'person detail' },
+  { width: 1440, colorScheme: 'light', identity: 'admin', view: 'people&person=other&section=identity', subject: 'person detail' },
   { width: 1440, colorScheme: 'dark', identity: 'admin', view: 'catalog', subject: 'catalog' }
 ] as const) {
   test.describe(`safe ${scenario.subject} ${scenario.width}px ${scenario.colorScheme}`, () => {
