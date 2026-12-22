@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { assertDeployment, assertReadiness, assertVersion, assertMigrations, consoleAssets, productionConfig, releaseConfigScope, verifyConsoleAsset } from "../../scripts/release-control";
+import { assertDeployment, assertReadiness, assertVersion, consoleAssets, pendingMigrations, productionConfig, releaseConfigScope, verifyConsoleAsset } from "../../scripts/release-control";
 
 it("adds only production deployment values to the verified local configuration", () => {
   const base = {name:"agency-relay-local", routes:[], compatibility_date:"2026-06-24", compatibility_flags:["global_fetch_strictly_public"],
@@ -17,21 +17,23 @@ it("adds only production deployment values to the verified local configuration",
   expect(() => productionConfig(base,{...settings,routes:[settings.routes[0],settings.routes[1],settings.routes[1]]})).toThrow();
 });
 
-it("requires the D1 ledger to name exactly the repository's migration files", () => {
+it("lets the D1 ledger lag the repository's migration files but never differ from them", () => {
   const expected = ["0001_schema.sql", "0002_next.sql"];
-  expect(() => assertMigrations(expected, expected)).not.toThrow();
+  expect(pendingMigrations(expected, expected)).toEqual([]);
   // The ledger is a set of names: the order a query returns them in is not a difference.
-  expect(() => assertMigrations(expected, ["0002_next.sql", "0001_schema.sql"])).not.toThrow();
-  // A file the ledger lacks is a pending migration.
-  expect(() => assertMigrations(expected, ["0001_schema.sql"])).toThrow();
-  expect(() => assertMigrations(expected, [])).toThrow();
+  expect(pendingMigrations(expected, ["0002_next.sql", "0001_schema.sql"])).toEqual([]);
+  // Files the ledger lacks after its last applied name are pending, in file order.
+  expect(pendingMigrations(expected, ["0001_schema.sql"])).toEqual(["0002_next.sql"]);
+  expect(pendingMigrations(["0002_next.sql", "0001_schema.sql"], [])).toEqual(expected);
+  // A gap is not pending: a later migration ran without an earlier one.
+  expect(() => pendingMigrations(expected, ["0002_next.sql"])).toThrow();
   // A ledger name the repository lacks is unknown, whether it sorts before or after the files.
-  expect(() => assertMigrations(expected, [...expected, "0001_retired.sql"])).toThrow();
-  expect(() => assertMigrations(expected, [...expected, "0003_future.sql"])).toThrow();
-  expect(() => assertMigrations(expected, ["0001_schema.sql", "0002_other.sql"])).toThrow();
-  expect(() => assertMigrations(expected, [...expected, "0002_next.sql"])).toThrow();
+  expect(() => pendingMigrations(expected, [...expected, "0001_retired.sql"])).toThrow();
+  expect(() => pendingMigrations(expected, [...expected, "0003_future.sql"])).toThrow();
+  expect(() => pendingMigrations(expected, ["0001_schema.sql", "0002_other.sql"])).toThrow();
+  expect(() => pendingMigrations(expected, [...expected, "0002_next.sql"])).toThrow();
   // A checkout without migration files cannot match anything, not even an empty ledger.
-  expect(() => assertMigrations([], [])).toThrow();
+  expect(() => pendingMigrations([], [])).toThrow();
 });
 
 it("requires the exact source, runtime, secrets, database and stable namespace before cutover", () => {

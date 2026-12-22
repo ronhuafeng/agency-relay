@@ -19,6 +19,3 @@ its watch/rebuild loop; the Wrangler development command performs initial Consol
 generation only. Token edits update `design.md` as the
 [Design System Governance Loop](docs/develop/design-system.md#authority-and-status) describes.
 
-## Where each rule lives
-
-Select and run checks through [verification gates](docs/develop/gates.md); GitHub Actions on the actual revision is the admission signal. Review frontend changes in the [local preview](docs/develop/console-preview.md#frontend-debug-and-review-workflow) and follow the [Design System Governance Loop](docs/develop/design-system.md) for tokens, CSS and primitives. Responses and egress changes follow [Responses development](docs/develop/responses.md). Database changes, releases and rollback follow [release operations](docs/operate/release.md). Issues follow the [tracker conventions](docs/agents/issue-tracker.md). Secrets and shareable evidence follow [SECURITY.md](SECURITY.md).

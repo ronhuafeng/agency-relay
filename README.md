@@ -30,13 +30,7 @@ The explicit xAI surface carries shared provider-team authority. It does not iso
 
 ## Development
 
-```bash
-pnpm install --frozen-lockfile
-```
-
-Use the [local console preview](docs/develop/console-preview.md) for frontend development and design review. Native commands are declared in [package.json](package.json); select checks through the risk-based [verification ladder](docs/develop/gates.md). Documentation-only changes do not justify provider calls or deployment.
-
-Frontend style-system architecture and rationale live in the [Design System Governance Loop](docs/develop/design-system.md).
+Setup is in [CONTRIBUTING.md](CONTRIBUTING.md). The [documentation map](docs/README.md) names the owner of every development, design, verification and release rule.
 
 Operator credentials belong in ignored project-root `.env`; local Worker secrets belong in ignored `.dev.vars`. Never commit either or copy production secrets into local fixtures.
 

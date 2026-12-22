@@ -85,11 +85,12 @@ export function assertVersion(version: Version, config: Config, sha: string, pre
   }
 }
 /**
- * Automatic release must not apply a configuration, migration or egress-proxy change. An
+ * Automatic release must not carry a configuration, migration or egress-proxy change. An
  * operator approves one by dispatching CI on main with `approve_config_change`, after
- * applying the migration and ordering the proxy deployment; that also accepts that the running
- * version's bindings and variables differ from the candidate configuration. The D1
- * migration ledger is still verified either way.
+ * ordering the proxy deployment; the approved release applies pending migrations itself
+ * right before cutover. Approval also accepts that the running version's bindings and
+ * variables differ from the candidate configuration. The D1 migration ledger is verified
+ * either way.
  */
 export function releaseConfigScope(
   oldConfig: unknown,
@@ -109,13 +110,15 @@ export function releaseConfigScope(
 export function assertDeployment(deployment: Deployment, version: string): void {
   if (deployment.versions.length !== 1 || deployment.versions[0].version_id !== version || deployment.versions[0].percentage !== 100) throw new Error("Deployment is not the expected version at 100%");
 }
-/** The D1 ledger must name exactly the repository's migration files: none pending, none unknown. */
-export function assertMigrations(expected: string[], applied: string[]): void {
+/** The repository migrations the D1 ledger has not applied yet. The ledger must be a leading run
+ * of the repository's migration files: an unknown name or a gap needs operator review. */
+export function pendingMigrations(expected: string[], applied: string[]): string[] {
   const files = [...expected].sort();
   const ledger = [...applied].sort();
-  if (!files.length || files.length !== ledger.length || files.some((name, index) => name !== ledger[index])) {
+  if (!files.length || ledger.length > files.length || ledger.some((name, index) => name !== files[index])) {
     throw new Error("D1 migration ledger differs from the repository migrations; operator review required");
   }
+  return files.slice(ledger.length);
 }
 /** Operator readiness passes only when every production dependency reports ready, not on HTTP 200 alone. */
 export function assertReadiness(readiness: unknown): void {
@@ -210,6 +213,21 @@ async function run(mode: string): Promise<void> {
     if (!response.ok || !data.success) throw new Error(`Cloudflare release read failed: HTTP ${response.status}`);
     return data.result;
   }
+  const pending = async () => {
+    const expected = readdirSync("migrations").filter(name => name.endsWith(".sql"));
+    const files: string[] = [];
+    for (const db of config.d1_databases) {
+      const result = await api<{ success: boolean; results: { name: string }[] }[]>(`/d1/database/${db.database_id}/query`, { sql: "SELECT name FROM d1_migrations ORDER BY name" });
+      if (!result[0]?.success) throw new Error("D1 migration query failed");
+      files.push(...pendingMigrations(expected, result[0].results.map(row => row.name)));
+    }
+    return files;
+  };
+  if (mode === "migrated") {
+    if ((await pending()).length) throw new Error("D1 migration ledger still lacks repository migrations; do not switch traffic");
+    console.log("D1 migration ledger names exactly the repository migrations.");
+    return;
+  }
   const deployment = async () => {
     const result = await api<{ deployments: Deployment[] }>(`${base}/deployments`);
     if (!result.deployments[0]) throw new Error("No current deployment");
@@ -222,7 +240,7 @@ async function run(mode: string): Promise<void> {
     assertDeployment(current, previous.id);
     const oldSha = previous.annotations["workers/message"]?.match(/^release ([a-f0-9]{40})$/)?.[1];
     if (!oldSha) throw new Error("Current release source cannot be established");
-    // Release never applies schema or egress-node changes; configuration needs operator approval.
+    // A migration, egress-node or configuration change needs operator approval.
     const operatorOwnedFilesChanged = execFileSync("git", ["diff", "--name-only", oldSha, sha, "--", "migrations", "deploy/egress-proxy/*.mjs", "deploy/egress-proxy/egress-protocol.json"], { encoding: "utf8" }).trim() !== "";
     const scope = releaseConfigScope(
       JSON.parse(execFileSync("git", ["show", `${oldSha}:wrangler.jsonc`], { encoding: "utf8" })),
@@ -231,14 +249,10 @@ async function run(mode: string): Promise<void> {
       process.env.RELEASE_CONFIG_CHANGE_APPROVED === "true"
     );
     if (scope === "unchanged") assertVersion(previous, config, oldSha);
-    for (const db of config.d1_databases) {
-      const result = await api<{ success: boolean; results: { name: string }[] }[]>(`/d1/database/${db.database_id}/query`, { sql: "SELECT name FROM d1_migrations ORDER BY name" });
-      const expected = readdirSync("migrations").filter(name => name.endsWith(".sql")).sort();
-      if (!result[0]?.success) throw new Error("D1 migration query failed");
-      assertMigrations(expected, result[0].results.map(row => row.name));
-    }
+    const migrations = await pending();
+    if (migrations.length && scope !== "approved") throw new Error("Pending migration requires operator review");
     writeFileSync("tmp/release-before.json", JSON.stringify({ deployment: current.id, version: previous.id, sha: oldSha }));
-    console.log(`Preflight passed (configuration ${scope}); existing version is the code rollback target. No data rollback or egress update.`);
+    console.log(`Preflight passed (configuration ${scope}; ${migrations.length} pending migrations applied before cutover); existing version is the code rollback target. No data rollback or egress update.`);
   } else {
     const before = JSON.parse(readFileSync("tmp/release-before.json", "utf8")) as { deployment: string; version: string; sha: string };
     const records = readFileSync("tmp/wrangler-upload.jsonl", "utf8").trim().split("\n").map(line => JSON.parse(line));

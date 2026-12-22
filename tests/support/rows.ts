@@ -5,6 +5,8 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
  * other column to the schema's own default. A required column without a schema default gets a
  * synthetic value; the database still enforces its CHECK, FOREIGN KEY and trigger rules.
  * Builders take snake_case column names, so a renamed column changes the call sites with it.
+ * A row kind without a builder of its own goes through `seedRow`, which names every column it
+ * writes.
  */
 
 /** created_at / updated_at of a seeded row unless the test names its own (`at` sets both). */
@@ -32,7 +34,7 @@ export type UserSeed = Row & Stamped & {
 export function seedUser(db: Database, seed: UserSeed): void {
   const { at, ...row } = defined(seed);
   const service = row.account_kind === "service";
-  insert(db, "users", {
+  seedRow(db, "users", {
     status: "active",
     account_kind: "human",
     ...stamps(at),
@@ -58,7 +60,7 @@ export type CredentialSeed = Row & Stamped & {
 /** A provider connection. Defaults: a shared, active ChatGPT connection labelled with its id. */
 export function seedCredential(db: Database, seed: CredentialSeed): void {
   const { at, ...row } = defined(seed);
-  insert(db, "credentials", {
+  seedRow(db, "credentials", {
     capability_source: "chatgpt",
     label: row.id,
     status: "active",
@@ -79,6 +81,8 @@ export type KeySeed = Record<string, Value | readonly string[] | Record<string, 
    * the key's grants; a key seeded without them grants no surface.
    */
   bindings?: Record<string, string>;
+  /** created_at / updated_at of the binding rows; the key's created_at unless named. */
+  bound_at?: string;
   /** A key has no grant list of its own; its bindings are its grants. */
   grants?: never;
 };
@@ -88,10 +92,10 @@ export type KeySeed = Record<string, Value | readonly string[] | Record<string, 
  * synthetic); a test that authenticates with the key passes its real prefix and hash.
  */
 export function seedKey(db: Database, seed: KeySeed): void {
-  const { at, bindings = {}, status, ...columns } = seed;
+  const { at, bindings = {}, bound_at, status, ...columns } = seed;
   const row = defined(columns as Row & { id: string });
   const createdAt = row.created_at ?? at ?? SEEDED_AT;
-  insert(db, "api_keys", {
+  seedRow(db, "api_keys", {
     name: `key ${row.id}`,
     key_prefix: `prefix_${row.id}`,
     key_hash: `hash_${row.id}`,
@@ -101,13 +105,14 @@ export function seedKey(db: Database, seed: KeySeed): void {
     revoked_at: status === "revoked" ? row.revoked_at ?? createdAt : row.revoked_at,
     created_at: createdAt
   });
+  const boundAt = bound_at ?? createdAt;
   for (const [surfaceGrant, credentialId] of Object.entries(bindings)) {
-    insert(db, "api_key_surface_credentials", {
+    seedRow(db, "api_key_surface_credentials", {
       api_key_id: row.id,
       surface_grant: surfaceGrant,
       credential_id: credentialId,
-      created_at: createdAt,
-      updated_at: createdAt
+      created_at: boundAt,
+      updated_at: boundAt
     });
   }
 }
@@ -168,7 +173,7 @@ export type CreditUsageSeed = Row & {
 
 /** A member's consumed credits in one monthly period. */
 export function seedCreditUsage(db: Database, seed: CreditUsageSeed): void {
-  insert(db, "user_surface_credit_usage", defined(seed));
+  seedRow(db, "user_surface_credit_usage", defined(seed));
 }
 
 export type PersonalConnectionSeed = Row & {
@@ -183,7 +188,7 @@ export type PersonalConnectionSeed = Row & {
  * exist first. Defaults make it usable: session epoch 0, generation 1 and a vault.
  */
 export function seedPersonalConnection(db: Database, seed: PersonalConnectionSeed): void {
-  insert(db, "personal_codex_connections", {
+  seedRow(db, "personal_codex_connections", {
     session_epoch: 0,
     subject: `subject_${seed.credential_id}`,
     upstream_account_id: `account_${seed.credential_id}`,
@@ -198,7 +203,8 @@ function defined<T extends Row>(row: T): T {
   return Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)) as T;
 }
 
-function insert(db: Database, table: string, row: Row): void {
+/** One row of `table` with exactly the named columns; every other column keeps its schema default. */
+export function seedRow(db: Database, table: string, row: Row): void {
   const columns = Object.keys(row).filter((column) => row[column] !== undefined);
   sqliteOf(db).prepare(
     `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`

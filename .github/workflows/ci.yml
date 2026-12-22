@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       approve_config_change:
-        description: Release main even though its deployment configuration differs from production
+        description: Release main with a configuration, migration or egress change; pending migrations are applied before cutover
         type: boolean
         default: false
 permissions:

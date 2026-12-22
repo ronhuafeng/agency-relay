@@ -12,7 +12,7 @@ Documentation-only changes do not require provider probes, a Worker deployment o
 
 ## Database changes
 
-Use the native Wrangler migration path. List pending migrations against the intended D1 database, apply them in ascending order, then read back the migration list and the affected schema/data invariants. A local schema test does not establish deployed D1 state. Do not run a migration again after an unknown outcome until its authoritative state is reconciled.
+The approved release applies pending migrations itself, through the native Wrangler migration path, immediately before cutover (see [Worker release mechanism](#worker-release-mechanism)); nobody applies them ahead of the release. A migration therefore runs for seconds under the version it replaces and must not break it. After the release, read back the affected schema/data invariants: a local schema test does not establish deployed D1 state. Do not run a migration again after an unknown outcome until its authoritative state is reconciled.
 
 Every account is explicitly a human or a service, and the database rejects a change of kind. A rollback target must preserve account kinds, session epochs, RBAC, ownership and fail-closed credit policy. Database changes must preserve existing keys, bindings, policies and usage unless their change is explicitly authorized.
 
@@ -44,16 +44,19 @@ retention and deployment readback, not that later health/readiness checks passed
 read the linked Actions result as well.
 
 The workflow reads production before upload and again before cutover. It requires
-an identified single-version deployment, a D1 migration ledger that names exactly the
-repository's migration files, required
+an identified single-version deployment, a D1 migration ledger that is a leading run of
+the repository's migration files (pending files only when approved), required
 secrets, exact variables/DB bindings, stable Durable Object namespaces and runtime
 flags. A
 configuration change (in `wrangler.jsonc` or the private production settings), a
-migration or an authored egress-proxy change stops automatic release. After applying
-the migration, and with the proxy deployment ordered as described below, an operator approves the release by running CI on
+migration or an authored egress-proxy change stops automatic release. With the proxy
+deployment ordered as described below, an operator approves the release by running CI on
 `main` through `workflow_dispatch` with `approve_config_change`; that run rebuilds,
-verifies and releases the same way, still checks the D1 migration ledger, and skips
-only the comparisons against the running version. It never applies migrations, changes routes, deploys egress,
+verifies and releases the same way and skips only the comparisons against the running
+version. In its cutover step, after the superseded-main check and before switching
+traffic, it applies the pending migrations with `wrangler d1 migrations apply` and reads
+back that the ledger names exactly the repository's migration files; a failure there
+leaves traffic on the running version. It never changes routes, deploys egress,
 rotates credentials or rolls back automatically. The preceding version remains
 the code recovery target only while its schema and authority stay compatible.
 An unknown upload/deployment result requires readback before another write.
@@ -72,11 +75,11 @@ the local template. The production file and Wrangler command output stay on
 the release runner. Public results omit production configuration values.
 
 Repository Secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` authorize
-Worker version upload/deployment and read-only D1 ledger verification;
+Worker version upload/deployment and D1 migration apply and ledger readback;
 `ADMIN_SECRET` is used only for operator readiness. PR jobs receive no release
 credentials. `CLOUDFLARE_API_TOKEN` is an account-owned token limited to Workers
-Scripts Edit (version upload/deployment and readback), D1 Read (the preflight
-`d1_migrations` query) and Connectivity Directory Bind (uploading a version with the
+Scripts Edit (version upload/deployment and readback), D1 Edit (applying migrations
+and the `d1_migrations` readback) and Connectivity Directory Bind (uploading a version with the
 `EGRESS_PROXY` VPC Service binding). Do not widen its authority to bypass a blocked
 preflight; creating or editing VPC Services, tunnels, routes or DNS is operator work
 with separate credentials.

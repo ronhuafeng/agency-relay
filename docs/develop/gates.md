@@ -60,18 +60,6 @@ An application `SELECT -> await -> INSERT` can race. Conditions/constraints in t
 
 D1 and TokenAuthority are distinct stores. Test the retirement sequence with failures before metadata commit, after reassignment and during encrypted-token cleanup. Retry must not duplicate effects, revive retired authority or report unconfirmed cleanup as done. Readback verifies external effect, not a second provider task.
 
-## Frontend debug and design review
-
-Use the [local preview workflow](console-preview.md#frontend-debug-and-review-workflow)
-to review the real console before selecting automated checks. It owns startup,
-scenario selection, source refresh, reset, standalone review and private snapshots.
-Apply the [console acceptance conditions](console-preview.md#visual-acceptance-sop)
-to every visual review and recheck.
-Review presentation against [Console design](../../design.md) and source ownership
-against the [design-system architecture](design-system.md). Changes to action
-meaning also use [Product experience](../product/experience.md). A preview or a
-passing browser suite does not establish design approval.
-
 ## Browser and human evidence
 
 Rendering tests prove data projection and route guards, not human usability or a deployed Access policy. Add real-browser evidence where interaction, origin/cookie behavior, navigation, one-time secret handling and session expiry are the changed boundary. Use controlled identities and synthetic secrets; never a production credential in a fixture.
