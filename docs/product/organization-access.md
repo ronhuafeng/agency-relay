@@ -204,13 +204,9 @@ Replacing a key must not silently switch its upstream to today's organization de
 
 Repeated submissions must not create accidental duplicate logical keys or unbounded replacements. A lost creation response has an uncertain result: read metadata to reconcile, then revoke/replace the unusable result explicitly. Do not persist plaintext just to make a retry return it. Native UI must not automatically replay mutations. Member issue/replace forms carry a non-secret submission identity scoped to the current actor. The key primary key prevents duplicate creation, while the atomic success audit binds a fingerprint of the actor, exact operation/target and submitted parameters. A matching replay returns only a known-completed metadata link, never plaintext; a reused identity with different content is rejected. Current session authority is still required, and key changes recheck the console actor’s captured mailbox/session epoch and current active login-capable identity at commit. Ownership permits personal operations independently of admin role; changing another owner’s keys requires current administrator authority. Protected operator authorization remains separate. A missing receipt is not proof of success.
 
-### Existing key metadata
+### Key names and families
 
-Every key has an expiry. A key may have a null name: show its safe prefix rather than inventing a name or mass-revoking it. An owner who exceeds five live families keeps those keys but cannot add a family until below the cap; bounded replacement of an existing family remains possible.
-
-These two exceptions cover key names and family counts only. They never exempt a key from expiry, account status, entitlement enforcement or authorization, and every newly issued or replacement secret obeys the rules above.
-
-Supported key writers explicitly store a nonempty `family_id`; replacement keeps the source family. A writer that omits it is unsupported.
+Every key has an expiry. A key may have a null name: show its safe prefix rather than inventing a name. Supported key writers explicitly store a nonempty `family_id`; replacement keeps the source family. A writer that omits it is unsupported.
 
 ## 6. Default and sticky credentials
 

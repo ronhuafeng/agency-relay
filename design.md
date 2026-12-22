@@ -303,14 +303,13 @@ become a product font-installation requirement.
 
 ### Shared shell
 
-Personal and delegated spaces have three destinations. Home prioritizes recovery,
-recent activity and first use. Usage pairs reports with current allowance. Settings
-groups keys and client setup with tools and subscriptions where authorized. Carry
-the chosen service and connection into setup. Preserve direct URLs and native
+Personal, delegated and organization spaces use the destinations of the
+[navigation vocabulary](#vocabulary); [page compositions](#current-page-compositions)
+state what each holds. Carry the chosen service and connection into setup. Preserve direct URLs and native
 navigation. A toast can confirm a completed action. Keep failures, consequences
 and information needed for recovery available in context.
 Organization screens have one lookup for requests, people and connections.
-Keep all five task groups in a persistent desktop rail with the account menu
+Keep the organization groups in a persistent desktop rail with the account menu
 below them. Use a native disclosure beside the brand on small screens. Lead
 with current connection problems, separate from historical request evidence.
 
@@ -332,8 +331,7 @@ OAuth callback tasks have a separate departure rule: the retained inventory is
 read-only while authorization is pending, and cancel/close requires a fresh start.
 Callbacks and pending sessions never enter the draft mechanism.
 
-Group organization tasks by operational health, people and access, resources,
-usage and costs, then investigation and audit. Link exceptions directly to
+Link exceptions directly to
 the relevant account or filtered evidence. Keep the selected account visible.
 
 ### Density and scroll
@@ -370,7 +368,7 @@ timeline section shows the object's latest entries and ends in one link to its f
 | 接口目录 | Can this operation be used? | One page for administrators and members with different scope. Capability group → operation rows with path, protocol, whether it is charged, current access and the latest record through the selected connection; only connected operations by default. Grouping by upstream source shows each origin's egress (proxy or direct), both tests, switch and restore. The selected operation opens beside the list with aliases, authorization, references and links to its timeline and records. Members see a shared connection only as its service, and only the services their own live keys reach. |
 | 工具服务 | Which tools run, for whom? | The tool is the unit of selection. Installation, members and Feishu tools change under the current revision; its timeline follows. |
 | 时间线 | What happened to this object in this window? | Changes, connection tests, refusals and request failures merged and grouped by day, newest first; filter by kind and window, scope to one subject. Each row names actor, object and result in words; one entry opens beside the list. Members see only their own subjects, and a shared connection only as the service it affected. |
-| 请求记录 | What happened to these requests? | Filters (key, connection, result, range) with the applied range stated, the result mix and refusals, then the completion interval (one Responses plan, successful measured rows, at most 48 UTC hours), then the record table. Detail opens in-page and states whether the request was charged. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
+| 请求记录 | What happened to these requests? | Filters (key, connection, result, range) with the applied range stated, the result mix and refusals, then the completion interval, then the record table. Detail opens in-page. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
 | 用量报告 | Who used what, and how completely was it measured? | UTC range selector, search and export above the chart; totals and coverage once; details grouped by connection, user or model. Partial measurement is stated once per report; rows carry only their own coverage numbers. |
 | 首页 (member) | Can I work now, and what needs me? | The member's own attention items with their start, then one row per service: state, cause, allowance and one next step. A shared connection is never named. |
 | 接口 (member) | What can my keys call now? | The 接口目录 in member scope: a tab per service the member's live keys reach, operations only a personal subscription serves hidden until asked, the member's own latest record per operation and a call example. |
@@ -473,8 +471,7 @@ control when the consequence cannot be expressed by the control alone. Place fie
 errors beside the field; place a request failure beside the failed task. Never
 remove information needed to understand authority or irreversible effects for
 visual neatness.
-Use familiar names such as My keys, My usage, My credits, Members and services,
-Client configuration and Credentials. “Account” alone must not blur a
+Use the familiar names of the [vocabulary](#vocabulary). “Account” alone must not blur a
 member identity, service identity and provider credential.
 Codex, Grok and xAI API are product labels. Execution Plans, credential slots,
 raw grants, provider origins and database IDs belong in secondary diagnostics,

@@ -212,7 +212,7 @@ Disabling a user rejects subsequent Agency Relay authorization/admission only. [
 
 Store Worker secrets in secret bindings, never source. Production operator values may live in ignored root `.env`; local-only Worker secrets belong in ignored `.dev.vars` and must not copy production values. [`.gitignore`](.gitignore) is the one list of local secret and state paths that must never be Git-visible, and CI rejects any tracked file it matches. The only `.codex` exception is `.codex/config.toml`, which holds plugin enablement and the Relay MCP URL and contains no credential values. Never commit development or production credentials.
 
-Canonical mutation audit records only allowlisted metadata, actor identity/role snapshots, targets and results. No keys, key hashes, tokens, passwords, prompt/output content, raw SSE, media, whole bodies or OAuth callbacks. Success audit and D1-owned state should commit together; rejected conditional writes must not leave false success records.
+Canonical mutation audit records only allowlisted metadata, actor identity/role snapshots, targets and results. No keys, key hashes, tokens, passwords, prompt/output content, raw SSE, media, whole bodies or OAuth callbacks. Success audit consistency follows [Audit and consistency](docs/product/organization-access.md#8-audit-and-consistency).
 
 Egress must never log Authorization, `X-Egress-Secret`, request/response bodies or provider token material. The header manifest carries normalized names only; remove the egress secret and manifest before the backend request.
 

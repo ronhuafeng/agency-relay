@@ -104,15 +104,11 @@ outcome, including provider rejection or transport error, not just success.
 
 ### Member request lookup
 
-A member's **我的请求** (under 记录) lists the retained requests of their own keys
-in reverse time order, filterable by key, result, UTC day or operation, and
-searchable by request ID or Relay record ID. Each request states whether it was
-charged and, when it was, its frozen charge. A saved error, HTTP acceptance and
-a completed client task have different meanings. Audit retention may remove
-outcome details while the admission fact remains. Each attempt keeps its own
-charge. Administrators can use the displayed Relay record ID to find a retained
-outcome in 请求记录. An empty search cannot establish that a provider action is
-safe to repeat.
+[Product experience](../product/experience.md#replace-safely) owns the
+member's **我的请求** journey. A charged request shows its frozen charge, and each
+attempt keeps its own charge. Audit retention may remove outcome details while
+the admission fact remains. An empty search cannot establish that a provider
+action is safe to repeat.
 
 ### Live acceptance
 

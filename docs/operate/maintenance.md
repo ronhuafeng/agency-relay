@@ -43,12 +43,7 @@ CI proves that the tests pass. It cannot prove that the running system still mat
    - **Replaced items.** Judge an item that a closing comment or later accepted change explicitly replaced against its replacement. A later change that no owning document records is a gap.
    - **Closure.** A closed issue must name its implementing change and, if released, the deployed revision.
    - **Live evidence.** Items that need it follow [acceptance evidence](release.md#acceptance-evidence), or for the egress node its [release readback](release.md#deploy-or-roll-back-the-egress-proxy). If no evidence exists, state the smallest read-only check.
-4. **Test oracles.** Find assertions that still pass with the behaviour removed ([test authoring](../../tests/AGENTS.md)).
-   - **Absence and inequality checks, whole tree.** Each one must inspect something current source emits or the test plants, in the medium where it would appear. For attributes and form values that means serialized HTML, not `textContent`.
-   - **Tests changed in the window.** Also look for:
-     - values supplied by a fallback or a schema default;
-     - optional chaining into `.not` matchers;
-     - `every` checks or loops over collections whose size is never asserted.
+4. **Test oracles.** Find assertions that still pass with the behaviour removed, as [test authoring](../../tests/AGENTS.md#start-with-the-contract-and-an-independent-oracle) defines them: absence and inequality checks over the whole tree, the other weak oracles in tests changed in the window.
 5. **Duplicate authority.** Over the areas changed in the window, look for:
    - a fact owned in more than one place;
    - a rule restated by a second reader;

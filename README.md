@@ -2,7 +2,7 @@
 
 Agency Relay is a Cloudflare Worker AI relay and organization console for Codex, Grok, and explicitly delegated xAI API access. It owns access, credentials, admission, and narrow compatibility boundaries; clients and providers own their application semantics.
 
-Open **比较客户端能力** in the member workspace for [upstream capabilities and access conditions](docs/product/surfaces.md#capability-discovery), including experimental API paths.
+Open **接口** in the personal space for [upstream capabilities and access conditions](docs/product/surfaces.md#capability-discovery), including experimental API paths.
 
 ## Organization access
 
@@ -10,8 +10,8 @@ The accepted product design is an email-first, single-organization console:
 
 ```text
 Browser -> Feishu -> organization mailbox -> host-only session -> Agency Relay user/admin role
-   user -> own keys, usage, credits, and setup
-   admin -> people, roles, credit policy, credentials, and audit
+   user -> own keys, client setup, requests, usage and allowance
+   admin -> people and services, upstream connections, operations, timeline, requests and usage
 
 Client -> Agency Relay API key -> active user + exact surface grant
        -> effective allowance + sticky credential binding

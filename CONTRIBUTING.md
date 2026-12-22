@@ -16,9 +16,8 @@ Preparation generates ignored runtime inputs. `typecheck`, `test` and
 `egress:test` consume those inputs without rebuilding them. After changing a
 generator's source, rerun that generator before its checks. Console preview owns
 its watch/rebuild loop; the Wrangler development command performs initial Console
-generation only. Neither preview nor runtime builds update `design.md`. After
-editing canonical tokens, run `pnpm run design:update`, review the projection,
-then run `pnpm run design:check`.
+generation only. Token edits update `design.md` as the
+[Design System Governance Loop](docs/develop/design-system.md#authority-and-status) describes.
 
 ## Where each rule lives
 

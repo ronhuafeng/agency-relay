@@ -40,30 +40,16 @@ excludes account identifiers, query values and exception text.
   operations, write handlers and rendering. Each authority check uses its
   current time.
 - `console_read_degraded` records an optional read that a page shows as unknown
-  instead of failing the document: the member access facts on personal home,
-  keys and setup and the organization setup view (`keys`, `task_evidence`,
-  `quotas`, `defaults`, `bindings`, `credential_metadata`, `xai_access`,
-  `personal_connections`), and the personal home's `delegated_services` and
-  `runtime_installations`. It carries `request_id`, `view`, `read` and
+  instead of failing the document: a member access fact named by
+  [`MemberAccessRead`](../../src/console/member-access.ts), or another optional
+  read of a personal page. It carries `request_id`, `view`, `read` and
   `error_kind`, once per read name per document. Such a document still answers
   200, so an overload behind an "unknown" is visible only through this event.
 
 `error_kind` is derived from the exception without copying it:
-
-| `error_kind` | Exception | `error_category` |
-| --- | --- | --- |
-| `d1_overloaded` | D1 rejected queued work (`D1 DB is overloaded. Too many requests queued.` / `Requests queued for too long.`) | `transient_storage` |
-| `d1_storage_reset` | D1's object was reset or unreachable (code update, startup, storage timeout, remote node, replica) | `transient_storage` |
-| `connection_lost` | `Network connection lost.` | `transient_storage` |
-| `sqlite_busy` | `SQLITE_BUSY` or a locked database | `transient_storage` |
-| `d1_schema` | No such table or column | `schema_unavailable` |
-| `d1_resource_limit` | D1 memory, CPU, 10-second resource window, response or storage size limit | `database_error` |
-| `sqlite_constraint` | A constraint failed | `database_error` |
-| `d1_error` | Any other `D1_*` or `SQLITE_*` error | `database_error` |
-| `durable_object_error` | Another Durable Object error, or a platform error marked overloaded, remote or retryable | `read_failed` |
-| `timeout` | A timeout | `read_failed` |
-| `program_error` | `TypeError`, `RangeError`, `ReferenceError` or `SyntaxError` | `read_failed` |
-| `unknown` | Anything else | `read_failed` |
+[`errorKind`](../../src/errors.ts) owns the allowlisted kinds and the exception
+shapes behind them, and the [read trace](../../src/console/read-recovery.ts) maps
+each kind to its `error_category`.
 
 A retry event alone does not establish that a read succeeded. Use the response
 and any failure with the same reference to identify the outcome.
@@ -207,11 +193,10 @@ Logs, issues and screenshots remain metadata-only: no bodies, tokens, secret-bea
 
 ## Retained request drilldown
 
-Administrators can open Activity → Request records, filter by UTC dates, exact
-plan, current email or stored user ID, Agency Relay result and safe request correlation,
-then open a specific internal audit ID. Correlation IDs are caller-provided and
-can repeat; they do not identify one record. Pagination orders by recorded time
-and internal ID. Detail and return links retain the filter and page context.
+[Product experience](../product/experience.md#reporting-and-diagnostics) owns the
+请求记录 journey. Its person filter matches current email or stored user ID.
+Correlation IDs are caller-provided and can repeat; they do not identify one
+record. Pagination orders by recorded time and internal ID.
 
 This is a read-only projection of existing `request_audit` rows. Its explicit SQL
 allowlist reads internal audit/request/user/key/credential IDs, the stored plan

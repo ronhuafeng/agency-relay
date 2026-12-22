@@ -20,10 +20,9 @@ or evidence tooling onto another surface without that surface's authority.
 
 For every console UI review, visible change and recheck, apply the repository
 [visual review procedure](.agents/skills/product-design-loop/references/visual-review.md)
-with the [console conditions](docs/develop/console-preview.md#visual-acceptance-sop).
-Before coding, make a design decision for each affected page and distinct task
-state. Use the [page review conditions](docs/develop/console-preview.md#visual-acceptance-sop)
-to track what was designed and what was actually checked.
+with the [console conditions](docs/develop/console-preview.md#visual-acceptance-sop),
+which also track what was designed and what was actually checked. Before coding,
+make a design decision for each affected page and distinct task state.
 Use the repository [UI audit](.agents/skills/ui-audit/SKILL.md) for requested
 task audits and independent verification of an issue list.
 
@@ -52,14 +51,9 @@ verification and delivery take precedence over these defaults.
 
 ## Design-system changes
 
-Choose design tools to suit the task. Review the rendered console with the
-local preview workflow. Keep accepted decisions in the owning document and
-keep design-tool exports, prompts and session history out of the checkout.
-
-Read [Design System Governance Loop](docs/develop/design-system.md) before frontend
-style work. It owns token authority, generated values, style ownership and runtime
-geometry; [verification gates](docs/develop/gates.md#design-system-local-preflight-and-ci)
-owns the native local checks to run before commit/push.
+Choose design tools to suit the task. Keep accepted decisions in the owning
+document and keep design-tool exports, prompts and session history out of the
+checkout.
 
 ## Proxy boundary
 
@@ -73,9 +67,7 @@ GitHub Issues in this repository own implementation/PRD tracking. Avoid duplicat
 
 ## Verification and effects
 
-Prefer native TypeScript, Vitest, Wrangler and egress checkers. Do not add wrappers that merely dispatch/parse/aggregate other native runners. Do not make Markdown headings, keywords or inventories executable product acceptance inputs.
-
-Use semantic tests of the owning boundary. Database invariants need real SQL behavior; a mock's recorded call count cannot prove atomic authorization or rollback. Do not assume a zero-row conditional write rolls back a whole batch or that D1 and TokenAuthority share a transaction.
+Prefer native TypeScript, Vitest, Wrangler and egress checkers under the [native authority](docs/develop/gates.md#native-authority) rules. Use semantic tests of the owning boundary; database invariants follow [SQL and concurrency proof](docs/develop/gates.md#sql-and-concurrency-proof).
 
 For authorized external writes, confirm effects through authoritative readback. Do not repeat a creation with unknown result before reconciling it. Do not widen Access, mutate production data or deploy as an incidental side effect of documentation/issue work.
 

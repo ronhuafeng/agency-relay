@@ -14,13 +14,15 @@ Obtain expected results independently of the implementation being exercised. Rep
 
 A negative assertion counts only if the wrong value could reach what it inspects. Plant the counterexample, or inspect something the source actually emits, in the medium where it would appear. For example, a form value appears in serialized HTML, not in `textContent`.
 
+An assertion also passes with the behaviour removed when its expected value is what a fallback or schema default supplies anyway, when optional chaining feeds a `.not` matcher, or when an `every` check or loop runs over a collection whose size is never asserted.
+
 Preserve an accepted published protocol, fixture identity or historical compatibility requirement when real clients depend on it.
 
 ## Choose the smallest sufficient proof
 
 Keep permutations of pure rules at the owning module/interface. Verify UI wiring through rendered controls and observable actions, and reserve a bounded number of real browser/edge/provider journeys for effects that cannot be proven at a lower layer. Do not replay every permutation at every layer.
 
-Test the implementation through the interface its real callers use. Doubles belong at explicit external seams; do not replace the router, credential selector, credit admission or other subject under test with a lookalike fixture and then count calls to it. A Mock cannot prove D1 atomic admission, TokenAuthority persistence, actual provider capabilities or a transaction spanning systems. Use real SQL-backed contracts where the invariant requires them.
+Test the implementation through the interface its real callers use. Doubles belong at explicit external seams; do not replace the router, credential selector, credit admission or other subject under test with a lookalike fixture and then count calls to it. A Mock cannot prove D1 atomic admission, TokenAuthority persistence or actual provider capabilities; database and cross-store invariants follow [SQL and concurrency proof](../docs/develop/gates.md#sql-and-concurrency-proof).
 
 Follow writes and denial to an authoritative consumer endpoint. A 200 response, button click, changed row count or emitted event alone does not prove the operation's effect. Keep deterministic synthetic proofs distinct from opt-in live provider and deployed release evidence. Skipped, missing, stale or unrun evidence never becomes a pass.
 
@@ -32,7 +34,6 @@ Bind assertions to the exact user, session, key family, requested surface, immut
 - A new credential default must not silently alter an existing key's sticky binding.
 - A denied operation must not leak another user's data or record a false successful mutation.
 - Concurrency and last-credit cases must prove the allowed final state in SQL, not just a mocked method sequence.
-- Do not assume a zero-row conditional write undoes a batch, or that D1 and TokenAuthority share an atomic transaction.
 
 ### Assert copy only where the wording is the contract
 
