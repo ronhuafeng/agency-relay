@@ -76,9 +76,6 @@ export class RuntimeOAuth extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS refresh_consent ON refresh_tokens(consent);
       CREATE INDEX IF NOT EXISTS access_consent ON access_tokens(consent);
       CREATE INDEX IF NOT EXISTS access_expires ON access_tokens(expires);`);
-    // One-time: a consent keeps no Feishu tool snapshot. Removed once the organization object has run it.
-    if(ctx.storage.sql.exec("SELECT 1 FROM pragma_table_info('consents') WHERE name='feishu_tools'").toArray().length)
-      ctx.storage.sql.exec("ALTER TABLE consents DROP COLUMN feishu_tools");
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS relay_leases (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,subject TEXT NOT NULL,
       installation TEXT NOT NULL,consent TEXT NOT NULL,authority_revision INTEGER NOT NULL,
