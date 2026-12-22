@@ -85,7 +85,7 @@ function project(row: StoredRequest): MemberRequest {
     id: row.id, at: row.created_at, requestId: row.request_id,
     operation: operation?.name ?? "历史操作（当前目录没有）", service: serviceLabel(surface),
     method: plan?.method ?? null, path: plan?.path ?? null,
-    keyId: row.key_id, keyLabel: row.key_id ? row.key_name ?? row.key_prefix ?? "已删除的密钥" : null,
+    keyId: row.key_id, keyLabel: row.key_id ? row.key_name ?? "已删除的密钥" : null,
     status: outcome.status, upstreamStatus: outcome.upstreamStatus, reason: outcome.reason.text,
     latencyMs: nonNegativeIntegerOrNull(row.latency_ms), tokens: nonNegativeIntegerOrNull(row.total_tokens),
     via: row.connection_kind === "personal" ? "personal" : row.connection_kind ? "team" : null
@@ -107,7 +107,7 @@ export async function readMemberRequests(env: Pick<Env, "DB">, ownerId: string, 
       .bind(...values, MEMBER_REQUEST_PAGE_SIZE + 1).all<StoredRequest>(),
     query.record ? env.DB.prepare(`${SELECTION} AND a.id = ? LIMIT 1`).bind(ownerId, query.record).first<StoredRequest>() : Promise.resolve(null),
     env.DB.prepare("SELECT id, name, key_prefix FROM api_keys WHERE user_id = ? ORDER BY created_at DESC, id DESC")
-      .bind(ownerId).all<{ id: string; name: string | null; key_prefix: string }>()
+      .bind(ownerId).all<{ id: string; name: string; key_prefix: string }>()
   ]);
   const charge = selected ? await env.DB.prepare("SELECT credit_charge, terminal_confirmed FROM credit_admissions WHERE attempt_id = ? AND user_id = ? LIMIT 1")
     .bind(selected.id, ownerId).first<{ credit_charge: number; terminal_confirmed: number }>()

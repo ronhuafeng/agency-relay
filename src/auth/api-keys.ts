@@ -34,7 +34,7 @@ export interface PublicApiKey {
   /** Whether the key authenticates now: its revocation, expiry and owner's status. */
   lifecycle: KeyLifecycle;
   id: string;
-  name: string | null;
+  name: string;
   key_prefix: string;
   status: ApiKeyRow["status"];
   scopes: string[];
@@ -84,7 +84,7 @@ export function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now = new Date(),
   return {
     lifecycle: keyLifecycle(row, ownerStatus, now.getTime()),
     id: row.id,
-    name: row.name ?? null,
+    name: row.name,
     key_prefix: row.key_prefix,
     status: row.status,
     scopes: row.grants,
@@ -240,7 +240,7 @@ export async function commitIssuedKey(
   input: {
     user_id: string;
     key_id?: string;
-    name: string | null;
+    name: string;
     grants: string[];
     expires_at: string;
     family_id?: string;
@@ -302,7 +302,7 @@ export async function commitReplacement(
   if (existing.grants.length === 0) throw replacementBindingsUnavailable();
   return commitIssuedKey(env, actor, {
     user_id: existing.user_id,
-    name: existing.name ?? null,
+    name: existing.name,
     grants: existing.grants,
     expires_at: resolveKeyExpiry(expiresAt, now),
     family_id: existing.family_id,

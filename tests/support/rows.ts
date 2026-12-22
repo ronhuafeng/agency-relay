@@ -90,6 +90,7 @@ export function seedKey(db: Database, seed: KeySeed): void {
   const row = defined(columns as Row & { id: string });
   const createdAt = row.created_at ?? at ?? SEEDED_AT;
   insert(db, "api_keys", {
+    name: `key ${row.id}`,
     key_prefix: `prefix_${row.id}`,
     key_hash: `hash_${row.id}`,
     expires_at: "2099-01-01T00:00:00.000Z",

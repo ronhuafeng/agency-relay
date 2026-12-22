@@ -72,9 +72,9 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     : "当前额度政策不允许更换";
   const replaceMessage = `更换 ${key.key_prefix}？将创建一个新密钥替换它。`;
   const replaceDetails = key.lifecycle.state === "active" ? "旧密钥在到期或被撤销前仍然有效；确认新密钥可用后，再撤销旧密钥。" : "旧密钥不会恢复有效。";
-  return <section className="member-key-detail" data-key-detail={key.id} aria-label={`管理密钥 ${key.name ?? key.key_prefix}`}>
+  return <section className="member-key-detail" data-key-detail={key.id} aria-label={`管理密钥 ${key.name}`}>
     {/* The row above names the key and is its only open/close control. */}
-    <h2 className="sr-only">{key.name ?? "未命名密钥"}</h2>
+    <h2 className="sr-only">{key.name}</h2>
     {/* Expiry and last use are in the key's own row; the detail adds only what the row does not show. */}
     <dl className="key-facts"><div><dt>创建</dt><dd>{instant(key.created_at)}</dd></div></dl>
     <TaskEvidence item={item} requestsHref={scope.location("requests", {key: key.id})}/>
@@ -100,9 +100,9 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
       <p className="caption">绑定状态不能证明调用成功。<a className="action-link" href={memberHref("usage")}>核对本月剩余额度<Icon name="arrow"/></a></p>
     </section>
     <div className="key-edit-actions">
-      <TaskEditorIsland control={{id:`rename-${key.id}`,label:"重命名",icon:"edit",action:memberKeyAction("rename",scope.prefix,key.id),submitLabel:"保存名称",fields:[{label:"密钥名称",name:"name",value:key.name ?? "",required:true,maxLength:64}],hidden}}/>
+      <TaskEditorIsland control={{id:`rename-${key.id}`,label:"重命名",icon:"edit",action:memberKeyAction("rename",scope.prefix,key.id),submitLabel:"保存名称",fields:[{label:"密钥名称",name:"name",value:key.name,required:true,maxLength:64}],hidden}}/>
       {item.replacement.allowed && !serviceDisabled ? <TaskEditorIsland control={{id:`replace-${key.id}`,label:"更换密钥",icon:"refresh",action:memberKeyAction("replace",scope.prefix,key.id),submitLabel:"更换",fields:[],select:expiryControl(now,`replace-expiry-${key.id}`),hidden:{...hidden,submission_id:generateId("submit")},confirmation:scope.service ? `服务账号 ${scope.service.display_name}（${scope.service.id}）：${replaceMessage}` : replaceMessage,confirmationDetails:replaceDetails,replacedKeyState:key.lifecycle.state}}/> : key.status === "active" ? <p className="caption" data-replacement-state={replacementReason}>{replacementHint}</p> : null}
-      {key.status !== "revoked" ? <RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke",scope.prefix,key.id)} keyId={key.id} message={`撤销「${key.name ?? "未命名密钥"}」的密钥？`} details={`公开前缀 ${key.key_prefix}。这把密钥永久失效，后续新请求将被拒绝。其他密钥仍按原状态认证。已开始的请求或外部任务可能继续。`} submitLabel="撤销密钥"/> : null}
+      {key.status !== "revoked" ? <RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke",scope.prefix,key.id)} keyId={key.id} message={`撤销「${key.name}」的密钥？`} details={`公开前缀 ${key.key_prefix}。这把密钥永久失效，后续新请求将被拒绝。其他密钥仍按原状态认证。已开始的请求或外部任务可能继续。`} submitLabel="撤销密钥"/> : null}
     </div>
   </section>;
 }
@@ -154,7 +154,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
           const notes = item.key.lifecycle.state === "active" ? item.bindings.filter(binding => binding.state !== "ready").map(binding => `${label(binding.surface)} ${bindingNote[binding.state]}`) : [];
           const {hook, ...state} = keyStateWord(item.key.lifecycle, item.key.expires_at, now.getTime());
           return <Fragment key={item.key.id}><TableRow data-key-id={item.key.id} data-state={selectedId === item.key.id ? "selected" : undefined}>
-          <TableCell><a className="key-manage-link" href={toggleHref(item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-current={selectedId === item.key.id ? "true" : undefined}><strong>{item.key.name ?? "未命名密钥"}</strong><code className="record-subline">{item.key.key_prefix}</code></a></TableCell>
+          <TableCell><a className="key-manage-link" href={toggleHref(item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-current={selectedId === item.key.id ? "true" : undefined}><strong>{item.key.name}</strong><code className="record-subline">{item.key.key_prefix}</code></a></TableCell>
           <TableCell><span className="two-line"><span>{scopeNames(item.key.scopes).map((id,index)=><Fragment key={id}>{index>0 && "、"}<span className="key-scope">{label(id)}</span></Fragment>)}{!item.key.scopes.length && "没有服务"}</span>{notes.length ? <span className="caption">{notes.join("；")}</span> : null}</span></TableCell>
           <TableCell><span className="two-line"><time dateTime={item.key.expires_at} title={instant(item.key.expires_at)}>{shortDate(item.key.expires_at)}</time>{item.key.lifecycle.state === "active" ? <span className="caption">{formatNumber(Math.max(days, 0))} 天后</span> : null}</span></TableCell>
           <TableCell>{item.key.last_used_at ? <time dateTime={item.key.last_used_at} title={instant(item.key.last_used_at)}>{formatRecentInstant(item.key.last_used_at, now)}</time> : "尚未使用"}</TableCell>
@@ -171,7 +171,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
     <section className="sheet span-8" id="member-client-setup" tabIndex={-1} aria-labelledby="member-client-title">
       <div className="sheet-head"><h2 id="member-client-title">配置客户端</h2></div>
       <div className="sheet-pad">
-        {selected ? <p>为 <strong>{selected.key.name ?? "未命名密钥"}</strong> · <code>{selected.key.key_prefix}</code> 生成本机配置。使用创建时保存的完整密钥；生成的文件不会验证连接。<a href={memberHref("keys")}>改为通用配置</a></p>
+        {selected ? <p>为 <strong>{selected.key.name}</strong> · <code>{selected.key.key_prefix}</code> 生成本机配置。使用创建时保存的完整密钥；生成的文件不会验证连接。<a href={memberHref("keys")}>改为通用配置</a></p>
           : <p>选择客户端，生成本机配置文件，再填入创建时复制的密钥。要为某把密钥生成，点它那一行的配置按钮。</p>}
         <SyncTask recoveryHref={view => scope.href(view)} newKeyHref={client => scope.location("keys", {client})} client={setupClient} available={available}/>
         <p className="caption">配置好后发一次请求，结果会出现在「记录」里。没有出现，说明请求没有到达 Relay。</p>

@@ -243,7 +243,7 @@ describe("complete dashboard inventories", () => {
     const f = inventoryFixture();
     const list = await f.render("view=people&person=person-100&key_page=5");
     const row = new JSDOM(list.html).window.document.querySelector('[data-key-id="key-001"]')?.outerHTML;
-    expect(row).toContain('aria-label="未命名密钥 · prefix_key-001"');
+    expect(row).toContain('aria-label="key key-001 · prefix_key-001"');
     expect(row).not.toContain("<form");
     expect(row).not.toContain("<button");
     expect(Object.fromEntries(hrefs(row!).find(url => url.searchParams.get("key") === "key-001")!.searchParams)).toEqual({ view: "people", person: "person-100", key: "key-001" });

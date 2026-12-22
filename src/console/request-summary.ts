@@ -128,7 +128,7 @@ export async function readRequestFilterChoices(env: Env, query: Pick<RequestHist
       : Promise.resolve(null)).catch(() => null)
   ]);
   const keys = owner ? ((await env.DB.prepare("SELECT id, name, revoked_at FROM api_keys WHERE user_id = ? ORDER BY revoked_at IS NOT NULL, created_at DESC LIMIT ?")
-    .bind(owner.id, KEY_CHOICES).all<{ id: string; name: string | null; revoked_at: string | null }>().catch(() => ({ results: [] }))).results ?? [])
-    .map(row => ({ id: row.id, label: `${row.name || row.id}${row.revoked_at ? "（已撤销）" : ""}` })) : [];
+    .bind(owner.id, KEY_CHOICES).all<{ id: string; name: string; revoked_at: string | null }>().catch(() => ({ results: [] }))).results ?? [])
+    .map(row => ({ id: row.id, label: `${row.name}${row.revoked_at ? "（已撤销）" : ""}` })) : [];
   return { connections, keys };
 }

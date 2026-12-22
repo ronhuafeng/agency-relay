@@ -37,7 +37,7 @@ export async function insertBoundApiKey(
     key_hash: string;
     grants: string[];
     expires_at: string;
-    name?: string | null;
+    name: string;
     family_id?: string;
     selections?: readonly SurfaceCredentialSelection[];
     personal_codex_id?: string;
@@ -71,7 +71,7 @@ export async function insertBoundApiKey(
     key_hash: input.key_hash,
     status: "active",
     grants: [...input.grants].sort(),
-    name: input.name ?? null,
+    name: input.name,
     family_id: "",
     expires_at: input.expires_at,
     last_used_at: null,
@@ -109,7 +109,7 @@ export async function insertBoundApiKey(
            WHERE NOT ${sqlSurfaceEntitled("surface.value")}
          )`
     ).bind(
-      row.id, row.user_id, row.key_prefix, row.key_hash, row.name ?? null,
+      row.id, row.user_id, row.key_prefix, row.key_hash, row.name,
       row.family_id, row.expires_at, row.created_at,
       row.user_id,
       ...authority.values,

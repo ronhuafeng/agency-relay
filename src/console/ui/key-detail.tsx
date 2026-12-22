@@ -105,7 +105,7 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
   const taskUrl = adminHref("people", {person: person.id, key: key.id, task: "configure-client"}, "sync-configuration");
   const service = person.account_kind === "service";
   return <section className="span-12 key-configure" aria-label="配置客户端"><SetupWorkbenchIsland control={{id: "setup-workbench", localFiles: configurationTargets(Object.values(PRODUCT_ACCESS).map(access => access.grant)), selected: {
-    id: key.id, owner: service ? `服务账号 · ${presentText(personLabel(person))}` : presentText(personLabel(person)), name: key.name ?? "未命名密钥", prefix: presentText(key.key_prefix),
+    id: key.id, owner: service ? `服务账号 · ${presentText(personLabel(person))}` : presentText(personLabel(person)), name: key.name, prefix: presentText(key.key_prefix),
     preflight, replacementBlocker: reason && blocked ? {reason, message: blocked[0], action: blocked[1], href: blocked[2]} : undefined,
     state: word.hook, status: word.label, files,
     verifications: files.map(file => ({client: file.client, ...verificationText(file.client, setup?.verifications ?? null, person.id, key.id)})),
@@ -130,12 +130,12 @@ export function KeyPage({model}: {readonly model: AdminDashboardPeopleModel}) {
   const revoke: Confirmation = {primary: `撤销 ${key.key_prefix}？此密钥立即且永久失效。`, details: "已经开始的请求或外部任务不保证立即停止。"};
   const grants = key.grants.flatMap(grant => { const client = clientFromGrant(grant); return client ? [{grant, client}] : []; });
   return <>
-    <PeopleCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: key.name ?? "未命名密钥"}]}/>
+    <PeopleCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: key.name}]}/>
     <div className="page-grid people-object" id={SECTION.keyDetail} tabIndex={-1} data-key-detail={key.id}>
       <section className="sheet span-12 object-head" aria-label="状态与动作">
         <div className="object-state">
           <p className="eyebrow">密钥 · {personLabel(person)}</p>
-          <h2>{key.name ?? "未命名密钥"}</h2>
+          <h2>{key.name}</h2>
           <p><span className="key-state" data-key-state={lifecycle.state} data-owner-active={String(lifecycle.owner_active)}><StateWord tone={word.tone} label={word.label}/></span><span className="muted"> · <code className="technical">{key.key_prefix}</code></span></p>
           <p className="muted">{productAccessLabels(key.grants).join("、") || "无服务权限"} · {key.expires_at.slice(0, 10)} 到期 · {key.last_used_at ? `最近使用 ${formatOperatorInstant(key.last_used_at)}` : "尚未使用"}</p>
           {key.personal_codex_bound === 1 ? <p className="muted">此密钥使用个人连接，由成员自行更换。</p> : person.status !== "active" ? <p className="muted" data-issuance-blocker="account-disabled">账号已停用，无法更换密钥。</p> : null}

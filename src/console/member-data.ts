@@ -170,7 +170,7 @@ function keyRows(model: MemberAccessModel, now: Date): ReadFact<MemberKeyRow[]> 
     const services = key.scopes.map(scope => serviceLabel(scope.split(":")[1] ?? scope)).join("、") || "没有服务";
     const used = key.last_used_at ? `最近使用 ${formatRecentInstant(key.last_used_at, now)}` : "尚未使用";
     return {
-      id: key.id, name: key.name ?? key.key_prefix,
+      id: key.id, name: key.name,
       caption: `${services} · ${key.expires_at.slice(0, 10)} 到期 · ${used}`,
       state: keyStateWord(key.lifecycle, key.expires_at, now.getTime())
     };
@@ -269,7 +269,7 @@ export async function loadMemberTimeline(env: Env, space: MemberSpace, location:
       entry: selectsDenial ? undefined : location.entry ?? undefined
     }, now),
     env.DB.prepare("SELECT id, name, key_prefix FROM api_keys WHERE user_id = ? ORDER BY created_at DESC, id DESC").bind(space.ownerId)
-      .all<{ id: string; name: string | null; key_prefix: string }>().then(result => result.results)
+      .all<{ id: string; name: string; key_prefix: string }>().then(result => result.results)
   ]);
   const days = timeline.days.map(day => ({ ...day, rows: memberRows(space, day.rows, location.key, location) }));
   const latest = days.flatMap(day => day.rows).filter(row => row.kind === "denials").sort((a, b) => b.at.localeCompare(a.at))[0];
@@ -279,24 +279,24 @@ export async function loadMemberTimeline(env: Env, space: MemberSpace, location:
     timeline: { ...timeline, days },
     denial: day && reason ? await readDenialDetail(env, space.ownerId, day, reason, location.key) : null,
     denialEntry,
-    keys: keys.map(key => ({ id: key.id, label: key.name ? `${key.name} · ${key.key_prefix}` : key.key_prefix }))
+    keys: keys.map(key => ({ id: key.id, label: `${key.name} · ${key.key_prefix}` }))
   };
 }
 
 /** One day's refusals for one reason, the owner's keys only. */
 async function readDenialDetail(env: Env, ownerId: string, day: string, reason: string, key: string | null): Promise<MemberDenialDetail | null> {
-  const rows = (await env.DB.prepare(`SELECT d.key_id, k.name, k.key_prefix, MAX(d.surface_grant) AS surface_grant, SUM(d.denials) AS n,
+  const rows = (await env.DB.prepare(`SELECT d.key_id, k.name, MAX(d.surface_grant) AS surface_grant, SUM(d.denials) AS n,
       MIN(d.first_at) AS first, MAX(d.last_at) AS last
     FROM admission_denials d LEFT JOIN api_keys k ON k.id = d.key_id AND k.user_id = d.user_id
     WHERE d.user_id = ? AND d.day = ? AND d.reason = ?${key ? " AND d.key_id = ?" : ""} GROUP BY d.key_id ORDER BY n DESC`)
     .bind(ownerId, day, reason, ...(key ? [key] : []))
-    .all<{ key_id: string; name: string | null; key_prefix: string | null; surface_grant: string; n: number; first: string; last: string }>()).results;
+    .all<{ key_id: string; name: string | null; surface_grant: string; n: number; first: string; last: string }>()).results;
   if (!rows.length) return null;
   return {
     reason: denialReason(reason), code: reason, surface: serviceLabel(rows[0]!.surface_grant.split(":")[1] ?? ""),
     count: rows.reduce((sum, row) => sum + row.n, 0),
     from: rows.map(row => row.first).sort()[0]!, to: rows.map(row => row.last).sort().at(-1)!,
-    keys: rows.map(row => ({ label: row.name ?? row.key_prefix ?? "已删除的密钥", count: row.n }))
+    keys: rows.map(row => ({ label: row.name ?? "已删除的密钥", count: row.n }))
   };
 }
 

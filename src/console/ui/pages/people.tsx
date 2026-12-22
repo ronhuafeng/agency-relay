@@ -223,7 +223,7 @@ function AccountKeys({ model }: { readonly model: AdminDashboardPeopleModel }) {
       {model.keys.length === 0 ? <p className="sheet-pad empty" data-empty={model.keyPage.page > 1 ? "page" : search.get("key_q") ? "filter" : "none"}>{model.keyPage.page > 1 ? "这一页没有密钥。" : search.get("key_q") ? "没有匹配的密钥。" : "还没有密钥。"}</p>
         : <ul className="value-rows">{model.keys.map(key => {
           const word = state(key);
-          return <li key={key.id} data-key-id={key.id}><span className="two-line"><a href={keyHref(key.id)} data-dashboard-link="" aria-label={`${key.name ?? "未命名密钥"} · ${key.key_prefix}`}>{key.name ?? "未命名密钥"}</a>
+          return <li key={key.id} data-key-id={key.id}><span className="two-line"><a href={keyHref(key.id)} data-dashboard-link="" aria-label={`${key.name} · ${key.key_prefix}`}>{key.name}</a>
             <span className="caption">{productAccessLabels(key.grants).join("、") || "无服务权限"} · {key.expires_at.slice(0, 10)} 到期</span></span>
             <span data-key-state={word.hook}><StateWord tone={word.tone} label={word.label} /></span></li>;
         })}</ul>}
@@ -272,12 +272,12 @@ function ToolEligibility({ model }: { readonly model: AdminDashboardPeopleModel 
   </section>;
 }
 
-type ServiceKey = { readonly id: string; readonly key_prefix: string; readonly name?: string | null; readonly status: "active" | "revoked"; readonly expires_at: string };
+type ServiceKey = { readonly id: string; readonly key_prefix: string; readonly name: string; readonly status: "active" | "revoked"; readonly expires_at: string };
 /** A service's keys by safe facts only: name, prefix and whether they still work, each with its own way to act. */
 function ServiceKeys({ keys, ownerStatus, nowMs, href }: { readonly keys: readonly ServiceKey[]; readonly ownerStatus: string; readonly nowMs: number; readonly href: (id: string) => string }) {
   return <ul className="service-keys">{keys.map(key => {
     const word = keyStateWord(keyLifecycle(key, ownerStatus, nowMs), key.expires_at, nowMs);
-    return <li key={key.id} className="caption" data-key-state={word.hook}>{key.name ?? "未命名密钥"} · <code className="technical">{key.key_prefix}</code> · {word.label} · <a href={href(key.id)}>单独撤销或更换</a></li>;
+    return <li key={key.id} className="caption" data-key-state={word.hook}>{key.name} · <code className="technical">{key.key_prefix}</code> · {word.label} · <a href={href(key.id)}>单独撤销或更换</a></li>;
   })}</ul>;
 }
 

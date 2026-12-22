@@ -20,7 +20,7 @@ export interface ApiKeyRow {
   status: "active" | "revoked";
   /** The key's surface grants: its binding rows, in grant order. */
   grants: string[];
-  name?: string | null;
+  name: string;
   family_id?: string;
   expires_at: string;
   last_used_at: string | null;

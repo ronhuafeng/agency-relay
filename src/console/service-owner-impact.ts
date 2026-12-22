@@ -2,7 +2,7 @@ import { SERVICE_CONTEXT_COLUMNS, type ServiceContext } from "../auth/service-de
 
 export interface ServiceKeyImpact {
   id: string;
-  name: string | null;
+  name: string;
   key_prefix: string;
   status: "active" | "revoked";
   expires_at: string;

@@ -13,6 +13,7 @@ interface EndUserAuthRow {
   last_used_at: string | null;
   api_key_created_at: string;
   revoked_at: string | null;
+  name: string;
   user_id: string | null;
   user_email: string | null;
   user_status: string | null;
@@ -51,6 +52,7 @@ async function findEndUserAuth(env: Env, column: "key_prefix" | "id", value: str
        ak.last_used_at AS last_used_at,
        ak.created_at AS api_key_created_at,
        ak.revoked_at AS revoked_at,
+       ak.name AS name,
        u.id AS user_id,
        u.email AS user_email,
        u.status AS user_status,
@@ -74,7 +76,8 @@ async function findEndUserAuth(env: Env, column: "key_prefix" | "id", value: str
     expires_at: row.expires_at,
     last_used_at: row.last_used_at,
     created_at: row.api_key_created_at,
-    revoked_at: row.revoked_at
+    revoked_at: row.revoked_at,
+    name: row.name
   };
   const user = row.user_id && row.user_status && row.user_created_at && row.user_updated_at
     ? {

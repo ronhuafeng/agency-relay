@@ -13,7 +13,7 @@ import { exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenEx
 
 export interface PersonalConnectionView {
   id: string; label: string; status: "active" | "disconnected" | "reauth_required";
-  activeKeys: { id: string; name: string | null; key_prefix: string }[];
+  activeKeys: { id: string; name: string; key_prefix: string }[];
   usage: { keyId: string; keyName: string | null; requests: number; measured: number; totalTokens: number | null }[];
 }
 /** Binds `login`'s five values: the caller's session is live and its person an organization human. */

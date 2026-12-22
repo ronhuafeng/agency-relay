@@ -5,7 +5,7 @@ import { DASHBOARD_PAGE_SIZE } from "./dashboard-page";
 import { sharedCredentialSql } from "../auth/credential-policy";
 import type { CapabilitySource } from "../auth/credential-policy";
 import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./admin-location";
-export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "grants" | "expires_at" | "last_used_at" | "created_at"> & { readonly name?: string | null; readonly personal_codex_bound?: 0 | 1 };
+export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "grants" | "expires_at" | "last_used_at" | "created_at"> & { readonly name: string; readonly personal_codex_bound?: 0 | 1 };
 export type DashboardAccessKey = Pick<ApiKeyRow, "user_id" | "grants" | "expires_at">;
 export interface DashboardPage<T> { rows: T[]; page: number; hasNext: boolean }
 export type DashboardCredentialKey = DashboardKey & { user_status: string | null; user_email: string | null; bound_grants: string[] };
@@ -57,7 +57,7 @@ export async function dashboardKeyPage(env: Env, input: { person: string; search
   const filters = ["k.user_id = ?"];
   const bindings: (string | number)[] = [input.person];
   if (input.search) {
-    filters.push(`(instr(lower(k.key_prefix), lower(?)) > 0 OR instr(lower(COALESCE(k.name, '')), lower(?)) > 0
+    filters.push(`(instr(lower(k.key_prefix), lower(?)) > 0 OR instr(lower(k.name), lower(?)) > 0
       OR instr(lower(${keyGrantsSql("k.id")}), lower(?)) > 0)`);
     bindings.push(input.search, input.search, input.search);
   }
