@@ -82,10 +82,7 @@ describe("independent member Home reads", () => {
   });
 
   it("identifies each delegated service, skips delegated inventory in their Home and rejects withdrawn assignments", async () => {
-    let rejectInventory = false;
-    const {db, fixture, owner, open} = await homeFixture({onPrepare: sql => {
-      if (rejectInventory && /FROM service_account_owners AS d\b/.test(sql)) throw new Error("Delegated inventory unavailable");
-    }});
+    const {db, fixture, owner, open} = await homeFixture();
     const service = await commitServiceAccount(fixture.env, operator, "Scoped automation", fixture.deps.now());
     const otherService = await commitServiceAccount(fixture.env, operator, "Scoped automation (staging)", fixture.deps.now());
     await commitServiceOwner(fixture.env, operator, service.id, {owner_user_id: owner.user.id, expected_revision: 0}, fixture.deps.now());
@@ -98,7 +95,7 @@ describe("independent member Home reads", () => {
       expect(link.textContent).toContain(assigned.display_name);
       expect(link.getAttribute("aria-label")).toContain(assigned.id);
     }
-    rejectInventory = true;
+    const inventory = db.failReads(/FROM service_account_owners AS d\b/);
     const path = `/me/service-accounts/${service.id}?view=home`;
     const response = await open(path);
     expect(response.status).toBe(200);
@@ -110,6 +107,8 @@ describe("independent member Home reads", () => {
     expect(doc.querySelector('#member-delegated')).toBeNull();
     expect(doc.querySelector('[data-delegated-read-state="unknown"]')).toBeNull();
     expect(doc.querySelector('a[href="/admin?area=me&view=keys&key=home-key"]')).toBeNull();
+    // A service's Home never reads the delegated inventory.
+    expect(inventory.fired).toBe(0);
     db.sqlite.prepare("DELETE FROM service_account_owners WHERE service_user_id = ?").run(service.id);
     expect((await open(path)).status).toBe(404);
   });

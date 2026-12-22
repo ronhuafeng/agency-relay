@@ -5,18 +5,20 @@ export interface TestD1 {
   binding: D1Database;
   sqlite: DatabaseSync;
   /**
-   * From now on every read (a SELECT or WITH statement) that names `table` after FROM or JOIN
-   * rejects when it executes, as an unavailable D1 read does. Writes keep working. A test asserts
+   * From now on every read (a SELECT or WITH statement) that names `table` after FROM or JOIN,
+   * or every statement `reads` matches when one table holds several reads, rejects when it
+   * executes, as an unavailable D1 read does. Writes keep working. A test asserts
    * `fired` so an injection that no longer matches the code under test fails instead of passing.
    * `message` replaces the synthetic error text (for example a D1 platform error); `times`
    * restores reads after that many failures.
    */
-  failReads(table: string, options?: { message?: string; times?: number }): ReadFailure;
+  failReads(target: string | RegExp, options?: { message?: string; times?: number }): ReadFailure;
   close(): void;
 }
 
 export interface ReadFailure {
-  readonly table: string;
+  /** The table or statement pattern the failure targets. */
+  readonly target: string;
   /** The error message every failed read carries. */
   readonly message: string;
   /** How many reads have failed so far. */
@@ -47,13 +49,16 @@ export function createTestD1(options: {
   return {
     binding: new SqliteD1(sqlite, options, failures) as unknown as D1Database,
     sqlite,
-    failReads(table, options = {}) {
+    failReads(target, options = {}) {
+      const name = typeof target === "string" ? target : target.source;
       const state: ReadFailureState = {
-        table,
-        message: options.message ?? `Synthetic ${table} read failure`,
+        target: name,
+        message: options.message ?? `Synthetic ${name} read failure`,
         fired: 0,
         times: options.times ?? Infinity,
-        reads: new RegExp(`^\\s*(?:SELECT|WITH)\\b[\\s\\S]*\\b(?:FROM|JOIN)\\s+${table}\\b`, "i"),
+        reads: typeof target === "string"
+          ? new RegExp(`^\\s*(?:SELECT|WITH)\\b[\\s\\S]*\\b(?:FROM|JOIN)\\s+${target}\\b`, "i")
+          : target,
         restore: () => { failures.delete(state); }
       };
       failures.add(state);

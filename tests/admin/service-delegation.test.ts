@@ -280,10 +280,10 @@ it("human disable preserves the exact service and copied bearer until a separate
 });
 
 for(const failure of ['services','keys'] as const) it(`human detail preserves ${failure} impact-read uncertainty without hiding lifecycle controls`, async()=>{
-  let fail=false;
-  const f=await fixture({onPrepare(sql){if(fail&&(failure==='services'?sql.includes('WHERE assignment.owner_user_id'):sql.startsWith('SELECT id, name, key_prefix, status, expires_at FROM api_keys')))throw new Error('synthetic impact read unavailable');}});
+  const f=await fixture();
   try {
-    await f.create();fail=true;
+    await f.create();
+    const read=f.db.failReads(failure==='services'?/WHERE assignment\.owner_user_id/:/^SELECT id, name, key_prefix, status, expires_at FROM api_keys/);
     const response=await f.call(`/admin?view=people&person=${f.owner.id}`,{person:f.admin.id,html:true});expect(response.status).toBe(200);
     const doc=new JSDOM(await response.text()).window.document;
     const impact=doc.querySelector('[data-assigned-service-impact]')!;
@@ -291,6 +291,7 @@ for(const failure of ['services','keys'] as const) it(`human detail preserves ${
     expect(impact.textContent?.includes('暂时无法读取')).toBe(true);
     expect(doc.querySelector(`[data-action='user-status']`)).not.toBeNull();
     if(failure==='keys')expect(impact.querySelector(`a[href='${f.prefix}?view=keys']`)).not.toBeNull();
+    expect(read.fired).toBeGreaterThan(0);
   }finally{f.db.close();}
 });
 

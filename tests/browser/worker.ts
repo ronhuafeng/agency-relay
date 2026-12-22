@@ -26,17 +26,18 @@ function deferred(): Deferred {
   return { promise, resolve };
 }
 
-/** Reads a spec can make fail, matched by the table or query they read. */
+/** Reads a spec can make fail: every read of a table, or one statement where a page reads that
+ * table more than once and only this read fails. */
 const READS = {
-  usage: (sql: string) => /usage_daily/.test(sql),
-  quota: (sql: string) => /^WITH admissions\b/.test(sql),
-  defaults: (sql: string) => /\bFROM organization_surface_credential_defaults AS d\b/.test(sql),
-  inventory: (sql: string) => /\bFROM api_keys AS k JOIN users AS u\b/.test(sql),
-  "organization-quota": (sql: string) => /\bFROM organization_surface_credit_defaults\s+ORDER BY surface_grant\b/.test(sql),
-  completion: (sql: string) => sql.includes("completion_bucket"),
-  "request-history": (sql: string) => /\brequest_audit\b/.test(sql),
-  "request-totals": (sql: string) => /\bAS admitted\b[\s\S]*\bFROM request_outcomes_hourly\b/.test(sql)
-} satisfies Record<string, (sql: string) => boolean>;
+  usage: "usage_daily",
+  quota: /^WITH admissions\b/,
+  defaults: /\bFROM organization_surface_credential_defaults AS d\b/,
+  inventory: /\bFROM api_keys AS k JOIN users AS u\b/,
+  "organization-quota": /\bFROM organization_surface_credit_defaults\s+ORDER BY surface_grant\b/,
+  completion: /\bcompletion_bucket\b/,
+  "request-history": "request_audit",
+  "request-totals": /\bAS admitted\b[\s\S]*\bFROM request_outcomes_hourly\b/
+} satisfies Record<string, string | RegExp>;
 export type ReadFailure = keyof typeof READS;
 
 type ConsoleHandler = (typeof import("../../src/router"))["handleRequest"];
@@ -69,14 +70,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
   // Each switch fails one named read and counts the statements it rejected. A spec
   // asserts that count, so a read whose SQL drifts away from its matcher fails loudly
   // instead of letting the spec pass without the failure it describes.
-  const failing = new Set<ReadFailure>();
-  const fired = new Map<ReadFailure, number>();
-  const db = createTestD1({onPrepare: sql => {
-    for (const kind of failing) if (READS[kind](sql)) {
-      fired.set(kind, (fired.get(kind) ?? 0) + 1);
-      throw new Error(`synthetic ${kind} read failure`);
-    }
-  }});
+  const db = createTestD1();
+  const failures = new Map<ReadFailure, ReturnType<typeof db.failReads>>();
   db.sqlite.exec("PRAGMA foreign_keys = ON");
   const unexpected: string[] = [];
   const requests: Array<{ method: string; path: string; view: string | null; cookiePresent: boolean; authorizationPresent: boolean; origin: string | null; fetchSite: string | null }> = [];
@@ -294,10 +289,10 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     loginAs(identity: Identity) { loginIdentity = identity; },
     setRole(identity: Identity, role: "admin" | "user") { db.sqlite.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, identity); },
     /** Fail every later matching read until restoreRead. */
-    failRead(kind: ReadFailure) { failing.add(kind); },
-    restoreRead(kind: ReadFailure) { failing.delete(kind); },
+    failRead(kind: ReadFailure) { failures.get(kind)?.restore(); failures.set(kind, db.failReads(READS[kind])); },
+    restoreRead(kind: ReadFailure) { failures.get(kind)?.restore(); },
     /** Statements the named failure has rejected so far. */
-    readFailures(kind: ReadFailure) { return fired.get(kind) ?? 0; },
+    readFailures(kind: ReadFailure) { return failures.get(kind)?.fired ?? 0; },
     failCredentialCleanup(value: boolean) { credentialCleanupFails = value; },
     stubCodexAllowance(usedPercent: number, resetAt: string) {
       chatgptUpstream = async (input) => {

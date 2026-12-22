@@ -10,8 +10,8 @@ import { CREDENTIAL_COLUMNS } from "../../src/auth/credentials";
 // Both providers' credentials come from one inventory read.
 const CREDENTIAL_READ = `SELECT ${CREDENTIAL_COLUMNS} FROM credentials`;
 
-function fixture(failure?: string) {
-  const db = createTestD1({ onPrepare: sql => { if (failure && sql.includes(failure)) throw new Error("Synthetic required read failure"); } });
+function fixture() {
+  const db = createTestD1();
   onTestFinished(() => db.close());
   const at = "2026-09-12T09:00:00.000Z";
   for (const id of ["collision", "chatgpt-only", "name / & 中文"]) {
@@ -311,10 +311,12 @@ describe("exact credential tasks", () => {
   });
 
   it("keeps a required credential inventory failure unavailable", async () => {
-    const f = fixture(CREDENTIAL_READ);
+    const f = fixture();
+    const inventory = f.db.failReads(new RegExp(`^${CREDENTIAL_READ.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`));
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => spy.mockRestore());
     const { response, html } = await f.render("&credential=chatgpt%3Acollision");
+    expect(inventory.fired).toBeGreaterThan(0);
     expect(response.status).toBe(503);
     expect(html).toContain("data-dashboard-unavailable");
     expect(html).not.toContain('method="post"');
