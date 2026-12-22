@@ -24,7 +24,7 @@ export interface TimelineQuery {
   limit?: number;
 }
 
-export interface ChangeEntry {
+export interface TimelineChange {
   kind: "change"; id: string; at: string; action: string; result: string;
   actor: { kind: string; userId: string | null; email: string | null; role: string | null };
   meta: Record<string, unknown>; subjects: Subject[];
@@ -46,7 +46,7 @@ export interface DenialsEntry {
 export interface ServiceImpactEntry {
   kind: "service_impact"; id: string; at: string; action: string; surfaceGrants: string[];
 }
-export type TimelineEntry = ChangeEntry | ProbeEntry | RequestsEntry | DenialsEntry | ServiceImpactEntry;
+export type TimelineEntry = TimelineChange | ProbeEntry | RequestsEntry | DenialsEntry | ServiceImpactEntry;
 
 export interface Timeline {
   entries: TimelineEntry[];
@@ -119,7 +119,7 @@ interface ChangeRow {
   actor_email: string | null; actor_role: string | null; meta: string | null; subjects: string;
 }
 
-function changeEntry(row: ChangeRow): ChangeEntry {
+function changeEntry(row: ChangeRow): TimelineChange {
   let meta: Record<string, unknown> = {};
   try {
     const parsed: unknown = row.meta ? JSON.parse(row.meta) : {};

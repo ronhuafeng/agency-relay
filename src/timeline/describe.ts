@@ -3,7 +3,7 @@ import { profileForSurfaceGrant } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 import { operationById } from "../catalog/catalog";
 import { runtimeInstallations } from "../runtime/profiles";
-import type { ChangeEntry } from "./timeline";
+import type { TimelineChange } from "./timeline";
 import { adminHref, credentialHref, runtimeAdminHref } from "../console/ui/href";
 import { spaceMixed } from "../console/format";
 import { serviceLabel } from "../console/client-setup";
@@ -62,7 +62,7 @@ export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | 
 }
 
 /** The first subject of a type the change names, with its label. */
-function named(change: ChangeEntry, labels: SubjectLabels, type: Subject[0], fallback: string): string {
+function named(change: TimelineChange, labels: SubjectLabels, type: Subject[0], fallback: string): string {
   const subject = change.subjects.find(s => s[0] === type);
   return subject ? labels.get(key(subject)) ?? fallback : fallback;
 }
@@ -71,11 +71,11 @@ const possessive = (name: string) => `${name}的`;
 const allowance = (value: unknown) => typeof value === "number" ? `每月 ${value}` : "不限";
 
 /** One sentence for the change: the object first, then what happened to it. */
-export function describeChange(change: ChangeEntry, labels: SubjectLabels): string {
+export function describeChange(change: TimelineChange, labels: SubjectLabels): string {
   return spaceMixed(sentence(change, labels));
 }
 
-function sentence(change: ChangeEntry, labels: SubjectLabels): string {
+function sentence(change: TimelineChange, labels: SubjectLabels): string {
   const user = () => named(change, labels, "user", "一个账号");
   const apiKey = () => `密钥「${named(change, labels, "api_key", "已删除的密钥")}」`;
   const credential = () => named(change, labels, "credential", "一条上游连接");
@@ -150,7 +150,7 @@ function sentence(change: ChangeEntry, labels: SubjectLabels): string {
 }
 
 /** Who made the change, as the reader should see it. */
-export function describeActor(change: Pick<ChangeEntry, "actor" | "action">, labels: SubjectLabels): string {
+export function describeActor(change: Pick<TimelineChange, "actor" | "action">, labels: SubjectLabels): string {
   const { actor } = change;
   if (actor.kind === "system") return change.action === "credential.refresh_failed" || change.action === "credential.reauth_required" ? "系统 · 自动刷新被上游拒绝" : "系统";
   if (actor.kind === "admin_secret") return "运维接口";
@@ -159,6 +159,6 @@ export function describeActor(change: Pick<ChangeEntry, "actor" | "action">, lab
 }
 
 /** Every subject the changes name and every actor, for one label read. */
-export function labelSubjects(changes: readonly ChangeEntry[]): Subject[] {
+export function labelSubjects(changes: readonly TimelineChange[]): Subject[] {
   return changes.flatMap(change => [...change.subjects, ...(change.actor.userId ? [["user", change.actor.userId] as Subject] : [])]);
 }
