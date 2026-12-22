@@ -53,7 +53,6 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     TOKEN_ENCRYPTION_KEY_V1: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     ADMIN_SECRET: "local-preview-only", EGRESS_PROXY_SECRET: "local-preview-only",
     FEISHU_APP_ID: "local-preview", FEISHU_APP_SECRET: "local-preview",
-    REQUEST_AUDIT_RETENTION_DAYS: "7",
     CREDENTIAL_EVENTS: undefined as unknown as Env["CREDENTIAL_EVENTS"],
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,

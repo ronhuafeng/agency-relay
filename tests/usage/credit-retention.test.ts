@@ -55,7 +55,7 @@ describe("credit history retention", () => {
 
     const pending: Promise<unknown>[] = [];
     handleScheduled({ cron: "17 3 * * *", scheduledTime: NOW.getTime(), noRetry() {} } as unknown as ScheduledController,
-      { DB: db.binding, REQUEST_AUDIT_RETENTION_DAYS: "30" } as Env,
+      { DB: db.binding } as Env,
       { waitUntil(promise) { pending.push(promise); } },
       { fetch: async () => new Response(null, { status: 500 }), now: () => NOW });
     await Promise.all(pending);
@@ -93,7 +93,7 @@ describe("credit history retention", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     onTestFinished(() => log.mockRestore());
     handleScheduled({ cron: "17 3 * * *", scheduledTime: NOW.getTime(), noRetry() {} } as unknown as ScheduledController,
-      { DB: db.binding, REQUEST_AUDIT_RETENTION_DAYS: "30" } as Env,
+      { DB: db.binding } as Env,
       { waitUntil(promise) { pending.push(promise); } },
       { fetch: async () => new Response(null, { status: 500 }), now: () => NOW });
     await Promise.all(pending);

@@ -5,6 +5,7 @@ import type { TimelineEntry } from "../timeline/timeline";
 import { describeActor, describeChange, serviceName, subjectLabel, type SubjectLabels } from "../timeline/describe";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 import { serviceLabel } from "./client-setup";
+import type { SurfaceId } from "../plans/execution-plans";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant, presentText, spaceMixed } from "./format";
 import type { IconName } from "./ui/icon";
@@ -115,7 +116,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
       };
     }
     case "requests": {
-      const bySurface = Object.entries(entry.bySurface).sort((a, b) => b[1] - a[1]).map(([surface, n]) => `${serviceLabel(surface)} ${formatNumber(n)}`).join(" · ");
+      const bySurface = (Object.entries(entry.bySurface) as Array<[SurfaceId, number]>).sort((a, b) => b[1] - a[1]).map(([surface, n]) => `${serviceLabel(surface)} ${formatNumber(n)}`).join(" · ");
       return {
         key: `requests:${entry.day}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "requests", kind: "requests",
         title: `${formatNumber(entry.total)} 次请求，${formatNumber(entry.failed)} 次失败`, caption: presentText(bySurface),

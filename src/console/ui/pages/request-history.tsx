@@ -207,7 +207,7 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
   const selected = Boolean(q.record);
   return <>
     <div className="request-head">
-      <p className="page-intro">已放行的每一次请求{model.retentionDays === null ? "" : `，保留 ${model.retentionDays} 天`}。不保存提示词和响应内容。</p>
+      <p className="page-intro">{`已放行的每一次请求，保留 ${model.retentionDays} 天。不保存提示词和响应内容。`}</p>
       <nav className="segmented" aria-label="时段">{PERIODS.map(([size, label]) => {
         const from = utcDay(now.getTime() - (size - 1) * DAY_MS);
         return <a key={size} href={list({ audit_from: from, audit_to: today })} data-dashboard-link="" aria-current={q.from === from && q.to === today ? "true" : undefined}>{label}</a>;

@@ -7,7 +7,7 @@ import { readCompletionTime, type CompletionTimeModel } from "./completion-time"
 import { readRequestHistory, type RequestHistoryModel } from "./request-history";
 import { parseRequestHistoryQuery } from "./request-history-query";
 import { readRequestFilterChoices, readRequestSummary, type RequestFilterChoices, type RequestSummary } from "./request-summary";
-import type { Actor } from "../auth/actor";
+import { organizationDomainBinding, type Actor } from "../auth/actor";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
 import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
@@ -22,12 +22,14 @@ import { listCredentialDefaults, previewCredentialRetirement, type RetirementPre
 
 import {credentialUsableAs} from "../auth/credential-policy";
 import {readRuntimeAdmin,type RuntimeAdminModel} from "../runtime/console";
+import { runtimeAccessGrantedSql } from "../runtime/installations";
 import { adminHref } from "./ui/href";
 import { loadInbox, type InboxModel } from "./inbox-data";
 import { loadCatalogPage, type CatalogPageModel } from "./catalog-data";
 import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, parseSubject, type TimelinePageModel } from "./timeline-data";
 import type { TimelineDay } from "./timeline-rows";
 import { loadPeople, type PeopleModel } from "./people-data";
+import type { SurfaceId } from "../plans/execution-plans";
 
 const LEDGER_QUERY_LIMIT = 251;
 const LEDGER_DISPLAY_LIMIT = 250;
@@ -67,7 +69,7 @@ export type DashboardMutationFlash =
   | { kind: "xai_access_error"; user_id: string; message: string; error_code?: string }
   | { kind: "credit_default"; defaults: readonly {surface_grant: string; monthly_allowance:number}[] }
   | { kind: "credit_default_error"; message: string; error_code?: string }
-  | { kind: "credit_policy"; user_id: string; surface: string; mode: "unlimited" | "limited" | "disabled"; monthly_allowance: number | null; source: "personal" | "organization" }
+  | { kind: "credit_policy"; user_id: string; surface: SurfaceId; mode: "unlimited" | "limited" | "disabled"; monthly_allowance: number | null; source: "personal" | "organization" }
   | { kind: "credential_created" | "credential_imported" | "credential_refreshed"; capability_source: CapabilitySource; credential_id: string }
   | { kind: "credential_admission"; capability_source: "chatgpt"; credential_id: string; admission_state: "enabled" | "paused" }
   | { kind: "credential_daily_usage"; capability_source: "chatgpt"; credential_id: string }
@@ -188,7 +190,7 @@ export interface ToolObjectModel {
 
 /** What the tool service list shows beside each service; each part is null when it could not be read. */
 export interface ToolListModel {
-  /** Current grants of active accounts, by service. */
+  /** Current grants that let their person use the service now, by service. */
   delegated: Readonly<Record<string, number>> | null;
   /** When a change last named each service. */
   changed: Readonly<Record<string, string>> | null;
@@ -198,8 +200,8 @@ async function readToolList(env: Env, now: Date): Promise<ToolListModel> {
   const byId = <T,>(rows: readonly {id: string; value: T}[]) => Object.fromEntries(rows.map(row => [row.id, row.value]));
   const [delegated, changed] = await Promise.all([
     env.DB.prepare(`SELECT a.installation_id AS id, COUNT(*) AS value FROM runtime_installation_access a JOIN users u ON u.id = a.user_id
-      WHERE a.state = 'granted' AND (a.expires_at IS NULL OR a.expires_at > ?) AND u.status = 'active' GROUP BY a.installation_id`)
-      .bind(now.toISOString()).all<{id: string; value: number}>().then(result => byId(result.results)).catch(() => null),
+      WHERE ${runtimeAccessGrantedSql("a", "u")} GROUP BY a.installation_id`)
+      .bind(now.toISOString(), organizationDomainBinding(env)).all<{id: string; value: number}>().then(result => byId(result.results)).catch(() => null),
     env.DB.prepare(`SELECT subject_id AS id, MAX(at) AS value FROM control_change_subjects WHERE subject_type = 'tool' GROUP BY subject_id`)
       .all<{id: string; value: string}>().then(result => byId(result.results)).catch(() => null)
   ]);
@@ -209,8 +211,8 @@ async function readToolList(env: Env, now: Date): Promise<ToolListModel> {
 async function readToolObject(env: Env, id: string, now: Date): Promise<ToolObjectModel> {
   const [delegated, timeline] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM runtime_installation_access a JOIN users u ON u.id = a.user_id
-      WHERE a.installation_id = ? AND a.state = 'granted' AND (a.expires_at IS NULL OR a.expires_at > ?) AND u.status = 'active'`)
-      .bind(id, now.toISOString()).first<{ n: number }>().then(row => row?.n ?? 0).catch(() => null),
+      WHERE a.installation_id = ? AND ${runtimeAccessGrantedSql("a", "u")}`)
+      .bind(id, now.toISOString(), organizationDomainBinding(env)).first<{ n: number }>().then(row => row?.n ?? 0).catch(() => null),
     loadTimelinePage(env, { role: "admin" }, { subject: ["tool", id], window: "all", limit: OBJECT_TIMELINE_LIMIT }, now).then(page => page.days).catch(() => null)
   ]);
   return { delegated, timeline };

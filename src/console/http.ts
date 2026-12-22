@@ -26,7 +26,7 @@ import { assertConsoleBrowserWrite } from "./browser-write";
 import { bytesToHex } from "../crypto";
 import { isRecord } from "../records";
 import { HttpError, adminAuthRequired, adminRequired, adminRouteNotFound, invalidConsoleReturn, jsonObjectRequired, jsonResponse } from "../errors";
-import { CODEX_API_HOSTNAME } from "../plans/execution-plans";
+import { CODEX_API_HOSTNAME, surfaceOf } from "../plans/execution-plans";
 import { type RequestContext } from "../types";
 import type { ConsoleRead } from "./read-recovery";
 import { listSurfaceCreditStates } from "../auth/credits";
@@ -417,7 +417,7 @@ function memberKeyAddress(command: MemberKeyCommand): {keyId?: string; serviceId
 function meCreditResponse(states: Awaited<ReturnType<typeof listSurfaceCreditStates>>): Response {
   return jsonResponse({
     credits: states.map((state) => ({
-      surface: state.surface_grant.split(":")[1],
+      surface: surfaceOf(state.surface_grant),
       surface_grant: state.surface_grant,
       mode: state.mode,
       monthly_allowance: state.monthly_allowance,

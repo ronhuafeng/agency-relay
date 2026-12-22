@@ -5,7 +5,7 @@ import { operationById } from "../catalog/catalog";
 import { runtimeInstallations } from "../runtime/profiles";
 import type { TimelineChange } from "./timeline";
 import { adminHref, credentialHref, runtimeAdminHref } from "../console/ui/href";
-import { spaceMixed } from "../console/format";
+import { personLabel, spaceMixed, type PersonIdentity } from "../console/format";
 import { serviceLabel } from "../console/client-setup";
 
 /**
@@ -36,14 +36,14 @@ export function serviceName(surfaceGrant: unknown): string {
 export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | "CONSOLE_HOST">, subjects: readonly Subject[]): Promise<{ labels: SubjectLabels; links: SubjectLinks }> {
   const ids = (type: Subject[0]) => JSON.stringify([...new Set(subjects.filter(s => s[0] === type).map(s => s[1]))]);
   const [users, keys, credentials] = await Promise.all([
-    env.DB.prepare(`SELECT id, COALESCE(display_name, email) AS label FROM users WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("user")).all<{ id: string; label: string }>(),
+    env.DB.prepare(`SELECT id, account_kind, email, display_name FROM users WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("user")).all<PersonIdentity & { id: string }>(),
     env.DB.prepare(`SELECT id, user_id, name AS label FROM api_keys WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("api_key")).all<{ id: string; user_id: string; label: string }>(),
     env.DB.prepare(`SELECT id, label, capability_source FROM credentials WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("credential")).all<{ id: string; label: string; capability_source: string }>()
   ]);
   const labels = new Map<string, string>();
   const links = new Map<string, string>();
   for (const row of users.results) {
-    labels.set(`user:${row.id}`, row.label);
+    labels.set(`user:${row.id}`, personLabel(row));
     links.set(`user:${row.id}`, adminHref("people", { person: row.id }));
   }
   for (const row of keys.results) {

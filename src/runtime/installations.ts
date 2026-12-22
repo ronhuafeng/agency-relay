@@ -230,6 +230,20 @@ export async function configureRuntimeInstallation(env:Env,actor:Actor,id:string
   return readRuntimeInstallation(env,actor,id);
 }
 
+/**
+ * Grant `a` of runtime_installation_access lets its person `u` use the tool now: granted, not
+ * expired, and the person is an organization human. Binds `now.toISOString()`, then
+ * `organizationDomainBinding(env)`.
+ */
+export function runtimeAccessGrantedSql(a: string, u: string): string {
+  return `(${a}.state='granted' AND (${a}.expires_at IS NULL OR ${a}.expires_at>?) AND ${organizationHumanSql(u)})`;
+}
+
+/** A stored grant's state as of `now`: a granted grant past its expiry reads as expired. */
+export function runtimeAccessState(grant: { state: "granted" | "revoked"; expires_at: string | null }, now: Date): "granted" | "revoked" | "expired" {
+  return grant.state === "granted" && grant.expires_at !== null && grant.expires_at <= now.toISOString() ? "expired" : grant.state;
+}
+
 /** The first/current D1 primary read is the authority snapshot. No allow cache.
  * The OAuth owner compares captured revisions while holding its own short gate. */
 export async function readRuntimeAuthority(env:Env,subject:string,id:string,now=new Date(),browser?:{hash:string;email:string;epoch:number}) {
@@ -241,12 +255,11 @@ export async function readRuntimeAuthority(env:Env,subject:string,id:string,now=
       JOIN users u ON u.id=a.user_id
     WHERE i.id=? AND i.profile=? AND i.profile_revision=?
       AND i.state='enabled' AND i.phase='ready' AND i.credential_ref IS NOT NULL
-      AND a.state='granted' AND (a.expires_at IS NULL OR a.expires_at>?)
-      AND u.id=? AND ${organizationHumanSql("u")}
+      AND u.id=? AND ${runtimeAccessGrantedSql("a","u")}
       ${browser?`AND u.email=? AND u.console_session_epoch=? AND EXISTS
         (SELECT 1 FROM console_sessions s WHERE s.user_id=u.id AND s.token_hash=?
           AND s.session_epoch=u.console_session_epoch AND s.expires_at>?)`:""}`)
-    .bind(id,declared.profile,RUNTIME_PROFILES[declared.profile].revision,now.toISOString(),subject,organizationDomainBinding(env),
+    .bind(id,declared.profile,RUNTIME_PROFILES[declared.profile].revision,subject,now.toISOString(),organizationDomainBinding(env),
       ...(browser?[browser.email,browser.epoch,browser.hash,now.toISOString()]:[]))
     .first<{installation_id:string;resource:string;authority_revision:number;credential_ref:string;credential_revision:number;credential_header:string|null;profile:string;profile_revision:number;access_revision:number;subject:string;subject_epoch:number;feishu_tools:string|null}>();
   if(!row||!resourceMatches(declared,row.resource))return null;
@@ -291,9 +304,8 @@ export async function readRuntimeMemberInstallations(env:Env,subject:string,now=
     FROM runtime_installations i JOIN runtime_installation_access a ON a.installation_id=i.id
       JOIN users u ON u.id=a.user_id
     WHERE i.id IN (${declared.map(()=>"?").join(",")}) AND u.id=?
-      AND ${organizationHumanSql("u")}
-      AND a.state='granted' AND (a.expires_at IS NULL OR a.expires_at>?) ORDER BY i.id LIMIT 17`)
-    .bind(...declared.map(row=>row.id),subject,organizationDomainBinding(env),now.toISOString())
+      AND ${runtimeAccessGrantedSql("a","u")} ORDER BY i.id LIMIT 17`)
+    .bind(...declared.map(row=>row.id),subject,now.toISOString(),organizationDomainBinding(env))
     .all<Omit<RuntimeMemberInstallation,"credential_ready">&{profile:string;profile_revision:number;credential_ready:number}>();
   if(rows.results.length>16)throw new HttpError(503,"Runtime state is unavailable.","server_error","runtime_state_unavailable");
   return rows.results.map(row=>{

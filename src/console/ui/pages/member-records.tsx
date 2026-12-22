@@ -18,6 +18,7 @@ import { StateWord } from "../state-word";
 import { TimelineList } from "../timeline-list";
 import { UsagePage, type UsagePageModel } from "./usage";
 import { MemberPageHead } from "./member-home";
+import { surfaceOf } from "../../../plans/execution-plans";
 
 const INTRO = "你的请求、被拒的原因，以及影响到你的变更。";
 const SERVICE_INTRO = "这个服务账号的请求、被拒的原因，以及影响到它的变更。";
@@ -115,7 +116,7 @@ export function MemberTimelinePage({ model, location, now }: { readonly model: M
       <section className={`sheet ${denial || selection ? "span-8" : "span-12"}`} aria-label="记录">
         <TimelineList days={timeline.days} selectedId={selected} entryHref={id => href({ entry: id })} empty={`${WINDOW_LABEL[location.window]}内没有记录。`} />
         <div className="sheet-foot">
-          <span className="caption">{timeline.retentionDays ? `请求与被拒保留 ${timeline.retentionDays} 天。` : ""}被拒次数按时段合并，显示为“至少”。</span>
+          <span className="caption">{`请求与被拒保留 ${timeline.retentionDays} 天。被拒次数按时段合并，显示为“至少”。`}</span>
           {wider ? <a className="text-link" href={href({ window: wider })}>更早的记录<Icon name="arrow" /></a> : null}
         </div>
       </section>
@@ -140,7 +141,7 @@ function chargeText(charge: MemberRequestDetail["charge"]): string {
   return `计次：扣减 ${formatNumber(charge.credits)} 次额度${charge.confirmed ? "" : "（尚未确认上游结果）"}`;
 }
 
-export function MemberRequestsPage({ model, location, now }: { readonly model: MemberRequestPage & { readonly retentionDays: number | null }; readonly location: MemberLocation; readonly now: Date }) {
+export function MemberRequestsPage({ model, location, now }: { readonly model: MemberRequestPage & { readonly retentionDays: number }; readonly location: MemberLocation; readonly now: Date }) {
   const scope = useMemberScope();
   const href = (changes: Partial<Pick<MemberLocation, "result" | "day" | "record" | "before" | "request">>) => scope.location("requests", {
     key: location.key, result: changes.result === undefined ? location.result : changes.result,
@@ -170,7 +171,7 @@ export function MemberRequestsPage({ model, location, now }: { readonly model: M
         {model.operation ? <>只看「{model.operation}」的请求。</> : null}{location.day ? <>只看 {location.day} UTC 的请求。</> : null}{location.request ? <>只看请求编号 <code>{location.request}</code>。</> : null}
         <a className="text-link" href={scope.location("requests", { key: location.key, result: location.result })}>清除</a></p> : null}
       <section className={`sheet ${detail ? "span-8" : "span-12"}`} aria-labelledby="member-requests">
-        <div className="sheet-head"><h2 id="member-requests">{scope.service ? "请求" : "我的请求"}</h2><span className="caption">{model.retentionDays ? `最近 ${model.retentionDays} 天 · ` : ""}每页 25 条</span></div>
+        <div className="sheet-head"><h2 id="member-requests">{scope.service ? "请求" : "我的请求"}</h2><span className="caption">{`最近 ${model.retentionDays} 天 · 每页 25 条`}</span></div>
         {model.rows.length ? <Table className="member-request-table" aria-labelledby="member-requests">
           <TableHeader><TableRow><TableHead>时间</TableHead><TableHead>操作</TableHead><TableHead>密钥</TableHead><TableHead>结果</TableHead><TableHead className="numeric">耗时</TableHead></TableRow></TableHeader>
           <TableBody>{model.rows.map(row => <TableRow key={row.id} data-request-record={row.id} aria-selected={detail?.id === row.id ? "true" : undefined}>
@@ -180,7 +181,7 @@ export function MemberRequestsPage({ model, location, now }: { readonly model: M
             <TableCell><RequestState status={row.status} />{row.status !== "ok" ? <span className="caption member-request-reason">{row.reason}</span> : null}</TableCell>
             <TableCell className="numeric">{row.latencyMs === null ? "—" : `${formatNumber(row.latencyMs)} ms`}</TableCell>
           </TableRow>)}</TableBody>
-        </Table> : <p className="sheet-pad">{filtered || location.before ? "没有符合条件的请求。" : `${model.retentionDays ? `最近 ${model.retentionDays} 天` : ""}没有放行的请求。被拒的请求不在这里，见时间线。`}</p>}
+        </Table> : <p className="sheet-pad">{filtered || location.before ? "没有符合条件的请求。" : `最近 ${model.retentionDays} 天没有放行的请求。被拒的请求不在这里，见时间线。`}</p>}
         <div className="sheet-foot">
           <span className="caption">这里只有放行到上游的请求；被拒的请求按原因记在时间线上。</span>
           {model.next ? <a className="text-link" href={href({ before: model.next })}>更早的请求<Icon name="arrow" /></a>
@@ -223,7 +224,7 @@ function MemberQuota({ states }: { readonly states: ReadFact<SurfaceCreditState[
       : <ul className="member-services member-quota">
         <li className="member-services-head" aria-hidden="true"><span>服务</span><span>剩余</span><span>已用 / 上限</span><span>来源</span></li>
         {states.value.map(state => {
-          const surface = state.surface_grant.split(":")[1]!;
+          const surface = surfaceOf(state.surface_grant);
           const cap = state.mode === "limited" ? state.monthly_allowance : null;
           const stop = allowanceStop(state);
           const share = cap !== null && cap > 0 ? Math.min(100, state.consumed_credits / cap * 100) : null;

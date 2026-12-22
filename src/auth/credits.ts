@@ -5,20 +5,10 @@ import { getUser } from "./access-store";
 import { changeRecorded, changeStatement, creditDefaultPolicy, type Subject } from "./changes";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
 import { HttpError, userNotFound } from "../errors";
-import { ISSUABLE_SURFACE_GRANTS, PROVIDER_RELAY_PROFILES, type ExecutionPlan } from "../plans/execution-plans";
+import { SURFACE_GRANTS, type SurfaceGrant } from "../plans/execution-plans";
 
 import { XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied, xaiGrantedSql } from "./xai-access";
 
-export type CreditSurfaceId = keyof typeof PROVIDER_RELAY_PROFILES;
-/** Every issuable surface, in the order of the provider relay profiles. */
-export const CREDIT_SURFACE_IDS = Object.keys(PROVIDER_RELAY_PROFILES) as CreditSurfaceId[];
-type SurfaceGrant = ExecutionPlan["surfaceGrant"];
-/** Regular-expression alternation of the surface ids, for route grammars. */
-export const CREDIT_SURFACE_PATTERN = CREDIT_SURFACE_IDS.join("|");
-export function isCreditSurfaceId(value: string): value is CreditSurfaceId {
-  return Object.hasOwn(PROVIDER_RELAY_PROFILES, value);
-}
-export const CREDIT_SURFACE_GRANTS: SurfaceGrant[] = CREDIT_SURFACE_IDS.map(id => PROVIDER_RELAY_PROFILES[id].surfaceGrant);
 type CreditSource = "personal" | "organization";
 type CreditMode = "unlimited" | "limited" | "disabled";
 
@@ -76,13 +66,6 @@ export function sqlSurfaceEntitled(surfaceExpression: string): string {
     FROM ${resolvedPolicySql("?", surfaceExpression)}), 0) = 1)`;
 }
 
-export function surfaceGrantForCreditId(surfaceId: string): `surface:${CreditSurfaceId}` {
-  if (!isCreditSurfaceId(surfaceId)) {
-    throw new HttpError(400, `Surface must be ${CREDIT_SURFACE_IDS.join(", ")}`, "invalid_request_error", "invalid_surface");
-  }
-  return PROVIDER_RELAY_PROFILES[surfaceId].surfaceGrant;
-}
-
 export async function getSurfaceCreditPolicy(
   env: Env,
   userId: string,
@@ -129,7 +112,7 @@ export async function listSurfaceCreditStates(
        ON usage.user_id = ?1 AND usage.surface_grant = resolved.surface_grant AND usage.period_start = ?2
      LEFT JOIN admissions ON admissions.surface_grant = resolved.surface_grant
      ORDER BY resolved.position`
-  ).bind(userId, periodStart, JSON.stringify(CREDIT_SURFACE_GRANTS)).all<{
+  ).bind(userId, periodStart, JSON.stringify(SURFACE_GRANTS)).all<{
     surface_grant: SurfaceGrant;
     mode: CreditMode | null;
     monthly_allowance: number | null;
@@ -272,8 +255,8 @@ export async function commitOrganizationCreditDefaults(
   input: readonly OrganizationCreditDefaultChange[],
   now = new Date()
 ): Promise<Array<{ surface_grant: SurfaceGrant; monthly_allowance: number; shared_provider_authority?: string }>> {
-  if (!input.length || input.length > CREDIT_SURFACE_IDS.length || new Set(input.map(row => row.surface_grant)).size !== input.length
-    || input.some(row => !ISSUABLE_SURFACE_GRANTS.has(row.surface_grant))) {
+  if (!input.length || input.length > SURFACE_GRANTS.length || new Set(input.map(row => row.surface_grant)).size !== input.length
+    || input.some(row => !SURFACE_GRANTS.includes(row.surface_grant))) {
     throw new HttpError(400, "Provide distinct supported organization defaults.", "invalid_request_error", "invalid_credit_defaults");
   }
   for (const row of input) { assertMonthlyAllowance(row.monthly_allowance); assertMonthlyAllowance(row.expected_monthly_allowance); }

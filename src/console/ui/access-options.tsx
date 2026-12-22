@@ -4,11 +4,7 @@ import { AccessChoiceIsland } from "./islands";
 import { SelectView } from "./forms";
 import { isAdministrativeTerminal, surfaceSource } from "../../auth/credential-policy";
 import { PRODUCT_ACCESS, type ProductAccessId } from "../client-setup";
-import { profileForSurfaceGrant } from "../../plans/execution-plans";
 export type Client = ProductAccessId;
-export function clientFromGrant(grant: string): Client | null {
-  return profileForSurfaceGrant(grant)?.id ?? null;
-}
 export function credentialChoices(model: ConsolePeopleModel, client: Client) {
   const nowMs = Date.parse(model.dataAsOf);
   const source = surfaceSource(PRODUCT_ACCESS[client].grant);

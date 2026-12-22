@@ -1,6 +1,6 @@
 import { changeRecorded, changeStatement } from "../auth/changes";
 import type { Actor } from "../auth/actor";
-import { sharedCredentialSql } from "../auth/credential-policy";
+import { servingCredentialSql, sharedCredentialSql } from "../auth/credential-policy";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "../auth/actor";
 import { readTokenResult } from "../auth/token-result";
 import { tokenAuthority } from "../auth/token-authority-stub";
@@ -300,7 +300,7 @@ export async function enforceCodexDailyUsage(
       .bind(credentialId, day, window.resetsAt, window.seconds, window.usedBps, observedAt.toISOString()),
     observationQuery(env, credentialId, day, window),
     env.DB.prepare(`SELECT daily_usage_policy FROM credentials WHERE id = ? AND ${sharedCredentialSql("chatgpt")}
-      AND status IN ('active','retiring') AND admission_state = 'enabled'`).bind(credentialId)
+      AND ${servingCredentialSql()}`).bind(credentialId)
   ]);
   const current = results[3]?.results?.[0] as Pick<CredentialRow, "daily_usage_policy"> | undefined;
   if (!current || day !== dailyUsageDate(now())) throw usageUnavailable();

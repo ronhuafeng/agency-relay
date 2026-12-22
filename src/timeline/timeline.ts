@@ -1,6 +1,6 @@
 import { outcomeHour } from "../catalog/records";
 import type { Subject, SubjectType } from "../auth/changes";
-import { EXECUTION_PLANS } from "../plans/execution-plans";
+import { EXECUTION_PLANS, executionPlanById, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { operationById } from "../catalog/catalog";
 
 /**
@@ -37,7 +37,7 @@ interface ProbeEntry {
 }
 interface RequestsEntry {
   kind: "requests"; day: string; at: string; from: string; to: string;
-  total: number; failed: number; bySurface: Record<string, number>;
+  total: number; failed: number; bySurface: Partial<Record<SurfaceId, number>>;
 }
 interface DenialsEntry {
   kind: "denials"; day: string; at: string; from: string; to: string; reason: string;
@@ -60,7 +60,6 @@ export interface Timeline {
 const ALL_KINDS: ReadonlySet<TimelineKind> = new Set(["change", "probe", "requests", "denials"]);
 const DEFAULT_LIMIT = 200;
 
-const surfaceOf = (planId: string) => planId.slice(0, planId.indexOf("."));
 
 /** The plans whose requests belong to an upstream origin or an operation. */
 function plansOf(subject: Subject): string[] | null {
@@ -216,7 +215,7 @@ async function readRequests(env: Pick<Env, "DB">, scope: { users?: readonly stri
     const entry = days.get(row.day) ?? { kind: "requests", day: row.day, at: "", from: row.first, to: row.last, total: 0, failed: 0, bySurface: {} };
     entry.total += row.total;
     entry.failed += row.failed;
-    const surface = surfaceOf(row.plan_id);
+    const surface = surfaceOf(executionPlanById(row.plan_id)!.surfaceGrant);
     entry.bySurface[surface] = (entry.bySurface[surface] ?? 0) + row.total;
     if (row.first < entry.from) entry.from = row.first;
     if (row.last > entry.to) entry.to = row.last;

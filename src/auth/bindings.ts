@@ -8,7 +8,8 @@ import { HttpError, userInactive, userNotFound } from "../errors";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import type { ApiKeyRow } from "./types";
-import { PROVIDER_RELAY_PROFILES, type RelaySurfaceGrant } from "../plans/execution-plans";
+import { liveKeySql } from "./key-state";
+import { PROVIDER_RELAY_PROFILES, type SurfaceGrant } from "../plans/execution-plans";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
 
 export interface ApiKeySurfaceCredentialRow {
@@ -22,7 +23,7 @@ export interface ApiKeySurfaceCredentialRow {
 export const API_KEY_SURFACE_CREDENTIAL_COLUMNS = "api_key_id, surface_grant, credential_id, created_at, updated_at";
 
 export interface SurfaceCredentialSelection {
-  surface_grant: RelaySurfaceGrant;
+  surface_grant: SurfaceGrant;
   credential_id: string;
 }
 
@@ -247,8 +248,8 @@ export function keyCapacityBlocker(liveFamilies: readonly string[], familyId: st
   return null;
 }
 
-/** A live key: not revoked and not yet expired at `?now` (canonical ISO compares as text). */
-const LIVE_KEY_SQL = "user_id = ? AND status = 'active' AND expires_at > ?";
+/** The owner's live keys: binds the owner, then now. */
+const LIVE_KEY_SQL = `user_id = ? AND ${liveKeySql("api_keys")}`;
 
 /** The issuance statement's capacity condition: one more live secret in the family fits
  * both limits. Read in the committing statement, so concurrent issuance cannot exceed them. */

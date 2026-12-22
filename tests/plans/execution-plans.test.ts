@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ISSUABLE_SURFACE_GRANTS,
+  SURFACE_GRANTS,
   listExecutionPlans,
   matchExecutionPlan,
   plansForHostname,
@@ -45,7 +45,7 @@ describe("Execution Plans", () => {
     const plans = plansForHostname("xai.trustedtunnel.app");
 
     expect(plans).not.toBeNull();
-    expect(ISSUABLE_SURFACE_GRANTS.has("surface:xai")).toBe(true);
+    expect(SURFACE_GRANTS).toContain("surface:xai");
     expect(plans).not.toHaveLength(0);
     for (const plan of plans ?? []) {
       expect(plan).toMatchObject({
@@ -147,7 +147,7 @@ describe("Execution Plans", () => {
 
   it("maps every issuable surface grant to at least one plan", () => {
     const planGrants = new Set(listExecutionPlans().map((p) => p.surfaceGrant as string));
-    for (const grant of ISSUABLE_SURFACE_GRANTS) {
+    for (const grant of SURFACE_GRANTS) {
       expect(planGrants.has(grant)).toBe(true);
     }
   });

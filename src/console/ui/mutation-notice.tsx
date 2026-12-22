@@ -1,5 +1,5 @@
 import type { DashboardMutationFlash } from "../dashboard-data";
-import { buildClientSetupFiles, productAccessLabels, productLabel } from "../client-setup";
+import { buildClientSetupFiles, PRODUCT_ACCESS, productAccessLabels } from "../client-setup";
 import { Button } from "./components/button";
 import { DisclosureIsland } from "./islands";
 import { memberHref } from "../member-href";
@@ -65,7 +65,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access">
       {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.credential_id}</code> 的 xAI 访问权限。 <a href={adminHref("people", {person: flash.user_id}, "xai-access")}>查看当前权限</a>
     </p>;
-    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success="true" data-mutation-flash="credit_policy" data-credit-surface={flash.surface}>{productLabel(flash.surface) ?? flash.surface} 额度已更新</p>;
+    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success="true" data-mutation-flash="credit_policy" data-credit-surface={flash.surface}>{PRODUCT_ACCESS[flash.surface].label} 额度已更新</p>;
     case "credential_created": title = `已添加 ${sourceLabel(flash.capability_source)} 连接`; break;
     case "credential_imported": title = `${sourceLabel(flash.capability_source)} 已连接`; break;
     case "credential_refreshed": title = `${sourceLabel(flash.capability_source)} 已刷新`; break;

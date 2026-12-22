@@ -371,6 +371,7 @@ describe("admin pages, credentials, and audit", () => {
     await commitProviderAttemptAccounting(fixture.env, {
       audit_id: "audit_setup_grok_models_only",
       key_id: modelOnlyKey.key.id,
+      credential_id: "sub_grok_test",
       plan_id: "grok.models",
       user_id: modelOnlyUser.user.id,
       status: "ok",
@@ -381,6 +382,7 @@ describe("admin pages, credentials, and audit", () => {
     await commitProviderAttemptAccounting(fixture.env, {
       audit_id: "audit_setup_grok_works",
       key_id: String(issued!.id),
+      credential_id: "sub_grok_test",
       plan_id: "grok.responses",
       user_id: user.user.id,
       status: "ok",

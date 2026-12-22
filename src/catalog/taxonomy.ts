@@ -1,7 +1,5 @@
 import type { UpstreamId } from "../plans/upstreams";
-
-/** A product surface: the first segment of every Execution Plan id. */
-export type CatalogSurface = "codex" | "grok" | "xai";
+import type { SurfaceId } from "../plans/execution-plans";
 
 /**
  * What bounded Live evidence says about an operation, per release.
@@ -30,7 +28,7 @@ export interface OperationDeclaration {
   readonly scenario?: ProbeScenario;
   /** An operation without a plan: the reference that names it and where it would go. */
   readonly unconnected?: {
-    readonly surface: CatalogSurface;
+    readonly surface: SurfaceId;
     /** Null for an origin Agency Relay does not reach. */
     readonly upstream: UpstreamId | null;
     readonly reference: string;
@@ -42,7 +40,7 @@ export interface CapabilityDeclaration {
   readonly name: string;
   readonly description?: string;
   /** A per-surface remark on the evidence or on what the surface leaves out. */
-  readonly notes?: Partial<Record<CatalogSurface, string>>;
+  readonly notes?: Partial<Record<SurfaceId, string>>;
   readonly operations: readonly OperationDeclaration[];
 }
 

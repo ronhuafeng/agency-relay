@@ -7,6 +7,7 @@ import { HttpError } from "../errors";
 import { organizationDomainBinding, organizationHumanSql } from "../auth/actor";
 import { changeStatement } from "../auth/changes";
 import { d1ChangeCount } from "../records";
+import { liveKeySql } from "../auth/key-state";
 import type { AppDependencies } from "../types";
 import { CODEX_OAUTH, createOAuthChallenge } from "../auth/oauth";
 import { exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenExpiry } from "./oauth";
@@ -67,7 +68,7 @@ export async function readPersonalSubscriptions(env:Env, principal:ConsolePrinci
     env.DB.prepare(connectionsSql).bind(principal.id,principal.sessionEpoch),
     env.DB.prepare(`SELECT b.credential_id AS connection, k.id,k.name,k.key_prefix FROM api_key_surface_credentials b
       JOIN api_keys k ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.credential_id=b.credential_id AND k.user_id=c.owner_user_id
-      WHERE c.owner_user_id=? AND k.status='active' AND k.expires_at>? ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now)),
+      WHERE c.owner_user_id=? AND ${liveKeySql("k")} ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now)),
     env.DB.prepare(personalUsageSql).bind(principal.id)
   ]);
   return {connections:(connections!.results as unknown as Omit<PersonalConnectionView,"activeKeys"|"usage">[]).map(c=>({...c,

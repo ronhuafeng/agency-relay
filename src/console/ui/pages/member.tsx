@@ -4,7 +4,8 @@ import { generateId } from "../../../crypto";
 import { memberKeyAction } from "../../member-routes";
 import { formatNumber, formatOperatorInstant, formatRecentInstant } from "../../format";
 import { keyStateWord } from "../../key-label";
-import { productLabel, type ClientSetupFile, type ProductAccessId } from "../../client-setup";
+import { PRODUCT_ACCESS, type ClientSetupFile, type ProductAccessId } from "../../client-setup";
+import { surfaceOf, type SurfaceId } from "../../../plans/execution-plans";
 import { type MemberAccessModel, type MemberKeyFact, verificationSurface } from "../../member-access";
 import { useMemberScope } from "../../member-scope";
 import { KEY_FAMILY_CAP } from "../../../auth/bindings";
@@ -22,8 +23,8 @@ import { consoleErrorMessage } from "../messages";
 import { SECTION } from "../../sections";
 import { MemberPageHead, SETTINGS_INTRO } from "./member-home";
 
-const label = (surface: string) => productLabel(surface) ?? surface;
-const scopeNames = (scopes: readonly string[]) => scopes.map(scope => scope.split(":")[1] ?? scope);
+const label = (surface: SurfaceId) => PRODUCT_ACCESS[surface].label;
+const scopeNames = (scopes: readonly string[]) => scopes.map(surfaceOf);
 function keySetupHref(scope: ReturnType<typeof useMemberScope>, key: MemberKeyFact["key"], surface?: string): string {
   const clients = scopeNames(key.grants);
   return scope.location("keys", {key: key.id, client: surface ?? (clients.length===1 ? clients[0] : undefined)}) + "#member-client-setup";

@@ -528,7 +528,6 @@ function makeTokenAuthorityFixture(options: {
     RUNTIME_OAUTH: undefined as unknown as Env["RUNTIME_OAUTH"],
     FEISHU_APP_ID: "cli_test",
     FEISHU_APP_SECRET: "test-secret",
-    REQUEST_AUDIT_RETENTION_DAYS: "30",
     CREDENTIAL_EVENTS: (options.notify ? { idFromName: (name: string) => name, get: () => ({ publish: options.notify }) } : undefined) as unknown as Env["CREDENTIAL_EVENTS"],
     DB: db.binding,
     TOKEN_AUTHORITY: undefined as unknown as Env["TOKEN_AUTHORITY"]

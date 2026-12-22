@@ -1,5 +1,5 @@
 /** Read-only projection of retained request metadata. Never consult live routing authority. */
-import { statedRetentionDays } from "../usage/queries";
+import { REQUEST_RETENTION_DAYS } from "../usage/queries";
 import { executionPlanById, listExecutionPlans } from "../plans/execution-plans";
 import { planLabels, planOkEvidence } from "./plan-labels";
 import { operationOfPlan } from "../catalog/catalog";
@@ -8,6 +8,8 @@ import { isSafePublicId } from "./public-id";
 import { parseRequestHistoryQuery, type RequestHistoryQuery } from "./request-history-query";
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
 import { outcomeReason, type OutcomeReasonKind } from "./request-outcome";
+import { personLabel } from "./format";
+import type { AccountKind } from "../auth/types";
 import type { ProviderAttemptErrorCode } from "../proxy/provider-attempt";
 
 const REQUEST_HISTORY_PAGE_SIZE = 25;
@@ -16,7 +18,7 @@ const safeId = (value: unknown): string | null => typeof value === "string" && i
 
 interface StoredRequest {
   id: string; request_id: string | null; plan_id: string;
-  user_id: string; account_label: string; key_id: string; current_key_name: string;
+  user_id: string; account_kind: AccountKind; email: string | null; display_name: string | null; key_id: string; current_key_name: string;
   credential_id: string | null; status: "ok" | "error";
   upstream_status: number | null; error_code: ProviderAttemptErrorCode | null; latency_ms: number | null;
   total_tokens: number | null; input_tokens: number | null; cached_input_tokens: number | null;
@@ -28,9 +30,7 @@ interface StoredRequest {
 // Every record names its account and key. CROSS JOIN keeps request_audit the driving table:
 // an inner join lets the planner start a key filter from api_keys and scan the owner's records.
 // A member's own subscription is not named: its credential reads as null.
-const selection = `SELECT a.id, a.request_id, a.plan_id, a.user_id,
-  CASE WHEN u.account_kind = 'service' THEN u.display_name
-    WHEN length(u.email) > 254 THEN substr(u.email, 1, 253) || '…' ELSE u.email END AS account_label,
+const selection = `SELECT a.id, a.request_id, a.plan_id, a.user_id, u.account_kind, u.email, u.display_name,
   a.key_id, CASE WHEN length(k.name) > 256 THEN substr(k.name, 1, 255) || '…' ELSE k.name END AS current_key_name,
   CASE WHEN c.credential_id IS NULL THEN a.credential_id END AS credential_id,
   a.status, a.upstream_status,
@@ -64,10 +64,9 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
     path: plan.path,
     operation: operationOfPlan(plan.id)!.name,
     accepted: row.status === "ok" && planOkEvidence(plan.id) === "http_acceptance",
-    catalogMethod: plan.method, userId: row.user_id, account: row.account_label,
+    catalogMethod: plan.method, userId: row.user_id, account: personLabel(row),
     keyId: row.key_id, currentKeyName: row.current_key_name,
-    credentialKey: credentialId && plan.id.startsWith("codex.") ? `chatgpt:${credentialId}`
-      : credentialId && plan.id.startsWith("grok.") ? `grok:${credentialId}` : null,
+    credentialKey: credentialId ? `${plan.credentialSlot}:${credentialId}` : null,
     credentialId,
     status: row.status,
     upstreamStatus: row.upstream_status,
@@ -78,15 +77,15 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
 }
 
 export interface RequestHistoryModel {
-  query: RequestHistoryQuery; listUrl: string; retentionDays: number | null;
+  query: RequestHistoryQuery; listUrl: string; retentionDays: number;
   rows: RequestHistoryRecord[]; detail: RequestHistoryRecord | null;
   detailAdmission: {credit_charge: number} | null | "unavailable";
   previousUrl: string | null; nextUrl: string | null;
   services: Array<{ id: string; label: string }>;
 }
 
-export function requestHistoryFilterOptions(env: Env): Pick<RequestHistoryModel, "retentionDays" | "services"> {
-  return {retentionDays: statedRetentionDays(env),
+export function requestHistoryFilterOptions(): Pick<RequestHistoryModel, "retentionDays" | "services"> {
+  return {retentionDays: REQUEST_RETENTION_DAYS,
     services: plans.map(plan => ({id: plan.id, label: `${planLabels(plan.id).usageLabel} · ${plan.method} ${plan.path}`}))};
 }
 
@@ -99,7 +98,7 @@ async function requestAdmission(env: Env, row: StoredRequest) {
 export async function readRequestHistory(env: Env, url: URL): Promise<RequestHistoryModel> {
   const query = parseRequestHistoryQuery(url);
   const listUrl = inventoryUrl(`${url.pathname}${url.search}`, { record: null });
-  const base: RequestHistoryModel = { query, listUrl, ...requestHistoryFilterOptions(env), rows: [], detail: null, detailAdmission: null, previousUrl: null, nextUrl: null };
+  const base: RequestHistoryModel = { query, listUrl, ...requestHistoryFilterOptions(), rows: [], detail: null, detailAdmission: null, previousUrl: null, nextUrl: null };
   const where: string[] = [], values: unknown[] = [];
   const filter = (sql: string, value: unknown) => { where.push(sql); values.push(value); };
   if (query.from) filter("a.created_at >= ?", utcDayStart(query.from));

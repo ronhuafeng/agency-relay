@@ -5,7 +5,7 @@ import {headerMediaType} from "../records";
 import {isOrganizationLoginUser} from "../auth/principal";
 import {organizationDomainBinding,organizationHumanSql,type Actor} from "../auth/actor";
 import {runtimeInstallations} from "./profiles";
-import {changeRuntimeInstallation,configureRuntimeInstallation,readRuntimeInstallation,setRuntimeAccess} from "./installations";
+import {changeRuntimeInstallation,configureRuntimeInstallation,readRuntimeInstallation,runtimeAccessState,setRuntimeAccess} from "./installations";
 import {readRuntimeMember,runtimeBrowserSessionHash} from "./member";
 import {readLarkOpenApiDomains} from "./connectors/lark-doc/openapi";
 import {isLarkToolSelection} from "./connectors/lark-doc/profile";
@@ -73,18 +73,18 @@ export async function readRuntimeAdmin(env:Env,actor:Actor,selectedId:string|nul
   let more=false;
   if(selected&&section==="members") {
     const escaped=search.replace(/[\\%_]/g,value=>`\\${value}`);
-    type MemberRow = Omit<NonNullable<RuntimeAdminModel["members"]>[number],"canGrant"> & {account_kind:string};
+    type MemberRow = Omit<NonNullable<RuntimeAdminModel["members"]>[number],"canGrant"|"state"> & {account_kind:string;state:"granted"|"revoked"|null};
     try {
       const result=await env.DB.prepare(`SELECT u.id,u.email,u.status,u.account_kind,
-        CASE WHEN a.state='granted' AND a.expires_at<=? THEN 'expired' ELSE a.state END AS state,
+        a.state,
         COALESCE(a.revision,0) AS revision,a.expires_at
         FROM users u LEFT JOIN runtime_installation_access a ON a.user_id=u.id AND a.installation_id=?
         WHERE (${organizationHumanSql("u")} OR a.state='granted') AND (u.email LIKE ? ESCAPE '\\' OR u.id LIKE ? ESCAPE '\\')
         ORDER BY u.email,u.id LIMIT 21 OFFSET ?`)
-        .bind(now.toISOString(),selected.id,organizationDomainBinding(env),`%${escaped}%`,`%${escaped}%`,(page-1)*20).all<MemberRow>();
+        .bind(selected.id,organizationDomainBinding(env),`%${escaped}%`,`%${escaped}%`,(page-1)*20).all<MemberRow>();
       more=result.results.length>20;
       members=result.results.slice(0,20).map(row=>({
-        id:row.id,email:row.email,status:row.status,state:row.state,revision:row.revision,expires_at:row.expires_at,
+        id:row.id,email:row.email,status:row.status,state:row.state&&runtimeAccessState({state:row.state,expires_at:row.expires_at},now),revision:row.revision,expires_at:row.expires_at,
         canGrant:row.status==="active" && isOrganizationLoginUser(env,row),
       }));
     } catch {

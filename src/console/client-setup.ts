@@ -1,4 +1,4 @@
-import { PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
+import { PROVIDER_RELAY_PROFILES, type SurfaceId } from "../plans/execution-plans";
 
 const codexProfile = PROVIDER_RELAY_PROFILES.codex;
 const grokProfile = PROVIDER_RELAY_PROFILES.grok;
@@ -27,9 +27,9 @@ export const PRODUCT_ACCESS = {
 
 export type ProductAccessId = keyof typeof PRODUCT_ACCESS;
 
-/** A service's short name (`xAI`, where the client is `xAI API`); an unknown id reads as itself. */
-export function serviceLabel(id: string): string {
-  return Object.hasOwn(PRODUCT_ACCESS, id) ? PRODUCT_ACCESS[id as ProductAccessId].service : id;
+/** A service's short name (`xAI`, where the client is `xAI API`). */
+export function serviceLabel(id: SurfaceId): string {
+  return PRODUCT_ACCESS[id].service;
 }
 
 export interface ClientSetupFile {
@@ -72,12 +72,6 @@ const XAI_HEADER = `# Agency Relay xAI API 安装
 export function productAccessFromScopes(scopes: readonly string[]): Record<ProductAccessId, boolean> {
   const granted = new Set(scopes);
   return Object.fromEntries((Object.keys(PRODUCT_ACCESS) as ProductAccessId[]).map(id => [id, granted.has(PRODUCT_ACCESS[id].grant)])) as Record<ProductAccessId, boolean>;
-}
-
-/** The client name of a product, by its id or its surface grant. */
-export function productLabel(product: string): string | undefined {
-  const id = product.startsWith("surface:") ? product.slice("surface:".length) : product;
-  return Object.hasOwn(PRODUCT_ACCESS, id) ? PRODUCT_ACCESS[id as ProductAccessId].label : undefined;
 }
 
 export function productAccessLabels(scopes: readonly string[]): string[] {

@@ -14,7 +14,7 @@ import {
   revokeKey,
   type IssuedApiKey
 } from "../auth/api-keys";
-import { defaultCredentialProbe, selectIssuanceDefaults, type OrganizationSurface } from "../auth/credential-defaults";
+import { defaultCredentialProbe, selectIssuanceDefaults } from "../auth/credential-defaults";
 import { tokenAuthority } from "../auth/token-authority-stub";
 import { assertIssuableSurfaceGrants } from "../auth/authenticate";
 import {
@@ -38,6 +38,7 @@ import { HttpError, keyNotActive, keyNotFound, userNotFound } from "../errors";
 import { normalizeGrokImport, parseGrokSessionArtifact } from "../grok/session-import";
 import type { AppDependencies } from "../types";
 import type { CredentialTokenInput, GrokTokenMaterial } from "../auth/token-records";
+import { surfaceGrant, type SurfaceId } from "../plans/execution-plans";
 import {
   clearPersonalCreditPolicy,
   commitOrganizationCreditDefaults,
@@ -45,8 +46,6 @@ import {
   getSurfaceCreditPolicy,
   listOrganizationCreditDefaults,
   listSurfaceCreditStates,
-  surfaceGrantForCreditId,
-  type CreditSurfaceId,
   type SurfaceCreditState
 } from "../auth/credits";
 
@@ -79,7 +78,7 @@ export async function issueApiKey(
   const expiresAt = resolveKeyExpiry(input.expires_at, ctx.now);
   await assertIssuanceAdmissible(ctx.env, input.user_id, grants, ctx.now);
   const selections = input.credential_bindings === undefined
-    ? await selectIssuanceDefaults(ctx.env, grants as OrganizationSurface[], defaultCredentialProbe(ctx.env), input.user_id)
+    ? await selectIssuanceDefaults(ctx.env, grants, defaultCredentialProbe(ctx.env), input.user_id)
     : input.credential_bindings;
   return commitIssuedKey(ctx.env, ctx.actor, {
     user_id: input.user_id,
@@ -165,18 +164,18 @@ export async function setSurfaceCreditPolicy(
   ctx: OperatorMutationContext,
   input: {
     user_id: string;
-    surface: CreditSurfaceId;
+    surface: SurfaceId;
     mode?: "limited" | "unlimited" | "disabled";
     monthly_allowance?: number | null;
   }
 ): Promise<SurfaceCreditState> {
-  const surfaceGrant = surfaceGrantForCreditId(input.surface);
+  const grant = surfaceGrant(input.surface);
   const previous = (await listSurfaceCreditStates(ctx.env, ctx.now, input.user_id))
-    .find((state) => state.surface_grant === surfaceGrant);
+    .find((state) => state.surface_grant === grant);
   const mode = input.mode ?? "limited";
   return commitPersonalCreditPolicy(ctx.env, ctx.actor, {
     user_id: input.user_id,
-    surface_grant: surfaceGrant,
+    surface_grant: grant,
     mode,
     monthly_allowance: mode === "limited" ? input.monthly_allowance ?? null : null,
     previous_mode: previous?.source === "personal" ? previous.mode : null,
@@ -186,27 +185,27 @@ export async function setSurfaceCreditPolicy(
 
 export async function removeSurfaceCreditPolicy(
   ctx: OperatorMutationContext,
-  input: { user_id: string; surface: CreditSurfaceId }
+  input: { user_id: string; surface: SurfaceId }
 ): Promise<{ deleted: boolean; state: SurfaceCreditState }> {
-  const surfaceGrant = surfaceGrantForCreditId(input.surface);
-  const previous = await getSurfaceCreditPolicy(ctx.env, input.user_id, surfaceGrant);
+  const grant = surfaceGrant(input.surface);
+  const previous = await getSurfaceCreditPolicy(ctx.env, input.user_id, grant);
   return clearPersonalCreditPolicy(ctx.env, ctx.actor, {
     user_id: input.user_id,
-    surface_grant: surfaceGrant,
+    surface_grant: grant,
     previous_monthly_allowance: previous?.monthly_allowance ?? null
   }, ctx.now);
 }
 
 export async function setOrganizationCreditDefault(
   ctx: OperatorMutationContext,
-  input: { surface: CreditSurfaceId; monthly_allowance: number }
+  input: { surface: SurfaceId; monthly_allowance: number }
 ) {
-  const surfaceGrant = surfaceGrantForCreditId(input.surface);
+  const grant = surfaceGrant(input.surface);
   const current = (await listOrganizationCreditDefaults(ctx.env))
-    .find((row) => row.surface_grant === surfaceGrant);
+    .find((row) => row.surface_grant === grant);
   if (!current) throw new HttpError(503, "Organization allowance is unavailable.", "server_error", "credit_default_unavailable");
   return (await commitOrganizationCreditDefaults(ctx.env, ctx.actor, [{
-    surface_grant: surfaceGrant,
+    surface_grant: grant,
     monthly_allowance: input.monthly_allowance,
     expected_monthly_allowance: current.monthly_allowance
   }], ctx.now))[0];

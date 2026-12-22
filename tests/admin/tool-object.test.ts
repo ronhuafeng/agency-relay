@@ -16,6 +16,8 @@ function setup() {
   const fixture = makeFixture({ env: { DB: db.binding, RUNTIME_MCP_ORIGIN: origin } });
   for (const id of ["admin", "member", "other", "former"]) seedUser(db, { id, email: `${id}@example.com`, role: id === "admin" ? "admin" : "user", at });
   db.sqlite.prepare("UPDATE users SET status = 'disabled' WHERE id = 'former'").run();
+  // Active, but its mailbox is outside the organization domain (example.com).
+  seedUser(db, { id: "outsider", email: "outsider@elsewhere.test", at });
   const install = (id: string, resource: string, profile: string, label: string) => db.sqlite.prepare(`INSERT INTO runtime_installations
     (id,resource,profile,profile_revision,label,state,revision,authority_revision,credential_ref,credential_revision,phase,created_at,updated_at,credential_header)
     VALUES (?,?,?,1,?,'enabled',1,1,'ref',1,'ready',?,?,'x-api-key')`).run(id, `${origin}/${resource}`, profile, label, at, at);
@@ -59,11 +61,12 @@ describe("tool service object page", () => {
     expect(new URL(latest!.querySelector("a")!.getAttribute("href")!, "https://admin.example.test").searchParams.get("section")).toBe("timeline");
   });
 
-  it("counts only current grants of active accounts as the service's delegated accounts", async () => {
+  it("counts only current grants of active organization members as the service's delegated accounts", async () => {
     const f = setup();
     f.grant("google-stitch", "member");
     f.grant("google-stitch", "other", "granted", "2026-06-01T00:00:00.000Z");
     f.grant("google-stitch", "former");
+    f.grant("google-stitch", "outsider");
     f.grant("google-stitch", "admin", "revoked");
     f.grant("lark-doc", "admin");
     const { doc } = await f.open("/admin?view=runtime&installation=google-stitch");
@@ -77,6 +80,7 @@ describe("tool service object page", () => {
     f.grant("google-stitch", "member");
     f.grant("google-stitch", "other", "granted", "2026-06-01T00:00:00.000Z");
     f.grant("google-stitch", "former");
+    f.grant("google-stitch", "outsider");
     f.change("c-old", 600, "runtime.configure", [["tool", "google-stitch"]]);
     f.change("c-new", 10, "runtime.access.granted", [["tool", "google-stitch"], ["user", "member"]]);
     const { doc } = await f.open("/admin?view=runtime");

@@ -12,8 +12,8 @@ interface RequestAuditSubject {
   plan_id: string;
   user_id: string;
   key_id: string;
-  /** The credential the attempt used; null when it stopped before one was selected. */
-  credential_id?: string | null;
+  /** The credential the attempt used: an attempt is admitted only after its slot is selected. */
+  credential_id: string;
   upstream_status?: number | null;
   error_code?: ProviderAttemptErrorCode | null;
   latency_ms?: number | null;
@@ -45,7 +45,7 @@ function prepareAuditInsert(
     input.plan_id,
     input.user_id,
     input.key_id,
-    input.credential_id ?? null,
+    input.credential_id,
     modelIdOrNA(input.response_model),
     input.status,
     input.upstream_status ?? null,

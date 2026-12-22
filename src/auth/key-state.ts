@@ -1,8 +1,8 @@
 export interface KeyLifecycle {
-  /** paused: the key is live but its owner is disabled. unknown: the owner was not read. */
-  state: "active" | "expired" | "revoked" | "paused" | "unknown";
+  /** paused: the key is live but its owner is disabled. */
+  state: "active" | "expired" | "revoked" | "paused";
   expiry: "future" | "elapsed";
-  owner_active: boolean | null;
+  owner_active: boolean;
 }
 
 /** A live key that expires within this many days is shown, and reported, as expiring. */
@@ -17,12 +17,19 @@ export function keyIsExpired(key: { expires_at: string }, nowMs: number): boolea
 }
 
 /** Mirrors key authentication; it says nothing about upstream health or credits. */
-export function keyLifecycle(key: { status: "active" | "revoked"; expires_at: string }, ownerStatus: string | null | undefined, nowMs: number): KeyLifecycle {
+export function keyLifecycle(key: { status: "active" | "revoked"; expires_at: string }, ownerStatus: string, nowMs: number): KeyLifecycle {
   const expired = keyIsExpired(key, nowMs);
-  const owner_active = ownerStatus == null ? null : ownerStatus === "active";
-  const state = key.status === "revoked" ? "revoked"
-    : expired ? "expired" : owner_active === null ? "unknown" : owner_active ? "active" : "paused";
+  const owner_active = ownerStatus === "active";
+  const state = key.status === "revoked" ? "revoked" : expired ? "expired" : owner_active ? "active" : "paused";
   return { state, expiry: expired ? "elapsed" : "future", owner_active };
+}
+
+/**
+ * The same rule at an SQL boundary: key `alias` is live, not revoked and not yet expired at
+ * `now` (an SQL expression; one positional `?` by default, bound to `now.toISOString()`).
+ */
+export function liveKeySql(alias: string, now = "?"): string {
+  return `(${alias}.status = 'active' AND ${alias}.expires_at > ${now})`;
 }
 
 /** Issuance counts live secrets/families independently of the owner's current status. */

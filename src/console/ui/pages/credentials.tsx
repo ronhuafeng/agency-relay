@@ -26,6 +26,7 @@ import { StateWord, TONE_GLYPH, type Tone } from "../state-word";
 import { TimelineList } from "../timeline-list";
 import { adminHref, credentialDashboardUrl } from "../href";
 import { SECTION } from "../../sections";
+import { surfaceOf } from "../../../plans/execution-plans";
 
 /**
  * 上游连接: the list answers whether each shared connection is serving and whom it affects, and
@@ -360,7 +361,7 @@ function Migration({ connection, retirement, page }: { readonly connection: Conn
           <span><code>{presentText(key.label)}{disambiguation(key, keys)}</code> · {productAccessLabels(key.grants).join(" · ")}</span>
         </Label>)}
       </fieldset> : null}
-      {retirement.default_surfaces.length ? <fieldset><legend>新密钥的默认连接</legend>{retirement.default_surfaces.map(surface => <Label key={surface} className="connection-choice"><input type="checkbox" name="default_surfaces" data-migration-choice={`新密钥默认连接 · ${productAccessLabels([surface])[0]}`} value={surface.split(":")[1]} /><span>{productAccessLabels([surface])[0]}</span></Label>)}</fieldset> : null}
+      {retirement.default_surfaces.length ? <fieldset><legend>新密钥的默认连接</legend>{retirement.default_surfaces.map(surface => <Label key={surface} className="connection-choice"><input type="checkbox" name="default_surfaces" data-migration-choice={`新密钥默认连接 · ${productAccessLabels([surface])[0]}`} value={surfaceOf(surface)} /><span>{productAccessLabels([surface])[0]}</span></Label>)}</fieldset> : null}
       <p className="caption">只迁移勾选的项目，迁移后需单独断开原连接。{retirement.shared_provider_authority ? "迁移 xAI 密钥前，请在「成员与服务」为每个密钥的账号授予替代连接的权限；现有团队资源保留在原连接。" : ""}</p>
       <ConfirmationFallback message={warning.primary} details={"请核对上面已勾选的密钥和默认连接。" + warning.details} />
       <div><Button type="submit">迁移所选项目</Button></div>
@@ -380,7 +381,7 @@ function Impact({ model, connection, facts }: { readonly model: CredentialsPageM
   return <section className="sheet" aria-labelledby="impact-title" data-retirement={retirement ? "true" : "unavailable"}>
     <div className="sheet-head"><h2 id="impact-title">影响</h2></div>
     <ul className="value-rows">
-      <li><span className="two-line"><a href={`#${SECTION.credentialKeys}`}>{formatNumber(facts.summary.keys)} 把密钥</a><span className="caption">未撤销，绑定到这条连接</span></span><Icon name="forward" /></li>
+      <li><span className="two-line"><a href={`#${SECTION.credentialKeys}`}>{formatNumber(facts.summary.keys)} 把密钥</a><span className="caption">有效，绑定到这条连接</span></span><Icon name="forward" /></li>
       <li><span className="two-line"><span>{formatNumber(facts.summary.users)} 个账号</span><span className="caption">{formatNumber(accounts.members)} 个成员、{formatNumber(accounts.services)} 个服务账号</span></span><span /></li>
       <li><span className="two-line">{retirement === null ? <span>默认连接暂时无法读取</span> : defaults.length ? <span>{productAccessLabels(defaults).join("、")} 新密钥的默认连接</span> : <span>不是任何服务的新密钥默认连接</span>}<span className="caption">{defaults.length ? "新创建的密钥会绑定到这里" : "已有绑定不受默认连接影响"}</span></span><a className="text-link" href={listHref(SECTION.issuanceDefaults)} data-dashboard-link="">更改</a></li>
       <li><span className="two-line"><a href={adminHref("catalog", { credential: connection.key })} data-dashboard-link="">{formatNumber(operations)} 个操作</a><span className="caption">{facts.operations.map(entry => `${PRODUCT_ACCESS[entry.service].label} ${formatNumber(entry.count)} 个`).join("，")}经这条连接可用</span></span><Icon name="forward" /></li>
@@ -458,7 +459,7 @@ function Timeline({ connection, facts }: { readonly connection: Connection; read
     <div className="sheet-head"><h2 id="timeline-title">时间线</h2><a className="text-link" href={adminHref("timeline", { subject })} data-dashboard-link="">完整时间线<Icon name="arrow" /></a></div>
     <TimelineList days={facts.timeline.days} empty="最近 7 天没有这条连接的记录。" />
     <div className="sheet-foot">
-      <span className="caption">变更长期保留{facts.timeline.retentionDays ? `；请求、被拒与连接测试保留 ${facts.timeline.retentionDays} 天` : ""}。</span>
+      <span className="caption">{`变更长期保留；请求、被拒与连接测试保留 ${facts.timeline.retentionDays} 天。`}</span>
       <a className="text-link" href={adminHref("timeline", { subject, window: "30d" })} data-dashboard-link="">更早的记录<Icon name="arrow" /></a>
     </div>
   </section>;

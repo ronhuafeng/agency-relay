@@ -45,7 +45,7 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
           view: recovery.view, nowMs: input.now.getTime(), dataAsOf: input.now.toISOString(), mutationFlash: null
         };
         const form = createElement("section", {id:"request-history", className:"panel usage-stack request-workspace", "data-request-filter-error":"date-order"},
-          createElement(RequestFiltersIsland, {control:{action:input.url.pathname, query:error.query, ...requestHistoryFilterOptions(input.env)}}));
+          createElement(RequestFiltersIsland, {control:{action:input.url.pathname, query:error.query, ...requestHistoryFilterOptions()}}));
         return htmlResponse(renderDashboardDocument(model, nonce, form), 400, nonce, true, input.url.origin);
       } catch (validationError) {
         if (!(validationError instanceof DashboardInputError)) throw validationError;

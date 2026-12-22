@@ -9,9 +9,11 @@ import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { isOrganizationLoginUser } from "../auth/principal";
 import { listCredentials, type CredentialRow } from "../auth/credentials";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
-import { CREDIT_SURFACE_IDS, listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
-import { listExecutionPlans } from "../plans/execution-plans";
+import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
+import { listExecutionPlans, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { runtimeInstallations } from "../runtime/profiles";
+import { runtimeAccessState } from "../runtime/installations";
+import { liveKeySql } from "../auth/key-state";
 import { readMemberAccess, type MemberKeyFact } from "./member-access";
 import type { KeyClientVerificationRow } from "../usage/queries";
 import { dashboardAccessKeys, dashboardCreditImpact, dashboardKeyBindings, dashboardKeyPage, dashboardPersonKey, readPerson, type ConsolePerson, type DashboardAccessKey, type DashboardKey, type DashboardPage } from "./inventory";
@@ -38,7 +40,7 @@ interface PeopleCounts { everyone: number; human: number; admin: number; service
 
 /** What one account or one key did today through one service, and the connections it uses there. */
 export interface SurfaceToday {
-  surface: CreditSurfaceId;
+  surface: SurfaceId;
   requests: number; failed: number; denied: number; topReason: string | null;
   connections: Array<{ id: string; label: string; source: string; personal: boolean }>;
 }
@@ -92,7 +94,7 @@ export interface PeopleModel {
   timeline: TimelinePageModel | null;
 }
 
-const SURFACE_OF_PLAN = new Map(listExecutionPlans().map(plan => [plan.id, plan.surfaceGrant.slice("surface:".length)]));
+const SURFACE_OF_PLAN = new Map(listExecutionPlans().map(plan => [plan.id, surfaceOf(plan.surfaceGrant)]));
 const day = (now: Date) => now.toISOString().slice(0, 10);
 
 const KIND_FILTER: Record<PeopleKind, string> = {
@@ -115,7 +117,7 @@ async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; p
         (SELECT reason FROM refusals AS top WHERE top.user_id = refusals.user_id ORDER BY denials DESC, reason LIMIT 1) AS top_reason
       FROM refusals GROUP BY user_id
     ), keys AS (
-      SELECT user_id, COUNT(*) AS keys FROM api_keys WHERE status = 'active' AND expires_at > ?3 GROUP BY user_id
+      SELECT k.user_id, COUNT(*) AS keys FROM api_keys k WHERE ${liveKeySql("k", "?3")} GROUP BY k.user_id
     )
     SELECT u.id, u.email, u.role, u.status, u.account_kind, u.display_name, u.created_at,
       o.owner_user_id, m.email AS owner_email, m.status AS owner_status, m.display_name AS owner_name,
@@ -163,12 +165,12 @@ async function readToday(env: Env, scope: { userId: string; keyId?: string }, no
       .all<{ surface_grant: string; reason: string; denials: number }>(),
     env.DB.prepare(`SELECT DISTINCT b.surface_grant, c.id, c.label, c.capability_source AS source, c.kind = 'personal' AS personal
       FROM api_key_surface_credentials AS b JOIN api_keys AS k ON k.id = b.api_key_id JOIN credentials AS c ON c.id = b.credential_id
-      WHERE k.${scope.keyId === undefined ? "user_id" : "id"} = ? AND k.user_id = ? AND (k.status = 'active' OR ? IS NOT NULL)
-      ORDER BY b.surface_grant, c.label, c.id`).bind(id, scope.userId, scope.keyId ?? null)
+      WHERE k.${scope.keyId === undefined ? "user_id" : "id"} = ? AND k.user_id = ? AND (? IS NOT NULL OR ${liveKeySql("k")})
+      ORDER BY b.surface_grant, c.label, c.id`).bind(id, scope.userId, scope.keyId ?? null, now.toISOString())
       .all<{ surface_grant: string; id: string; label: string; source: string; personal: number }>()
   ]);
-  return CREDIT_SURFACE_IDS.map(surface => {
-    const grant = `surface:${surface}`;
+  return SURFACE_IDS.map(surface => {
+    const grant = surfaceGrant(surface);
     const planned = requests.results.filter(row => SURFACE_OF_PLAN.get(row.plan_id) === surface);
     const refused = refusals.results.filter(row => row.surface_grant === grant);
     return {
@@ -190,10 +192,10 @@ async function readTools(env: Env, userId: string, now: Date): Promise<ToolEligi
   const rows = await env.DB.prepare(`SELECT i.id, i.label, i.state, a.state AS access, a.expires_at
     FROM runtime_installations AS i LEFT JOIN runtime_installation_access AS a ON a.installation_id = i.id AND a.user_id = ?
     WHERE i.id IN (${declared.map(() => "?").join(",")})`).bind(userId, ...declared.map(row => row.id))
-    .all<{ id: string; label: string; state: string; access: string | null; expires_at: string | null }>();
+    .all<{ id: string; label: string; state: string; access: "granted" | "revoked" | null; expires_at: string | null }>();
   return declared.map(declaration => {
     const row = rows.results.find(candidate => candidate.id === declaration.id);
-    const access = !row?.access ? "none" : row.access === "granted" && row.expires_at !== null && row.expires_at <= now.toISOString() ? "expired" : row.access === "granted" ? "granted" : "revoked";
+    const access = row?.access ? runtimeAccessState({ state: row.access, expires_at: row.expires_at }, now) : "none";
     return { id: declaration.id, label: row?.label ?? declaration.label, configured: Boolean(row), service: row?.state ?? null, access, expires_at: row?.expires_at ?? null };
   });
 }

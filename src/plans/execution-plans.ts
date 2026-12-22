@@ -81,7 +81,7 @@ export interface ExecutionPlan {
   id: string;
   hostname: string;
   /** Exact surface grant required, e.g. surface:grok */
-  surfaceGrant: `surface:${string}`;
+  surfaceGrant: SurfaceGrant;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Canonical path. `{name}` marks a segment whose value the request supplies, in its profile's grammar. */
   path: string;
@@ -137,7 +137,7 @@ type SegmentGrammar = Readonly<Record<string, string>>;
 interface ProviderRelayProfile {
   readonly id: "codex" | "grok" | "xai";
   readonly hostname: string;
-  readonly surfaceGrant: `surface:${string}`;
+  readonly surfaceGrant: `surface:${ProviderRelayProfile["id"]}`;
   readonly executor: PlanExecutor;
   /** The provider whose credentials serve the surface: the one map from surface to provider. */
   readonly credentialSlot: CapabilitySource;
@@ -206,8 +206,24 @@ export const PROVIDER_RELAY_PROFILES = {
   }
 } as const satisfies Record<ProviderRelayProfile["id"], ProviderRelayProfile>;
 
-/** A surface grant some relay profile declares. */
-export type RelaySurfaceGrant = (typeof PROVIDER_RELAY_PROFILES)[keyof typeof PROVIDER_RELAY_PROFILES]["surfaceGrant"];
+/** A service (`codex`, `grok`, `xai`): the id of its relay profile. */
+export type SurfaceId = keyof typeof PROVIDER_RELAY_PROFILES;
+/** A service's grant, as keys, policies and plans name it. */
+export type SurfaceGrant = (typeof PROVIDER_RELAY_PROFILES)[SurfaceId]["surfaceGrant"];
+
+/** Every service, in the order of the relay profiles. */
+export const SURFACE_IDS = Object.keys(PROVIDER_RELAY_PROFILES) as readonly SurfaceId[];
+
+export function isSurfaceId(value: string): value is SurfaceId {
+  return Object.hasOwn(PROVIDER_RELAY_PROFILES, value);
+}
+
+export function surfaceGrant(id: SurfaceId): SurfaceGrant {
+  return PROVIDER_RELAY_PROFILES[id].surfaceGrant;
+}
+
+/** Every service's grant; these are the grants a key may hold. */
+export const SURFACE_GRANTS: readonly SurfaceGrant[] = SURFACE_IDS.map(surfaceGrant);
 
 const PROFILE_BY_GRANT = new Map<string, ProviderRelayProfile>(
   Object.values(PROVIDER_RELAY_PROFILES).map(profile => [profile.surfaceGrant, profile])
@@ -216,6 +232,13 @@ const PROFILE_BY_GRANT = new Map<string, ProviderRelayProfile>(
 /** Read projection of the one profile declaration. Unknown grants stay unknown. */
 export function profileForSurfaceGrant(grant: string): ProviderRelayProfile | undefined {
   return PROFILE_BY_GRANT.get(grant);
+}
+
+/** The service a grant names. Stored grants are always a profile's; any other is a defect. */
+export function surfaceOf(grant: string): SurfaceId {
+  const profile = PROFILE_BY_GRANT.get(grant);
+  if (!profile) throw new Error(`Unknown surface grant: ${grant}`);
+  return profile.id;
 }
 
 /** One `{name}` path-template segment; group 1 is the name. */
@@ -640,11 +663,6 @@ export function matchExecutionPlan(request: Request, plans: readonly ExecutionPl
     && planPathMatches(plan, url.pathname)
   ) ?? null;
 }
-
-/** Documented surface grants issuable to new API keys. Each grant maps to at least one plan. */
-export const ISSUABLE_SURFACE_GRANTS: ReadonlySet<string> = new Set(
-  Object.values(PROVIDER_RELAY_PROFILES).map(profile => profile.surfaceGrant)
-);
 
 export function planPathMatches(plan: Pick<ExecutionPlan, "path" | "pattern">, pathname: string): boolean {
   return plan.pattern ? plan.pattern.test(pathname) : plan.path === pathname;

@@ -1,4 +1,4 @@
-import { CATALOG, CATALOG_OPERATIONS, operationById, type CatalogOperation, type CatalogSurface, type CapabilityEvidence } from "../catalog/catalog";
+import { CATALOG, CATALOG_OPERATIONS, operationById, type CatalogOperation, type CapabilityEvidence } from "../catalog/catalog";
 import {
   readConnectionTest, readOperationRecords, readServiceDenials, readUpstreamSources,
   type ConnectionTest, type OperationRecord, type RecordScope, type ServiceDenial, type UpstreamSource
@@ -7,12 +7,13 @@ import { capabilitySourceLabel, isCapabilitySource, type CapabilitySource, type 
 import { humanStatusLabel, projectStoredState } from "./auth-management";
 import type { ConsolePrincipal } from "../auth/principal";
 import { effectiveEgress, policySnapshot, type Policy } from "../egress/settings";
-import { executionPlanById, PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
+import { executionPlanById, PROVIDER_RELAY_PROFILES, surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../plans/upstreams";
-import { serviceName, readSubjects } from "../timeline/describe";
+import { readSubjects } from "../timeline/describe";
+import { serviceLabel } from "./client-setup";
 import { connectionTestPlan } from "../verification/catalog";
 import { probeConnections } from "../verification/service";
-import { statedRetentionDays } from "../usage/queries";
+import { REQUEST_RETENTION_DAYS } from "../usage/queries";
 import { PROBE_OUTCOME } from "./attention-copy";
 import { connectionTestFact, connectionTestWord } from "./connections-data";
 import { rowFilterMatches } from "./client/filters";
@@ -105,7 +106,7 @@ interface ConnectionHeader {
   /** `outcome` and `current` as the connection pages state them; `outcome` is null before any test. */
   test: { tone: Tone; label: string; detail: string; outcome: string | null; current: boolean };
   /** The surface the reader's retest reads through, or why the reader cannot run one. */
-  retest: { surface: CatalogSurface } | { blocked: string };
+  retest: { surface: SurfaceId } | { blocked: string };
 }
 
 interface CatalogSelection {
@@ -172,7 +173,7 @@ interface CatalogAccess {
 
 /** One service a member's live keys reach, with the access facts of the member's home. */
 export interface MemberCatalogService {
-  id: CatalogSurface;
+  id: SurfaceId;
   /** Operations that charge credit. */
   charged: CatalogAccess;
   /** Operations that charge nothing. */
@@ -195,7 +196,7 @@ const EGRESS: Record<UpstreamEgress, string> = { proxy: "代理", direct: "直�
 const NO_RECORD: RecordView = { state: "none", tone: "no", label: "尚无记录", at: null };
 
 /** The surfaces a connection of this provider serves. */
-function surfacesOf(source: CapabilitySource): CatalogSurface[] {
+function surfacesOf(source: CapabilitySource): SurfaceId[] {
   return Object.values(PROVIDER_RELAY_PROFILES).filter(profile => profile.credentialSlot === source).map(profile => profile.id);
 }
 
@@ -301,10 +302,9 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
   const scope: RecordScope = chosen ? { credentialId: chosen.id } : { organization: true };
   const surfaces = chosen ? surfacesOf(chosen.source) : null;
 
-  const days = statedRetentionDays(env);
   const [records, denials, test, policy, sources, choices] = await Promise.all([
-    readOperationRecords(env, scope, now, days),
-    readServiceDenials(env, scope, now, days),
+    readOperationRecords(env, scope, now, REQUEST_RETENTION_DAYS),
+    readServiceDenials(env, scope, now, REQUEST_RETENTION_DAYS),
     chosen ? readConnectionTest(env, chosen.id) : null,
     policySnapshot(env.DB, true),
     by === "source" ? readUpstreamSources(env, now) : null,
@@ -324,7 +324,7 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
   for (const operation of inScope) {
     const capability = capabilityName.get(operation.capabilityId) ?? "";
     if (needle && !rowFilterMatches(filterText(operation, capability), operation.routes.map(route => route.path), needle)) continue;
-    const record = recordOf(operation, mergeRecords(operation, records), denialBy.get(`surface:${operation.surface}`), now);
+    const record = recordOf(operation, mergeRecords(operation, records), denialBy.get(surfaceGrant(operation.surface)), now);
     counts.all++;
     counts[record.state]++;
     if (state && record.state !== state) continue;
@@ -333,7 +333,7 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
       protocol: operation.protocol ? PROTOCOL[operation.protocol] : null,
       credit: operation.chargesCredit === undefined ? null : operation.chargesCredit ? 1 : 0,
       personalOnly: operation.personalOnly === true, evidence: operation.evidence ? EVIDENCE[operation.evidence] : null,
-      record, capability, service: !surfaces || surfaces.length > 1 ? serviceName(`surface:${operation.surface}`) : null,
+      record, capability, service: !surfaces || surfaces.length > 1 ? serviceLabel(operation.surface) : null,
       href: operation.connected ? here({ op: operation.id }) : null, selected: operation.id === selectedId
     });
   }
@@ -417,14 +417,14 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
     });
   }
 
-  const selection = selectedId ? selectionOf(selectedId, chosen?.label ?? null, records, denialBy, policy, days, now, links, here) : null;
+  const selection = selectedId ? selectionOf(selectedId, chosen?.label ?? null, records, denialBy, policy, now, links, here) : null;
   const ofSurfaces = (operation: CatalogOperation) => !surfaces || surfaces.includes(operation.surface);
   return {
     scope: viewer.role, by, q, state, coverage, href: here(), fields,
     connections: connections.map(row => ({ value: `${row.source}:${row.id}`, label: `${row.label} · ${capabilitySourceLabel(row.source)} · 共享` })),
     connection, connectionMissing: requested !== null && chosen === null,
     recordScope: chosen?.label ?? "全部连接",
-    denials: denials.map(denial => `${serviceName(denial.surfaceGrant)} 最近被拒 ${when(denial.at, now)} · ${denialReason(denial.reason)}${denial.today ? ` · 今天至少 ${formatNumber(denial.today)} 次` : ""}`),
+    denials: denials.map(denial => `${serviceLabel(surfaceOf(denial.surfaceGrant))} 最近被拒 ${when(denial.at, now)} · ${denialReason(denial.reason)}${denial.today ? ` · 今天至少 ${formatNumber(denial.today)} 次` : ""}`),
     counts,
     stateHrefs: { all: here({ state: null, op: null }), ok: here({ state: "ok", op: null }), failed: here({ state: "failed", op: null }), denied: here({ state: "denied", op: null }), none: here({ state: "none", op: null }) },
     byHrefs: { capability: here({ by: null }), source: here({ by: "source" }) },
@@ -449,14 +449,14 @@ function successMeaning(operation: CatalogOperation): string {
 
 /** The selected operation's facts and its records in the page's scope; undefined when no connected operation has the id. */
 function selectionOf(id: string, connection: string | null, records: ReadonlyMap<string, OperationRecord>, denials: ReadonlyMap<string, ServiceDenial>,
-  policy: Policy, days: number | null, now: Date, links: CatalogLinks, here: (changes?: CatalogPageFields) => string): CatalogSelection | undefined {
+  policy: Policy, now: Date, links: CatalogLinks, here: (changes?: CatalogPageFields) => string): CatalogSelection | undefined {
   const operation = operationById(id);
   if (!operation?.connected) return undefined;
   const plan = executionPlanById(operation.planIds[0]!)!;
   const upstream = UPSTREAMS[operation.upstream];
   const websocket = operation.protocol === "websocket";
   const egress = effectiveEgress(policy, upstream.origin, websocket);
-  const service = serviceName(`surface:${operation.surface}`);
+  const service = serviceLabel(operation.surface);
   const aliases = operation.routes.flatMap(route => route.aliases);
   const note = CATALOG.flatMap(group => group.capabilities).find(entry => entry.id === operation.capabilityId)?.notes[operation.surface];
   const facts: Array<[string, string]> = [
@@ -469,7 +469,7 @@ function selectionOf(id: string, connection: string | null, records: ReadonlyMap
     ["能力实测", `${EVIDENCE[operation.evidence ?? "untested"]}${note ? `：${note}` : ""}`]
   ];
   const record = mergeRecords(operation, records);
-  const denial = denials.get(`surface:${operation.surface}`);
+  const denial = denials.get(surfaceGrant(operation.surface));
   const lines: Array<[string, string]> = [
     ["请求", record ? `${formatNumber(record.total)} 次，${formatNumber(record.failed)} 次失败` : "尚无记录"],
     ...(record?.lastOk ? [["最近成功", formatRecentInstant(record.lastOk, now)] as [string, string]] : []),
@@ -480,7 +480,7 @@ function selectionOf(id: string, connection: string | null, records: ReadonlyMap
     id: operation.id, name: operation.name,
     routes: operation.routes.map(route => routeText(operation, route)),
     facts, references: operation.references.map(reference => reference.text),
-    scope: `${connection ? `经${connection}` : "全部连接"}${days ? ` · 近 ${days} 天` : ""}`, records: lines,
+    scope: `${connection ? `经${connection}` : "全部连接"} · 近 ${REQUEST_RETENTION_DAYS} 天`, records: lines,
     timelineHref: links.timeline(`operation:${operation.id}`), requestsHref: links.requests(plan.id), closeHref: here({ op: null })
   };
 }
@@ -519,10 +519,10 @@ export interface MemberCatalogPageModel {
   scope: "member";
   q: string;
   /** The service listed, or null while no live key reaches any. */
-  surface: CatalogSurface | null;
+  surface: SurfaceId | null;
   /** The address named a service the live keys do not reach; the first one they reach is listed. */
   surfaceMissing: boolean;
-  services: Array<{ id: CatalogSurface; label: string; operations: number; href: string; current: boolean }>;
+  services: Array<{ id: SurfaceId; label: string; operations: number; href: string; current: boolean }>;
   /** The filter form: its action and the fields it keeps. */
   search: { action: string; fields: Record<string, string> };
   groups: Array<{ id: string; name: string; operations: MemberCatalogRow[] }>;
@@ -568,14 +568,14 @@ function accessOf(operation: CatalogOperation, service: MemberCatalogService, li
 
 /** The connection the member's key uses: a team connection only by its service, their own subscription by its name. */
 function viaOf(operation: CatalogOperation, service: MemberCatalogService): string {
-  const team = service.team && !operation.personalOnly ? [`团队 ${serviceName(`surface:${operation.surface}`)}（共享）`] : [];
+  const team = service.team && !operation.personalOnly ? [`团队 ${serviceLabel(operation.surface)}（共享）`] : [];
   const personal = operation.surface === "codex" ? [...service.personal] : [];
   return [...team, ...personal].join("、") || "没有可用的连接";
 }
 
 function exampleOf(operation: CatalogOperation): MemberCatalogSelection["example"] {
   const [route] = operation.routes;
-  const service = serviceName(`surface:${operation.surface}`);
+  const service = serviceLabel(operation.surface);
   const lines = [
     route ? routeText(operation, route) : "",
     `Host: ${PROVIDER_RELAY_PROFILES[operation.surface].hostname}`,
@@ -597,9 +597,8 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
   const fields = { surface: requested ? surface : null, q: q || null, show: showAll ? "all" : null, op: query.op };
   const here = (changes: Partial<typeof fields> = {}) => links.page({ ...fields, ...changes });
   const scope: RecordScope = { userIds: [viewer.ownerId] };
-  const days = statedRetentionDays(env);
-  const [records, denials] = service ? await Promise.all([readOperationRecords(env, scope, now, days), readServiceDenials(env, scope, now, days)]) : [new Map<string, OperationRecord>(), []];
-  const denial = denials.find(entry => entry.surfaceGrant === `surface:${surface}`);
+  const [records, denials] = service ? await Promise.all([readOperationRecords(env, scope, now, REQUEST_RETENTION_DAYS), readServiceDenials(env, scope, now, REQUEST_RETENTION_DAYS)]) : [new Map<string, OperationRecord>(), []];
+  const denial = denials.find(entry => entry.surfaceGrant === surfaceGrant(surface));
 
   const ofService = CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === surface);
   const personalOnly = ofService.filter(operation => operation.personalOnly === true).length;
@@ -618,7 +617,7 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
       id: operation.id, name: operation.name, path: operationPath(operation),
       protocol: PROTOCOL[operation.protocol!], credit: operation.chargesCredit ? 1 : 0, personalOnly: operation.personalOnly === true,
       now: pick(accessOf(operation, service!, links)), record,
-      note: earlier ? earlier.label : !operation.chargesCredit ? "不计额度" : merged ? `${days ? `近 ${days} 天 ` : ""}${formatNumber(merged.total)} 次` : null,
+      note: earlier ? earlier.label : !operation.chargesCredit ? "不计额度" : merged ? `近 ${REQUEST_RETENTION_DAYS} 天 ${formatNumber(merged.total)} 次` : null,
       href: here({ op: operation.id }), selected: operation.id === query.op
     });
   }
@@ -648,13 +647,13 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
   return {
     scope: "member", q, surface, surfaceMissing: query.surface !== null && requested === null,
     services: viewer.services.map(entry => ({
-      id: entry.id, label: serviceName(`surface:${entry.id}`),
+      id: entry.id, label: serviceLabel(entry.id),
       operations: CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === entry.id).length,
       href: links.page({ surface: entry.id, q: null, show: null, op: null }), current: entry.id === surface
     })),
     search: { action: links.form.action, fields: { ...links.form.fields, ...(fields.surface ? { surface: fields.surface } : {}), ...(fields.show ? { show: fields.show } : {}) } },
     groups,
-    totals: { service: surface ? serviceName(`surface:${surface}`) : "", operations: ofService.length, personalOnly, listed: rows.size },
+    totals: { service: surface ? serviceLabel(surface) : "", operations: ofService.length, personalOnly, listed: rows.size },
     showAll, showHref: hides ? here({ show: showAll ? null : "all", op: null }) : null,
     selection, selectionMissing: query.op !== null && selection === null,
     keysHref: links.keys

@@ -9,6 +9,7 @@ import { type AppDependencies } from "../types";
 import { isCapabilitySource, type CapabilitySource } from "../auth/credential-policy";
 import { listSurfaceCreditStates } from "../auth/credits";
 import { XAI_SHARED_PROVIDER_AUTHORITY } from "../auth/xai-access";
+import { SURFACE_GRANTS, type SurfaceGrant } from "../plans/execution-plans";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -180,15 +181,13 @@ export function credentialBindingsField(body: JsonObject): SurfaceCredentialSele
     }
     const object = item as JsonObject;
     const surfaceGrant = requiredTrimmedString(object, "surface_grant");
-    if (surfaceGrant !== "surface:codex"
-      && surfaceGrant !== "surface:grok"
-      && surfaceGrant !== "surface:xai") {
+    if (!(SURFACE_GRANTS as readonly string[]).includes(surfaceGrant)) {
       throw new HttpError(400, "credential_bindings contains an invalid Surface Grant", "invalid_request_error", "invalid_credential_bindings");
     }
     return {
-      surface_grant: surfaceGrant,
+      surface_grant: surfaceGrant as SurfaceGrant,
       credential_id: requiredTrimmedString(object, "credential_id")
-    } as SurfaceCredentialSelection;
+    };
   });
 }
 

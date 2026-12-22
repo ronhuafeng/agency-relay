@@ -37,9 +37,8 @@ it("gives each operation's requests through one connection, with its latest succ
     total: 4, failed: 2, lastOk: "2026-12-21T10:58:00.000Z",
     lastError: { at: "2026-12-19T14:02:00.000Z", upstreamStatus: 502, errorCode: null }
   }]]);
-  // The window is the configured one: two days leave out r4, and an unstated window counts r5 too.
+  // The window is the one asked for: two days leave out r4.
   expect((await readOperationRecords(env, { credentialId: "team" }, NOW, 2)).get("codex.responses")).toMatchObject({ total: 3, failed: 1 });
-  expect((await readOperationRecords(env, { credentialId: "team" }, NOW, null)).get("codex.responses")).toMatchObject({ total: 5, failed: 2 });
   const mine = await readOperationRecords(env, { userIds: ["li"] }, NOW, 30);
   expect([...mine]).toEqual([["codex.responses", { total: 1, failed: 0, lastOk: "2026-12-21T09:00:00.000Z", lastError: null }]]);
 });

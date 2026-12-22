@@ -88,11 +88,11 @@ describe("inbox", () => {
 
   it("shows the latest changes as sentences naming current objects", async () => {
     const { db, env } = setup();
-    db.sqlite.prepare("UPDATE users SET display_name = 'Wang Wei' WHERE id = 'wang'").run();
+    db.sqlite.prepare("UPDATE users SET email = 'wei@example.test' WHERE id = 'wang'").run();
     const rows = [...(await open(env, "")).querySelectorAll("#inbox-changes ~ * .timeline-row, section[aria-labelledby=inbox-changes] .timeline-row")];
     expect(rows.map(row => text(row.querySelector(".timeline-body p")))).toEqual([
       "Team Codex 转为需要重新连接",
-      "Wang Wei 的 Codex 额度改为每月 50"
+      "wei@example.test 的 Codex 额度改为每月 50"
     ]);
   });
 });

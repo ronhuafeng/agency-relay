@@ -15,13 +15,14 @@ import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant } from "./format";
 import { keyStateWord, type KeyStateWord } from "./key-label";
 import { KEY_FAMILY_CAP } from "../auth/bindings";
-import { keyIsLive } from "../auth/key-state";
+import { keyIsLive, liveKeySql } from "../auth/key-state";
 import type { SurfaceCreditState } from "../auth/credits";
 import { CATALOG_OPERATIONS } from "../catalog/catalog";
 import type { MemberCatalogService } from "./catalog-data";
 import { listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import type { ConsolePrincipal } from "../auth/principal";
 import { verificationSurface } from "./member-access";
+import { surfaceOf } from "../plans/execution-plans";
 
 
 /** This month's used allowance against its cap, as every member page states it. */
@@ -166,7 +167,7 @@ function serviceRows(space: MemberSpace, model: MemberAccessModel, attention: re
 function keyRows(model: MemberAccessModel, now: Date): ReadFact<MemberKeyRow[]> {
   if (!model.keys.known) return { known: false };
   return { known: true, value: model.keys.value.filter(item => item.key.lifecycle.state === "active").map(({ key }) => {
-    const services = key.grants.map(grant => serviceLabel(grant.split(":")[1] ?? grant)).join("、") || "没有服务";
+    const services = key.grants.map(grant => serviceLabel(surfaceOf(grant))).join("、") || "没有服务";
     const used = key.last_used_at ? `最近使用 ${formatRecentInstant(key.last_used_at, now)}` : "尚未使用";
     return {
       id: key.id, name: key.name,
@@ -181,10 +182,10 @@ function keyRows(model: MemberAccessModel, now: Date): ReadFact<MemberKeyRow[]> 
 async function readReach(env: Env, ownerId: string, now: Date): Promise<Map<string, Reach>> {
   const rows = (await env.DB.prepare(`SELECT DISTINCT b.surface_grant, c.kind, CASE WHEN c.kind = 'personal' THEN c.label END AS label FROM api_keys k
       JOIN api_key_surface_credentials b ON b.api_key_id = k.id JOIN credentials c ON c.id = b.credential_id
-    WHERE k.user_id = ? AND k.status = 'active' AND k.expires_at > ? ORDER BY label`).bind(ownerId, now.toISOString()).all<{ surface_grant: string } & ({ kind: "personal"; label: string } | { kind: "shared"; label: null })>()).results;
+    WHERE k.user_id = ? AND ${liveKeySql("k")} ORDER BY label`).bind(ownerId, now.toISOString()).all<{ surface_grant: string } & ({ kind: "personal"; label: string } | { kind: "shared"; label: null })>()).results;
   const reach = new Map<string, Reach>();
   for (const row of rows) {
-    const surface = row.surface_grant.split(":")[1] ?? row.surface_grant;
+    const surface = surfaceOf(row.surface_grant);
     const entry = reach.get(surface) ?? { team: false, personal: [] };
     if (row.kind === "personal") entry.personal.push(row.label);
     else entry.team = true;
@@ -292,7 +293,7 @@ async function readDenialDetail(env: Env, ownerId: string, day: string, reason: 
     .all<{ key_id: string; name: string; surface_grant: string; n: number; first: string; last: string }>()).results;
   if (!rows.length) return null;
   return {
-    reason: denialReason(reason), code: reason, surface: serviceLabel(rows[0]!.surface_grant.split(":")[1] ?? ""),
+    reason: denialReason(reason), code: reason, surface: serviceLabel(surfaceOf(rows[0]!.surface_grant)),
     count: rows.reduce((sum, row) => sum + row.n, 0),
     from: rows.map(row => row.first).sort()[0]!, to: rows.map(row => row.last).sort().at(-1)!,
     keys: rows.map(row => ({ label: row.name, count: row.n }))

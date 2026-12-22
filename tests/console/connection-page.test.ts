@@ -158,7 +158,7 @@ describe("one connection", () => {
     // 3 影响
     const impact = page.querySelector("[aria-labelledby='impact-title']")!;
     const rows = [...impact.querySelectorAll(".value-rows > li")].map(lines);
-    expect(rows[0]).toEqual(["3 把密钥", "未撤销，绑定到这条连接"]);
+    expect(rows[0]).toEqual(["3 把密钥", "有效，绑定到这条连接"]);
     expect(rows[1]).toEqual(["3 个账号", "2 个成员、1 个服务账号"]);
     expect(rows[2]?.[0]).toBe("Codex 新密钥的默认连接");
     expect(impact.querySelector(".connection-xai")).toBeNull();
@@ -170,6 +170,19 @@ describe("one connection", () => {
     const timeline = page.querySelector("[aria-labelledby='timeline-title']")!;
     expect(timeline.textContent).toContain("09:00");
     expect(timeline.querySelector("a")?.getAttribute("href")).toBe("/admin?view=timeline&subject=credential%3Ateam");
+  });
+
+  it("counts only live keys, and offers the test only to a viewer whose bound key is live", async () => {
+    const { db, render } = await setup();
+    // The administrator's only key bound to team expired a minute ago.
+    db.sqlite.prepare("UPDATE api_keys SET expires_at = ? WHERE id = 'k-admin'").run("2026-12-21T11:59:00.000Z");
+    const list = await render("");
+    expect(lines(list.querySelector('#credentials-list tr[data-credential-key="chatgpt:team"]')!.children[3])).toEqual(["2 把密钥", "2 个账号"]);
+    const page = (await render("&credential=chatgpt%3Ateam")).querySelector('[data-credential-detail="chatgpt:team"]')!;
+    expect(page.querySelector("button[data-connection-test]")).toBeNull();
+    const rows = [...page.querySelectorAll("[aria-labelledby='impact-title'] .value-rows > li")].map(lines);
+    expect(rows[0]?.[0]).toBe("2 把密钥");
+    expect(rows[1]).toEqual(["2 个账号", "1 个成员、1 个服务账号"]);
   });
 
   it("names the accounts with xAI access for a Grok connection and why its stale test cannot be rerun", async () => {

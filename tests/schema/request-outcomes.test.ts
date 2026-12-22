@@ -23,7 +23,7 @@ function database() {
   const insert = db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, status, upstream_status, error_code, created_at, is_probe, latency_ms)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const rows = () => db.sqlite.prepare(`SELECT ${COLUMNS} FROM request_outcomes_hourly ORDER BY hour, plan_id, status, user_id`).all();
-  const env = { DB: db.binding, REQUEST_AUDIT_RETENTION_DAYS: "30", EGRESS_PROXY: { fetch: async () => new Response(null) }, EGRESS_PROXY_SECRET: "s" } as unknown as Env;
+  const env = { DB: db.binding, EGRESS_PROXY: { fetch: async () => new Response(null) }, EGRESS_PROXY_SECRET: "s" } as unknown as Env;
   return { db, env, insert, rows, bound };
 }
 

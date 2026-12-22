@@ -1,4 +1,3 @@
-import { assertIssuableSurfaceGrants } from "./authenticate";
 import { keyGrantsSql, withKeyGrants } from "./key-grants";
 import {
   insertBoundApiKey,
@@ -10,11 +9,7 @@ import {
 import { XAI_SURFACE, hasXaiAccess, xaiAccessDenied } from "./xai-access";
 import { personalCodexUnavailable } from "./personal-codex-eligibility";
 import { assertIssuanceEntitlement } from "./credits";
-import {
-  defaultCredentialProbe,
-  selectIssuanceDefaults,
-  type OrganizationSurface
-} from "./credential-defaults";
+import { defaultCredentialProbe, selectIssuanceDefaults } from "./credential-defaults";
 import { generateApiKey, hmacSha256Hex, nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
 import { getApiKeyById, getUser } from "./access-store";
@@ -23,7 +18,7 @@ import type { Actor } from "./actor";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import { keyLifecycle, type KeyLifecycle } from "./key-state";
 import { HttpError, keyNotActive, keyNotFound, userInactive, userNotFound } from "../errors";
-import { PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
+import { isSurfaceId, surfaceGrant, type SurfaceGrant } from "../plans/execution-plans";
 import type { ApiKeyRow } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -80,7 +75,7 @@ export function resolveKeyExpiry(value: string | null | undefined, now: Date): s
   return new Date(instant).toISOString();
 }
 
-function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now = new Date(), ownerStatus?: string | null): PublicApiKey {
+function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now: Date, ownerStatus: string): PublicApiKey {
   return {
     lifecycle: keyLifecycle(row, ownerStatus, now.getTime()),
     id: row.id,
@@ -200,7 +195,8 @@ export async function renameMemberKey(
   }
   // The committed UPDATE owns only name. A concurrent last-used touch (or a
   // later rename) must not turn this acknowledged transaction into a rejection.
-  const owner = (results[2]?.results?.[0] as { status: string } | undefined)?.status ?? null;
+  // Accounts are never deleted: the key's owner always has a status.
+  const owner = (results[2]!.results![0] as { status: string }).status;
   return publicApiKey({ ...existing, name: nextName }, now, owner);
 }
 
@@ -352,16 +348,16 @@ export async function revokeKey(
 }
 
 /** The grants for a member request's surface ids (`codex`, `grok`, `xai`), as the console sends them. */
-function memberSurfaces(values: readonly string[]): OrganizationSurface[] {
+function memberSurfaces(values: readonly string[]): SurfaceGrant[] {
   if (values.length === 0) {
     throw new HttpError(400, "Choose at least one surface.", "invalid_request_error", "missing_surface_grants");
   }
-  return assertIssuableSurfaceGrants(values.map((value) => {
-    if (!Object.hasOwn(PROVIDER_RELAY_PROFILES, value)) {
+  return values.map((value) => {
+    if (!isSurfaceId(value)) {
       throw new HttpError(400, `Unknown surface: ${value}`, "invalid_request_error", "invalid_surface_grants");
     }
-    return PROVIDER_RELAY_PROFILES[value as keyof typeof PROVIDER_RELAY_PROFILES].surfaceGrant;
-  })) as OrganizationSurface[];
+    return surfaceGrant(value);
+  });
 }
 
 async function ownedKey(env: Env, userId: string, keyId: string): Promise<ApiKeyRow> {

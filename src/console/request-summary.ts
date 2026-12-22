@@ -8,7 +8,7 @@ import { executionPlanById } from "../plans/execution-plans";
 import { listCredentials } from "../auth/credentials";
 import { capabilitySourceLabel } from "../auth/credential-policy";
 import { outcomeDayHours, outcomeHour } from "../catalog/records";
-import { statedRetentionDays } from "../usage/queries";
+import { REQUEST_RETENTION_DAYS } from "../usage/queries";
 import type { RequestHistoryQuery } from "./request-history-query";
 
 const DAY_MS = 86_400_000;
@@ -89,10 +89,9 @@ export async function readRequestSummary(env: Env, query: RequestHistoryQuery, n
 /** The list's results: its dates, or the retained window when it names no start. */
 async function readResults(env: Env, query: RequestHistoryQuery, now: Date): Promise<RequestResults> {
   const where: string[] = [], values: string[] = [];
-  const retention = statedRetentionDays(env);
   const start = query.from ? outcomeDayHours(query.from, query.from)[0]
-    : retention === null ? null : outcomeHour(new Date(now.getTime() - retention * DAY_MS));
-  if (start) { where.push("hour >= ?"); values.push(start); }
+    : outcomeHour(new Date(now.getTime() - REQUEST_RETENTION_DAYS * DAY_MS));
+  where.push("hour >= ?"); values.push(start);
   if (query.to) { where.push("hour < ?"); values.push(outcomeDayHours(query.to, query.to)[1]); }
   if (query.plan) { where.push("plan_id = ?"); values.push(query.plan); }
   const rows = (await env.DB.prepare(`SELECT status, SUM(requests) AS n FROM request_outcomes_hourly ${where.length ? `WHERE ${where.join(" AND ")}` : ""} GROUP BY status`)

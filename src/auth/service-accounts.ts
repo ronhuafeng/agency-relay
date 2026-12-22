@@ -3,7 +3,7 @@ import { HttpError } from "../errors";
 import { getUser } from "./access-store";
 import { changeRecorded, changeStatement } from "./changes";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
-import { CREDIT_SURFACE_GRANTS } from "./credits";
+import { SURFACE_GRANTS } from "../plans/execution-plans";
 import type { UserRow } from "./types";
 
 export function normalizeServiceName(value: unknown): string {
@@ -47,8 +47,8 @@ export async function commitServiceAccount(env: Env, actor: Actor, displayName: 
     // policy or success audit can commit. An exception rolls back the whole batch.
     env.DB.prepare(`INSERT INTO user_surface_credit_policies (user_id, surface_grant, mode, created_at, updated_at)
       SELECT ?, value, 'disabled', ?, ? FROM json_each(?) WHERE changes() = 1`)
-      .bind(id, at, at, JSON.stringify(CREDIT_SURFACE_GRANTS)),
-    audit(env, actor, id, "service.create", { account_kind: "service", display_name: name, policy: "disabled" }, at, CREDIT_SURFACE_GRANTS.length)
+      .bind(id, at, at, JSON.stringify(SURFACE_GRANTS)),
+    audit(env, actor, id, "service.create", { account_kind: "service", display_name: name, policy: "disabled" }, at, SURFACE_GRANTS.length)
   ]).catch(handleServiceNameError);
   if (!changeRecorded(results[2])) return rejected(env, actor);
   return { id, email: null, role: "user", status: "active", account_kind: "service", display_name: name, created_at: at, updated_at: at };

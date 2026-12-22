@@ -1,4 +1,4 @@
-import { executionPlanById, profileForSurfaceGrant, type ExecutionPlan, type UsageObserver } from "../plans/execution-plans";
+import { executionPlanById, surfaceOf, type ExecutionPlan, type UsageObserver } from "../plans/execution-plans";
 import { PRODUCT_ACCESS, serviceLabel, type ProductAccessId } from "./client-setup";
 
 interface PlanLabels {
@@ -20,11 +20,10 @@ function catalogPlan(planId: string): ExecutionPlan {
 /** Operator-facing labels of a recorded plan id. */
 export function planLabels(planId: string): PlanLabels {
   const plan = catalogPlan(planId);
-  const profile = profileForSurfaceGrant(plan.surfaceGrant);
-  if (!profile) throw new Error(`Plan ${planId} has no client surface`);
-  const clientLabel = PRODUCT_ACCESS[profile.id].label;
-  const kind = profile.id === "codex" ? null : USAGE_KIND[plan.usageObserver];
-  return { profile: profile.id, clientLabel, usageLabel: kind ? `${serviceLabel(profile.id)} ${kind}` : clientLabel };
+  const surface = surfaceOf(plan.surfaceGrant);
+  const clientLabel = PRODUCT_ACCESS[surface].label;
+  const kind = surface === "codex" ? null : USAGE_KIND[plan.usageObserver];
+  return { profile: surface, clientLabel, usageLabel: kind ? `${serviceLabel(surface)} ${kind}` : clientLabel };
 }
 
 /**

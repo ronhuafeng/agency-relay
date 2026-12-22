@@ -56,8 +56,6 @@ describe("Provider Attempt gate", () => {
   it("keeps confirmation after audit retention and rejects a mismatched terminal identity", async () => {
     const { env, sqlite } = fixture();
     const attempt = await admit(env);
-    expect(() => sqlite.exec("UPDATE credit_admissions SET terminal_confirmed = 1"))
-      .toThrow("credit_terminal_witness_missing");
     const outcomes = outcomeEvents();
     await attempt.complete(OK);
     expect(outcomes()).toEqual([expect.objectContaining({ accounting_committed: true })]);

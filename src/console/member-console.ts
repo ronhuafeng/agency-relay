@@ -17,7 +17,7 @@ import { loadMemberCatalogPage } from "./catalog-data";
 import { readMemberRequests } from "./member-requests";
 import { consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles } from "./client-setup";
-import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary, statedRetentionDays } from "../usage/queries";
+import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary, REQUEST_RETENTION_DAYS } from "../usage/queries";
 import { HttpError, jsonResponse } from "../errors";
 import type { ConsolePrincipal } from "../auth/principal";
 import { Icon } from "./ui/icon";
@@ -213,7 +213,7 @@ async function renderView(input: {
       return {body: createElement(MemberTimelinePage, {model, location, now: input.now}), data: model};
     }
     case "requests": {
-      const model = { ...await readMemberRequests(input.env, ownerId, location), retentionDays: statedRetentionDays(input.env) };
+      const model = { ...await readMemberRequests(input.env, ownerId, location), retentionDays: REQUEST_RETENTION_DAYS };
       return {body: createElement(MemberRequestsPage, {model, location, now: input.now}), data: model};
     }
     case "keys": {

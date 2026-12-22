@@ -141,7 +141,7 @@ function createProviderAttemptLifecycle(input: {
   requestContext: RequestContext;
   auth: AuthenticatedUser;
   plan: ExecutionPlan;
-  credentialId?: string | null;
+  credentialId: string;
   timing: ProviderAttemptAdmissionTiming;
 }): Pick<AdmittedProviderAttempt, "complete"> {
   let completion: Promise<void> | undefined;
@@ -176,7 +176,7 @@ async function commitTerminalOutcome(
     requestContext: RequestContext;
     auth: AuthenticatedUser;
     plan: ExecutionPlan;
-    credentialId?: string | null;
+    credentialId: string;
     timing: ProviderAttemptAdmissionTiming;
   },
   outcome: ProviderAttemptOutcome
@@ -197,7 +197,7 @@ async function commitTerminalOutcome(
       plan_id: input.plan.id,
       user_id: input.auth.user.id,
       key_id: input.auth.apiKey.id,
-      credential_id: input.credentialId ?? null,
+      credential_id: input.credentialId,
       status: outcome.requestStatus,
       upstream_status: outcome.upstreamStatus,
       error_code: outcome.errorCode,
@@ -221,7 +221,7 @@ async function commitTerminalOutcome(
     planId: input.plan.id,
     userId: input.auth.user.id,
     keyId: input.auth.apiKey.id,
-    credentialId: input.credentialId ?? null,
+    credentialId: input.credentialId,
     status: outcome.requestStatus,
     upstreamStatus: outcome.upstreamStatus,
     errorCode: outcome.errorCode,

@@ -9,6 +9,7 @@ import { HttpError } from "../errors";
 import { CREDENTIAL_COLUMNS, type CredentialRow } from "./credentials";
 import { personalGrantVault, tokenAuthority } from "./token-authority-stub";
 import { readTokenResult } from "./token-result";
+import { personalCodexUsableSql } from "./personal-codex-eligibility";
 
 interface SlotCredentialMetadata {
   status: string;
@@ -125,10 +126,9 @@ async function readSlotFacts(env: Env, source: CapabilitySource, apiKeyId: strin
     xai ? env.DB.prepare(`SELECT 1 AS granted FROM api_keys k WHERE k.id = ?1 AND ${xaiGrantedSql("k.user_id", bound)}`)
       .bind(apiKeyId, surfaceGrant) : null,
     // The binding join pins the connection to the one this key's surface names.
-    source === "chatgpt" ? env.DB.prepare(`SELECT c.vault_id, p.credential_generation FROM usable_personal_codex_connections p
-        JOIN personal_codex_connections c USING(credential_id) JOIN api_keys k ON k.user_id=p.owner_user_id
-        JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.credential_id=p.credential_id
-        WHERE k.id=?1 AND b.surface_grant=?2`)
+    source === "chatgpt" ? env.DB.prepare(`SELECT c.vault_id, c.credential_generation FROM api_keys k
+        JOIN api_key_surface_credentials b ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.credential_id=b.credential_id
+        WHERE k.id=?1 AND b.surface_grant=?2 AND ${personalCodexUsableSql("c.credential_id", "k.user_id")}`)
       .bind(apiKeyId, surfaceGrant) : null
   ];
   const present = statements.filter((statement): statement is D1PreparedStatement => statement !== null);

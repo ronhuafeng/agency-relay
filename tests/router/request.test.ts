@@ -235,7 +235,7 @@ describe("router admission", () => {
     const user = await createUser(fixture, "attempt-only@example.com");
 
     await commitProviderAttemptAccounting(fixture.env, {
-      audit_id: "audit_attempt_only", key_id: "key_attempt_only",
+      audit_id: "audit_attempt_only", key_id: "key_attempt_only", credential_id: SHARED_CREDENTIAL_ID,
       plan_id: "codex",
       user_id: user.user.id,
       status: "ok",

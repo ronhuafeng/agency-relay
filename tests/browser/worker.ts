@@ -96,7 +96,6 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     EGRESS_PROXY_SECRET: "browser-fixture-egress-not-for-production",
     FEISHU_APP_ID: "synthetic-browser-app",
     FEISHU_APP_SECRET: "synthetic-browser-secret",
-    REQUEST_AUDIT_RETENTION_DAYS: "7",
     CREDENTIAL_EVENTS: undefined as unknown as Env["CREDENTIAL_EVENTS"],
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,

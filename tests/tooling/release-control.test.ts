@@ -4,16 +4,16 @@ import { assertDeployment, assertReadiness, assertVersion, assertMigrations, con
 
 it("adds only production deployment values to the verified local configuration", () => {
   const base = {name:"agency-relay-local", routes:[], compatibility_date:"2026-06-24", compatibility_flags:["global_fetch_strictly_public"],
-    vars:{RUNTIME_MCP_ORIGIN:"",REQUEST_AUDIT_RETENTION_DAYS:"30"}, secrets:{required:["KEY"]},
+    vars:{RUNTIME_MCP_ORIGIN:"",PUBLIC_SETTING:"30"}, secrets:{required:["KEY"]},
     d1_databases:[{binding:"DB",database_id:"local",migrations_dir:"migrations"}],durable_objects:{bindings:[]}};
   const settings = {name:"relay-primary",databaseName:"relay",databaseId:"1b26b984-8450-4220-bae0-330609b7cb9c",
     routes:[{pattern:"api.example.test/*",zone_name:"example.test"}, {pattern:"mcp.example.test",custom_domain:true}, {pattern:"console.example.test",custom_domain:true}],
     vars:{CONSOLE_HOST:"console.example.test",CONSOLE_EMAIL_DOMAIN:"example.test",RUNTIME_MCP_ORIGIN:"https://mcp.example.test"},egressProxyServiceId:"6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f"};
   expect(productionConfig(base,settings)).toMatchObject({name:"relay-primary",routes:settings.routes,
-    vars:{...settings.vars,REQUEST_AUDIT_RETENTION_DAYS:"30"},compatibility_flags:["global_fetch_strictly_public"],
+    vars:{...settings.vars,PUBLIC_SETTING:"30"},compatibility_flags:["global_fetch_strictly_public"],
     d1_databases:[{binding:"DB",database_id:settings.databaseId,migrations_dir:"migrations"}]});
   expect(base.routes).toEqual([]);
-  expect(() => productionConfig(base,{...settings,vars:{...settings.vars,REQUEST_AUDIT_RETENTION_DAYS:"30"}})).toThrow();
+  expect(() => productionConfig(base,{...settings,vars:{...settings.vars,PUBLIC_SETTING:"30"}})).toThrow();
   expect(() => productionConfig(base,{...settings,routes:[settings.routes[0],settings.routes[1],settings.routes[1]]})).toThrow();
 });
 
@@ -62,7 +62,7 @@ it("requires authoritative 100 percent deployment rather than upload success", (
 
 it("requires the production egress VPC Service from private settings", () => {
   const base = {name:"agency-relay-local", routes:[], compatibility_date:"2026-06-24", compatibility_flags:["global_fetch_strictly_public"],
-    vars:{REQUEST_AUDIT_RETENTION_DAYS:"30"}, secrets:{required:["KEY"]},
+    vars:{PUBLIC_SETTING:"30"}, secrets:{required:["KEY"]},
     d1_databases:[{binding:"DB",database_id:"local",migrations_dir:"migrations"}],durable_objects:{bindings:[]}};
   const settings = {name:"relay-primary",databaseName:"relay",databaseId:"1b26b984-8450-4220-bae0-330609b7cb9c",
     routes:[{pattern:"mcp.example.test",custom_domain:true}, {pattern:"console.example.test",custom_domain:true}, {pattern:"api.example.test/*",zone_name:"example.test"}],

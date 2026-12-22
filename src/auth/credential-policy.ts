@@ -75,6 +75,12 @@ export function credentialServes(status: string | null): boolean {
   return status === "active" || status === "retiring";
 }
 
+/** Serving now, at an SQL boundary: its status serves and it is not paused. */
+export function servingCredentialSql(alias?: string): string {
+  const column = alias ? `${alias}.` : "";
+  return `(${column}status IN ('active', 'retiring') AND ${column}admission_state = 'enabled')`;
+}
+
 /** Not being retired or disconnected, so a key may newly select it and it may start retiring. */
 export const ADMINISTRATIVE_TERMINAL_SQL = "status NOT IN ('revoked', 'retiring')";
 

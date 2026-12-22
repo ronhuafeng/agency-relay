@@ -10,12 +10,12 @@ import {
   retryCredentialCleanup
 } from "../auth/credential-defaults";
 import { sharedCredentialSource } from "../auth/credentials";
-import { CREDIT_SURFACE_PATTERN, surfaceGrantForCreditId } from "../auth/credits";
+import { isSurfaceId, SURFACE_IDS, surfaceGrant, type SurfaceId } from "../plans/execution-plans";
 
 import type { OperatorMutationContext } from "./operator-mutations";
 import { readJsonObject, stringArrayField } from "./input";
 import { tokenAuthority } from "../auth/token-authority-stub";
-import { credentialNotFound, jsonResponse, methodNotAllowed, requiredTrimmedString } from "../errors";
+import { credentialNotFound, HttpError, jsonResponse, methodNotAllowed, requiredTrimmedString } from "../errors";
 
 export async function credentialControlResponse(
   request: Request,
@@ -28,15 +28,16 @@ export async function credentialControlResponse(
       defaults: await readAdminCredentialDefaults(env, defaultCredentialProbe(env))
     }, { headers: { "Cache-Control": "no-store" } });
   }
-  const setDefault = new RegExp(`^/admin/credential-defaults/(${CREDIT_SURFACE_PATTERN})$`).exec(url.pathname);
+  const setDefault = new RegExp(`^/admin/credential-defaults/(${SURFACE_IDS.join("|")})$`).exec(url.pathname);
   if (setDefault && request.method === "PUT") {
     const body = await readJsonObject(request);
+    const grant = surfaceGrant(setDefault[1] as SurfaceId);
     await commitCredentialDefault(env, operator.actor, {
-      surface_grant: surfaceGrantForCreditId(setDefault[1]!),
+      surface_grant: grant,
       credential_id: requiredTrimmedString(body, "credential_id")
     }, operator.now);
     return jsonResponse({
-      surface_grant: surfaceGrantForCreditId(setDefault[1]!),
+      surface_grant: grant,
       provider_resources_not_migrated: PROVIDER_RESOURCE_BOUNDARY
     });
   }
@@ -61,7 +62,10 @@ export async function credentialControlResponse(
       credential_id: credentialId,
       replacement_credential_id: requiredTrimmedString(body, "replacement_credential_id"),
       key_ids: stringArrayField(body, "key_ids") ?? [],
-      default_surfaces: (stringArrayField(body, "default_surfaces") ?? []).map(surfaceGrantForCreditId)
+      default_surfaces: (stringArrayField(body, "default_surfaces") ?? []).map(surface => {
+        if (!isSurfaceId(surface)) throw new HttpError(400, `Surface must be ${SURFACE_IDS.join(", ")}`, "invalid_request_error", "invalid_surface");
+        return surfaceGrant(surface);
+      })
     }, operator.now));
   }
   if (action === "force-disconnect") {

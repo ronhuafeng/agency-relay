@@ -5,7 +5,7 @@
 import { monthlyPeriodStart, pruneCreditAdmissions, pruneCreditUsage } from "./auth/credits";
 import { authenticateEndUser } from "./auth/authenticate";
 import { recordDenial } from "./usage/denials";
-import { cleanupRequestAudit, requestAuditRetentionDays } from "./usage/queries";
+import { cleanupRequestAudit, REQUEST_RETENTION_DAYS } from "./usage/queries";
 import { cleanupVideoJobs } from "./grok/media-store";
 import { d1ChangeCount } from "./records";
 import { HttpError, errorResponse, jsonResponse, routeNotFound } from "./errors";
@@ -212,9 +212,8 @@ async function runRetentionCleanup(
   env: Env,
   deps: AppDependencies
 ): Promise<{ retention_days: number; cutoff: string; credit_cutoff: string; steps: Record<string, CleanupStep> }> {
-  const retentionDays = requestAuditRetentionDays(env.REQUEST_AUDIT_RETENTION_DAYS);
   const now = deps.now();
-  const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+  const cutoff = new Date(now.getTime() - REQUEST_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
   // An admission is read for the current credit period and a retained request's detail;
   // anything older than both has no reader.
   const creditCutoff = [cutoff, `${monthlyPeriodStart(now)}T00:00:00.000Z`].sort()[0]!;
@@ -230,6 +229,6 @@ async function runRetentionCleanup(
     credit_usage: await cleanupStep(() => pruneCreditUsage(env, now)),
     credit_admissions: await cleanupStep(() => pruneCreditAdmissions(env, creditCutoff, now))
   };
-  return { retention_days: retentionDays, cutoff, credit_cutoff: creditCutoff, steps };
+  return { retention_days: REQUEST_RETENTION_DAYS, cutoff, credit_cutoff: creditCutoff, steps };
 }
 

@@ -164,13 +164,10 @@ describe("member console pages", () => {
     for (const hidden of ["Their laptop", "至少 9 次", "Team connection label"]) expect(html).not.toContain(hidden);
   });
 
-  it("states the deployment's request window, not a fixed one, and nothing when it is not configured", async () => {
-    const { f, open } = fixture();
-    const caption = async () => (await open("/admin?area=me&view=timeline")).doc.querySelector('section[aria-label="记录"] .sheet-foot')!.textContent!;
-    f.env.REQUEST_AUDIT_RETENTION_DAYS = "10";
-    expect(await caption()).toContain("请求与被拒保留 10 天");
-    f.env.REQUEST_AUDIT_RETENTION_DAYS = "";
-    expect(await caption()).not.toContain("保留");
+  it("states the 30-day request window", async () => {
+    const { open } = fixture();
+    const caption = (await open("/admin?area=me&view=timeline")).doc.querySelector('section[aria-label="记录"] .sheet-foot')!.textContent!;
+    expect(caption).toContain("请求与被拒保留 30 天");
   });
 
   it("keeps a delegated service's settings to its keys and its records to its own requests", async () => {

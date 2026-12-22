@@ -1,9 +1,10 @@
 import { Fragment, type ReactNode } from "react";
-import { CREDIT_SURFACE_IDS, creditStateEntitlesIssuance } from "../../../auth/credits";
+import { creditStateEntitlesIssuance } from "../../../auth/credits";
+import { SURFACE_IDS, surfaceOf } from "../../../plans/execution-plans";
 import { memberHref } from "../../member-href";
 import type { ConsolePeopleModel } from "../../dashboard-data";
 import type { PeopleRow, SurfaceToday } from "../../people-data";
-import { PRODUCT_ACCESS, productAccessLabels, productLabel } from "../../client-setup";
+import { PRODUCT_ACCESS, productAccessLabels } from "../../client-setup";
 import { keyStateWord } from "../../key-label";
 import { keyIsLive, keyLifecycle } from "../../../auth/key-state";
 import { denialReason } from "../../denial-reasons";
@@ -84,7 +85,7 @@ function AccountList({ model }: { readonly model: ConsolePeopleModel }) {
 
 function DefaultCredits({ model }: { readonly model: ConsolePeopleModel }) {
   const defaults = model.defaults ?? [];
-  const complete = defaults.length === CREDIT_SURFACE_IDS.length;
+  const complete = defaults.length === SURFACE_IDS.length;
   const warning: Confirmation = {
     primary: "保存组织默认额度？继承它的账号立即使用新上限。",
     details: "个人额度不受影响。调整上限会保留本月已用量。额度按 UTC 自然月重置。0 credits 只允许原本获准的零计次操作。"
@@ -95,8 +96,8 @@ function DefaultCredits({ model }: { readonly model: ConsolePeopleModel }) {
     <div className="sheet-head"><h2 id="people-defaults">组织默认额度</h2><span className="caption">没有个人额度的账号使用这里的值 · 每人每月 · UTC 自然月</span></div>
     {model.impact === null ? <p className="sheet-pad" role="alert" data-read-state="unavailable">账号额度来源暂时无法读取。</p> : null}
     <div className="metric-row">{defaults.map(row => {
-      const surface = row.surface_grant.split(":")[1] ?? row.surface_grant;
-      const label = productLabel(surface) ?? surface;
+      const surface = surfaceOf(row.surface_grant);
+      const label = PRODUCT_ACCESS[surface].label;
       const affected = model.impact?.find(item => item.surface_grant === row.surface_grant);
       const id = `organization-quota-${surface}`;
       return <div key={row.surface_grant} data-quota-default={surface} data-quota-label={label}>

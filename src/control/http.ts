@@ -27,12 +27,13 @@ import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../co
 import { queryMediaUsageSummary, queryRequestAttemptState, queryUsageSummary, MEDIA_USAGE_ROW_FIELDS, USAGE_ROW_FIELDS } from "../usage/queries";
 import { listCredentials, publicCredential, requireCredential, sharedCredentialSource } from "../auth/credentials";
 import { getUser } from "../auth/access-store";
-import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from "../auth/bindings";
+import { listApiKeySurfaceCredentials } from "../auth/bindings";
 import { HttpError, adminRouteNotFound, credentialNotFound, jsonResponse, methodNotAllowed, publicInternalError, requiredTrimmedString, serviceNotFound, userNotFound } from "../errors";
 import { CODEX_API_HOSTNAME } from "../plans/execution-plans";
 import { egressProxyReady } from "../egress/fetch";
 import { type AppDependencies, type RequestContext } from "../types";
-import { CREDIT_SURFACE_PATTERN, listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
+import { listOrganizationCreditDefaults, listSurfaceCreditStates } from "../auth/credits";
+import { SURFACE_IDS, surfaceGrant, type SurfaceId } from "../plans/execution-plans";
 
 export async function routeAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
   // Every console document is one bounded read whatever the caller's Accept header,
@@ -205,10 +206,10 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     throw methodNotAllowed();
   }
 
-  const userCreditsMatch = new RegExp(`^/admin/users/([^/]+)/credits(?:/(${CREDIT_SURFACE_PATTERN}))?$`).exec(url.pathname);
+  const userCreditsMatch = new RegExp(`^/admin/users/([^/]+)/credits(?:/(${SURFACE_IDS.join("|")}))?$`).exec(url.pathname);
   if (userCreditsMatch) {
     const userId = decodeURIComponent(userCreditsMatch[1]);
-    const surface = userCreditsMatch[2] as CreditSurfaceId | undefined;
+    const surface = userCreditsMatch[2] as SurfaceId | undefined;
     if (!surface && request.method === "GET") {
       return jsonResponse({
         kind: "surface_credit_states",
@@ -233,7 +234,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     throw methodNotAllowed();
   }
 
-  const creditDefaultMatch = new RegExp(`^/admin/credit-defaults(?:/(${CREDIT_SURFACE_PATTERN}))?$`).exec(url.pathname);
+  const creditDefaultMatch = new RegExp(`^/admin/credit-defaults(?:/(${SURFACE_IDS.join("|")}))?$`).exec(url.pathname);
   if (creditDefaultMatch && !creditDefaultMatch[1] && request.method === "GET") {
     return jsonResponse({
       kind: "organization_credit_defaults",
@@ -243,7 +244,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   if (creditDefaultMatch?.[1] && request.method === "PUT") {
     const body = await readJsonObject(request);
     return jsonResponse(await setOrganizationCreditDefault(operator, {
-      surface: creditDefaultMatch[1] as CreditSurfaceId,
+      surface: creditDefaultMatch[1] as SurfaceId,
       monthly_allowance: requiredNonNegativeIntegerField(body, "monthly_allowance")
     }));
   }
@@ -330,10 +331,10 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     throw methodNotAllowed();
   }
 
-  const keyBindingsMatch = new RegExp(`^/admin/keys/([^/]+)/credential-bindings(?:/(${CREDIT_SURFACE_PATTERN}))?$`).exec(url.pathname);
+  const keyBindingsMatch = new RegExp(`^/admin/keys/([^/]+)/credential-bindings(?:/(${SURFACE_IDS.join("|")}))?$`).exec(url.pathname);
   if (keyBindingsMatch) {
     const keyId = decodeURIComponent(keyBindingsMatch[1]);
-    const surfaceId = keyBindingsMatch[2];
+    const surfaceId = keyBindingsMatch[2] as SurfaceId | undefined;
     if (!surfaceId && request.method === "GET") {
       return jsonResponse({ bindings: await listApiKeySurfaceCredentials(env, keyId) }, { headers: { "Cache-Control": "no-store" } });
     }
@@ -341,7 +342,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       const body = await readJsonObject(request);
       const binding = await setApiKeyCredentialBinding(operator, {
         api_key_id: keyId,
-        surface_grant: `surface:${surfaceId}` as SurfaceCredentialSelection["surface_grant"],
+        surface_grant: surfaceGrant(surfaceId),
         credential_id: requiredTrimmedString(body, "credential_id")
       });
       return jsonResponse({ binding });

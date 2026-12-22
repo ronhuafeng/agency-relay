@@ -3,6 +3,8 @@ import { HttpError } from "../errors";
 import { personalCodexIdentity, personalCodexTokenExpiry, refreshCodexToken } from "../codex/oauth";
 import type { CredentialTokenRecord, FreshAccessToken } from "./token-records";
 import type { AppDependencies } from "../types";
+import { liveKeySql } from "./key-state";
+import { personalCodexUsableSql } from "./personal-codex-eligibility";
 
 export interface PersonalGrantRecord {
   connection: string; vaultId: string; token: CredentialTokenRecord;
@@ -46,12 +48,10 @@ export class PersonalGrantVault {
   }
 
   private async hasAuthority(p: Pointer, keyId: string, generation: number) {
-    return !!await this.env.DB.prepare(`SELECT 1 FROM usable_personal_codex_connections pc
-      JOIN personal_codex_connections c USING(credential_id) JOIN api_keys k ON k.user_id=pc.owner_user_id
-      JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.credential_id=pc.credential_id
-      WHERE k.id=? AND b.surface_grant='surface:codex' AND k.status='active'
-        AND k.expires_at>?
-        AND c.vault_id=? AND pc.credential_id=? AND pc.credential_generation=?`)
+    return !!await this.env.DB.prepare(`SELECT 1 FROM api_keys k
+      JOIN api_key_surface_credentials b ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.credential_id=b.credential_id
+      WHERE k.id=? AND b.surface_grant='surface:codex' AND ${liveKeySql("k")}
+        AND c.vault_id=? AND c.credential_id=? AND ${personalCodexUsableSql("c.credential_id", "k.user_id", "?")}`)
       .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation).first();
   }
 

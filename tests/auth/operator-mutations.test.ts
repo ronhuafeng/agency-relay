@@ -84,9 +84,6 @@ describe("Operator Mutation contracts", () => {
     expect(auditJson).not.toContain(issued.token);
     expect(auditJson).not.toContain("test-pepper");
     expect(auditJson).not.toMatch(/key_hash|access_token|refresh_token|admin_secret/i);
-    expect(sqlite.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'control_plane_audit'"
-    ).get()).toBeUndefined();
   });
 });
 

@@ -28,7 +28,7 @@ export function ObjectTimeline({ timeline, subject, retryHref }: { readonly time
       <a className="text-link" href={adminHref("timeline", { subject, window: "30d" })} data-dashboard-link="">完整时间线<Icon name="arrow" /></a></div>
     {timeline ? <TimelineList days={timeline.days} entryHref={entryHref} empty="最近 30 天没有记录。" />
       : <p className="sheet-pad" role="alert" data-read-state="unknown">时间线暂时无法读取。<a href={retryHref}>重新读取</a></p>}
-    <div className="sheet-foot"><span className="caption">变更长期保留{timeline?.retentionDays ? `；请求与被拒保留 ${timeline.retentionDays} 天` : ""}。{timeline?.more ? "这里只列最近几条。" : ""}</span></div>
+    <div className="sheet-foot"><span className="caption">变更长期保留{timeline ? `；请求与被拒保留 ${timeline.retentionDays} 天` : ""}。{timeline?.more ? "这里只列最近几条。" : ""}</span></div>
   </section>;
 }
 

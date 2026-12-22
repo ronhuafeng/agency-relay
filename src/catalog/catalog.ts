@@ -1,16 +1,15 @@
-import { executionPlanById, profileForSurfaceGrant, type ExecutionPlan } from "../plans/execution-plans";
+import { executionPlanById, surfaceOf, type ExecutionPlan, type SurfaceId } from "../plans/execution-plans";
 import type { UpstreamId } from "../plans/upstreams";
 import {
   CONNECTED_GROUPS,
   type CapabilityDeclaration,
   type CapabilityEvidence,
-  type CatalogSurface,
   type OperationDeclaration,
   type ProbeScenario
 } from "./taxonomy";
 import { UNCONNECTED_CAPABILITIES } from "./unconnected";
 
-export type { CapabilityEvidence, CatalogSurface, ProbeScenario } from "./taxonomy";
+export type { CapabilityEvidence, ProbeScenario } from "./taxonomy";
 
 /**
  * The operation catalog: capability group → capability → operation. It describes operations for
@@ -37,7 +36,7 @@ interface UpstreamReference {
 interface OperationFacts {
   readonly id: string;
   readonly name: string;
-  readonly surface: CatalogSurface;
+  readonly surface: SurfaceId;
   readonly groupId: string;
   readonly capabilityId: string;
   readonly planIds: readonly string[];
@@ -66,7 +65,7 @@ interface CatalogCapability {
   readonly name: string;
   readonly groupId: string;
   readonly description?: string;
-  readonly notes: Partial<Record<CatalogSurface, string>>;
+  readonly notes: Partial<Record<SurfaceId, string>>;
   readonly operations: readonly CatalogOperation[];
 }
 
@@ -77,14 +76,14 @@ interface CatalogGroup {
 }
 
 /** The client source each surface's plan references are read from. */
-const REFERENCE_SOURCE: Readonly<Record<CatalogSurface, string>> = {
+const REFERENCE_SOURCE: Readonly<Record<SurfaceId, string>> = {
   codex: "openai/codex",
   grok: "xai/grok",
   xai: "xai/api"
 };
 
 /** The interfaces no plan serves are all read from the Codex client. */
-const UNCONNECTED_SURFACE: CatalogSurface = "codex";
+const UNCONNECTED_SURFACE: SurfaceId = "codex";
 
 /** One value every plan of an operation agrees on; disagreeing plans are not one operation. */
 function shared<T>(operationId: string, fact: string, values: readonly T[]): T {
@@ -106,7 +105,7 @@ function connectedOperation(
     return plan;
   });
   const id = declaration.id;
-  const surface = shared(id, "surface", plans.map((plan) => profileForSurfaceGrant(plan.surfaceGrant)?.id));
+  const surface = shared(id, "surface", plans.map((plan) => surfaceOf(plan.surfaceGrant)));
   if (surface === undefined) throw new Error(`Catalog operation ${id} has no surface`);
   const transport = shared(id, "transport", plans.map((plan) => plan.upgrade === "websocket" ? "websocket" : "http"));
   if (declaration.protocol === "mcp" && transport !== "http") {

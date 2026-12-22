@@ -56,7 +56,6 @@ const fixtureEnvBindings = {
   RUNTIME_OAUTH: undefined as unknown as Env["RUNTIME_OAUTH"],
   FEISHU_APP_ID: "cli_test",
   FEISHU_APP_SECRET: "test-secret",
-  REQUEST_AUDIT_RETENTION_DAYS: "30",
   CREDENTIAL_EVENTS: undefined as unknown as Env["CREDENTIAL_EVENTS"]
 } satisfies Omit<Env, "DB" | "TOKEN_AUTHORITY">;
 

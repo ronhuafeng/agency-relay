@@ -5,7 +5,7 @@
  * address asks for. Bodies, prompts and connection identities never enter this model.
  */
 import { operationById, operationOfPlan } from "../catalog/catalog";
-import { listExecutionPlans } from "../plans/execution-plans";
+import { listExecutionPlans, surfaceOf } from "../plans/execution-plans";
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
 import { outcomeReason } from "./request-outcome";
 import type { ProviderAttemptErrorCode } from "../proxy/provider-attempt";
@@ -80,10 +80,9 @@ const SELECTION = `SELECT a.id, a.request_id, a.plan_id, a.key_id, k.name AS key
 
 function project(row: StoredRequest): MemberRequest {
   const plan = plans.get(row.plan_id)!;
-  const surface = row.plan_id.slice(0, row.plan_id.indexOf("."));
   return {
     id: row.id, at: row.created_at, requestId: row.request_id,
-    operation: operationOfPlan(row.plan_id)!.name, service: serviceLabel(surface),
+    operation: operationOfPlan(row.plan_id)!.name, service: serviceLabel(surfaceOf(plan.surfaceGrant)),
     method: plan.method, path: plan.path,
     keyId: row.key_id, keyLabel: row.key_name,
     status: row.status, upstreamStatus: row.upstream_status, reason: outcomeReason(row).text,

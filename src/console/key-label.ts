@@ -20,7 +20,6 @@ export function keyStateWord(lifecycle: Pick<KeyLifecycle, "state">, expiresAt: 
     case "revoked": return { tone: "no", label: "已撤销", hook };
     case "expired": return { tone: "bad", label: "已过期", hook };
     case "paused": return { tone: "no", label: "已暂停 — 账号已停用", hook };
-    case "unknown": return { tone: "no", label: "账号未加载", hook };
     case "active": {
       const days = Math.ceil((Date.parse(expiresAt) - nowMs) / DAY_MS);
       return days <= KEY_EXPIRY_HORIZON_DAYS ? { tone: "warn", label: `${formatNumber(Math.max(days, 0))} 天后到期`, hook } : { tone: "ok", label: "有效", hook };

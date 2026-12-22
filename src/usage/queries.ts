@@ -1,7 +1,6 @@
 import { d1ChangeCount, nonNegativeIntegerOrZero, stringOrNull } from "../records";
 import type { UsageSummaryTotals, UsageSummaryRow, MediaUsageSummaryTotals, MediaUsageSummaryRow, MediaUsageSummaryResult, UsageSummaryResult, MediaUsageDailyPoint, UsageDailyResult } from "./types";
 import type { UsageDailyPoint } from "./types";
-import { HttpError } from "../errors";
 import { outcomeDayHours } from "../catalog/records";
 import { REAL_TASK_EXECUTION_PLAN_IDS } from "../plans/execution-plans";
 
@@ -42,18 +41,11 @@ interface MediaUsageSummaryQuery extends UsageRangeQuery {
   limit: number;
 }
 
-export function requestAuditRetentionDays(raw: string): number {
-  const invalid = new HttpError(500, "REQUEST_AUDIT_RETENTION_DAYS must be an integer from 1 to 3650", "server_error", "invalid_request_audit_retention_days");
-  if (!/^[1-9]\d*$/.test(raw)) throw invalid;
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed > 3650) throw invalid;
-  return parsed;
-}
-
-/** The request window as pages state it; an unset or invalid setting is not stated rather than guessed. */
-export function statedRetentionDays(env: Pick<Env, "REQUEST_AUDIT_RETENTION_DAYS">): number | null {
-  try { return requestAuditRetentionDays(env.REQUEST_AUDIT_RETENTION_DAYS ?? ""); } catch { return null; }
-}
+/**
+ * The request window: request records, denial counts, connection tests and video jobs are kept
+ * this many days, and the pages that list them say so.
+ */
+export const REQUEST_RETENTION_DAYS = 30;
 
 export async function cleanupRequestAudit(env: Env, cutoffIso: string): Promise<number> {
   const result = await env.DB.prepare("DELETE FROM request_audit WHERE created_at < ?").bind(cutoffIso).run();

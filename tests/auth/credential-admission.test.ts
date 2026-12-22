@@ -631,7 +631,6 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const env = {
     DB: db.binding, API_KEY_HASH_PEPPER: "synthetic-pepper", TOKEN_ENCRYPTION_KEY_V1: "synthetic-encryption",
     CONSOLE_EMAIL_DOMAIN: "example.test", CONSOLE_HOST: "admin.example.test", ADMIN_SECRET: "synthetic-admin",
-    REQUEST_AUDIT_RETENTION_DAYS: "30",
     EGRESS_PROXY_SECRET: "synthetic-egress",
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,

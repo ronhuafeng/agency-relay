@@ -17,13 +17,12 @@ import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, use
 import { commitServiceAccount, commitServiceName } from "../auth/service-accounts";
 import { commitServiceOwner } from "../auth/service-delegation";
 import { commitCredentialAdmission } from "../auth/credential-admission";
-import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type OrganizationSurface } from "../auth/credential-defaults";
+import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup } from "../auth/credential-defaults";
 import { sharedCredentialSource } from "../auth/credentials";
 import { consoleResponse, consoleHtmlResponse, dashboardCredentialForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
 import type { DashboardViewKey } from "./admin-location";
 import { beginCredentialOAuth, completeCredentialOAuth, createCredential, issueApiKey, issueReplacementApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding } from "../control/operator-mutations";
-import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { assertCurrentAdmin, type Actor } from "../auth/actor";
 import { DailyUsagePlanExceedsAllowance, saveDailyUsageSettings } from "../codex/daily-usage";
@@ -33,7 +32,8 @@ import { personLabel } from "./format";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
-import { CREDIT_SURFACE_IDS, CREDIT_SURFACE_PATTERN, isCreditSurfaceId, commitOrganizationCreditDefaults, surfaceGrantForCreditId, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
+import { commitOrganizationCreditDefaults, type SurfaceCreditState } from "../auth/credits";
+import { isSurfaceId, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceGrant, type SurfaceId } from "../plans/execution-plans";
 import { adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "./ui/href";
 import { CATALOG_ACTION, catalogMutation, type CatalogAction } from "./catalog-mutations";
 
@@ -115,14 +115,13 @@ export async function routeConsoleUiMutation(
     return result instanceof Response ? result : dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, result.flash, result.status);
   }
 
-  const credentialDefault = new RegExp(`^/admin/ui/credential-defaults/(${CREDIT_SURFACE_PATTERN})$`).exec(url.pathname);
+  const credentialDefault = new RegExp(`^/admin/ui/credential-defaults/(${SURFACE_IDS.join("|")})$`).exec(url.pathname);
   const retirementTask = /^\/admin\/ui\/credentials\/([^/]+)\/(migrate|cleanup)$/.exec(url.pathname);
   if (credentialDefault || retirementTask) {
     const credentialId = retirementTask ? decodeURIComponent(retirementTask[1]!) : undefined;
     const source = credentialId === undefined ? undefined : await sharedCredentialSource(env, credentialId);
     if (source === null) throw credentialNotFound();
-    const surface = credentialDefault?.[1];
-    const grant = surface ? `surface:${surface}` as OrganizationSurface : undefined;
+    const grant = credentialDefault ? surfaceGrant(credentialDefault[1] as SurfaceId) : undefined;
     const credentialActorValue = admin;
     try {
       requireConfirmation(body, "Credential change");
@@ -133,8 +132,8 @@ export async function routeConsoleUiMutation(
         flash = {kind:"credential_default",surface_grant:grant,credential_id:id};
       } else if (retirementTask![2] === "migrate") {
         const defaults = (stringArrayField(body,"default_surfaces") ?? []).map(value => {
-          if (!isCreditSurfaceId(value)) throw new HttpError(400,"Invalid surface","invalid_request_error","invalid_surface");
-          return `surface:${value}` as OrganizationSurface;
+          if (!isSurfaceId(value)) throw new HttpError(400,"Invalid surface","invalid_request_error","invalid_surface");
+          return surfaceGrant(value);
         });
         const migration = await migrateCredentialBindings(env, credentialActorValue, {capability_source:source!,credential_id:credentialId!,replacement_credential_id:requiredTrimmedString(body,"replacement_credential_id"),key_ids:stringArrayField(body,"key_ids") ?? [],default_surfaces:defaults}, operator.now);
         flash = {kind:"credential_migrated",capability_source:source!,credential_id:credentialId!,bindings:migration.migrated_bindings,defaults:migration.migrated_defaults};
@@ -246,13 +245,13 @@ export async function routeConsoleUiMutation(
     }, 200, stringField(body, "key_return"));
   }
 
-  const bindingMatch = new RegExp(`^/admin/ui/keys/([^/]+)/credential-bindings/(${CREDIT_SURFACE_PATTERN})$`).exec(url.pathname);
+  const bindingMatch = new RegExp(`^/admin/ui/keys/([^/]+)/credential-bindings/(${SURFACE_IDS.join("|")})$`).exec(url.pathname);
   if (bindingMatch) {
     const keyId = decodeURIComponent(bindingMatch[1]);
-    const surface = bindingMatch[2];
+    const surface = bindingMatch[2] as SurfaceId;
     const result = await setApiKeyCredentialBinding(operator, {
       api_key_id: keyId,
-      surface_grant: `surface:${surface}` as SurfaceCredentialSelection["surface_grant"],
+      surface_grant: surfaceGrant(surface),
       credential_id: requiredTrimmedString(body, "credential_id")
     });
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
@@ -316,8 +315,8 @@ export async function routeConsoleUiMutation(
   if (url.pathname === "/admin/ui/credit-defaults") {
     requireConfirmation(body, "Default change");
     try {
-      const defaults = await commitOrganizationCreditDefaults(env, admin, CREDIT_SURFACE_IDS.map(surface => ({
-        surface_grant: surfaceGrantForCreditId(surface), monthly_allowance:requiredNonNegativeIntegerField(body,surface),
+      const defaults = await commitOrganizationCreditDefaults(env, admin, SURFACE_IDS.map(surface => ({
+        surface_grant: surfaceGrant(surface), monthly_allowance:requiredNonNegativeIntegerField(body,surface),
         expected_monthly_allowance:requiredNonNegativeIntegerField(body,`expected_${surface}`)
       })), operator.now);
       return dashboardAfterMutation(env, deps.fetch, url,admin,requestContext,{kind:"credit_default",defaults});
@@ -349,10 +348,10 @@ export async function routeConsoleUiMutation(
     return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"xai_access", user_id:userId, credential_id:credentialId, granted}, 200, stringField(body, "person_return"));
   }
 
-  const userCreditMatch = new RegExp(`^/admin/ui/users/([^/]+)/credits/(${CREDIT_SURFACE_PATTERN})$`).exec(url.pathname);
+  const userCreditMatch = new RegExp(`^/admin/ui/users/([^/]+)/credits/(${SURFACE_IDS.join("|")})$`).exec(url.pathname);
   if (userCreditMatch) {
     const userId = decodeURIComponent(userCreditMatch[1]);
-    const surface = userCreditMatch[2] as CreditSurfaceId;
+    const surface = userCreditMatch[2] as SurfaceId;
     const creditPolicyPage = (state: Pick<SurfaceCreditState, "mode" | "monthly_allowance" | "source">) => dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
       kind: "credit_policy",
       user_id: userId,
@@ -578,27 +577,17 @@ async function accountLabel(env: Env, userId: string): Promise<string> {
   return personLabel(person);
 }
 
-function formProductScopes(body: JsonObject): string[] {
+function formProductScopes(body: JsonObject): SurfaceGrant[] {
   return (stringArrayField(body, "clients") ?? []).map((clientId) => {
-    const access = PRODUCT_ACCESS[clientId as keyof typeof PRODUCT_ACCESS];
-    if (!access) {
+    if (!isSurfaceId(clientId)) {
       throw new HttpError(400, "Unknown client", "invalid_request_error", "invalid_clients");
     }
-    return access.grant;
+    return surfaceGrant(clientId);
   });
 }
 
-function formCredentialBindings(body: JsonObject, scopes: readonly string[]): SurfaceCredentialSelection[] {
-  return scopes.map((scope) => {
-    const surface = new RegExp(`^surface:(${CREDIT_SURFACE_PATTERN})$`).exec(scope)?.[1];
-    if (!surface) {
-      throw new HttpError(400, "Unknown Surface Grant", "invalid_request_error", "invalid_surface_grant");
-    }
-    return {
-      surface_grant: scope as SurfaceCredentialSelection["surface_grant"],
-      credential_id: requiredTrimmedString(body, `${surface}_credential_id`)
-    } as SurfaceCredentialSelection;
-  });
+function formCredentialBindings(body: JsonObject, grants: readonly SurfaceGrant[]): SurfaceCredentialSelection[] {
+  return grants.map(grant => ({ surface_grant: grant, credential_id: requiredTrimmedString(body, `${surfaceOf(grant)}_credential_id`) }));
 }
 
 /** The page of a connection's bound keys a credential form returns to. */

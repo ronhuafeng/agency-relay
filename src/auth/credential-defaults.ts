@@ -9,16 +9,14 @@ import { readTokenResult } from "./token-result";
 import { tokenAuthority } from "./token-authority-stub";
 import { HttpError, adminAuthRequired, credentialNotFound } from "../errors";
 import type { SurfaceCredentialSelection } from "./bindings";
-import { PROVIDER_RELAY_PROFILES, profileForSurfaceGrant } from "../plans/execution-plans";
+import { SURFACE_GRANTS, surfaceOf, type SurfaceGrant, type SurfaceId } from "../plans/execution-plans";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "./actor";
 
 export const PROVIDER_RESOURCE_BOUNDARY =
   "Changing the credential does not move provider-owned files, responses, jobs, or histories.";
 
-export type OrganizationSurface = SurfaceCredentialSelection["surface_grant"];
-
 interface ServiceAvailability {
-  surface: keyof typeof PROVIDER_RELAY_PROFILES;
+  surface: SurfaceId;
   available: boolean;
 }
 
@@ -27,22 +25,20 @@ export interface RetirementPreview {
   capability_source: CapabilitySource;
   status: string;
   live_keys: Array<{ id: string; key_prefix: string; family_id: string; surface_grant: string }>;
-  default_surfaces: OrganizationSurface[];
+  default_surfaces: SurfaceGrant[];
   compatible_replacements: Array<{ id: string; label: string }>;
   token_cleanup?: "cleared" | "failed" | "unknown";
   provider_resources_not_migrated: string;
   shared_provider_authority?: string;
 }
 
-const SURFACES: OrganizationSurface[] = Object.values(PROVIDER_RELAY_PROFILES).map(profile => profile.surfaceGrant);
-
 export async function readServiceAvailability(env: Env, probe: UsabilityProbe): Promise<ServiceAvailability[]> {
   const selected = await readDefaultRows(env);
   const availability: ServiceAvailability[] = [];
-  for (const surface of SURFACES) {
+  for (const surface of SURFACE_GRANTS) {
     const row = selected.find((candidate) => candidate.surface_grant === surface);
     availability.push({
-      surface: profileForSurfaceGrant(surface)!.id,
+      surface: surfaceOf(surface),
       available: row ? await rowUsable(row, probe) : false
     });
   }
@@ -51,7 +47,7 @@ export async function readServiceAvailability(env: Env, probe: UsabilityProbe): 
 
 export async function readAdminCredentialDefaults(env: Env, probe: UsabilityProbe) {
   const selected = await readDefaultRows(env);
-  return Promise.all(SURFACES.map(async (surface) => {
+  return Promise.all(SURFACE_GRANTS.map(async (surface) => {
     const row = selected.find((candidate) => candidate.surface_grant === surface);
     const credentialId = row?.credential_id ?? null;
     return {
@@ -67,7 +63,7 @@ export async function readAdminCredentialDefaults(env: Env, probe: UsabilityProb
 export async function commitCredentialDefault(
   env: Env,
   actor: Actor,
-  input: { surface_grant: OrganizationSurface; credential_id: string },
+  input: { surface_grant: SurfaceGrant; credential_id: string },
   now = new Date()
 ): Promise<void> {
   const at = nowIso(now);
@@ -95,7 +91,7 @@ export async function commitCredentialDefault(
 
 export async function selectIssuanceDefaults(
   env: Env,
-  surfaces: readonly OrganizationSurface[],
+  surfaces: readonly SurfaceGrant[],
   probe: UsabilityProbe,
   userId?: string
 ): Promise<SurfaceCredentialSelection[]> {
@@ -150,7 +146,7 @@ export async function migrateCredentialBindings(
     credential_id: string;
     replacement_credential_id: string;
     key_ids: readonly string[];
-    default_surfaces: readonly OrganizationSurface[];
+    default_surfaces: readonly SurfaceGrant[];
   },
   now = new Date()
 ): Promise<{ migrated_bindings: number; migrated_defaults: number }> {
@@ -298,7 +294,7 @@ export function defaultCredentialProbe(env: Env): UsabilityProbe {
 type UsabilityProbe = (source: CapabilitySource, credentialId: string) => Promise<void>;
 
 interface DefaultRow {
-  surface_grant: OrganizationSurface;
+  surface_grant: SurfaceGrant;
   credential_id: string;
   status: string;
   kind: string;

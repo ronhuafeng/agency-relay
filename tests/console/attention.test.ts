@@ -33,6 +33,7 @@ describe("attention", () => {
     seedKey(db, { id: "k2", user_id: "wang", bindings: { "surface:codex": "team" } });
     seedKey(db, { id: "k3", user_id: "li", bindings: { "surface:codex": "team" } });
     seedKey(db, { id: "k4", user_id: "zhao", status: "revoked", bindings: { "surface:codex": "team" } });
+    seedKey(db, { id: "k5", user_id: "zhao", expires_at: "2026-12-21T11:07:59.999Z", bindings: { "surface:codex": "team" } });
     change("chg_old", "2026-12-01T00:00:00.000Z", "system", "credential.reauth_required", '[["credential","team"]]');
     change("chg_now", "2026-12-21T10:00:00.000Z", "system", "credential.reauth_required", '[["credential","team"]]');
     denial("k1", "wang", "team", "reauth_required", 20, "2026-12-21T10:00:01.000Z", "2026-12-21T11:04:00.000Z");
@@ -132,6 +133,19 @@ describe("attention", () => {
       { id: "users:no_manager", object: { type: "users", ids: ["svc_gone", "svc_none"] }, condition: "no_manager", since: null, impact: { users: 2 } }
     ]);
     expect(checked).toMatchObject({ keys: 4, serviceAccounts: 3 });
+  });
+
+  it("tells a member a service stopped while their live key's shared connection cannot serve, a pending one included", async () => {
+    const { db, env } = setup();
+    seedUser(db, { id: "wang" });
+    seedCredential(db, { id: "team", status: "pending_credential" });
+    seedCredential(db, { id: "grok-team", capability_source: "grok", status: "reauth_required" });
+    seedCredential(db, { id: "grok-ok", capability_source: "grok" });
+    seedKey(db, { id: "k_live", user_id: "wang", bindings: { "surface:codex": "team", "surface:grok": "grok-ok" } });
+    // An expired key reaches nothing, so its connection stopping is no service that stopped for them.
+    seedKey(db, { id: "k_expired", user_id: "wang", expires_at: "2026-12-21T11:07:59.999Z", bindings: { "surface:grok": "grok-team" } });
+    const { items } = await readAttention(env, { role: "member", userIds: ["wang"] }, NOW);
+    expect(of(items).filter(id => id.startsWith("service:"))).toEqual(["service:codex:unavailable"]);
   });
 
   it("shows a member their own personal connection, keys and denials, and a shared connection only as the service it stopped", async () => {

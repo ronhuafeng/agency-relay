@@ -7,7 +7,8 @@ import { denialReason } from "../denial-reasons";
 import { formatNumber, formatOperatorInstant, formatOperatorInstantOrDash, personLabel, presentText } from "../format";
 import { planLabels, planOkEvidence } from "../plan-labels";
 import { SECTION } from "../sections";
-import { credentialChoices, clientFromGrant, type Client } from "./access-options";
+import { credentialChoices, type Client } from "./access-options";
+import { surfaceOf } from "../../plans/execution-plans";
 import { Button } from "./components/button";
 import { ConfirmationFallback, confirmationAttributes, type Confirmation } from "./fields";
 import { SelectView } from "./forms";
@@ -128,7 +129,7 @@ export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
   const word = keyStateWord(lifecycle, key.expires_at, model.nowMs);
   const usable = keyIsLive(key, model.nowMs);
   const revoke: Confirmation = {primary: `撤销 ${key.key_prefix}？此密钥立即且永久失效。`, details: "已经开始的请求或外部任务不保证立即停止。"};
-  const grants = key.grants.flatMap(grant => { const client = clientFromGrant(grant); return client ? [{grant, client}] : []; });
+  const grants = key.grants.map(grant => ({grant, client: surfaceOf(grant)}));
   return <>
     <ObjectCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: key.name}]}/>
     <div className="page-grid people-object" id={SECTION.keyDetail} tabIndex={-1} data-key-detail={key.id}>

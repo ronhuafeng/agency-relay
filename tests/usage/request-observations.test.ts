@@ -66,7 +66,7 @@ function database() {
       VALUES (?, ?, 'usr_observed', 'key_observed', 'shared', ?, ?, ?, ?, ?, ?)`)
       .run(stored.id, stored.plan_id, stored.status, stored.upstream_status, stored.latency_ms, stored.usage_observer, stored.created_at, stored.is_probe);
   });
-  return { db, env: { DB: db.binding, REQUEST_AUDIT_RETENTION_DAYS: "30" } as Env, rows, explained };
+  return { db, env: { DB: db.binding } as Env, rows, explained };
 }
 
 const inRange = (row: AuditRow) => !row.is_probe && row.created_at.slice(0, 10) >= RANGE.from && row.created_at.slice(0, 10) <= RANGE.to;

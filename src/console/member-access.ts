@@ -2,19 +2,18 @@ import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { hasXaiAccess } from "../auth/xai-access";
 import { keyIsLive, type KeyLifecycle } from "../auth/key-state";
 import { keyCapacityBlocker } from "../auth/bindings";
-import { CREDIT_SURFACE_IDS, listSurfaceCreditStates, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
-import { listCredentialDefaults, type OrganizationSurface } from "../auth/credential-defaults";
+import { creditStateEntitlesIssuance, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
+import { listCredentialDefaults } from "../auth/credential-defaults";
 import { credentialUsableAs, surfaceSource } from "../auth/credential-policy";
 import { assertSlotCredentialMetadata } from "../auth/slots";
-import { listExecutionPlans } from "../plans/execution-plans";
+import { listExecutionPlans, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { queryClientVerification, type KeyClientVerificationRow } from "../usage/queries";
 
 export type ReadFact<T> = { known: true; value: T } | { known: false };
-type MemberSurface = CreditSurfaceId;
 type Entitlement = "eligible" | "zero" | "disabled" | "unknown";
 type DefaultCondition = "not-granted" | "configured" | "missing" | "unavailable" | "unknown";
 interface MemberSurfaceFact {
-  id: MemberSurface;
+  id: SurfaceId;
   quota: ReadFact<SurfaceCreditState>;
   entitlement: Entitlement;
   default: DefaultCondition;
@@ -25,8 +24,8 @@ interface MemberSurfaceFact {
 }
 export interface MemberKeyFact {
   key: PublicApiKey;
-  bindings: Array<{ surface: MemberSurface; state: "not-granted" | "ready" | "paused" | "missing" | "unavailable" | "personal-reauth" | "unknown" }>;
-  preflight: Array<{surface: MemberSurface; entitlement: Entitlement; replaceable: boolean | null; xaiAllowed: boolean | null}>;
+  bindings: Array<{ surface: SurfaceId; state: "not-granted" | "ready" | "paused" | "missing" | "unavailable" | "personal-reauth" | "unknown" }>;
+  preflight: Array<{surface: SurfaceId; entitlement: Entitlement; replaceable: boolean | null; xaiAllowed: boolean | null}>;
   replacement: { allowed: boolean | null; reason: "permission" | "revoked" | "policy" | "binding" | "family" | "capacity" | "unknown" | null };
   family: { id: string | null; liveSecrets: number; relatives: Array<{ id: string; prefix: string; state: KeyLifecycle["state"]; expires_at: string }> };
   tasks: ReadFact<KeyClientVerificationRow[]>;
@@ -44,9 +43,6 @@ export interface MemberAccessModel {
 }
 interface BindingRow { api_key_id: string; surface_grant: string; credential_id: string }
 interface CredentialMetadata { status: string; capability_source: string; kind: string; admission_state: "enabled" | "paused" }
-const surfaces: MemberSurface[] = CREDIT_SURFACE_IDS;
-const grant = (surface: MemberSurface): OrganizationSurface => `surface:${surface}`;
-const surfaceOf = (scope: string): MemberSurface | null => surfaces.find(surface => scope === grant(surface)) ?? null;
 const unknown = { known: false } as const;
 /** The optional reads a member page shows as unknown instead of failing the document. */
 type MemberAccessRead = "keys" | "task_evidence" | "quotas" | "defaults" | "bindings" | "credential_metadata" | "xai_access" | "personal_connections";
@@ -55,7 +51,7 @@ type DegradedRead = (read: MemberAccessRead, error: unknown) => void;
 function entitlement(state: SurfaceCreditState | undefined): Entitlement {
   if (!state) return "unknown";
   if (state.mode === "disabled") return "disabled";
-  return state.mode === "unlimited" || (state.monthly_allowance ?? 0) > 0 ? "eligible" : "zero";
+  return creditStateEntitlesIssuance(state) ? "eligible" : "zero";
 }
 
 /** No provider requests or token refreshes. Each independent read owns its failure.
@@ -89,8 +85,8 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     }
     return pending;
   }
-  const credential = (surface: MemberSurface, id: string) => {
-    const source = surfaceSource(grant(surface));
+  const credential = (surface: SurfaceId, id: string) => {
+    const source = surfaceSource(surfaceGrant(surface));
     const key = `${source}:${id}`;
     let pending = credentials.get(key);
     if (!pending) {
@@ -109,18 +105,18 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     }
     return pending;
   };
-  const metadataAllows = (surface: MemberSurface, value: CredentialMetadata | null): boolean => {
-    try { assertSlotCredentialMetadata(surfaceSource(grant(surface)), value); return true; } catch { return false; }
+  const metadataAllows = (surface: SurfaceId, value: CredentialMetadata | null): boolean => {
+    try { assertSlotCredentialMetadata(surfaceSource(surfaceGrant(surface)), value); return true; } catch { return false; }
   };
-  const serviceFacts: MemberSurfaceFact[] = await Promise.all(surfaces.map(async id => {
-    const state = quotas.known ? quotas.value.find(value => value.surface_grant === grant(id)) : undefined;
-    const row = defaults.known ? defaults.value.find(value => value.surface_grant === grant(id)) : undefined;
+  const serviceFacts: MemberSurfaceFact[] = await Promise.all(SURFACE_IDS.map(async id => {
+    const state = quotas.known ? quotas.value.find(value => value.surface_grant === surfaceGrant(id)) : undefined;
+    const row = defaults.known ? defaults.value.find(value => value.surface_grant === surfaceGrant(id)) : undefined;
     let condition: DefaultCondition = defaults.known ? "missing" : "unknown";
     const credentialId = row?.credential_id ?? null;
     if (credentialId) {
       const [metadata, access] = await Promise.all([credential(id, credentialId), id === "xai" ? permission(credentialId) : null]);
       condition = access && !access.known ? "unknown" : access && !access.value ? "not-granted" : !metadata.known ? "unknown"
-        : credentialUsableAs(surfaceSource(grant(id)), metadata.value) ? "configured" : "unavailable";
+        : credentialUsableAs(surfaceSource(surfaceGrant(id)), metadata.value) ? "configured" : "unavailable";
     }
     const rights = entitlement(state);
     return { id, quota: state ? { known: true, value: state } : unknown, entitlement: rights, default: condition,
@@ -133,14 +129,14 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
   const observations = inventory.known && keys.length ? verification : { known: true, value: [] } as const;
   const projected: MemberKeyFact[] = await Promise.all(keys.map(async key => {
     const keySurfaces = key.grants.map(surfaceOf);
-    const conditions = await Promise.all(keySurfaces.filter((surface): surface is MemberSurface => surface !== null).map(async surface => {
+    const conditions = await Promise.all(keySurfaces.map(async surface => {
       if (!bindings.known) return { surface, state: "unknown" as const, selectable: null, replaceable: null, xaiAllowed: null };
-      const row = bindings.value.find(binding => binding.api_key_id === key.id && binding.surface_grant === grant(surface));
+      const row = bindings.value.find(binding => binding.api_key_id === key.id && binding.surface_grant === surfaceGrant(surface));
       const credentialId = row?.credential_id ?? null;
       if (!credentialId) return { surface, state: "missing" as const, selectable: false, replaceable: false, xaiAllowed: null };
       const [metadata, access] = await Promise.all([credential(surface, credentialId), surface === "xai" ? permission(credentialId) : null]);
       const replaceable = metadata.known ? metadata.value?.kind==="personal"
-        ? metadata.value.status==="active" && metadata.value.admission_state==="enabled" : credentialUsableAs(surfaceSource(grant(surface)), metadata.value) : null;
+        ? metadata.value.status==="active" && metadata.value.admission_state==="enabled" : credentialUsableAs(surfaceSource(surfaceGrant(surface)), metadata.value) : null;
       const checks = {surface, replaceable, xaiAllowed: access?.known ? access.value : null};
       if (access && !access.known) return { ...checks, state: "unknown" as const, selectable: null };
       if (access && !access.value) return { ...checks, state: "not-granted" as const, selectable: false };
@@ -173,7 +169,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
       tasks: observations.known ? { known: true, value: observations.value.filter(row => row.key_id === key.id && row.user_id === userId) } : unknown };
   }));
   for (const fact of serviceFacts) {
-    const relevant = projected.filter(item => item.key.grants.includes(grant(fact.id)));
+    const relevant = projected.filter(item => item.key.grants.includes(surfaceGrant(fact.id)));
     const active = relevant.filter(item => item.key.lifecycle.state === "active");
     const ready = active.filter(item => item.bindings.find(binding => binding.surface === fact.id)?.state === "ready").length;
     const unobserved = active.filter(item => item.bindings.find(binding => binding.surface === fact.id)?.state === "unknown").length;
@@ -190,7 +186,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     canCreate: capacity === "available" && serviceFacts.some(fact => fact.selectable), asOf: now.toISOString() };
 }
 
-export function verificationSurface(planId: string): MemberSurface | null {
+export function verificationSurface(planId: string): SurfaceId | null {
   const plan = listExecutionPlans().find(value => value.id === planId);
   return plan ? surfaceOf(plan.surfaceGrant) : null;
 }

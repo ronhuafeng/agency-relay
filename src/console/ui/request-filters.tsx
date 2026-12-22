@@ -17,11 +17,11 @@ export interface RequestFiltersControl {
   readonly connections?: readonly {readonly id: string; readonly label: string}[];
   /** The keys of the filtered account; empty until an account is chosen. */
   readonly keys?: readonly {readonly id: string; readonly label: string}[];
-  readonly retentionDays: number | null;
+  readonly retentionDays: number;
 }
 
-export function RequestScope({retentionDays, id = "request-history-scope"}: {readonly retentionDays: number | null; readonly id?: string}) {
-  return <InfoPopover id={id} label="记录范围" iconOnly><p>仅显示当前仍保留的请求元数据{retentionDays === null ? "；保留配置暂时无法确认" : `；保留 ${retentionDays} 天`}。并非每次入口拒绝都采集，旧记录可能已清理。</p><p>被拒的请求没有放行，只按原因计数，见被拒汇总和时间线。用量报告另行保存。历史成功不代表当前服务健康。</p></InfoPopover>;
+export function RequestScope({retentionDays, id = "request-history-scope"}: {readonly retentionDays: number; readonly id?: string}) {
+  return <InfoPopover id={id} label="记录范围" iconOnly><p>{`仅显示当前仍保留的请求元数据；保留 ${retentionDays} 天。并非每次入口拒绝都采集，旧记录可能已清理。`}</p><p>被拒的请求没有放行，只按原因计数，见被拒汇总和时间线。用量报告另行保存。历史成功不代表当前服务健康。</p></InfoPopover>;
 }
 
 /** The applied UTC date range in words, so empty date inputs never imply an unstated range. */

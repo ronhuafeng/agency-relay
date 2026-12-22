@@ -25,7 +25,7 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
     API_KEY_HASH_PEPPER: "runtime-synthetic-pepper", ADMIN_SECRET: "runtime-synthetic-operator",
     TOKEN_ENCRYPTION_KEY_V1: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     EGRESS_PROXY_SECRET: "runtime-synthetic-egress",
-    FEISHU_APP_ID: "runtime-synthetic-app", FEISHU_APP_SECRET: "runtime-synthetic-secret", REQUEST_AUDIT_RETENTION_DAYS: "7"
+    FEISHU_APP_ID: "runtime-synthetic-app", FEISHU_APP_SECRET: "runtime-synthetic-secret"
   };
   const runtime = createMiniflare({ modules: true, script: compiled.outputFiles[0]!.text,
     compatibilityDate: "2026-06-24", compatibilityFlags: ["nodejs_compat"], bindings,
