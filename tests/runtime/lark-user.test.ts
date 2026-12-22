@@ -227,6 +227,8 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     expect(refreshed.status).toBe(200);
     const personal=(await refreshed.json() as {access_token:string}).access_token;
     const other=(await authorizedTokens(f,resource,"other")).tokens.access_token;
+    // OAuth step outcomes are asserted by the OAuth owner's tests; keep this journey's oracle to transport.
+    await mcpLogs();
     expect(rotations).toEqual([]);
     expect(await Promise.all((["search-doc","search-user"] as const).map(async name=>status(await rpc(personal,"tools/call",name))))).toEqual([200,200]);
     expect(rotations).toEqual(["member"]);
@@ -349,7 +351,7 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     expect(await status(await rpc(updated,"tools/call","add-comments"))).toBe(200);
     expect(calls.at(-1)).toEqual({actor:"app",method:"tools/call",tool:"add-comments"});
     await status(await f.expire("legacy-feishu-consent",latest.clientId));
-    expect(await status(await rpc(updated,"tools/list"))).toBe(403);
+    expect(await status(await rpc(updated,"tools/list"))).toBe(401);
     expect(await status(await tokenRequest(f,{grant_type:"refresh_token",client_id:latest.clientId,resource,
       refresh_token:latest.tokens.refresh_token}))).toBe(400);
 

@@ -33,13 +33,19 @@ export interface CurrentClientReview {
   email:string;
 }
 
-export function RuntimeConsentFailure({status,retryPath,review}:{readonly status:number;readonly retryPath?:string;readonly review?:CurrentClientReview}) {
+export function RuntimeConsentFailure({status,retryPath,review,noAccess=false}:{readonly status:number;readonly retryPath?:string;readonly review?:CurrentClientReview;readonly noAccess?:boolean}) {
   if(retryPath&&review)return <section className="gate"><h1>客户端授权已达上限</h1>
     <p className="lede">此工具服务已有 5 个客户端授权。</p>
     <dl><dt>组织成员</dt><dd>{review.email}</dd><dt>本次客户端</dt><dd>{review.client_name} · <code>{review.client_id}</code></dd>
       <dt>服务地址</dt><dd><code>{review.resource}</code></dd></dl>
     <p>到<a href={runtimeMemberHref()} target="_blank" rel="noreferrer">我的工具</a>撤销一个不用的客户端，再返回授权确认页。</p>
     <Button asChild variant="outline"><a href={retryPath}>返回授权确认</a></Button>
+  </section>;
+  // Restarting cannot help a member without current access to the service.
+  if(noAccess)return <section className="gate" data-error-code="runtime_access_missing"><h1>本次授权未完成</h1>
+    <p className="lede">你目前没有这个工具服务的使用权限。</p>
+    <p>请联系组织管理员开通后，再回到客户端重新连接。</p>
+    <Button asChild variant="outline"><a href="/">返回 Agency Relay</a></Button>
   </section>;
   return <section className="gate"><h1>本次授权未完成</h1>
     <p className="lede">{status===503?"目前无法确认服务权限。":status===403?"本次授权的身份或权限已变更。":"本次授权已过期或无效。"}</p>

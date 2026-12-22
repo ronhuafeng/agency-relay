@@ -57,7 +57,14 @@ and any failure with the same reference to identify the outcome.
 ## Runtime MCP discovery
 
 Filter Workers Logs on the custom event `runtime_mcp`. The protocol and
-authorization stages record handled rejections. Feishu discovery records
+authorization stages record handled rejections. The `oauth` stage records every
+registration, authorization start, consent and token outcome with its `step`,
+HTTP status, connector when known and, for a token, the grant type. A failure
+adds the protocol `error` and a fixed `reason`, such as `client_unknown` for a
+registration that no longer exists, `family_ended` for a refresh after the
+thirty-day family or `authority_changed` for a grant that no longer matches
+current access. Admission rejections carry the same `reason`. A client that
+reports only "Internal error" can be placed by the last failed step. Feishu discovery records
 `initialize` and `tools/list`, including the negotiated protocol version,
 eligible tool counts by identity, the number returned, and whether another
 page exists. An empty page can report `lark_user_authorization_required`.

@@ -245,8 +245,8 @@ export async function pendingConsent(f:OAuthFixture,resource=RESOURCE,clientId?:
     body:new URLSearchParams({decision,...(reviewedService?{feishu_service:reviewedService}:{}),...extra}).toString(),redirect:"manual"});
   return {clientId,query,cookie,target,verifier,review,decide};
 }
-export async function authorizedTokens(f:OAuthFixture,resource=RESOURCE,member="member") {
-  const pending=await pendingConsent(f,resource,undefined,member);
+export async function authorizedTokens(f:OAuthFixture,resource=RESOURCE,member="member",clientId?:string) {
+  const pending=await pendingConsent(f,resource,clientId,member);
   const reviewed=await pending.review();
   const response=await pending.decide("allow",f.issuer,reviewed);
   await response.body?.cancel();

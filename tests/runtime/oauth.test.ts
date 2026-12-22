@@ -1,5 +1,6 @@
 import {expect,it} from "vitest";
 import {oauthFixture,ISSUER,RESOURCE,OTHER_RESOURCE,authorizedTokens,pendingConsent,tokenRequest,resourceRequest,type OAuthFixture} from "./oauth-fixture";
+import {createConsoleSession} from "../../src/auth/console-session";
 import {createHash} from "node:crypto";
 import {request as httpRequest,type ClientRequest} from "node:http";
 import {mkdtemp,rm} from "node:fs/promises";
@@ -94,10 +95,10 @@ it("denies current access loss and does not revive old consent after installatio
   const f=await oauthFixture();try {
     const authorized=await authorizedTokens(f),pending=await pendingConsent(f);
     expect((await f.admin("google-stitch",{action:"disable",expectedRevision:3,operationId:"disable-proof"})).status).toBe(200);
-    expect((await resourceRequest(f,authorized.tokens.access_token)).status).toBe(403);
+    expect((await resourceRequest(f,authorized.tokens.access_token)).status).toBe(401);
     expect((await pending.decide()).status).toBe(403);
     expect((await f.admin("google-stitch",{action:"enable",expectedRevision:4,operationId:"enable-proof"})).status).toBe(200);
-    expect((await resourceRequest(f,authorized.tokens.access_token)).status).toBe(403);
+    expect((await resourceRequest(f,authorized.tokens.access_token)).status).toBe(401);
     expect((await pending.decide()).status).toBe(403);
     const fresh=await authorizedTokens(f);
     expect((await resourceRequest(f,fresh.tokens.access_token)).status).toBe(200);
@@ -147,9 +148,9 @@ it("rejects wrong scope, redirect and PKCE, and preserves current permission che
     }
     const access=(state:string,revision:number)=>f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/runtime-installations/google-stitch/access/member",{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state,expectedRevision:revision,expiresAt:null})});
     expect((await access("revoked",1)).status).toBe(200);
-    expect((await resourceRequest(f,current.tokens.access_token)).status).toBe(403);
+    expect((await resourceRequest(f,current.tokens.access_token)).status).toBe(401);
     expect((await access("granted",2)).status).toBe(200);
-    expect((await resourceRequest(f,current.tokens.access_token)).status).toBe(403);
+    expect((await resourceRequest(f,current.tokens.access_token)).status).toBe(401);
     expect((await pending.decide()).status).toBe(403);
     const fresh=await authorizedTokens(f);
     expect((await resourceRequest(f,fresh.tokens.access_token)).status).toBe(200);
@@ -258,7 +259,7 @@ it("preserves authority through same-account rotation, but rejects pre-login reb
     expect(requiresLogin.status).toBe(303);
     expect(new URL(requiresLogin.headers.get("Location")!,ISSUER).searchParams.get("return")).toBe(anonymous.target.pathname);
     expect((await f.admin("google-stitch",{action:"supply",expectedRevision:4,operationId:"rebind-proof",authority:"rebind",material:"synthetic-other-authority"})).status).toBe(200);
-    expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(403);
+    expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(401);
     const stale=await f.runtime.dispatchFetch(anonymous.target.href,{headers:{Cookie:`${f.cookies.get("member")}; ${anonymous.cookie}`}});
     expect(stale.status).toBe(403);
     const invalidReview=await stale.text();
@@ -267,9 +268,9 @@ it("preserves authority through same-account rotation, but rejects pre-login reb
     const fresh=await authorizedTokens(f);
     const status=(value:string)=>f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/users/member/status",{method:"POST",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({status:value})});
     expect((await status("disabled")).status).toBe(200);
-    expect((await resourceRequest(f,fresh.tokens.access_token)).status).toBe(403);
+    expect((await resourceRequest(f,fresh.tokens.access_token)).status).toBe(401);
     expect((await status("active")).status).toBe(200);
-    expect((await resourceRequest(f,fresh.tokens.access_token)).status).toBe(403);
+    expect((await resourceRequest(f,fresh.tokens.access_token)).status).toBe(401);
   } finally {await f.dispose();}
 },20000);
 
@@ -289,6 +290,100 @@ it("never extends the absolute family deadline and fails closed when current D1 
     await f.expire("time",String(deadline+1000));
     expect((await resourceRequest(f,rotated.access_token)).status).toBe(401);
     expect((await tokenRequest(f,{grant_type:"refresh_token",client_id:authorized.clientId,refresh_token:rotated.refresh_token,resource:RESOURCE})).status).toBe(400);
+  } finally {await f.dispose();}
+},20000);
+
+// A client registers once and reuses its client ID (ChatGPT does). Accept a new
+// authorization through that ID after its token family ends; reject reviving the
+// ended family, an unused registration past 24 hours, and a registration whose
+// last issuance is past the registration horizon. Storage layout is not the oracle.
+it("keeps a used registration past its token family so the same client can authorize again",async()=>{
+  const f=await oauthFixture();try {
+    const DAY=86400000;
+    const a=await authorizedTokens(f),b=await authorizedTokens(f);
+    const unused=await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/register`,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({client_name:"Synthetic client",redirect_uris:["http://127.0.0.1:9/callback"],token_endpoint_auth_method:"none"})})).json() as {client_id:string};
+    const inventory=await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/clients`,{headers:{Cookie:f.cookies.get("member")!}})).json() as {consents:{client_id:string;expires_at:string}[]};
+    const deadline=Date.parse(inventory.consents.find(c=>c.client_id===a.clientId)!.expires_at);
+    const start=(clientId:string)=>{
+      const query=new URLSearchParams(a.query);query.set("client_id",clientId);
+      return f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${query}`,{headers:{Cookie:f.cookies.get("member")!},redirect:"manual"}) as Promise<Response>;
+    };
+    // Console sessions are shorter than a family; the member signs in again at each later time.
+    const travel=async(time:number)=>{
+      await f.expire("time",String(time));await f.expire("clean");
+      f.cookies.set("member",`__Host-agency-console=${await createConsoleSession(f.env,{id:"member",email:"member@example.test",sessionEpoch:0},new Date(time))}`);
+    };
+    await travel(deadline+1000);
+    expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(401);
+    const ended={grant_type:"refresh_token",client_id:a.clientId,refresh_token:a.tokens.refresh_token,resource:RESOURCE};
+    expect((await tokenRequest(f,ended)).status).toBe(400);
+    const unusedStart=await start(unused.client_id);expect(unusedStart.status).toBe(400);await unusedStart.body?.cancel();
+    const renewed=await authorizedTokens(f,RESOURCE,"member",a.clientId);
+    expect((await resourceRequest(f,renewed.tokens.access_token)).status).toBe(200);
+    expect((await tokenRequest(f,ended)).status).toBe(400);
+    expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(401);
+    // b's last issuance was at its consent, 30 days before its family deadline.
+    await travel(deadline-30*DAY+90*DAY+60000);
+    const lapsed=await start(b.clientId);expect(lapsed.status).toBe(400);await lapsed.body?.cancel();
+    const live=await start(a.clientId);expect(live.status).toBe(303);await live.body?.cancel();
+  } finally {await f.dispose();}
+},20000);
+
+// A grant that no longer matches current authority is an invalid token: the
+// challenge lets the same client authorize again. Reject a challenge-free 403,
+// a JSON refusal shown to the person at the authorization start, and reviving
+// the old grant once access returns.
+it("challenges a grant that lost current authority and lets the same client authorize again",async()=>{
+  const f=await oauthFixture();try {
+    const current=await authorizedTokens(f);
+    const access=(state:string,revision:number)=>f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/runtime-installations/google-stitch/access/member",{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state,expectedRevision:revision,expiresAt:null})});
+    expect((await access("revoked",1)).status).toBe(200);
+    const lost=await resourceRequest(f,current.tokens.access_token);
+    expect(lost.status).toBe(401);
+    expect(await lost.json()).toEqual({error:"invalid_token"});
+    expect(lost.headers.get("WWW-Authenticate")).toBe('Bearer resource_metadata="https://design.example.test/.well-known/oauth-protected-resource/google-stitch", error="invalid_token"');
+    const refused=await f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${current.query}`,{headers:{Cookie:f.cookies.get("member")!},redirect:"manual"});
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect((await refused.text()).includes('data-error-code="runtime_access_missing"')).toBe(true);
+    expect((await access("granted",2)).status).toBe(200);
+    const renewed=await authorizedTokens(f,RESOURCE,"member",current.clientId);
+    expect((await resourceRequest(f,renewed.tokens.access_token)).status).toBe(200);
+    expect((await resourceRequest(f,current.tokens.access_token)).status).toBe(401);
+  } finally {await f.dispose();}
+},20000);
+
+// Each OAuth step records where it failed with a fixed reason, so a client-side
+// "Internal error" can be placed. Reject logs that carry client IDs, codes,
+// tokens or redirect URIs, and a step that leaves no trace.
+it("records each OAuth step outcome with a fixed reason and no protocol material",async()=>{
+  const f=await oauthFixture(undefined,{captureMcpLogs:true});try {
+    const logs=async()=>(await (await f.expire("mcp-logs")).json() as Array<Record<string,unknown>>).filter(entry=>entry.stage==="oauth");
+    const grant=await authorizedTokens(f);
+    const issued=await logs();
+    expect(issued).toEqual([
+      {event:"runtime_mcp",stage:"oauth",step:"register",http_status:201},
+      {event:"runtime_mcp",stage:"oauth",step:"authorize",connector:"google.stitch",http_status:303},
+      {event:"runtime_mcp",stage:"oauth",step:"consent",connector:"google.stitch",http_status:200},
+      {event:"runtime_mcp",stage:"oauth",step:"consent",connector:"google.stitch",http_status:303},
+      {event:"runtime_mcp",stage:"oauth",step:"token",http_status:200,grant_type:"authorization_code"},
+    ].map(entry=>expect.objectContaining(entry)));
+    const query=new URLSearchParams(grant.query);query.set("client_id","00000000-0000-4000-8000-000000000000");
+    await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${query}`,{redirect:"manual"})).body?.cancel();
+    const inventory=await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/clients`,{headers:{Cookie:f.cookies.get("member")!}})).json() as {consents:{expires_at:string}[]};
+    await f.expire("time",String(Date.parse(inventory.consents[0]!.expires_at)+1000));
+    const refresh={grant_type:"refresh_token",client_id:grant.clientId,refresh_token:grant.tokens.refresh_token,resource:RESOURCE};
+    await (await tokenRequest(f,refresh)).body?.cancel();
+    await (await tokenRequest(f,{...refresh,client_id:"00000000-0000-4000-8000-000000000000"})).body?.cancel();
+    const failed=await logs();
+    expect(failed).toEqual([
+      expect.objectContaining({step:"authorize",http_status:400,error:"invalid_request",reason:"client_unknown"}),
+      expect.objectContaining({step:"token",http_status:400,error:"invalid_grant",reason:"family_ended",grant_type:"refresh_token"}),
+      expect.objectContaining({step:"token",http_status:400,error:"invalid_client",reason:"client_unknown",grant_type:"refresh_token"}),
+    ]);
+    const text=JSON.stringify([...issued,...failed]);
+    for(const secret of [grant.clientId,grant.body.code,grant.tokens.access_token,grant.tokens.refresh_token,"127.0.0.1"])expect(text.includes(secret)).toBe(false);
   } finally {await f.dispose();}
 },20000);
 
@@ -317,7 +412,7 @@ it("keeps each consent's Feishu tool selection when an object from before the co
     expect((await f.expire("pre-column-consents")).status).toBe(200);
     await f.dispose();f=await oauthFixture(directory);
     expect((await resourceRequest(f,selected.tokens.access_token,OTHER_RESOURCE)).status).toBe(200);
-    expect((await resourceRequest(f,unselected.tokens.access_token,OTHER_RESOURCE)).status).toBe(403);
+    expect((await resourceRequest(f,unselected.tokens.access_token,OTHER_RESOURCE)).status).toBe(401);
     expect((await resourceRequest(f,stitch.tokens.access_token)).status).toBe(200);
     const fresh=await authorizedTokens(f,OTHER_RESOURCE);
     expect((await resourceRequest(f,fresh.tokens.access_token,OTHER_RESOURCE)).status).toBe(200);

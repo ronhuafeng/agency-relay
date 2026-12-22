@@ -84,9 +84,12 @@ family until all its child records are removed. Delay or failure consumes storag
 cannot restore authority. Resource reads always check expiry and revision;
 cleanup is not the expiry mechanism.
 
-An unused registration expires after twenty-four hours. A registration with live
-consent is retained through its last token-family deadline. Expired IDs are never
-reissued, and a new registration needs fresh consent. The caps are
+An unused registration expires after twenty-four hours. Each issued authorization
+code or token renews a registration for ninety days, longer than any family it
+issues. A client that registers once and reuses its ID, as ChatGPT does, can
+therefore start a fresh authorization after its family ends; the ended family
+stays ended. Expired IDs are never reissued, and a new registration needs fresh
+consent. The caps are
 100 registrations organization-wide and five live client consents per
 member/installation. At capacity, reject new work; do not evict active grants.
 Registration attempts use a durable organization limit of 100 per UTC hour;
@@ -151,8 +154,11 @@ Tokens are opaque: the dedicated OAuth authority looks up their domain-separated
 HMAC, expiry, exact resource and actual granted `runtime.use` scope. A bearer for
 one resource is rejected by another. Provider
 keys, upstream tokens, operator secrets and console cookies are not Runtime
-bearers. Missing/invalid tokens receive a resource-metadata challenge; current
-permission loss receives 403 and unavailable authority receives 503. Own consent
+bearers. Missing/invalid tokens receive a resource-metadata challenge. So does a
+grant whose captured revisions no longer match current authority: the client may
+still be eligible, and a new authorization re-checks that, refusing a person who
+is not with a page at the authorization start. Missing `runtime.use` receives an
+`insufficient_scope` 403 and unavailable authority receives 503. Own consent
 metadata is not a cached entitlement.
 
 The admitted snapshot freezes resource, profile/version, Authority Revision,

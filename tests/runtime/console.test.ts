@@ -219,7 +219,7 @@ it("uses the guarded lifecycle for native admin forms and distinguishes rotation
     const rebind=await post({action:"supply",expectedRevision:String((await row())!.revision),operationId:"ui-rebind",authority:"rebind",material:"different-synthetic-authority"});
     expect(rebind.status).toBe(200);await rebind.body?.cancel();
     expect((await row())!.authority_revision).toBe(initial.authority_revision+1);
-    const old=await resourceRequest(f,authorized.tokens.access_token);expect(old.status).toBe(403);expect(await old.json()).toEqual({error:"access_denied"});
+    const old=await resourceRequest(f,authorized.tokens.access_token);expect(old.status).toBe(401);expect(await old.json()).toEqual({error:"invalid_token"});
     const granted=await post({action:"access",expectedRevision:"0",subject:"other",state:"granted",expiresAt:""});expect(granted.status).toBe(200);await granted.body?.cancel();
     const permitted=await f.runtime.dispatchFetch(`${ISSUER}/runtime/integrations`,{headers:{Cookie:f.cookies.get("other")!}});
     expect((await permitted.json() as {installations:Array<{id:string}>}).installations.map(i=>i.id)).toEqual(["google-stitch"]);
