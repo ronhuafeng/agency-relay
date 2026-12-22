@@ -236,7 +236,7 @@ function RuntimeMemberConfiguration({installation, ready, memberEmail}: {readonl
     {ready && installation.personal_feishu !== "connected" ? <FeishuAccountActions installation={installation} memberEmail={memberEmail} /> : null}
     {ready && installation.personal_feishu!=="app_required" && <section className="runtime-member-panel" aria-label="MCP 服务地址">
       <h2>接入支持远程 MCP 的客户端</h2>
-      <p>在客户端添加以下服务地址，按提示登录并核对授权对象。</p>
+      <p>在客户端添加以下服务地址，按提示登录并核对授权对象。已添加过的客户端，选择重新连接即可。</p>
       <div data-runtime-snippet="">
         <div className="runtime-member-snippet">
           <code>{installation.resource}</code>
@@ -264,8 +264,33 @@ function RuntimeMemberConfiguration({installation, ready, memberEmail}: {readonl
   </>;
 }
 
+type MemberRejection = RuntimeMemberModel["rejections"][number];
+const clientLabel = (rejection: MemberRejection) => rejection.client_name ? `客户端「${rejection.client_name}」` : "客户端";
+const RECONNECT_STEP = "在客户端中打开这个连接，选择重新连接，按提示登录并在授权确认页选择允许。";
+/** Each refusal Relay records, in the member's words: what happened and what to do next. */
+function rejectionCopy(rejection: MemberRejection): {readonly title: string; readonly detail: string; readonly next: string} {
+  switch (rejection.reason) {
+  case "family_ended": return {title: "授权已满 30 天到期。", detail: `${clientLabel(rejection)}的旧授权不能再使用，也不会自动续期。`, next: RECONNECT_STEP};
+  case "authority_changed": return {title: "使用权限已变更。", detail: `你的使用资格或这项服务的配置已变更，${clientLabel(rejection)}的旧授权已失效。`, next: RECONNECT_STEP};
+  case "authority_missing": return {title: "你目前没有这项服务的使用权限。", detail: `${clientLabel(rejection)}的授权已失效。`, next: "请联系组织管理员开通后，再在客户端重新连接。"};
+  case "capacity_reached": return {title: "同时进行的请求超过上限。", detail: "每位成员在这项服务上最多同时进行 4 个请求，整个服务最多 16 个。", next: "等正在进行的请求结束后再试。授权仍然有效，不需要重新连接。"};
+  }
+}
+/** A refusal that only a new authorization in the client can clear. */
+const needsReconnect = (rejection: MemberRejection) => rejection.reason !== "capacity_reached";
+
+function RuntimeReconnect({installation, rejection, section}: {readonly installation: MemberInstallation; readonly rejection: MemberRejection; readonly section: RuntimeMemberSection}) {
+  return <section className="runtime-recovery" aria-labelledby="runtime-reconnect-title" data-runtime-reconnect={rejection.reason}>
+    <p id="runtime-reconnect-title" className="runtime-recovery-title"><Icon name="refresh" />需要重新连接</p>
+    <p>{rejection.reason === "family_ended" ? `${clientLabel(rejection)}的授权已到期。` : `你的使用权限或这项服务的配置已变更，${clientLabel(rejection)}的旧授权已失效。`}在客户端里重新连接即可，不需要删除后重新添加。</p>
+    {section !== "diagnostics" ? <a href={runtimeMemberHref(installation.id, "diagnostics")}>查看诊断</a> : null}
+  </section>;
+}
+
 function RuntimeMemberDiagnostics({model, installation}: {readonly model: RuntimeMemberModel; readonly installation: MemberInstallation}) {
   const fact = model.activity.find(row => row.installation === installation.id);
+  const rejection = model.rejections.find(row => row.installation === installation.id && (!fact || row.rejected_at >= fact.finished_at));
+  const copy = rejection ? rejectionCopy(rejection) : null;
   const retired = installation.state === "retired";
   return <>
     {!retired && !!fact?.feishu_permissions?.length ? <section className="runtime-permission-resolution" aria-label="权限处理">
@@ -280,14 +305,22 @@ function RuntimeMemberDiagnostics({model, installation}: {readonly model: Runtim
     <section className="runtime-member-panel" aria-label="最近传输">
     <h2>最近传输</h2>
     <p><code>{installation.resource}</code></p>
-    {fact ? <>
+    {rejection && copy ? <div className="runtime-rejection" data-runtime-rejection={rejection.reason}>
+      <p><StateWord tone="warn" label="Relay 已拒绝" /> <time dateTime={rejection.rejected_at}>{formatOperatorInstant(rejection.rejected_at,"second")}</time> · 未向上游发送</p>
+      <p><strong>{copy.title}</strong>{copy.detail}</p>
+      <p>{copy.next}</p>
+    </div> : null}
+    {fact && rejection ? <div className="runtime-previous-transfer">
+      <p className="caption" data-upstream-status={fact.attempted ? fact.upstream_status ?? "unrecorded" : "not-sent"} data-transfer-terminal={fact.terminal}>上一次传输 · <time dateTime={fact.finished_at}>{formatOperatorInstant(fact.finished_at,"second")}</time> · {fact.attempted ? `上游 HTTP ${fact.upstream_status ?? "未记录"}` : "未向上游发送"} · {fact.terminal === "completed" ? "传输结束" : fact.terminal === "cancelled" ? "传输取消" : "传输异常"}</p>
+      <p className="caption">时长 {formatNumber(fact.duration_ms)} ms · 请求已观测 {formatNumber(fact.request_bytes_observed)} bytes · 响应已观测 {formatNumber(fact.response_bytes_observed)} bytes</p>
+    </div> : fact ? <>
       <p data-upstream-status={fact.attempted ? fact.upstream_status ?? "unrecorded" : "not-sent"} data-transfer-terminal={fact.terminal}><time dateTime={fact.finished_at}>{formatOperatorInstant(fact.finished_at,"second")}</time> · {fact.attempted ? `上游 HTTP ${fact.upstream_status ?? "未记录"}` : "未向上游发送"} · {fact.terminal === "completed" ? "传输结束" : fact.terminal === "cancelled" ? "传输取消" : "传输异常"}</p>
       <p className="caption" data-stale-authority={fact.authority_revision !== installation.authority_revision ? "" : undefined}>时长 {formatNumber(fact.duration_ms)} ms · 请求已观测 {formatNumber(fact.request_bytes_observed)} bytes · 响应已观测 {formatNumber(fact.response_bytes_observed)} bytes{fact.authority_revision !== installation.authority_revision ? " · 旧权限版本的记录" : ""}</p>
       {retired && fact.feishu_permissions?.length ? <p>该次传输记录了飞书权限问题。</p> : null}
       {!retired && !fact.feishu_permissions?.length && fact.error ? <p role="status">{fact.error === "lark_user_authorization_required" ? "请连接飞书账号并检查该工具所需的权限。" : fact.error === "upstream_credential_unavailable" ? "上游凭据不可用，请联系管理员，不需要反复登录。" : "传输没有正常结束。先查看当前授权与服务状态，不会自动重试工具操作。"}</p> : null}
       {readyForLogin(installation) && installation.personal_feishu && (!fact.feishu_permissions?.length && fact.error === "lark_user_authorization_required") ?
         <Button asChild variant="outline"><a href={runtimeMemberHref(installation.id)+"#feishu-account"}>查看我的飞书授权</a></Button> : null}
-    </> : <p>尚无传输记录。</p>}
+    </> : rejection ? null : <p>尚无传输记录。</p>}
     {retired ? null : <p className="caption">上游凭据{installation.phase !== "ready" ? "正在由管理员处理，当前不可用" : installation.credential_ready ? "已保存，未进行上游健康探测" : "尚未配置，请联系管理员"}。</p>}
     <p className="caption">HTTP 状态和传输结束不是工具任务成功证明；这里不统计服务额度、模型用量或金额。</p>
     </section>
@@ -302,6 +335,7 @@ export function RuntimeMemberPage({model,selectedId,section,memberEmail,selected
   </section>;
   const ready = readyForLogin(selected);
   const connect = ready && selected.personal_feishu === "required";
+  const reconnect = ready ? model.rejections.find(row => row.installation === selected.id && needsReconnect(row)) : undefined;
   return <section className="runtime-detail" id="runtime-detail" aria-labelledby="runtime-detail-title">
     <header className="runtime-member-heading">
       <a className="runtime-back" href={runtimeMemberHref()}><Icon name="back" />返回我的工具</a>
@@ -313,6 +347,7 @@ export function RuntimeMemberPage({model,selectedId,section,memberEmail,selected
       ? "此服务已永久退役，客户端无法再调用。可查看已记录的授权和最近传输。"
       : "当前服务不可调用，请由管理员处理。重新做 OAuth 登录不能修复上游连接。"}
       {selected.personal_feishu && selected.state !== "retired" && "当前未读取账号状态。"}</p> : null}
+    {reconnect ? <RuntimeReconnect installation={selected} rejection={reconnect} section={section} /> : null}
     <nav data-slot="tabs-list" data-variant="line" aria-label="工具服务详情">
       {memberSections.map(([id, label]) => <a key={id} data-slot="tabs-trigger" aria-current={section === id ? "page" : undefined}
         href={runtimeMemberHref(selected.id, id)}>{label}</a>)}

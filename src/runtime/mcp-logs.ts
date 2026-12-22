@@ -16,7 +16,7 @@ export type RuntimeOAuthReason =
   | "request_invalid" | "metadata_invalid" | "rate_limited" | "capacity_reached" | "unavailable" | "browser_write_rejected"
   | "client_unknown" | "resource_unknown" | "authority_missing" | "authority_changed"
   | "transaction_unknown" | "browser_binding_mismatch" | "principal_changed" | "feishu_service_unreviewed" | "consent_limit"
-  | "grant_unknown" | "family_ended" | "grant_mismatch" | "grant_replayed" | "grant_rejected" | "scope_mismatch"
+  | "grant_unknown" | "family_ended" | "grant_revoked" | "grant_mismatch" | "grant_replayed" | "grant_rejected" | "scope_mismatch"
   | "token_unknown";
 export type RuntimeOAuthStep = "register" | "authorize" | "consent" | "token";
 

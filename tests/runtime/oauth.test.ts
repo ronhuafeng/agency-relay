@@ -305,9 +305,11 @@ it("keeps a used registration past its token family so the same client can autho
       body:JSON.stringify({client_name:"Synthetic client",redirect_uris:["http://127.0.0.1:9/callback"],token_endpoint_auth_method:"none"})})).json() as {client_id:string};
     const inventory=await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/clients`,{headers:{Cookie:f.cookies.get("member")!}})).json() as {consents:{client_id:string;expires_at:string}[]};
     const deadline=Date.parse(inventory.consents.find(c=>c.client_id===a.clientId)!.expires_at);
-    const start=(clientId:string)=>{
-      const query=new URLSearchParams(a.query);query.set("client_id",clientId);
-      return f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${query}`,{headers:{Cookie:f.cookies.get("member")!},redirect:"manual"}) as Promise<Response>;
+    // A lapsed registration is reconnected through consent; a kept one is reviewed under its registered name.
+    const review=async(clientId:string)=>{
+      const pending=await pendingConsent(f,RESOURCE,clientId);
+      const page=await (await f.runtime.dispatchFetch(pending.target.href,{headers:{Cookie:pending.cookie}})).text();
+      return page.includes("重新连接这个客户端")?"reconnect":page.includes("Synthetic client")?"registered":"unknown";
     };
     // Console sessions are shorter than a family; the member signs in again at each later time.
     const travel=async(time:number)=>{
@@ -318,15 +320,15 @@ it("keeps a used registration past its token family so the same client can autho
     expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(401);
     const ended={grant_type:"refresh_token",client_id:a.clientId,refresh_token:a.tokens.refresh_token,resource:RESOURCE};
     expect((await tokenRequest(f,ended)).status).toBe(400);
-    const unusedStart=await start(unused.client_id);expect(unusedStart.status).toBe(400);await unusedStart.body?.cancel();
+    expect(await review(unused.client_id)).toBe("reconnect");
     const renewed=await authorizedTokens(f,RESOURCE,"member",a.clientId);
     expect((await resourceRequest(f,renewed.tokens.access_token)).status).toBe(200);
     expect((await tokenRequest(f,ended)).status).toBe(400);
     expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(401);
     // b's last issuance was at its consent, 30 days before its family deadline.
     await travel(deadline-30*DAY+90*DAY+60000);
-    const lapsed=await start(b.clientId);expect(lapsed.status).toBe(400);await lapsed.body?.cancel();
-    const live=await start(a.clientId);expect(live.status).toBe(303);await live.body?.cancel();
+    expect(await review(b.clientId)).toBe("reconnect");
+    expect(await review(a.clientId)).toBe("registered");
   } finally {await f.dispose();}
 },20000);
 
@@ -357,6 +359,64 @@ it("challenges a grant that lost current authority and lets the same client auth
 // Each OAuth step records where it failed with a fixed reason, so a client-side
 // "Internal error" can be placed. Reject logs that carry client IDs, codes,
 // tokens or redirect URIs, and a step that leaves no trace.
+// A client whose registration lapsed (ChatGPT never registers again) presents
+// its old identifier: consent registers it again instead of a dead end. Reject
+// registering on deny, accepting a non-issued identifier shape or an unusable
+// callback, and letting a later request move the re-registered callback.
+it("reconnects a client whose registration lapsed only after the member allows it",async()=>{
+  const f=await oauthFixture();try {
+    const lapsed="3f9c2a1b-7d4e-4c81-9a2f-0b6e5d8c1a47";
+    const denied=await pendingConsent(f,RESOURCE,lapsed);
+    const page=await (await f.runtime.dispatchFetch(denied.target.href,{headers:{Cookie:denied.cookie}})).text();
+    expect(page).toContain("重新连接这个客户端");
+    expect(page).toContain(lapsed);
+    const refusal=await denied.decide("deny");
+    expect(new URL(refusal.headers.get("Location")!).searchParams.get("error")).toBe("access_denied");
+    expect(await (await tokenRequest(f,{grant_type:"refresh_token",client_id:lapsed,refresh_token:"x",resource:RESOURCE})).json()).toEqual({error:"invalid_client"});
+    const reconnected=await authorizedTokens(f,RESOURCE,"member",lapsed);
+    expect((await resourceRequest(f,reconnected.tokens.access_token)).status).toBe(200);
+    const again=await pendingConsent(f,RESOURCE,lapsed);
+    expect(await (await f.runtime.dispatchFetch(again.target.href,{headers:{Cookie:again.cookie}})).text()).not.toContain("重新连接这个客户端");
+    const start=(clientId:string,redirect:string)=>{
+      const query=new URLSearchParams(again.query);query.set("client_id",clientId);query.set("redirect_uri",redirect);
+      return f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${query}`,{headers:{Cookie:f.cookies.get("member")!},redirect:"manual"}) as Promise<Response>;
+    };
+    for(const [clientId,redirect] of [[lapsed,"https://other.example.test/callback"],["unknown-client","https://chatgpt.example.test/callback"],
+      ["5e6f7a8b-1c2d-4e3f-8a9b-0c1d2e3f4a5b","http://chatgpt.example.test/callback"]] as const) {
+      const rejected=await start(clientId,redirect);
+      expect(rejected.status).toBe(400);await rejected.body?.cancel();
+    }
+  } finally {await f.dispose();}
+},20000);
+
+// The member sees the latest request Relay refused for a client, with its
+// reason, until that client authorizes again. Reject losing an ended family to
+// cleanup, recording routine unknown tokens, and a refusal that outlives the reconnect.
+it("shows the member the latest refusal for a client until it reconnects",async()=>{
+  const f=await oauthFixture();try {
+    const DAY=86400000;
+    const rejections=async()=>(await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/integrations`,{headers:{Cookie:f.cookies.get("member")!}})).json() as {rejections:unknown[]}).rejections;
+    const a=await authorizedTokens(f);
+    expect((await resourceRequest(f,"unknown-token")).status).toBe(401);
+    expect(await rejections()).toEqual([]);
+    const access=(state:string,revision:number)=>f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/runtime-installations/google-stitch/access/member",{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state,expectedRevision:revision,expiresAt:null})});
+    await access("revoked",1);await access("granted",2);
+    expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(401);
+    expect(await rejections()).toEqual([{installation:"google-stitch",client_name:"Synthetic client",rejected_at:expect.any(String),reason:"authority_changed"}]);
+    const b=await authorizedTokens(f,RESOURCE,"member",a.clientId);
+    expect(await rejections()).toEqual([]);
+    const inventory=await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/clients`,{headers:{Cookie:f.cookies.get("member")!}})).json() as {consents:{expires_at:string}[]};
+    const later=Date.parse(inventory.consents[0]!.expires_at)+DAY;
+    await f.expire("time",String(later));await f.expire("clean");
+    f.cookies.set("member",`__Host-agency-console=${await createConsoleSession(f.env,{id:"member",email:"member@example.test",sessionEpoch:0},new Date(later))}`);
+    const ended=await tokenRequest(f,{grant_type:"refresh_token",client_id:b.clientId,refresh_token:b.tokens.refresh_token,resource:RESOURCE});
+    expect(await ended.json()).toEqual({error:"invalid_grant"});
+    expect(await rejections()).toEqual([expect.objectContaining({reason:"family_ended",rejected_at:new Date(later).toISOString()})]);
+    await authorizedTokens(f,RESOURCE,"member",b.clientId);
+    expect(await rejections()).toEqual([]);
+  } finally {await f.dispose();}
+},20000);
+
 it("records each OAuth step outcome with a fixed reason and no protocol material",async()=>{
   const f=await oauthFixture(undefined,{captureMcpLogs:true});try {
     const logs=async()=>(await (await f.expire("mcp-logs")).json() as Array<Record<string,unknown>>).filter(entry=>entry.stage==="oauth");
@@ -369,7 +429,7 @@ it("records each OAuth step outcome with a fixed reason and no protocol material
       {event:"runtime_mcp",stage:"oauth",step:"consent",connector:"google.stitch",http_status:303},
       {event:"runtime_mcp",stage:"oauth",step:"token",http_status:200,grant_type:"authorization_code"},
     ].map(entry=>expect.objectContaining(entry)));
-    const query=new URLSearchParams(grant.query);query.set("client_id","00000000-0000-4000-8000-000000000000");
+    const query=new URLSearchParams(grant.query);query.set("client_id","unknown-client");
     await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${query}`,{redirect:"manual"})).body?.cancel();
     const inventory=await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/clients`,{headers:{Cookie:f.cookies.get("member")!}})).json() as {consents:{expires_at:string}[]};
     await f.expire("time",String(Date.parse(inventory.consents[0]!.expires_at)+1000));

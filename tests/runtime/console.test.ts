@@ -145,7 +145,7 @@ it("shows permitted installations only to their member, not to another member or
     for(const subject of ["other","admin"]) {
       const foreign=await read(subject);
       expect(foreign.status).toBe(200);
-      expect(foreign.body).toEqual({installations:[],consents:[],activity:[]});
+      expect(foreign.body).toEqual({installations:[],consents:[],activity:[],rejections:[]});
     }
   } finally {await fixture.dispose();}
 },20000);

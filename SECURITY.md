@@ -79,8 +79,11 @@ minutes. Keep consumed-code and spent-refresh tombstones until the family ends;
 individual credential expiry is not a safe deletion boundary while descendants
 are valid. Revoke/replay blocks the whole affected family immediately. Alarm
 cleanup selects at most 128 ended families after the ten-minute retention
-margin and limits each child-record deletion to 256 rows. It retains each
-family until all its child records are removed. Delay or failure consumes storage but
+margin and limits each child-record deletion to 256 rows. An ended, unrevoked
+family keeps only its last unspent refresh hash for a further thirty days, so a
+late refresh is refused as ended and attributed to its member; that hash can
+never issue a token. Each pass deletes at most one batch per table and retains
+each family until all its child records are removed. Delay or failure consumes storage but
 cannot restore authority. Resource reads always check expiry and revision;
 cleanup is not the expiry mechanism.
 
@@ -88,8 +91,12 @@ An unused registration expires after twenty-four hours. Each issued authorizatio
 code or token renews a registration for ninety days, longer than any family it
 issues. A client that registers once and reuses its ID, as ChatGPT does, can
 therefore start a fresh authorization after its family ends; the ended family
-stays ended. Expired IDs are never reissued, and a new registration needs fresh
-consent. The caps are
+stays ended. Relay never issues an expired ID again. A client that presents an
+unknown ID in the issued UUID form with a callback that registration would
+accept reaches a reconnect consent page that names the ID and callback origin;
+only Allow registers that ID with that callback, under the same registration
+rate and capacity limits, and Deny stores nothing. This grants no more than
+an open registration followed by consent would. The caps are
 100 registrations organization-wide and five live client consents per
 member/installation. At capacity, reject new work; do not evict active grants.
 Registration attempts use a durable organization limit of 100 per UTC hour;

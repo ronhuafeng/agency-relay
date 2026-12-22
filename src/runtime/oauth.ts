@@ -15,7 +15,10 @@ export interface RuntimeMemberModel {
   installations:RuntimeMemberInstallation[];
   consents:Array<ClientConsentView&{installation:string;authority_revision:number;access_revision:number}>;
   activity:Array<RuntimeTransportFacts&{installation:string;authority_revision:number;client_authorization_id:string;started_at:string;finished_at:string}>;
+  /** The latest request Relay refused for a client since that client last authorized or was admitted. */
+  rejections:Array<{installation:string;client_name:string|null;rejected_at:string;reason:RuntimeRejection}>;
 }
+export type RuntimeRejection="family_ended"|"authority_changed"|"authority_missing"|"capacity_reached";
 type RuntimeMemberReply={status:number;body:RuntimeMemberModel|{error:string}};
 /** `reason` and `connector` are diagnostics for the Worker log; only `body` reaches the client. */
 interface OAuthReply {status:number;body:Record<string,string|number|string[]|ClientConsentView[]>;location?:string;reason?:RuntimeOAuthReason;connector?:RuntimeProfileId}
@@ -31,6 +34,8 @@ type RegisteredClient = {id:string;name:string;redirect:string;expires:number};
 interface Pending {
   query:Record<string,string>;installation:string;authorityRevision:number;binding:string;
   principal:ConsolePrincipal|null;accessRevision:number|null;expires:number;
+  /** The client presented an identifier Relay no longer holds; allowing registers it again. */
+  reconnect?:true;
 }
 type Consent = {
   id:string;subject:string;client:string;installation:string;resource:string;
@@ -45,6 +50,8 @@ const FAMILY_MS=30*86400000;
  * once (ChatGPT never registers again) can start a fresh authorization after its
  * family ends. Each issued code or token renews this horizon. */
 const REGISTRATION_MS=90*86400000;
+const CLIENT_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const UNNAMED_CLIENT="MCP client";
 const unavailable=():OAuthReply=>({status:503,body:{error:"temporarily_unavailable"},reason:"unavailable"});
 const invalid=(status=400,error="invalid_request",reason:RuntimeOAuthReason="request_invalid"):OAuthReply=>({status,body:{error},reason});
 
@@ -86,7 +93,10 @@ export class RuntimeOAuth extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS relay_lease_expiry ON relay_leases(expires);
       CREATE TABLE IF NOT EXISTS relay_activity (
         subject TEXT NOT NULL,installation TEXT NOT NULL,sequence INTEGER NOT NULL,
-        finished INTEGER NOT NULL,facts TEXT NOT NULL,PRIMARY KEY(subject,installation));`);
+        finished INTEGER NOT NULL,facts TEXT NOT NULL,PRIMARY KEY(subject,installation));
+      CREATE TABLE IF NOT EXISTS relay_rejections (
+        subject TEXT NOT NULL,installation TEXT NOT NULL,client TEXT NOT NULL,
+        rejected INTEGER NOT NULL,reason TEXT NOT NULL,PRIMARY KEY(subject,installation,client));`);
   }
 
   async register(body:Record<string,unknown>):Promise<OAuthReply> {
@@ -108,7 +118,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
       this.ctx.storage.sql.exec("DELETE FROM clients WHERE expires<=?",now);
       if(this.ctx.storage.sql.exec<{count:number}>("SELECT count(*) AS count FROM clients").one().count>=100)
         return invalid(429,"invalid_request","capacity_reached");
-      const client:RegisteredClient={id:crypto.randomUUID(),name:typeof body.client_name==="string"?body.client_name.trim():"MCP client",redirect:body.redirect_uris[0],expires:now+86400000};
+      const client:RegisteredClient={id:crypto.randomUUID(),name:typeof body.client_name==="string"?body.client_name.trim():UNNAMED_CLIENT,redirect:body.redirect_uris[0],expires:now+86400000};
       this.ctx.storage.sql.exec("INSERT INTO clients VALUES (?,?,?,?)",client.id,client.name,client.redirect,client.expires);
       return {status:201,body:{client_id:client.id,client_name:client.name,redirect_uris:[client.redirect],
         token_endpoint_auth_method:"none",grant_types:["authorization_code","refresh_token"],response_types:["code"],scope:RUNTIME_SCOPE,client_id_issued_at:Math.floor(now/1000)}};
@@ -126,7 +136,11 @@ export class RuntimeOAuth extends DurableObject<Env> {
   async begin(query:Record<string,string>,binding:string,session:string|null):Promise<OAuthReply> {
     return this.gate(async(deadline)=>{
       if(!this.attempt("authorization:organization",300,MINUTE))return invalid(429,"invalid_request","rate_limited");
-      const client=this.client(query.client_id??"");
+      // A client that registered once (ChatGPT) presents the same identifier
+      // after its registration lapsed. Consent re-registers it, so a member
+      // reconnects instead of deleting and re-adding the connector.
+      const reconnect=!this.client(query.client_id??"")&&CLIENT_ID.test(query.client_id??"")&&validRedirect(query.redirect_uri??"");
+      const client=reconnect?{id:query.client_id!,name:UNNAMED_CLIENT,redirect:query.redirect_uri!,expires:0}:this.client(query.client_id??"");
       const installations=await this.bounded(runtimeResources(this.env),deadline);
       const installation=installations.find(item=>item.resource===query.resource);
       if(!client)return invalid(400,"invalid_request","client_unknown");
@@ -144,7 +158,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
       this.ctx.storage.sql.exec("DELETE FROM pending WHERE expires<=?",Date.now());
       if(this.ctx.storage.sql.exec<{count:number}>("SELECT count(*) AS count FROM pending").one().count>=300)return {...invalid(429,"invalid_request","capacity_reached"),connector};
       const id=crypto.randomUUID();
-      const pending:Pending={query,installation:installation.id,authorityRevision:revision,binding,principal,accessRevision:authority?.access_revision??null,expires:Date.now()+10*MINUTE};
+      const pending:Pending={query,installation:installation.id,authorityRevision:revision,binding,principal,accessRevision:authority?.access_revision??null,expires:Date.now()+10*MINUTE,...(reconnect?{reconnect:true as const}:{})};
       this.ctx.storage.sql.exec("INSERT INTO pending VALUES (?,?,?)",id,JSON.stringify(pending),pending.expires);
       return {status:303,body:{id},location:`/runtime/consent/${id}`,connector};
     },unavailable());
@@ -163,8 +177,10 @@ export class RuntimeOAuth extends DurableObject<Env> {
       if(!authority||authority.resource!==pending.query.resource||authority.authority_revision!==pending.authorityRevision||(pending.accessRevision!==null&&authority.access_revision!==pending.accessRevision))
         return invalid(403,"access_denied",authority?"authority_changed":"authority_missing");
       const connector=Object.hasOwn(RUNTIME_PROFILES,authority.profile)?authority.profile as RuntimeProfileId:undefined;
-      const client=this.client(pending.query.client_id!);
-      if(!client)return {...invalid(400,"invalid_request","client_unknown"),connector};
+      const registered=this.client(pending.query.client_id!);
+      const client=pending.reconnect&&!registered?{id:pending.query.client_id!,name:UNNAMED_CLIENT,redirect:pending.query.redirect_uri!,expires:0}:registered;
+      if(!client||!redirectMatches(client.redirect,pending.query.redirect_uri!))return {...invalid(400,"invalid_request","client_unknown"),connector};
+      const reconnect=pending.reconnect&&!registered;
       if(!pending.principal) {
         pending.principal=principal;pending.accessRevision=authority.access_revision;
         this.ctx.storage.sql.exec("UPDATE pending SET data=? WHERE id=?",JSON.stringify(pending),id);
@@ -172,7 +188,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
       const serviceTag=authority.feishu_tools&&decision!=="deny"
         ?await this.hash(`feishu-service-consent:${id}`):undefined;
       const review={client_id:client.id,client_name:client.name,resource:authority.resource,email:principal.email};
-      if(!decision)return {status:200,body:{id,...review,scope:RUNTIME_SCOPE,redirect_uri:pending.query.redirect_uri!,
+      if(!decision)return {status:200,body:{id,...review,scope:RUNTIME_SCOPE,redirect_uri:pending.query.redirect_uri!,...(reconnect?{reconnect:1}:{}),
         ...(authority.feishu_tools&&serviceTag?{feishu_installation:authority.installation_id,feishu_tools:authority.feishu_tools,feishu_service_tag:serviceTag}:{})},connector};
       if(decision==="allow"&&authority.feishu_tools&&(!authority.feishu_tools.length||
         reviewedService!==serviceTag))return {...invalid(403,"access_denied","feishu_service_unreviewed"),connector};
@@ -186,6 +202,15 @@ export class RuntimeOAuth extends DurableObject<Env> {
           WHERE subject=? AND installation=? AND client<>? AND revoked=0 AND deadline>?
             AND access_revision=? AND authority_revision=?`,principal.id,pending.installation,client.id,Date.now(),authority.access_revision,authority.authority_revision).one().count;
         if(decision!=="deny"&&count>=5)return {status:429,body:{error:"client_consent_limit",...review},reason:"consent_limit",connector};
+        if(reconnect&&decision!=="deny") {
+          // Same bounds as dynamic registration. A denial registers nothing.
+          this.ctx.storage.sql.exec("DELETE FROM clients WHERE expires<=?",Date.now());
+          if(!this.attempt("registration",100,3600000))return {...invalid(429,"invalid_request","rate_limited"),connector};
+          if(this.ctx.storage.sql.exec<{count:number}>("SELECT count(*) AS count FROM clients").one().count>=100)
+            return {...invalid(429,"invalid_request","capacity_reached"),connector};
+          client.expires=Date.now()+86400000;
+          this.ctx.storage.sql.exec("INSERT INTO clients VALUES (?,?,?,?)",client.id,client.name,client.redirect,client.expires);
+        }
         this.ctx.storage.sql.exec("DELETE FROM pending WHERE id=?",id);
         this.ctx.storage.sql.exec(`UPDATE consents SET revoked=1 WHERE subject=? AND installation=?
           AND (access_revision<>? OR authority_revision<>?)`,principal.id,pending.installation,authority.access_revision,authority.authority_revision);
@@ -223,7 +248,11 @@ export class RuntimeOAuth extends DurableObject<Env> {
         :this.ctx.storage.sql.exec<Refresh>("SELECT * FROM refresh_tokens WHERE hash=?",hash).toArray()[0];
       if(!row)return invalid(400,"invalid_grant","grant_unknown");
       const consent=this.currentConsent(row.consent);
-      if(!consent)return invalid(400,"invalid_grant","family_ended");
+      if(!consent) {
+        const ended=this.ctx.storage.sql.exec<Consent>("SELECT * FROM consents WHERE id=?",row.consent).toArray()[0];
+        if(ended&&!ended.revoked&&ended.client===client.id)this.reject(ended,"family_ended");
+        return invalid(400,"invalid_grant",ended&&!ended.revoked?"family_ended":"grant_revoked");
+      }
       if(consent.client!==client.id||consent.resource!==body.resource)return invalid(400,"invalid_grant","grant_mismatch");
       if(consent.scope!==RUNTIME_SCOPE)return invalid(400,"invalid_scope","scope_mismatch");
       return this.ctx.storage.transaction(async()=>{
@@ -237,6 +266,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
         } catch(error) {
           // Expected rejection commits spent credentials/replay invalidation.
           if(!(error instanceof OAuth2Server.OAuthError)||error.code>=500)throw error;
+          if(outcome.reason==="authority_changed")this.reject(consent,"authority_changed");
           return invalid(error.code,error.name,outcome.reason??"grant_rejected");
         }
       });
@@ -253,7 +283,11 @@ export class RuntimeOAuth extends DurableObject<Env> {
       // The grant no longer matches current authority. It stays dead, but the
       // client may still be eligible: answer as an invalid token so the
       // challenge starts a new authorization, which re-checks eligibility.
-      if(!matchesAuthority(consent,authority))return invalid(401,"invalid_token",authority?"authority_changed":"authority_missing");
+      if(!matchesAuthority(consent,authority)) {
+        const reason=authority?"authority_changed":"authority_missing";
+        this.reject(consent,reason);
+        return invalid(401,"invalid_token",reason);
+      }
       return this.ctx.storage.transactionSync<RuntimeAdmission|OAuthReply>(()=>{
         const now=Date.now();
         // At most 16 declarations x 16 leases. Expiry is checked at admission;
@@ -261,7 +295,11 @@ export class RuntimeOAuth extends DurableObject<Env> {
         this.ctx.storage.sql.exec("DELETE FROM relay_leases WHERE expires<=?",now);
         const count=this.ctx.storage.sql.exec<{installation:number;member:number}>(`SELECT count(*) AS installation,
           coalesce(sum(subject=?),0) AS member FROM relay_leases WHERE installation=?`,authority.subject,authority.installation_id).one();
-        if(count.installation>=16||count.member>=4)return invalid(429,"runtime_capacity_exceeded","capacity_reached");
+        if(count.installation>=16||count.member>=4) {
+          this.reject(consent,"capacity_reached");
+          return invalid(429,"runtime_capacity_exceeded","capacity_reached");
+        }
+        this.clearRejection(consent);
         const lease={id:crypto.randomUUID(),expires:now+10*MINUTE};
         this.ctx.storage.sql.exec("INSERT INTO relay_leases(id,subject,installation,consent,authority_revision,profile,profile_revision,started,expires) VALUES(?,?,?,?,?,?,?,?,?)",
           lease.id,authority.subject,authority.installation_id,consent.id,authority.authority_revision,authority.profile,authority.profile_revision,now,lease.expires);
@@ -335,11 +373,16 @@ export class RuntimeOAuth extends DurableObject<Env> {
           request_bytes_observed:fact.request_bytes_observed,response_bytes_observed:fact.response_bytes_observed,
           ...(fact.feishu_permissions?.length?{feishu_permissions:fact.feishu_permissions}:{})});
       }
+      const rejections:RuntimeMemberModel["rejections"]=installations.length?this.ctx.storage.sql.exec<{installation:string;client_name:string|null;rejected:number;reason:RuntimeRejection}>(`
+        SELECT x.installation,r.name AS client_name,x.rejected,x.reason FROM relay_rejections x LEFT JOIN clients r ON r.id=x.client
+        WHERE x.subject=? AND x.installation IN (${installations.map(()=>"?").join(",")}) AND x.rejected>?
+        ORDER BY x.rejected DESC LIMIT 32`,principal.id,...installations.map(item=>item.id),Date.now()-FAMILY_MS).toArray()
+        .map(({rejected,...row})=>({...row,rejected_at:new Date(rejected).toISOString()})):[];
       const current=await this.bounded(readConsoleSessionPrincipalByHash(this.env,session!),deadline);
       if(!current||current.id!==principal.id||current.email!==principal.email||current.role!==principal.role||current.sessionEpoch!==principal.sessionEpoch)
         return {status:401,body:{error:"access_denied"}};
       return {status:200,body:{installations,consents:rows.map(({created,deadline,...row})=>({...row,
-        created_at:new Date(created).toISOString(),expires_at:new Date(deadline).toISOString()})),activity}};
+        created_at:new Date(created).toISOString(),expires_at:new Date(deadline).toISOString()})),activity,rejections}};
     },{status:503,body:{error:"temporarily_unavailable"}});
   }
 
@@ -364,6 +407,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
         this.ctx.storage.sql.exec(`INSERT INTO consents(id,subject,client,installation,resource,access_revision,authority_revision,deadline,revoked,created,scope,feishu_tools)
           VALUES (?,?,?,?,?,?,?,?,0,?,?,?)`,consent.id,consent.subject,consent.client,consent.installation,consent.resource,consent.access_revision,consent.authority_revision,consent.deadline,consent.created,(code.scope??[]).join(" "),consent.feishu_tools);
         renewRegistration();
+        this.clearRejection(consent);
         this.ctx.storage.sql.exec("INSERT INTO codes VALUES (?,?,?,?,?,0)",codeHash,consent.id,code.redirectUri,code.codeChallenge!,code.expiresAt.getTime());
         return {...code,client:wire,user};
       },
@@ -396,6 +440,14 @@ export class RuntimeOAuth extends DurableObject<Env> {
     };
   }
 
+  /** Keeps only the latest refusal per client; a new authorization or admission clears it. */
+  private reject(consent:Consent,reason:RuntimeRejection):void {
+    this.ctx.storage.sql.exec(`INSERT INTO relay_rejections VALUES (?,?,?,?,?) ON CONFLICT(subject,installation,client)
+      DO UPDATE SET rejected=excluded.rejected,reason=excluded.reason`,consent.subject,consent.installation,consent.client,Date.now(),reason);
+  }
+  private clearRejection(consent:Consent):void {
+    this.ctx.storage.sql.exec("DELETE FROM relay_rejections WHERE subject=? AND installation=? AND client=?",consent.subject,consent.installation,consent.client);
+  }
   private client(id:string):RegisteredClient|null {return this.ctx.storage.sql.exec<RegisteredClient>("SELECT * FROM clients WHERE id=? AND expires>?",id,Date.now()).toArray()[0]??null;}
   private currentConsent(id:string):Consent|null {
     return this.ctx.storage.sql.exec<Consent>("SELECT * FROM consents WHERE id=? AND revoked=0 AND deadline>?",id,Date.now()).toArray()[0]??null;
@@ -434,9 +486,23 @@ export class RuntimeOAuth extends DurableObject<Env> {
   async alarm():Promise<void> {
     const now=Date.now();
     this.ctx.storage.transactionSync(()=>{
-      const ended=this.ctx.storage.sql.exec<{id:string}>("SELECT id FROM consents WHERE deadline<=? LIMIT 128",now-10*MINUTE).toArray().map(row=>row.id);
+      // An ended family keeps its last unspent refresh hash for FAMILY_MS, so a
+      // later refresh is attributed to the member and shown as needing a reconnect.
+      const ended=this.ctx.storage.sql.exec<{id:string}>(`SELECT id FROM consents c WHERE deadline<=?
+        AND (EXISTS(SELECT 1 FROM codes WHERE consent=c.id) OR EXISTS(SELECT 1 FROM access_tokens WHERE consent=c.id)
+          OR EXISTS(SELECT 1 FROM refresh_tokens WHERE consent=c.id AND (spent=1 OR c.revoked=1)))
+        LIMIT 128`,now-10*MINUTE).toArray().map(row=>row.id);
       if(ended.length) {
         const ids=JSON.stringify(ended);
+        for(const table of ["codes","access_tokens"])this.ctx.storage.sql.exec(`DELETE FROM ${table}
+          WHERE hash IN (SELECT hash FROM ${table} WHERE consent IN (SELECT value FROM json_each(?)) LIMIT 256)`,ids);
+        this.ctx.storage.sql.exec(`DELETE FROM refresh_tokens WHERE hash IN (SELECT t.hash FROM refresh_tokens t JOIN consents c ON c.id=t.consent
+          WHERE t.consent IN (SELECT value FROM json_each(?)) AND (t.spent=1 OR c.revoked=1) LIMIT 256)`,ids);
+      }
+      // One pass deletes at most one batch per table: retained families wait for the ended residue.
+      const expired=ended.length?[]:this.ctx.storage.sql.exec<{id:string}>("SELECT id FROM consents WHERE deadline<=? LIMIT 128",now-FAMILY_MS).toArray().map(row=>row.id);
+      if(expired.length) {
+        const ids=JSON.stringify(expired);
         for(const table of ["codes","refresh_tokens","access_tokens"])this.ctx.storage.sql.exec(`DELETE FROM ${table}
           WHERE hash IN (SELECT hash FROM ${table} WHERE consent IN (SELECT value FROM json_each(?)) LIMIT 256)`,ids);
         // Partial cleanup retains the family identity; later alarms continue.
@@ -451,10 +517,11 @@ export class RuntimeOAuth extends DurableObject<Env> {
       this.ctx.storage.sql.exec("DELETE FROM clients WHERE id IN (SELECT id FROM clients WHERE expires<=? LIMIT 100)",now);
       this.ctx.storage.sql.exec("DELETE FROM relay_leases WHERE expires<=?",now);
       this.ctx.storage.sql.exec("DELETE FROM relay_activity WHERE rowid IN (SELECT rowid FROM relay_activity WHERE finished<=? LIMIT 256)",now-FAMILY_MS);
+      this.ctx.storage.sql.exec("DELETE FROM relay_rejections WHERE rowid IN (SELECT rowid FROM relay_rejections WHERE rejected<=? LIMIT 256)",now-FAMILY_MS);
     });
     const retained=this.ctx.storage.sql.exec<{count:number}>(`SELECT (SELECT count(*) FROM clients)
       +(SELECT count(*) FROM pending)+(SELECT count(*) FROM consents)+(SELECT count(*) FROM rate_windows)
-      +(SELECT count(*) FROM relay_leases)+(SELECT count(*) FROM relay_activity) AS count`).one().count;
+      +(SELECT count(*) FROM relay_leases)+(SELECT count(*) FROM relay_activity)+(SELECT count(*) FROM relay_rejections) AS count`).one().count;
     if(retained)await this.ctx.storage.setAlarm(now+10*MINUTE);
   }
 }

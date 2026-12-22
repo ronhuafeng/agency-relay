@@ -95,6 +95,10 @@
 .runtime-recovery { display:grid; gap:var(--space-compact); padding:var(--space-content); border:1px solid var(--color-warn); background:var(--color-secondary); }
 .runtime-recovery p { margin:0; }
 .runtime-recovery form { justify-items:start; }
+.runtime-recovery-title { display:flex; align-items:center; gap:var(--space-related); color:var(--color-warn); font-weight:var(--typography-label-font-weight); }
+.runtime-rejection,.runtime-previous-transfer { display:grid; gap:var(--space-related); padding-block-start:var(--space-compact); border-top:1px solid var(--color-line-soft); }
+.runtime-rejection p,.runtime-previous-transfer p { margin:0; }
+.runtime-rejection strong { font-weight:var(--typography-label-font-weight); }
 @container runtime-admin (max-width:600px) {
   .runtime-admin-detail .runtime-member-search { flex-wrap:wrap; }
   .runtime-member-search .radix-field { flex-basis:100%; }

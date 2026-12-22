@@ -107,7 +107,7 @@ export async function runtimeAuthorizationResponse(request:Request,env:Env):Prom
         }
         return consentFailure(reply.status);
       }
-      const data=reply.body as {id:string;client_id:string;client_name:string;resource:string;scope:string;email:string;redirect_uri:string;
+      const data=reply.body as {id:string;client_id:string;client_name:string;resource:string;scope:string;email:string;redirect_uri:string;reconnect?:number;
         feishu_installation?:string;feishu_tools?:string[];feishu_service_tag?:string};
       return new Response(consoleDocument({title:"授权客户端 · Agency Relay",email:data.email,
         main:createElement(RuntimeConsent,{...data,callbackOrigin:new URL(data.redirect_uri).origin,action:url.pathname})}),{headers:{

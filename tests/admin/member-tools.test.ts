@@ -17,7 +17,7 @@ const client: RuntimeMemberModel["consents"][number] = {
 const config="/admin?area=me&view=integrations&installation=docs";
 function view(installations:RuntimeMemberModel["installations"], consents:RuntimeMemberModel["consents"], selectedId:string|null=null) {
   return JSDOM.fragment(renderToStaticMarkup(createElement(RuntimeMemberPage,{
-    model:{installations,consents,activity:[]},memberEmail:"member@example.test",selectedId,section:"clients"
+    model:{installations,consents,activity:[],rejections:[]},memberEmail:"member@example.test",selectedId,section:"clients"
   })));
 }
 
@@ -68,7 +68,7 @@ it("carries the exact consent across the client directory and never opens a subs
   expect(links.map(a=>a.getAttribute("href"))).toEqual([first,third,second].map(row=>config+"&section=clients&consent="+row.id));
   expect(links[0]?.textContent).not.toBe(links[1]?.textContent);
   const select=(selectedConsent:string)=>JSDOM.fragment(renderToStaticMarkup(createElement(RuntimeMemberPage,{
-    model:{installations:[tool],consents,activity:[]},memberEmail:"member@example.test",selectedId:tool.id,section:"clients",selectedConsent
+    model:{installations:[tool],consents,activity:[],rejections:[]},memberEmail:"member@example.test",selectedId:tool.id,section:"clients",selectedConsent
   })));
   for(const row of consents) {
     const doc=select(row.id);
@@ -77,4 +77,31 @@ it("carries the exact consent across the client directory and never opens a subs
   }
   expect(select("gone").querySelector("details[open]")).toBeNull();
   expect(select("gone").querySelector("[role=alert]")?.getAttribute("data-consent-missing")).toBe("gone");
+});
+
+// A refusal newer than the last transfer leads the diagnostics; one that only a
+// reconnect clears also heads every tab. Reject a reconnect banner for a
+// capacity refusal and a refusal shown over a newer transfer.
+it("shows the latest refusal and asks for a reconnect only when the client must authorize again",()=>{
+  const transfer:RuntimeMemberModel["activity"][number]={installation:tool.id,authority_revision:2,client_authorization_id:"one",
+    started_at:"2026-12-20T09:00:00.000Z",finished_at:"2026-12-20T09:00:01.000Z",attempted:true,upstream_status:200,terminal:"completed",
+    error:null,duration_ms:1000,headers_ms:10,request_bytes_observed:10,response_bytes_observed:20};
+  const refused=(reason:RuntimeMemberModel["rejections"][number]["reason"],rejected_at="2026-12-22T09:41:05.000Z")=>
+    ({installation:tool.id,client_name:"ChatGPT",rejected_at,reason});
+  const page=(rejection:RuntimeMemberModel["rejections"][number],section:"configuration"|"diagnostics")=>JSDOM.fragment(renderToStaticMarkup(createElement(RuntimeMemberPage,{
+    model:{installations:[tool],consents:[],activity:[transfer],rejections:[rejection]},memberEmail:"member@example.test",selectedId:tool.id,section})));
+  const ended=page(refused("family_ended"),"configuration");
+  expect(ended.querySelector("[data-runtime-reconnect]")?.getAttribute("data-runtime-reconnect")).toBe("family_ended");
+  expect(ended.querySelector("[data-runtime-reconnect]")?.textContent).toContain("客户端「ChatGPT」");
+  expect(ended.querySelector("[data-runtime-reconnect] a")?.getAttribute("href")).toBe(config+"&section=diagnostics");
+  const diagnosed=page(refused("family_ended"),"diagnostics");
+  expect(diagnosed.querySelector("[data-runtime-rejection]")?.getAttribute("data-runtime-rejection")).toBe("family_ended");
+  expect(diagnosed.querySelector(".runtime-previous-transfer")?.textContent).toContain("上一次传输");
+  expect(diagnosed.querySelector("[data-runtime-reconnect] a")).toBeNull();
+  const busy=page(refused("capacity_reached"),"diagnostics");
+  expect(busy.querySelector("[data-runtime-reconnect]")).toBeNull();
+  expect(busy.querySelector("[data-runtime-rejection]")?.textContent).toContain("不需要重新连接");
+  const older=page(refused("capacity_reached","2026-12-19T09:00:00.000Z"),"diagnostics");
+  expect(older.querySelector("[data-runtime-rejection]")).toBeNull();
+  expect(older.querySelector(".runtime-previous-transfer")).toBeNull();
 });

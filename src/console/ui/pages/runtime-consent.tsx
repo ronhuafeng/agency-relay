@@ -3,12 +3,21 @@ import {runtimeMemberHref} from "./runtime";
 import {larkToolIdentities,larkTools} from "../../../runtime/connectors/lark-doc/profile";
 
 /** Client metadata is untrusted text; React escaping is the only projection. */
-export function RuntimeConsent({client_id,client_name,callbackOrigin,resource,scope,action,email,feishu_installation,feishu_tools,feishu_service_tag}:{readonly client_id:string;readonly callbackOrigin:string;readonly client_name:string;readonly resource:string;readonly scope:string;readonly action:string;readonly email:string;readonly feishu_installation?:string;readonly feishu_tools?:string[];readonly feishu_service_tag?:string}) {
+export function RuntimeConsent({client_id,client_name,callbackOrigin,resource,scope,action,email,feishu_installation,feishu_tools,feishu_service_tag,reconnect}:{readonly reconnect?:number;readonly client_id:string;readonly callbackOrigin:string;readonly client_name:string;readonly resource:string;readonly scope:string;readonly action:string;readonly email:string;readonly feishu_installation?:string;readonly feishu_tools?:string[];readonly feishu_service_tag?:string}) {
   return <section className="gate runtime-consent">
-    <h1>允许这个客户端使用服务？</h1>
-    <p className="lede">{client_name} · <code>{client_id.slice(0,8)}</code></p>
-    <p>注册名称由客户端提供，不代表 Agency Relay 已验证其身份。</p>
-    <dl className="runtime-authorization-facts"><dt>组织账号</dt><dd>{email}</dd><dt>回调来源</dt><dd><code>{callbackOrigin}</code></dd><dt>服务地址</dt><dd><code>{resource}</code></dd><dt>权限</dt><dd data-consent-scope={feishu_installation ? "feishu-documents" : "all-tools"}><code>{scope}</code>{feishu_installation?" · 使用此飞书文档服务":" · 使用此服务的全部工具"}</dd></dl>
+    {reconnect?<>
+      <h1>重新连接这个客户端？</h1>
+      <p className="lede">重新连接的客户端 · <code>{client_id.slice(0,8)}</code></p>
+      <section className="runtime-recovery" aria-labelledby="runtime-reconnect-title" data-runtime-reconnect="client">
+        <p id="runtime-reconnect-title" className="runtime-recovery-title">Relay 已没有这个客户端的登记</p>
+        <p>通常是以前连接过、登记已过期的客户端。允许后，会按下面的回调来源重新登记。请确认你刚才是在这个客户端里选择了重新连接。</p>
+      </section>
+    </>:<>
+      <h1>允许这个客户端使用服务？</h1>
+      <p className="lede">{client_name} · <code>{client_id.slice(0,8)}</code></p>
+      <p>注册名称由客户端提供，不代表 Agency Relay 已验证其身份。</p>
+    </>}
+    <dl className="runtime-authorization-facts"><dt>组织账号</dt><dd>{email}</dd>{reconnect?<><dt>客户端 ID</dt><dd><code>{client_id}</code></dd></>:null}<dt>回调来源</dt><dd><code>{callbackOrigin}</code></dd><dt>服务地址</dt><dd><code>{resource}</code></dd><dt>权限</dt><dd data-consent-scope={feishu_installation ? "feishu-documents" : "all-tools"}><code>{scope}</code>{feishu_installation?" · 使用此飞书文档服务":" · 使用此服务的全部工具"}</dd></dl>
     <h2>允许后的权限</h2>
     {feishu_installation?<><p>允许后，此客户端可使用这项服务当前和以后开放的飞书工具，可能读取或写入。管理员调整工具后，客户端刷新即可看到变更。</p><p>Relay 优先使用你的飞书账号。标有「应用身份备用」的工具也可在成员令牌缺少权限时使用应用身份，访问应用获准的数据。</p>
       <p><a href={runtimeMemberHref(feishu_installation)} target="_blank" rel="noreferrer">连接或更新飞书账号授权</a>。</p>
@@ -16,8 +25,8 @@ export function RuntimeConsent({client_id,client_name,callbackOrigin,resource,sc
         {tool.label}{tool.highRisk?" · 高风险写入":tool.writes?" · 写入":""} · {larkToolIdentities[tool.identity]}
       </li>)}</ul></details>:<p>管理员尚未启用任何飞书工具。</p>}</>
       :<p>客户端会使用组织共享的上游账号，工具可能读取或修改共享资源。撤销授权可以阻止后续调用，但不能撤回已完成的操作。</p>}
-    <p>授权最长保留 30 天。退出浏览器不会撤销客户端授权。每次调用仍会检查你的当前权限。</p>
-    <details><summary>完整注册标识</summary><code>{client_id}</code></details>
+    <p>{reconnect?"以前的授权不会恢复，这次会建立新的授权。":""}授权最长保留 30 天，到期后在客户端重新连接即可。退出浏览器不会撤销客户端授权。每次调用仍会检查你的当前权限。</p>
+    {reconnect?null:<details><summary>完整注册标识</summary><code>{client_id}</code></details>}
     <form className="member-form runtime-gate-actions" method="post" action={action}>
       {feishu_service_tag?<input type="hidden" name="feishu_service" value={feishu_service_tag}/>:null}
       <Button type="submit" name="decision" value="allow" disabled={feishu_tools?.length===0}>允许</Button>
