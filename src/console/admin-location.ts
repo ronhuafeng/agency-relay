@@ -29,7 +29,6 @@ export const DASHBOARD_PEOPLE_PAGE_SIZES = [10, 20, 40] as const;
 export const ADMIN_FIELDS = ["range", "window", "subject", "kind_filter", "entry", "by", "op", "state", "coverage", "installation", "section", "person", "task", "key", "credential", "tab", "kind", "q", "page", "page_size", "key_q", "key_page", "plan", "model", "group", ...REQUEST_HISTORY_FIELDS] as const;
 export type AdminField = typeof ADMIN_FIELDS[number];
 
-/** The navigation groups, in display order. */
 /** The navigation groups, in display order; the first has no heading. */
 export const DASHBOARD_NAV_GROUPS = {
   inbox: "", accounts: "账号", upstream: "上游", records: "记录"

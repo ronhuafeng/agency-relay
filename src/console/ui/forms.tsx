@@ -147,7 +147,7 @@ export function MemberKeyForm({ model }: { readonly model: MemberKeyFormModel })
   },[]);
   return <form className="board-form member-create-editor" method="post" action={model.action} data-member-key-create="true">
       <h2>创建密钥</h2>
-      <input type="hidden" name="key_return" value={model.returnHref ?? "/admin?area=me&view=keys"}/>
+      <input type="hidden" name="key_return" value={model.returnHref}/>
       <input type="hidden" name="submission_id" value={model.submissionId ?? ""}/>
       {model.lead === null ? null : <p className="lede">{model.lead}</p>}
       <Label>
@@ -161,6 +161,6 @@ export function MemberKeyForm({ model }: { readonly model: MemberKeyFormModel })
         <SelectView control={{...model.codexConnection, required: enhanced && model.codexConnection.required}} /> : null}
       <p id="member-xai-impact" className="caption member-xai-impact">xAI API 可访问上游团队共享资源，并可签发短期凭据。撤销此 Relay 密钥后，已签发的上游凭据仍可能有效。</p>
       <SelectView control={model.expiry} />
-      <div className="person-form-actions"><Button type="submit" disabled={!model.canCreate || enhanced && selection.size===0}>创建密钥</Button><Button asChild variant="ghost" hidden data-member-enhanced-only><a href={model.returnHref ?? "/admin?area=me&view=keys"} data-member-create-close>取消</a></Button></div>
+      <div className="person-form-actions"><Button type="submit" disabled={!model.canCreate || enhanced && selection.size===0}>创建密钥</Button><Button asChild variant="ghost" hidden data-member-enhanced-only><a href={model.returnHref} data-member-create-close>取消</a></Button></div>
     </form>
 }

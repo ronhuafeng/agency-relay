@@ -1,4 +1,4 @@
-import { MEMBER_SECTIONS, memberSectionViews, memberViewTitle, type MemberSection, type MemberView } from "../../member-href";
+import { MEMBER_SECTIONS, memberHref, memberSectionViews, memberViewTitle, type MemberSection, type MemberView } from "../../member-href";
 import { allowanceUsed, type MemberHomeModel } from "../../member-data";
 import { serviceLabel } from "../../client-setup";
 import { useMemberScope } from "../../member-scope";
@@ -88,7 +88,7 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
         : model.delegated.length ? <section className="sheet span-12" aria-labelledby="member-delegated">
           <div className="sheet-head"><h2 id="member-delegated">我管理的服务账号</h2></div>
           <ul className="value-rows">{model.delegated.map(service => <li key={service.id}>
-            <a href={`/me/service-accounts/${encodeURIComponent(service.id)}?view=home`} aria-label={`${service.display_name}（${service.id}）`}>{service.display_name}</a>
+            <a href={memberHref("home", undefined, service.id)} aria-label={`${service.display_name}（${service.id}）`}>{service.display_name}</a>
             <StateWord tone={service.status === "active" ? "ok" : "no"} label={service.status === "active" ? "已启用" : "已停用"} />
           </li>)}</ul>
         </section> : null}

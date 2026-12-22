@@ -53,12 +53,17 @@ export function memberSectionViews(section: MemberSection, service: boolean): Me
   return (Object.keys(MEMBER_VIEWS) as MemberView[]).filter(view => MEMBER_VIEWS[view].section === section && memberViewExists(view, service));
 }
 
+/** A delegated service account's own path: its pages add `?view=`, its key commands `/keys`. */
+export function servicePath(serviceId: string): string {
+  return `/me/service-accounts/${encodeURIComponent(serviceId)}`;
+}
+
 /** A personal page as the page grammar (member-location.ts) reads it back: the organization
  * console path with `area=me`, or the delegated service's own path. Absent fields are omitted. */
 export function memberLocationHref<V extends MemberView>(view: V, fields: { readonly [F in typeof MEMBER_VIEWS[V]["fields"][number]]?: string | null } = {}, serviceId?: string): string {
   const values: Partial<Record<MemberField, string | null>> = fields;
   const query = MEMBER_FIELDS.flatMap(field => values[field] === null || values[field] === undefined ? [] : [`&${field}=${encodeURIComponent(values[field]!)}`]).join("");
-  return serviceId ? `/me/service-accounts/${encodeURIComponent(serviceId)}?view=${view}${query}` : `/admin?area=me&view=${view}${query}`;
+  return serviceId ? `${servicePath(serviceId)}?view=${view}${query}` : `/admin?area=me&view=${view}${query}`;
 }
 
 /** Stable personal HTML locations, including for administrators. /me remains JSON. A key is

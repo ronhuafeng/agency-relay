@@ -1,5 +1,4 @@
 import { buildClientSetupFiles, CLIENT_SETUP_TOKEN_PLACEHOLDER } from "../client-setup";
-import { ConfigurationInstructions, type ConfigurationHelpProps } from "./configuration-instructions";
 
 /** Public previews always use the placeholder, never newly issued or user input keys. */
 export function configurationTargets(scopes: readonly string[]) {
@@ -7,5 +6,3 @@ export function configurationTargets(scopes: readonly string[]) {
     client,clientLabel,filename,installTarget,template:content.split("\n").filter(line=>!line.startsWith("#")).join("\n").trim()
   }));
 }
-
-export { ConfigurationInstructions, type ConfigurationHelpProps };

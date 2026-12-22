@@ -25,7 +25,6 @@ import { TaskClose } from "../task-workspace";
 import { DashLink, TaskLink } from "../chrome";
 import { Icon } from "../icon";
 import { InventoryPages, inventorySearchControl } from "../inventory";
-import { personInputMessage } from "../messages";
 import { adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "../href";
 import { StateWord } from "../state-word";
 import { accountRole, ObjectTimeline, PeopleCrumb } from "../people-parts";
@@ -122,7 +121,7 @@ function PeopleList({ model }: { readonly model: AdminDashboardPeopleModel }) {
     <div className="people-head">
       <p className="page-intro">{model.counts ? `${formatNumber(model.counts.everyone)} 个账号。` : ""}成员首次通过组织单点登录时自动加入，也可以预先添加；服务账号由管理员创建并指定管理人。</p>
       <PeopleCreateIsland control={{ returnHref: listUrl, initialKind: model.addingService ? "service" : model.addingPerson ? "human" : null,
-        error: error ? { kind: "human", value: error.email, message: personInputMessage(error), code: error.error_code } : serviceError ? { kind: "service", value: serviceError.display_name, message: serviceError.message, code: serviceError.error_code } : null }} />
+        error: error ? { kind: "human", value: error.email, message: error.message, code: error.error_code } : serviceError ? { kind: "service", value: serviceError.display_name, message: serviceError.message, code: serviceError.error_code } : null }} />
     </div>
     <nav className="people-tabs" aria-label="成员与服务">
       <a href={adminHref("people")} data-dashboard-link="" aria-current={model.tab === "accounts" ? "page" : undefined}>账号</a>

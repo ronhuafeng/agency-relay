@@ -87,6 +87,3 @@ export function readConsoleRejection(value: unknown): string | null {
   if (typeof error !== "object" || error === null || !("message" in error) || typeof error.message !== "string") return null;
   return consoleErrorMessage("code" in error && typeof error.code === "string" ? error.code : null);
 }
-export function personInputMessage(error: {readonly message: string}): string {
-  return error.message;
-}

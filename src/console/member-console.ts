@@ -11,7 +11,7 @@ import { readActivePersonalConnections, readPersonalSubscriptions } from "../cod
 import { PersonalSubscriptionsPage, PersonalSubscriptionAuthorization } from "./ui/pages/personal-subscriptions";
 import { MemberScope } from "./member-scope";
 import { delegatedService, type ServiceContext } from "../auth/service-delegation";
-import { isMemberView, MEMBER_SECTIONS, MEMBER_VIEWS, memberHref, memberLocationHref, memberViewStyles, memberViewTitle, type MemberSection, type MemberView } from "./member-href";
+import { isMemberView, MEMBER_SECTIONS, MEMBER_VIEWS, memberHref, memberLocationHref, memberViewStyles, memberViewTitle, servicePath, type MemberSection, type MemberView } from "./member-href";
 import { loadMemberCatalogAccess, loadMemberHome, loadMemberTimeline, type MemberSpace } from "./member-data";
 import { loadMemberCatalogPage } from "./catalog-data";
 import { readMemberRequests } from "./member-requests";
@@ -201,7 +201,7 @@ async function renderView(input: {
       const model = await loadMemberCatalogPage(input.env, {role: "member", ownerId, services},
         {surface: location.surface, q: location.search, show: location.show, op: location.op}, input.now, {
           page: fields => memberLocationHref("catalog", fields, serviceId),
-          form: {action: serviceId ? `/me/service-accounts/${encodeURIComponent(serviceId)}` : "/admin", fields: serviceId ? {view: "catalog"} : {area: "me", view: "catalog"}},
+          form: {action: serviceId ? servicePath(serviceId) : "/admin", fields: serviceId ? {view: "catalog"} : {area: "me", view: "catalog"}},
           requests: op => memberLocationHref("requests", {op}, serviceId),
           credentials: serviceId ? null : memberHref("credentials"),
           keys: memberHref("keys", undefined, serviceId)
@@ -239,7 +239,7 @@ async function renderView(input: {
         trends: {range, daily, baseline, search, initialMetric: "count" as const, scopeLabel: input.service ? `${input.service.display_name} · ${input.service.id} · 用量` : "我的用量", navigationUrl: searchUrl},
         rows: usage.rows.slice(0, 100).map(row => ({...row, ...owner})), mediaRows: media.rows.slice(0, 100).map(row => ({...row, ...owner})),
         rowsTruncated: usage.rows.length > 100, mediaRowsTruncated: media.rows.length > 100,
-        range: {emptyLabel: "这个范围没有匹配的用量记录。", rawUsageUrl: `${input.service ? `/me/service-accounts/${encodeURIComponent(input.service.id)}/usage` : "/me/usage"}?from=${range.from}&to=${range.to}${search ? `&q=${encodeURIComponent(search)}` : ""}`},
+        range: {emptyLabel: "这个范围没有匹配的用量记录。", rawUsageUrl: `${input.service ? servicePath(input.service.id) : "/me"}/usage?from=${range.from}&to=${range.to}${search ? `&q=${encodeURIComponent(search)}` : ""}`},
         filterPlaceholder: "搜索模型",
         limitNote: "请求和媒体记录分别显示最多 100 条，导出文件使用相同上限。"
       };

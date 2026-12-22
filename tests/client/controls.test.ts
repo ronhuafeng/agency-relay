@@ -13,7 +13,7 @@ vi.stubGlobal("ResizeObserver", class { observe(): void {} unobserve(): void {} 
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {configurable: true, value: true});
 let root: Root | null = null;
 afterEach(async () => {await act(() => {root?.unmount();}); root = null; vi.restoreAllMocks();});
-const model = {action: "/me/keys", surfaces: [{name: "surfaces", value: "codex", label: "Codex", disabled: false, checked: false}], expiry: {id: "expiry", name: "expires_at", label: "有效期", required: false, value: "", options: [{value: "", label: "90 天", disabled: false}]}, lead: null, canCreate: true};
+const model = {action: "/me/keys", returnHref: "/admin?area=me&view=keys", surfaces: [{name: "surfaces", value: "codex", label: "Codex", disabled: false, checked: false}], expiry: {id: "expiry", name: "expires_at", label: "有效期", required: false, value: "", options: [{value: "", label: "90 天", disabled: false}]}, lead: null, canCreate: true};
 const usage: UsageReportControl = {
   records: [{id: "responses-0", authority: "chatgpt", service: "Codex", plan: "codex.responses", owner: "member@example.com", title: "gpt-preview", metrics: [{metric:"count",label: "请求", value: "12"}, {metric:"measurement",label: "已记录令牌", value: "24,500"}], details: [{label: "人员标识", value: "member_preview"}, {label: "令牌记录覆盖", value: "100.0% · 12 / 12 次请求"}], note: null}],
   emptyLabel: "今天还没有用量记录。", exportUrl: "/admin/usage?limit=1000", truncated: false, filterPlaceholder: "搜索人员或模型", limitNote: "请求和媒体记录各显示最多 250 条。"

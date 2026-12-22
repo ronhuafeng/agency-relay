@@ -6,7 +6,6 @@ import { memberHref } from "./member-href";
 import { createElement, Fragment } from "react";
 import { DashboardContent, ReadUnavailable, renderDashboardDocument } from "./ui/dashboard-document";
 import { MutationNotice } from "./ui/mutation-notice";
-import { personInputMessage } from "./ui/messages";
 import { loadDashboard, type DashboardMutationFlash, type AdminDashboardInput } from "./dashboard-data";
 import { base64UrlEncode } from "../crypto";
 import { consoleDocument } from "./console-shell";
@@ -108,7 +107,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
     trace.failure("admin_dashboard_read_failed", error);
     const requestId = trace.id;
     const notice = input.mutationFlash?.kind === "user_create_error"
-      ? createElement("p", {role: "alert", "data-mutation-input-error": "", "data-error-code": input.mutationFlash.error_code}, personInputMessage(input.mutationFlash))
+      ? createElement("p", {role: "alert", "data-mutation-input-error": "", "data-error-code": input.mutationFlash.error_code}, input.mutationFlash.message)
       : createElement(MutationNotice, {flash: input.mutationFlash});
     const recovery = createElement(ReadUnavailable, {url: base.canonicalUrl, requestId});
     const response = htmlResponse(renderDashboardDocument(page, nonce, createElement(Fragment, null, notice, recovery)), 503, nonce, true, input.url.origin);
