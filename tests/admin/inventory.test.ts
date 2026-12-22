@@ -278,7 +278,9 @@ describe("complete dashboard inventories", () => {
     const { html } = await f.render("view=people&person=person-000&key=key-000");
     expect(html).toContain('data-key-detail="key-000"');
     const doc = new JSDOM(html).window.document;
-    expect(doc.querySelector('.object-head .eyebrow')?.textContent).toBe('密钥 · person0@example.test');
+    // The crumb names the account; the head names the key and says it is one.
+    expect([...doc.querySelectorAll('.object-crumb a')].map(link => link.textContent)).toContain('person0@example.test');
+    expect(doc.querySelector('.object-head .object-meta')?.textContent).toMatch(/^密钥 · \S+$/);
     expect(html).toContain("2020-01-01 00:00 UTC");
     const keyState = doc.querySelector<HTMLElement>('.object-head .key-state');
     expect(keyState?.dataset.keyState).toBe(state);

@@ -40,10 +40,15 @@ export function KeyExpiryField() {
   return <><Field control={{label: "到期时间（UTC，可选）", name: "expires_at_utc", type: "datetime-local", min: "0001-01-01T00:00", max: "9999-12-31T23:59:59", step: "1"}} /><p className="caption">留空为 90 天；最长 365 天。新密钥使用这次选择的到期时间。</p></>;
 }
 
+const WIDTH_BY_TYPE: Partial<Record<NonNullable<FieldControl["type"]>, NonNullable<FieldControl["width"]>>> = {
+  number: "number", date: "short", "datetime-local": "short", email: "short"
+};
+
 export function Field({ control }: { readonly control: FieldControl }) {
   const id = useId();
+  const width = control.width ?? WIDTH_BY_TYPE[control.type ?? "text"] ?? "fill";
   return (
-    <FieldPrimitive className="radix-field" data-invalid={control.invalid || undefined}>
+    <FieldPrimitive className="radix-field" data-width={width === "fill" ? undefined : width} data-invalid={control.invalid || undefined}>
       <FieldLabel htmlFor={id}>{control.label}</FieldLabel>
       <Input
         id={id}

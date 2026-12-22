@@ -128,7 +128,7 @@ export async function loadConnectionDetail(env: Env, credential: CredentialRow, 
       FROM control_change_subjects s JOIN control_changes x ON x.id = s.change_id LEFT JOIN users u ON u.id = x.actor_user_id
       WHERE s.subject_type = 'credential' AND s.subject_id = ? AND x.action IN ('credential.chatgpt_create', 'credential.grok_create')
       ORDER BY s.at ASC LIMIT 1`).bind(id).first<{ at: string; account_kind: AccountKind | null; email: string | null; display_name: string | null }>(),
-    loadTimelinePage(env, { role: "admin" }, { subject: ["credential", id], limit: OBJECT_TIMELINE_LIMIT }, now),
+    loadTimelinePage(env, { role: "admin" }, { subject: ["credential", id], limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now),
     policySnapshot(env.DB, true)
   ]);
   const target = connectionTestTargets(policy, credential.capability_source)[0];

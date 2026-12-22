@@ -212,7 +212,7 @@ async function readToolObject(env: Env, id: string, now: Date): Promise<ToolObje
     env.DB.prepare(`SELECT COUNT(*) AS n FROM runtime_installation_access a JOIN users u ON u.id = a.user_id
       WHERE a.installation_id = ? AND ${runtimeAccessGrantedSql("a", "u")}`)
       .bind(id, now.toISOString(), organizationDomainBinding(env)).first<{ n: number }>().then(row => row?.n ?? 0).catch(() => null),
-    loadTimelinePage(env, { role: "admin" }, { subject: ["tool", id], window: "all", limit: OBJECT_TIMELINE_LIMIT }, now).then(page => page.days).catch(() => null)
+    loadTimelinePage(env, { role: "admin" }, { subject: ["tool", id], window: "all", limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now).then(page => page.days).catch(() => null)
   ]);
   return { delegated, timeline };
 }

@@ -280,7 +280,7 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .inventory-search button:disabled{opacity:.5;cursor:not-allowed}
 .inventory-search[aria-busy=true] button:disabled{cursor:wait}
 .inventory-pages .ui-icon{width:16px;height:16px}
-[data-action=give-access] .board-form{max-width:640px;gap:var(--space-section)}
+[data-action=give-access] .board-form{gap:var(--space-section)}
 [data-action=give-access] .access-option{border-top-color:transparent;padding-block:var(--space-related)}
 [data-action=give-access] .access-choice-body>strong,[data-action=give-access] .access-choice-promise{color:var(--color-muted-foreground)}
 [data-action=give-access] .access-option:not(:has(input[type=checkbox]:checked)):hover{background:var(--color-accent)}
@@ -301,7 +301,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .key-state{font-size:var(--typography-body-font-size)}
 .key-state[data-key-state=active]{color:var(--color-ok);font-weight:var(--typography-label-font-weight)}
 .key-state[data-key-state=revoked],.key-state[data-key-state=expired],.key-state[data-key-state=paused]{color:var(--color-destructive);font-weight:var(--typography-label-font-weight)}
-.person-detail{max-width:720px}
 .key-facts dt{font-size:var(--typography-technical-font-size);color:var(--color-muted-foreground);margin:0}
 @container person (max-width:640px){
   .key-facts>div{align-items:baseline}
@@ -376,6 +375,11 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 }
 [data-slot=label] { font-family:var(--font-sans); }
 .radix-field { display:grid; gap:var(--space-related); min-width:0; }
+/* A field's control is as wide as its value: a name, header or date 320px, a count or percentage
+   8rem; an address, path or secret fills its column. Its label keeps the column, so it never wraps
+   to the control's width. Paired fields share their row equally. */
+.radix-field[data-width=short]>input { max-width:20rem; }
+.radix-field[data-width=number]>input { max-width:8rem; }
 .radix-check { display:flex; gap:var(--space-compact); align-items:center; min-height:44px; padding:var(--space-micro) 0; border:0; border-bottom:1px solid var(--color-line-soft); background:transparent; }
 .radix-check label,.access-choice>label { cursor:pointer; min-width:44px; min-height:44px; display:flex; align-items:center; }
 .radix-collapsible-trigger { min-height:44px; text-align:left; border-radius:var(--rounded-control); }

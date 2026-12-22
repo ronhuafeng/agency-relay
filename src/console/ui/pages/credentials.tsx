@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { ObjectCrumb, ObjectHead } from "../object-head";
 import type { ConsoleCredentialsModel } from "../../dashboard-data";
 import type { AuthManagementAction, AuthManagementProjection, StatusTone } from "../../auth-management";
 import { actionButtonLabel, operatorHintForState, statusToneForState } from "../../auth-management";
@@ -308,13 +309,16 @@ function ConnectionHead({ model, connection, facts, now }: { readonly model: Cre
   // Disconnect sits with the connection's facts, after its impact; the hook still names every action.
   const actions = all.filter(action => action !== "logout");
   const testable = facts?.testable && facts.testTarget;
-  return <section className="sheet span-12 connection-head" aria-labelledby="connection-title">
-    <div className="connection-object">
+  return <ObjectHead className="connection-head" titleId="connection-title" name={presentText(connection.label)}
+    state={<span className="connection-status"><ConnectionState projection={projection} /><PausedMark connection={connection} /></span>}
+    meta={`${kindLabel(connection.capability_source)} · 共享`}
+    actions={authorizing ? null : <div className="connection-actions" id={SECTION.connectionManagement} role="group" aria-label="维护连接" data-mgmt-actions={all.join(" ")}>
+      {actions.map(action => <MaintenanceAction key={action} action={action} connection={connection} routes={routes} returnHref={returnHref} primary={projection.primaryActions.includes(action)} />)}
+      {testable ? <Button type="button" variant="outline" hidden data-connection-test="" data-connection={connection.id} data-capability-source={connection.capability_source}><Icon name="probe" />测试连接</Button> : null}
+    </div>}>
       <div className="connection-identity">
-        <p className="eyebrow" data-tone={tone === "bad" || tone === "warn" ? tone : undefined}>{tone === "bad" || tone === "warn" ? <><Icon name={TONE_GLYPH[tone]} /><span className="sr-only">{tone === "bad" ? "需要处理：" : "需要留意："}</span></> : null}上游连接 · {kindLabel(connection.capability_source)} · 共享</p>
-        <h2 id="connection-title">{presentText(connection.label)}</h2>
-        <p className="connection-status"><ConnectionState projection={projection} /><PausedMark connection={connection} />{caption ? <span className="caption">{caption}</span> : null}</p>
-        {copy?.detail ? <p className="connection-reason">{copy.detail}</p> : null}
+        {caption ? <p className="caption">{caption}</p> : null}
+        {copy?.detail ? <p className="connection-reason" data-tone={tone === "bad" || tone === "warn" ? tone : undefined}>{copy.detail}</p> : null}
         <p className="connection-hint" data-operator-hint="true" data-credential-hint="" role="status" hidden={!hint}>{hint}</p>
         <dl className="connection-dates" data-credential-dates="" hidden={!(projection.expiresAt || projection.lastRefreshAt)}>
           <div data-credential-expiry="" hidden={!projection.expiresAt}><dt>{projection.state === "expired" ? "已过期" : "到期时间"}</dt><dd>{projection.expiresAt ? formatOperatorInstant(projection.expiresAt) : ""}</dd></div>
@@ -322,18 +326,13 @@ function ConnectionHead({ model, connection, facts, now }: { readonly model: Cre
         </dl>
         <a className="text-link" data-credential-read-current="" data-dashboard-link="" data-task-link="" href={cancelUrl} hidden>查看当前连接</a>
       </div>
-      {authorizing ? null : <div className="connection-actions" id={SECTION.connectionManagement} role="group" aria-label="维护连接" data-mgmt-actions={all.join(" ")}>
-        {actions.map(action => <MaintenanceAction key={action} action={action} connection={connection} routes={routes} returnHref={returnHref} primary={projection.primaryActions.includes(action)} />)}
-        {testable ? <Button type="button" variant="outline" hidden data-connection-test="" data-connection={connection.id} data-capability-source={connection.capability_source}><Icon name="probe" />测试连接</Button> : null}
-      </div>}
-    </div>
-    {authorizing ? <AuthorizingStrip connection={connection} routes={routes} cancelUrl={cancelUrl} returnHref={returnHref} /> : <>
+    {authorizing ? <AuthorizingStrip connection={connection} routes={routes} cancelUrl={cancelUrl} returnHref={returnHref} /> : <div className="connection-facts">
       <Admission connection={connection} retirement={model.retirement} returnHref={returnHref} canonicalUrl={cancelUrl} />
       {connection.capability_source === "chatgpt" && model.dailyUsage !== undefined ? <DailyUsageRow usage={model.dailyUsage} /> : null}
       {facts ? <ConnectionTest connection={connection} facts={facts} now={now} /> : null}
-    </>}
+    </div>}
     {connection.capability_source === "grok" ? <p className="connection-note"><Icon name="attention" /><span>这条连接同时用于 xAI。xAI 的请求由团队内所有获授权的账号共用同一个上游身份，账号之间不隔离。</span></p> : null}
-  </section>;
+  </ObjectHead>;
 }
 
 function Migration({ connection, retirement, returnHref }: { readonly connection: Connection; readonly retirement: RetirementPreview; readonly returnHref: string }) {
@@ -466,7 +465,7 @@ function Timeline({ connection, facts }: { readonly connection: Connection; read
 }
 
 function Crumb({ label }: { readonly label: string }) {
-  return <nav className="connection-crumb" aria-label="位置"><a href={`${listHref()}`} data-dashboard-link="" data-task-close="">上游连接</a><Icon name="forward" /><span>{label}</span></nav>;
+  return <ObjectCrumb root={{ label: "上游连接", href: listHref() }} trail={[{ label }]} closes />;
 }
 
 function ConnectionPage({ model, connection, now }: { readonly model: CredentialsPageModel; readonly connection: Connection; readonly now: Date }) {

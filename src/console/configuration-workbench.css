@@ -32,7 +32,6 @@
 .setup-selected-action { display:grid; gap:var(--space-compact); }
 .setup-selected-action>.action-link { justify-self:start; }
 .setup-selected-action>.board-form,.setup-held-form { padding:0; margin:0; width:100%; max-width:none; }
-.setup-selected-action>.board-form>.radix-field { max-width:320px; }
 .setup-workbench .form-footer { justify-content:flex-start; margin-top:var(--space-related); }
 .setup-workbench-footer { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:var(--space-compact); padding-top:var(--space-content); border-top:var(--control-divider) solid var(--color-line-soft); }
 .setup-workbench-footer .setup-verification h3 { font-size:var(--typography-technical-font-size); color:var(--color-muted-foreground); }

@@ -1062,9 +1062,9 @@ describe("admin pages, credentials, and audit", () => {
     expect(activeHtml).toContain(">刷新连接<");
     expect(activeHtml).toContain(">重新连接<");
     // Product, credential label, and state remain explicit on the same card.
-    const header = new JSDOM(activeHtml).window.document.querySelector(".connection-identity");
-    expect(header?.querySelector("h2")?.textContent).toBe("grok-prod");
-    expect(header?.querySelector(".eyebrow")?.textContent).toContain("Grok 连接");
+    const header = new JSDOM(activeHtml).window.document.querySelector(".object-head");
+    expect(header?.querySelector("h1")?.textContent).toBe("grok-prod");
+    expect(header?.querySelector(".object-meta")?.textContent).toContain("Grok 连接");
     const connection = header?.querySelector("[data-credential-status]");
     expect(connection?.textContent).toBe("已连接");
     expect(connection?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("ok");

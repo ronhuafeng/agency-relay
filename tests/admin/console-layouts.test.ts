@@ -269,7 +269,7 @@ describe('task-oriented console layouts',()=>{
     for(const email of ['member@example.com','renamed@example.com']){
       f.db.sqlite.prepare("UPDATE users SET email=? WHERE id='member'").run(email);
       const doc=await f.open('/admin?view=people&person=member');
-      expect(doc.querySelector('[data-person-detail="member"] .object-head h2')?.textContent).toBe(email);
+      expect(doc.querySelector('[data-person-detail="member"] .object-head h1')?.textContent).toBe(email);
       expect(doc.querySelector('#identity .fact-list')?.textContent).toContain(email);
     }
     seedCredential(f.db,{id:'layout-grok',capability_source:'grok',label:'Display only',at});

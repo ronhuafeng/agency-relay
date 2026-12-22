@@ -78,9 +78,10 @@ export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | 
  * The label of the first subject of a type the change names. Every action names the objects its
  * sentence reads. A tool the deployment no longer declares has no label; it reads as `unlabeled`.
  */
-function named(change: TimelineChange, labels: SubjectLabels, type: Subject[0], unlabeled?: string): string {
+function named(change: TimelineChange, labels: SubjectLabels, type: Subject[0], unlabeled?: string, own?: Own): string {
   const subject = change.subjects.find(s => s[0] === type);
   if (!subject) throw new Error(`A ${change.action} record names no ${type}.`);
+  if (own && own.scope[0] === type && own.scope[1] === subject[1]) return `${OWN}${own.pronoun(type)}${OWN}`;
   const label = subjectLabel(labels, subject) ?? unlabeled;
   if (label === undefined) throw new Error(`A ${change.action} record names a ${type} that has no label.`);
   return label;
@@ -89,16 +90,44 @@ function named(change: TimelineChange, labels: SubjectLabels, type: Subject[0], 
 const possessive = (name: string) => `${name}的`;
 const allowance = (value: unknown) => typeof value === "number" ? `每月 ${value}` : "不限";
 
-/** One sentence for the change: the object first, then what happened to it. */
-export function describeChange(change: TimelineChange, labels: SubjectLabels): string {
-  return spaceMixed(sentence(change, labels));
+/**
+ * On an object's own page the object is implied, so its records do not name it: the mention becomes
+ * a short pronoun, or nothing, and a leading mention goes with its 的. A rename keeps the name, which
+ * is what changed.
+ */
+const OWN = "\u0000";
+const GAP = "\u0001";
+interface Own { scope: Subject; pronoun: (type: Subject[0]) => string }
+const RENAMES: ReadonlySet<string> = new Set(["service.rename", "runtime.rename", "key.rename"]);
+const PRONOUN: Partial<Record<Subject[0], string>> = { api_key: "密钥", tool: "服务" };
+/** Where the sentence's other words need the object, these name it as the page's own. */
+const PRONOUN_BY_ACTION: Readonly<Record<string, string>> = {
+  "key.credential_binding.set": "这条连接", "credential_default.set": "这条连接",
+  "credential.migrate_bindings": "这条连接", "credential.migrate_defaults": "这条连接"
+};
+
+function elide(text: string): string {
+  return text
+    .replace(new RegExp(`^\\s*${OWN}[^${OWN}]*${OWN}\\s*(的\\s*)?`), "")
+    .replace(new RegExp(`\\s*${OWN}([^${OWN}]*)${OWN}\\s*(的\\s*)?`, "g"), (_match, pronoun: string, of?: string) => pronoun ? `${pronoun}${of ? "的" : GAP}` : GAP)
+    .replace(new RegExp(`([A-Za-z0-9.@_-])${GAP}(?=[A-Za-z0-9])`, "g"), "$1 ")
+    .replaceAll(GAP, "")
+    .trim();
 }
 
-function sentence(change: TimelineChange, labels: SubjectLabels): string {
-  const user = () => named(change, labels, "user");
-  const apiKey = () => `密钥「${named(change, labels, "api_key")}」`;
-  const credential = () => named(change, labels, "credential");
-  const tool = () => named(change, labels, "tool", "工具服务");
+/** One sentence for the change: the object first, then what happened to it. On the object's own page (`scope`), without the object. */
+export function describeChange(change: TimelineChange, labels: SubjectLabels, scope?: Subject): string {
+  if (!scope || RENAMES.has(change.action)) return spaceMixed(sentence(change, labels));
+  const own: Own = { scope, pronoun: type => (type === "credential" ? PRONOUN_BY_ACTION[change.action] : undefined) ?? PRONOUN[type] ?? "" };
+  return spaceMixed(elide(sentence(change, labels, own)));
+}
+
+function sentence(change: TimelineChange, labels: SubjectLabels, own?: Own): string {
+  const user = () => named(change, labels, "user", undefined, own);
+  const keyName = () => named(change, labels, "api_key", undefined, own);
+  const apiKey = () => { const name = keyName(); return name.startsWith(OWN) ? name : `密钥「${name}」`; };
+  const credential = () => named(change, labels, "credential", undefined, own);
+  const tool = () => named(change, labels, "tool", "工具服务", own);
   const upstream = () => named(change, labels, "upstream");
   const meta = change.meta;
   const service = serviceName(meta.surface_grant);
@@ -168,11 +197,12 @@ function sentence(change: TimelineChange, labels: SubjectLabels): string {
   }
 }
 
-/** Who made the change, as the reader should see it. */
-export function describeActor(change: Pick<TimelineChange, "actor" | "action">, labels: SubjectLabels): string {
+/** Who made the change, as the reader should see it. On the account's own page, its own changes read as 本人操作. */
+export function describeActor(change: Pick<TimelineChange, "actor" | "action">, labels: SubjectLabels, scope?: Subject): string {
   const { actor } = change;
   if (actor.kind === "system") return change.action === "credential.refresh_failed" || change.action === "credential.reauth_required" ? "系统 · 自动刷新被上游拒绝" : "系统";
   if (actor.kind === "admin_secret") return "运维接口";
+  if (scope?.[0] === "user" && scope[1] === actor.userId) return "本人操作";
   const name = subjectLabel(labels, ["user", actor.userId])!;
   return actor.role === "admin" ? `${name}（管理员）` : name;
 }
@@ -220,6 +250,8 @@ interface TimelineRowContext {
   member: boolean;
   /** The address that selects one change or test; null where rows are not selectable. */
   entryHref?: (id: string) => string;
+  /** The object whose own page this is: its rows do not name it. */
+  scope?: Subject;
 }
 
 const hm = (iso: string) => iso.slice(11, 16);
@@ -248,7 +280,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
       const system = entry.actor.kind === "system";
       return {
         key: entry.id, at: entry.at, time: hm(entry.at), icon: system ? "system" : "edit", kind: system ? "system" : "change",
-        title: describeChange(entry, labels), caption: describeActor(entry, labels), status: changeStatus(entry),
+        title: describeChange(entry, labels, context.scope), caption: describeActor(entry, labels, context.scope), status: changeStatus(entry),
         link: null, merged: false, entryId: entry.id
       };
     }
@@ -265,7 +297,8 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
     }
     case "probe": {
       const origin = entry.operation === "L1";
-      const target = origin ? UPSTREAMS[entry.upstream as UpstreamId].label : label(["credential", entry.connection]);
+      const own = !origin && context.scope?.[0] === "credential" && context.scope[1] === entry.connection;
+      const target = origin ? UPSTREAMS[entry.upstream as UpstreamId].label : own ? "" : label(["credential", entry.connection]);
       const outcome = probeOutcomeAt(entry, context.now);
       const status = connectionTestWord({ outcome: outcome === "reached" ? "success" : outcome, current: true });
       return {
@@ -276,12 +309,14 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
       };
     }
     case "denials": {
-      const where = entry.credentialId && !context.member ? label(["credential", entry.credentialId]) : null;
-      const who = context.member ? [] : [`${formatNumber(entry.users)} 个账号`, `${formatNumber(entry.keys)} 把密钥`];
+      // On the connection's, account's or key's own page, the count of itself is not news.
+      const scope = context.scope?.[0];
+      const where = entry.credentialId && !context.member && scope !== "credential" ? label(["credential", entry.credentialId]) : null;
+      const who = context.member || scope === "api_key" ? [] : [...(scope === "user" ? [] : [`${formatNumber(entry.users)} 个账号`]), `${formatNumber(entry.keys)} 把密钥`];
       return {
         key: `denials:${entry.day}:${entry.reason}:${entry.credentialId}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "revoke", kind: "denials",
         title: `至少 ${formatNumber(entry.count)} 次请求被拒 · ${denialReason(entry.reason)}`,
-        caption: [where, who.join("、")].filter(Boolean).join(" · ") || `${formatNumber(entry.keys)} 把密钥`,
+        caption: [where, who.join("、")].filter(Boolean).join(" · ") || (scope === "api_key" ? "" : `${formatNumber(entry.keys)} 把密钥`),
         status: null, merged: true, entryId: null,
         link: context.member ? null : { label: "展开", href: adminHref("timeline", { kind_filter: "denials", window: "1d", ...(entry.credentialId ? { subject: `credential:${entry.credentialId}` } : {}) }) }
       };

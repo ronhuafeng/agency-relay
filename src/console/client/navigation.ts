@@ -118,7 +118,9 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     document.querySelector(".identity-person")?.replaceChildren();
   };
   const visible = (element: HTMLElement | null | undefined): element is HTMLElement => Boolean(element?.getClientRects().length);
-  const heading = (): HTMLElement => Array.from(main().querySelectorAll<HTMLElement>("[data-person-detail] h2,[data-credential-detail] h2,[data-setup-detail] h2,#runtime-detail h2")).find(visible) ?? required(main().querySelector<HTMLElement>("h1"), "heading missing");
+  // An object page's h1 is its object; another page's is its view.
+  const heading = (): HTMLElement => ["[data-setup-detail] h2", ".object-head h1", "h1"]
+    .map(selector => Array.from(main().querySelectorAll<HTMLElement>(selector)).find(visible)).find(Boolean) ?? required(main().querySelector<HTMLElement>("h1"), "heading missing");
   const focus = (destination: HTMLElement): void => { if (!destination.matches("input,select,textarea,button,a[href]")) destination.tabIndex = -1; destination.focus({ preventScroll: true }); };
   const save = (source: HTMLAnchorElement | null = null): void => {
     drafts.capture(shell());

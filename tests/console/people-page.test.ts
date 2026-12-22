@@ -109,9 +109,11 @@ describe("one account", () => {
     const { env } = setup();
     const doc = await open(env, "&person=wang");
     const head = doc.querySelector(".object-head")!;
-    expect(text(head.querySelector(".eyebrow"))).toBe("需要留意：账号 · 成员");
-    expect(text(head.querySelector("h2"))).toBe("wang@example.test");
-    expect(text(head.querySelector("[data-denied-today]"))).toBe("今天至少 17 次请求被拒：Codex 额度用完。");
+    // The account is the page's one heading; the shell adds no view title above the crumb.
+    expect([...doc.querySelectorAll("h1")].map(text)).toEqual(["wang@example.test"]);
+    expect(text(head.querySelector("h1"))).toBe("wang@example.test");
+    expect(text(head.querySelector(".object-meta"))).toMatch(/^成员账号 · 自 \d{4}-\d{2}-\d{2} 加入$/);
+    expect(text(head.querySelector("[data-denied-today]"))).toBe("需要留意：今天至少 17 次请求被拒：Codex 额度用完。");
     // Refusals for want of allowance make raising it the first action.
     const actions = [...head.querySelectorAll(".object-actions > a, .object-actions [type=submit]")].map(text);
     expect(actions).toEqual(["调整 Codex 额度", "创建密钥", "停用账号"]);
@@ -149,7 +151,7 @@ describe("one account", () => {
   it("shows a service account's manager and the services a member manages", async () => {
     const { env } = setup();
     const service = await open(env, "&person=build");
-    expect(text(service.querySelector(".object-head .eyebrow"))).toBe("账号 · 服务账号");
+    expect(text(service.querySelector(".object-head .object-meta"))).toMatch(/^服务账号 · /);
     const manager = service.querySelector("[data-service-manager]")!;
     expect(text(manager.querySelector("[data-owner-status]"))).toBe("li@example.test");
     expect(manager.querySelector('form[action="/admin/ui/services/build/owner"] select[name="owner_selection"]')).not.toBeNull();
@@ -180,8 +182,9 @@ describe("one key", () => {
     const { env } = setup();
     const doc = await open(env, "&person=wang&key=k-wang");
     const head = doc.querySelector('[data-key-detail="k-wang"] .object-head')!;
-    expect(text(head.querySelector(".eyebrow"))).toBe("密钥 · wang@example.test");
-    expect(text(head.querySelector("h2"))).toBe("Laptop");
+    expect([...doc.querySelectorAll(".object-crumb a")].map(text)).toEqual(["成员与服务", "wang@example.test"]);
+    expect(text(head.querySelector("h1"))).toBe("Laptop");
+    expect(text(head.querySelector(".object-meta"))).toMatch(/^密钥 · \S+$/);
     expect(head.querySelector<HTMLElement>(".key-state")?.dataset.keyState).toBe("active");
     expect(Object.fromEntries(href(head.querySelector('a[href*="task=configure-client"]')).searchParams)).toEqual({ view: "people", person: "wang", key: "k-wang", task: "configure-client" });
     expect(head.querySelector('form[data-action="revoke-key"]')?.getAttribute("action")).toBe("/admin/ui/keys/k-wang/revoke");

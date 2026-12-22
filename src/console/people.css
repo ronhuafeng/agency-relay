@@ -1,7 +1,9 @@
 /* Members and services: the account list with its two tabs, one account and one key.
    Shared page geometry (page grid, sheets, state words, value rows, timeline) is object-pages.css. */
 
-.people-page { display:flex; flex-direction:column; gap:var(--space-wide); max-width:1128px; }
+.people-page { display:flex; flex-direction:column; gap:var(--space-page); max-width:1128px; }
+/* The crumb sits 8px above the object's head, inside a page whose regions are 24px (16px) apart. */
+.people-page>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-page)); }
 .people-page .muted { color:var(--color-muted-foreground); }
 .people-page .two-line { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; }
 .people-page .two-line a,.object-crumb a,.people-table a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
@@ -39,19 +41,6 @@
 .people-defaults .metric-row .caption { display:flex; flex-direction:column; }
 .people-defaults .sheet-foot p { margin:0; flex:1 1 320px; }
 
-/* An object page: the path back, then state beside its actions. */
-.object-crumb { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-control); color:var(--color-muted-foreground); }
-.object-crumb>span { display:inline-flex; align-items:center; gap:var(--space-control); min-width:0; overflow-wrap:anywhere; }
-.object-crumb a { display:inline-flex; align-items:center; min-height:var(--control-target); }
-.object-crumb .ui-icon { width:16px; height:16px; }
-.object-crumb + .people-object,.object-crumb + .sheet { margin-top:calc(var(--space-wide) * -1 + var(--space-related)); }
-.object-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-content) var(--space-wide); align-items:start; padding:var(--space-section); }
-.object-state { display:flex; flex-direction:column; gap:var(--space-control); min-width:0; }
-.object-state h2 { margin:0; font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); overflow-wrap:anywhere; }
-.object-state p { margin:0; }
-.object-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
-.object-actions .inline-form { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); min-width:0; max-width:100%; }
-.object-actions .danger-action:is([data-slot=button],[data-variant][data-size]) { color:var(--color-destructive); }
 .people-object .sheet-pad>h2 { margin:0; font:var(--typography-section-title); }
 .people-object .fact-list { font:var(--typography-body); }
 .people-object .board-form:not(.sheet-pad) { padding:0; }
@@ -91,16 +80,10 @@
 .key-configure>.setup-workbench { border-radius:var(--rounded-container); }
 
 @container console-main (max-width:900px) {
-  .people-page { gap:var(--space-section); }
-  .object-crumb + .people-object,.object-crumb + .sheet { margin-top:calc(var(--space-section) * -1 + var(--space-related)); }
+  .people-page { gap:var(--space-content); }
+  .people-page>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-content)); }
   .people-head .people-create { justify-content:flex-start; }
   .people-bar .chip-group { flex:1 1 100%; }
-  .object-head { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }
-  .object-actions { justify-content:flex-start; }
-  .object-actions>* { flex:1 1 auto; }
-  .object-actions [data-slot=button] { width:100%; }
-  /* Without scripts a confirmation stands before its button; the button takes the rest of the row. */
-  .object-actions .inline-form>[data-slot=button] { flex:1 1 10rem; width:auto; }
   .people-table :is(th,td):first-child,.person-credit-table :is(th,td):first-child { padding-left:var(--space-content); }
   .people-table :is(th,td):last-child,.person-credit-table :is(th,td):last-child { padding-right:var(--space-content); }
   .credit-editor-row>td { padding-inline:var(--space-content); }

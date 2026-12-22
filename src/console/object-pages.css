@@ -3,13 +3,13 @@
    Primitive appearance stays in ui/components/primitives.css. */
 
 .page-intro { margin:0 0 var(--space-compact); color:var(--color-muted-foreground); }
-.page-grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:var(--space-wide); align-items:start; max-width:1128px; }
+.page-grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:var(--space-page); align-items:start; max-width:1128px; }
 .page-grid>.span-12 { grid-column:span 12; }
 .page-grid>.span-8 { grid-column:span 8; }
 .page-grid>.span-4 { grid-column:span 4; }
-.page-stack { display:flex; flex-direction:column; gap:var(--space-wide); min-width:0; }
+.page-stack { display:flex; flex-direction:column; gap:var(--space-page); min-width:0; }
 @container console-main (max-width:900px) {
-  .page-grid { gap:var(--space-section); }
+  .page-grid,.page-stack { gap:var(--space-content); }
   .page-grid>:is(.span-12,.span-8,.span-4) { grid-column:1/-1; }
 }
 
@@ -40,6 +40,34 @@
 .eyebrow .ui-icon { width:16px; height:16px; }
 .eyebrow[data-tone=bad] .ui-icon { color:var(--color-destructive); }
 .eyebrow[data-tone=warn] .ui-icon { color:var(--color-warn); }
+
+/* An object page: the path back, the object's head 8px below it, then its work 24px apart (16px on a
+   narrow container). The name is the page's h1, with its state and identity on the same line and
+   its actions beside them; notes and facts run below at full width. */
+.object-crumb { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-control); color:var(--color-muted-foreground); }
+.object-crumb>span { display:inline-flex; align-items:center; gap:var(--space-control); min-width:0; overflow-wrap:anywhere; }
+.object-crumb a { display:inline-flex; align-items:center; min-height:var(--control-target); color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+.object-crumb .ui-icon { width:16px; height:16px; }
+.object-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-compact) var(--space-page); align-items:start; padding:var(--space-section); }
+.object-title { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); min-width:0; min-height:var(--control-target); }
+.object-title h1 { margin:0; font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); overflow-wrap:anywhere; }
+.object-meta { color:var(--color-muted-foreground); overflow-wrap:anywhere; }
+.object-head>:not(.object-title,.object-actions) { grid-column:1/-1; margin:0; }
+.object-head p { margin:0; }
+.object-note { display:flex; align-items:flex-start; gap:var(--space-related); }
+.object-note .ui-icon { flex:none; width:16px; height:16px; margin-top:var(--space-micro); }
+.object-note[data-tone=warn] .ui-icon { color:var(--color-warn); }
+.object-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
+.object-actions .inline-form { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); min-width:0; max-width:100%; }
+.object-actions .danger-action:is([data-slot=button],[data-variant][data-size]) { color:var(--color-destructive); }
+@container console-main (max-width:900px) {
+  .object-head { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }
+  .object-actions { order:1; justify-content:flex-start; }
+  .object-actions>* { flex:1 1 auto; }
+  .object-actions [data-slot=button] { width:100%; }
+  /* Without scripts a confirmation stands before its button; the button takes the rest of the row. */
+  .object-actions .inline-form>[data-slot=button] { flex:1 1 10rem; width:auto; }
+}
 
 /* Segmented choice of a range: native links, the current one filled. */
 .segmented { display:inline-flex; box-shadow:inset 0 0 0 1px var(--color-border); border-radius:var(--rounded-control); background:var(--color-card); }

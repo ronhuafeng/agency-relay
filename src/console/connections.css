@@ -37,22 +37,19 @@
 .connection-note { display:flex; gap:var(--space-related); margin:0; padding:var(--space-compact) var(--space-section); background:var(--color-secondary); border-top:1px solid var(--color-line-soft); }
 .connection-note>.ui-icon { flex:none; width:16px; height:16px; margin-top:var(--space-micro); color:var(--color-warn); }
 .connection-note:last-child { border-radius:0 0 var(--rounded-container) var(--rounded-container); }
+.object-head>.connection-note { border:0; border-radius:var(--rounded-control); }
 
 /* One connection. */
-.connection-crumb { display:flex; align-items:center; gap:var(--space-control); margin-bottom:var(--space-related); color:var(--color-muted-foreground); }
-.connection-crumb a { display:inline-flex; align-items:center; min-height:var(--control-target); color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
-.connection-crumb .ui-icon { width:16px; height:16px; }
-.connection-crumb>span { min-width:0; overflow-wrap:anywhere; }
+.connection-page>.object-crumb { margin-bottom:var(--space-related); }
 /* The side column (impact, facts) comes first in reading order and sits to the right of the timeline. */
 .connection-page .page-grid { grid-auto-flow:row dense; }
 .connection-page .page-grid>.connection-side { grid-column:9/span 4; }
 .connection-page .page-grid>.connection-main { grid-column:1/span 8; }
 .connection-page .page-grid>.span-12>.sheet { min-width:0; }
 
-.connection-object { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:var(--space-content) var(--space-wide); padding:var(--space-section); }
 .connection-identity { display:flex; flex-direction:column; gap:var(--space-tight); min-width:0; }
-.connection-identity :is(h2,p,dl) { margin:0; }
-.connection-identity h2 { font:var(--typography-page-title); overflow-wrap:anywhere; }
+.connection-identity:not(:has(>:not([hidden]))) { display:none; }
+.connection-identity :is(p,dl) { margin:0; }
 .connection-status { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-compact); }
 .connection-hint { color:var(--color-muted-foreground); }
 .connection-reason { color:var(--color-foreground); }
@@ -62,6 +59,11 @@
 .connection-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
 .connection-actions>.inline-form { width:auto; margin:0; padding:0; }
 
+/* The head's facts: whether it takes requests, its daily usage and its latest test, side by side. */
+.connection-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(14rem,1fr)); gap:var(--space-compact) var(--space-page); padding-block-start:var(--space-content); border-top:1px solid var(--color-line-soft); }
+.connection-facts>.connection-row { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-micro); padding:0; border-top:0; }
+.connection-facts .connection-row-label { font:var(--typography-caption); }
+.connection-facts .connection-row-value { justify-content:flex-start; }
 /* A labelled row under the object: whether it takes requests, and its latest test. */
 .connection-row { display:grid; grid-template-columns:128px minmax(0,1fr) auto; align-items:center; gap:var(--space-related) var(--space-content); margin:0; padding:var(--space-compact) var(--space-section); border-top:1px solid var(--color-line-soft); }
 .connection-row-label { display:flex; white-space:nowrap; align-items:center; gap:var(--space-control); color:var(--color-muted-foreground); }
@@ -71,11 +73,11 @@
 .connection-authorizing { border-top:1px solid var(--color-line-soft); }
 .connection-authorizing>p { margin:0; }
 .connection-authorizing>.connection-actions { justify-content:flex-start; }
-.connection-authorizing .board-form { padding:0; max-width:640px; }
+.connection-authorizing .board-form { padding:0; }
 
 /* Usage of a ChatGPT connection: today's state, then its rules. */
 .daily-usage-state>p { margin:0; }
-.daily-usage-rules { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:var(--space-wide); padding:var(--space-content) var(--space-section) var(--space-section); border-top:1px solid var(--color-line-soft); }
+.daily-usage-rules { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:var(--space-page); padding:var(--space-content) var(--space-section) var(--space-section); border-top:1px solid var(--color-line-soft); }
 .daily-usage-rules .board-form { padding:0; }
 .daily-usage-rules>* { align-content:start; }
 .daily-usage-legend { margin:0; padding:0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
@@ -97,12 +99,10 @@
 .connection-side .sheet-foot>.inline-form { width:auto; margin:0; padding:0; }
 .connection-side .sheet-foot>.caption { flex:1 1 160px; }
 .connection-disconnect:not(:disabled) { color:var(--color-destructive); }
-.connection-create { max-width:720px; }
 .connection-create .add-account { padding:0; border:0; }
 
 @container console-main (max-width:900px) {
   .connection-page .page-grid>:is(.connection-side,.connection-main) { grid-column:1/-1; }
-  .connection-object { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }
   .connection-actions { justify-content:flex-start; }
   .connection-actions>:is(.inline-form,[data-slot=button]) { flex:1 1 auto; }
   .connection-actions>.inline-form [data-slot=button] { width:100%; }

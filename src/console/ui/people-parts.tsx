@@ -11,15 +11,6 @@ export function accountRole(user: Account): string {
   return user.account_kind === "service" ? "服务账号" : user.role === "admin" ? "管理员" : "成员";
 }
 
-type Crumb = { readonly label: string; readonly href?: string };
-const PEOPLE_ROOT: Crumb = { label: "成员与服务", href: adminHref("people") };
-
-/** Where an object page sits: its list page, then the object. */
-export function ObjectCrumb({ root = PEOPLE_ROOT, trail }: { readonly root?: Crumb; readonly trail: ReadonlyArray<Crumb> }) {
-  return <nav className="object-crumb" aria-label="位置"><a href={root.href} data-dashboard-link="">{root.label}</a>
-    {trail.map(step => <span key={step.label}><Icon name="arrow" />{step.href ? <a href={step.href} data-dashboard-link="">{step.label}</a> : <span aria-current="page">{step.label}</span>}</span>)}</nav>;
-}
-
 /** The latest records about one object, with the way into its full timeline. */
 export function ObjectTimeline({ timeline, subject, retryHref }: { readonly timeline: TimelinePageModel | null; readonly subject: string; readonly retryHref: string }) {
   const entryHref = (id: string) => adminHref("timeline", { subject, window: "30d", entry: id });

@@ -242,7 +242,7 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
     user ? readToday(env, { userId: user.id, keyId: keyId ?? undefined }, now).catch(() => null) : null,
     onAccount && user!.account_kind === "human" ? readTools(env, user!.id, now).catch(() => null) : [],
     onAccount ? lastRequest(env, user!.id).catch(() => null) : null,
-    user ? loadTimelinePage(env, { role: "admin" }, { subject: keyId !== null ? ["api_key", keyId] : ["user", user.id], window: "30d", limit: OBJECT_TIMELINE_LIMIT }, now).catch(() => null) : null
+    user ? loadTimelinePage(env, { role: "admin" }, { subject: keyId !== null ? ["api_key", keyId] : ["user", user.id], window: "30d", limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now).catch(() => null) : null
   ]);
   const configuring = Boolean(selectedKey && task === "configure-client");
   const needsCredentials = Boolean(selectedKey || user && task === "give-access");

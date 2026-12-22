@@ -41,7 +41,7 @@ function Creation({ kind, control, enhanced, open, onOpenChange }: {
         {error ? <p className="form-error" id={`${id}-error`} role="alert" data-mutation-input-error={service && error.code !== "service_name_conflict" ? "" : undefined} data-error-code={error.code}>{error.message}</p> : null}
         {service ? <p className="people-create-hint" id={`${id}-hint`}>服务名称在组织内唯一。服务账号不能登录，初始额度均为停用。创建账号不会生成密钥。</p> : null}
         <Field control={{label:service ? "服务名称" : "组织邮箱",name:service ? "display_name" : "email",type:service ? "text" : "email",placeholder:service ? "例如：构建机器人" : undefined,
-          required:true,maxLength:service ? 64 : 254,autoComplete:"off",value:error?.value ?? "",autoFocus:!enhanced && open,invalid:Boolean(error),describedBy:[error ? `${id}-error` : null,service ? `${id}-hint` : null].filter(Boolean).join(" ") || undefined}}/>
+          required:true,maxLength:service ? 64 : 254,autoComplete:"off",width:"short",value:error?.value ?? "",autoFocus:!enhanced && open,invalid:Boolean(error),describedBy:[error ? `${id}-error` : null,service ? `${id}-hint` : null].filter(Boolean).join(" ") || undefined}}/>
         <div className="person-form-actions"><Button type="submit">{label}</Button>{enhanced ? <Button type="button" variant="ghost" onClick={() => {onOpenChange(false);trigger.current?.focus({preventScroll:true});}}>取消</Button>
           : <a className="action-link" href={`${control.returnHref}#people-list`}>取消</a>}</div>
       </form>

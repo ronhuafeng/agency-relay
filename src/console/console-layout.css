@@ -129,7 +129,6 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .person-detail>.workspace-section:last-child { border-bottom:0; }
 /* In-page jump list, not tabs: every section stays rendered in reading order. */
 /* Links inside a row of facts carry a quiet underline so they read as links, not as values. */
-.key-detail { max-width:720px; display:grid; gap:var(--space-page); }
 .key-detail { background:var(--color-card); border:1px solid var(--color-border); padding:var(--space-content); border-radius:var(--rounded-control); }
 .credit-editor { display:grid; gap:var(--space-related); justify-items:start; }
 .credit-editor>[data-state=open] { width:100%; }
@@ -257,7 +256,6 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .native-account-menu { background:var(--color-card); color:var(--color-foreground); border:1px solid var(--color-pixel); border-radius:var(--rounded-control); box-shadow:var(--shadow-overlay); z-index:50; width:var(--control-menu); max-width:calc(100vw - 32px); padding:var(--space-inset); margin:0; inset:64px 12px auto auto; }
 
 .task-editor { min-width:0; }
-.task-editor [data-slot=collapsible-content] { max-width:560px; }
 .task-editor-form { padding-top:var(--space-compact); }
 .member-key-workspace { display:block; min-width:0; }
 .member-key-workspace>* { width:100%; min-width:0; }

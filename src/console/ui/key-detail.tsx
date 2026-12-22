@@ -19,7 +19,8 @@ import { configurationTargets } from "./task-help";
 import type { ConfigurationHelpProps } from "./configuration-instructions";
 import { adminHref, credentialHref } from "./href";
 import { StateWord } from "./state-word";
-import { ObjectTimeline, ObjectCrumb } from "./people-parts";
+import { ObjectTimeline } from "./people-parts";
+import { ObjectCrumb, ObjectHead } from "./object-head";
 
 type Key = NonNullable<ConsolePeopleModel["selectedKey"]>;
 type Person = NonNullable<ConsolePeopleModel["selectedUser"]>;
@@ -133,21 +134,18 @@ export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
   return <>
     <ObjectCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: key.name}]}/>
     <div className="page-grid people-object" id={SECTION.keyDetail} tabIndex={-1} data-key-detail={key.id}>
-      <section className="sheet span-12 object-head" aria-label="状态与动作">
-        <div className="object-state">
-          <p className="eyebrow">密钥 · {personLabel(person)}</p>
-          <h2>{key.name}</h2>
-          <p><span className="key-state" data-key-state={lifecycle.state} data-owner-active={String(lifecycle.owner_active)}><StateWord tone={word.tone} label={word.label}/></span><span className="muted"> · <code className="technical">{key.key_prefix}</code></span></p>
-          <p className="muted">{productAccessLabels(key.grants).join("、") || "无服务权限"} · {key.expires_at.slice(0, 10)} 到期 · {key.last_used_at ? `最近使用 ${formatOperatorInstant(key.last_used_at)}` : "尚未使用"}</p>
-          {key.personal_codex_bound === 1 ? <p className="muted">此密钥使用个人连接，由成员自行更换。</p> : person.status !== "active" ? <p className="muted" data-issuance-blocker="account-disabled">账号已停用，无法更换密钥。</p> : null}
-        </div>
-        <div className="object-actions">
+      <ObjectHead name={key.name}
+        state={<span className="key-state" data-key-state={lifecycle.state} data-owner-active={String(lifecycle.owner_active)}><StateWord tone={word.tone} label={word.label}/></span>}
+        meta={<>密钥 · <code className="technical">{key.key_prefix}</code></>}
+        actions={<>
           {lifecycle.state === "expired" && person.status === "active" ? <Button asChild><TaskLink href={adminHref("people", {person: person.id, task: "give-access"}, "give-access")}><Icon name="plus"/>创建新密钥</TaskLink></Button> : null}
           {lifecycle.state === "active" && !model.configuring && key.personal_codex_bound !== 1 ? <Button asChild><TaskLink href={adminHref("people", {person: person.id, key: key.id, task: "configure-client"}, "sync-configuration")}><Icon name="configure"/>更换或配置客户端</TaskLink></Button> : null}
           {key.status === "active" ? <form className="inline-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(key.id)}/revoke`} data-action="revoke-key" {...confirmationAttributes(revoke)}>
             <ConfirmationFallback message={revoke.primary} details={revoke.details}/><input type="hidden" name="return" value={model.canonicalUrl}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="outline" className="danger-action">撤销密钥</Button></form> : null}
-        </div>
-      </section>
+        </>}>
+        <p className="muted">{productAccessLabels(key.grants).join("、") || "无服务权限"} · {key.expires_at.slice(0, 10)} 到期 · {key.last_used_at ? `最近使用 ${formatOperatorInstant(key.last_used_at)}` : "尚未使用"}</p>
+        {key.personal_codex_bound === 1 ? <p className="muted">此密钥使用个人连接，由成员自行更换。</p> : person.status !== "active" ? <p className="muted" data-issuance-blocker="account-disabled">账号已停用，无法更换密钥。</p> : null}
+      </ObjectHead>
       {model.configuring ? <ConfigureClient model={model} apiKey={key} person={person} keyUrl={keyUrl}/> : null}
       <div className="page-stack span-8 people-main">
         <section className="sheet" aria-labelledby="key-bindings">

@@ -28,7 +28,8 @@ import { Icon } from "../icon";
 import { InventoryPages, inventorySearchControl } from "../inventory";
 import { adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "../href";
 import { StateWord } from "../state-word";
-import { accountRole, ObjectTimeline, ObjectCrumb } from "../people-parts";
+import { accountRole, ObjectTimeline } from "../people-parts";
+import { ObjectCrumb, ObjectHead } from "../object-head";
 
 /** Today's refusals in a few words: how many at least, and why. */
 function deniedWord(denied: number, reasons: number, topReason: string | null) {
@@ -153,23 +154,21 @@ function AccountHead({ model, personUrl }: { readonly model: ConsolePeopleModel;
   const tone = user.status !== "active" ? undefined : denied || unmanaged ? "warn" : undefined;
   // When requests are refused for want of allowance, raising it is the next step; otherwise giving access is.
   const exhausted = user.status === "active" ? refused.find(row => row.topReason === "surface_credit_exhausted") : undefined;
-  return <section className="sheet span-12 object-head" aria-label="状态与动作">
-    <div className="object-state">
-      <p className="eyebrow" data-tone={tone}>{tone ? <><Icon name="attention" /><span className="sr-only">需要留意：</span></> : null}账号 · {accountRole(user)}</p>
-      <h2>{personLabel(user)}</h2>
-      <p>{user.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}<span className="muted"> · 自 {user.created_at.slice(0, 10)} 加入{personLabel(user) !== (user.email ?? user.id) ? ` · ${user.email ?? user.id}` : ""}</span></p>
-      {denied ? <p className="muted" data-denied-today={denied}>今天至少 {formatNumber(denied)} 次请求被拒：{refused.map(row => `${PRODUCT_ACCESS[row.surface].label} ${denialReason(row.topReason ?? "")}`).join("；")}。</p> : null}
-      {unmanaged ? <p className="muted" data-owner-state="missing">没有可用的管理人，成员端无人能管理它的密钥。</p> : null}
-    </div>
-    <div className="object-actions">
+  const kind = user.account_kind === "service" ? "服务账号" : `${accountRole(user)}账号`;
+  return <ObjectHead name={personLabel(user)}
+    state={user.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}
+    meta={`${kind} · 自 ${user.created_at.slice(0, 10)} 加入${personLabel(user) !== (user.email ?? user.id) ? ` · ${user.email ?? user.id}` : ""}`}
+    actions={<>
       {exhausted ? <Button asChild><a href={`${personUrl}#credit-${exhausted.surface}`} data-dashboard-link="">调整 {PRODUCT_ACCESS[exhausted.surface].label} 额度</a></Button> : null}
       {user.status === "active" && !model.givingAccess ? <Button asChild variant={exhausted ? "outline" : "default"}><TaskLink href={inventoryUrl(personUrl, { task: "give-access" }, "give-access")}><Icon name="plus" />创建密钥</TaskLink></Button> : null}
       <form className="inline-form" id={SECTION.personStatus} aria-label="账号访问状态" method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/status`} data-action="user-status" data-next-status={next} {...confirmationAttributes(warning)}>
         <ConfirmationFallback message={warning.primary} details={warning.details} /><input type="hidden" name="return" value={personUrl} /><input type="hidden" name="status" value={next} /><input type="hidden" name="confirm" value="1" />
         <Button type="submit" variant="outline" className={next === "disabled" ? "danger-action" : undefined}>{next === "disabled" ? "停用账号" : "启用账号"}</Button>
       </form>
-    </div>
-  </section>;
+    </>}>
+    {denied ? <p className="object-note" data-tone={tone} data-denied-today={denied}><Icon name="attention" />{tone ? <span className="sr-only">需要留意：</span> : null}今天至少 {formatNumber(denied)} 次请求被拒：{refused.map(row => `${PRODUCT_ACCESS[row.surface].label} ${denialReason(row.topReason ?? "")}`).join("；")}。</p> : null}
+    {unmanaged ? <p className="object-note" data-tone={tone} data-owner-state="missing"><Icon name="attention" />{tone ? <span className="sr-only">需要留意：</span> : null}没有可用的管理人，成员端无人能管理它的密钥。</p> : null}
+  </ObjectHead>;
 }
 
 function GiveAccess({ model, personId, cancelHref }: { readonly model: ConsolePeopleModel; readonly personId: string; readonly cancelHref: string }) {
@@ -181,7 +180,7 @@ function GiveAccess({ model, personId, cancelHref }: { readonly model: ConsolePe
   return <section className="sheet span-12" id={SECTION.giveAccess} tabIndex={-1} data-action="give-access" aria-labelledby="give-access-title">
     <div className="sheet-head"><h2 id="give-access-title">创建密钥</h2><TaskClose href={cancelHref} label="收起创建密钥" /></div>
     <form className="board-form sheet-pad" method="post" action="/admin/ui/keys" autoComplete="off" data-dashboard-draft="access" data-draft-scope={personId}>
-      <input type="hidden" name="user_id" value={personId} /><Field control={{ label: "密钥名称", name: "name", value: "客户端访问", required: true, maxLength: 64, autoComplete: "off" }} />
+      <input type="hidden" name="user_id" value={personId} /><Field control={{ label: "密钥名称", name: "name", value: "客户端访问", required: true, maxLength: 64, autoComplete: "off", width: "short" }} />
       <fieldset className="access-fieldset"><legend>新密钥包含的服务</legend><div className="access-choice-grid" data-access-choices="three" data-credential-selectors="three">{model.creditStates === null
         ? <p role="alert" data-issuance-read-state="unknown">额度暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p>
         : services.map(({ access, accounts, entitled }) => <ClientAccessOption key={access.id} access={access} accounts={accounts} entitled={entitled} retryHref={model.canonicalUrl} />)}</div></fieldset>
@@ -304,7 +303,7 @@ function ServiceNameField({ model }: { readonly model: ConsolePeopleModel }) {
   const error = flash?.kind === "service_error" && flash.action === "rename" && flash.user_id === user.id ? flash : null;
   const conflict = error?.error_code === "service_name_conflict";
   return <>
-    <Field control={{ label: "服务名称", name: "display_name", required: true, maxLength: 64, autoComplete: "off",
+    <Field control={{ label: "服务名称", name: "display_name", required: true, maxLength: 64, autoComplete: "off", width: "short",
       value: error?.display_name ?? user.display_name ?? "", invalid: Boolean(error), autoFocus: conflict, describedBy: conflict ? "service-name-error" : undefined }} />
     {conflict ? <p id="service-name-error" className="form-error" role="alert" data-error-code={error.error_code}>{error.message}</p> : null}
   </>;

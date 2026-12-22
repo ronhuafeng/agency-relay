@@ -109,7 +109,7 @@ test('connection detail Back restores the list and focuses the row it left', asy
   worker.seedAdminLayouts();
   await page.goto('/admin?view=credentials');
   await page.locator('[data-credential-key="grok:fixture-grok"] a').click();
-  await expect(page.locator('[data-credential-detail="grok:fixture-grok"] h2').first()).toContainText('Synthetic Grok shared identifier');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Synthetic Grok shared identifier');
   await expect(page).toHaveURL(/credential=grok%3Afixture-grok/);
   await page.goBack();
   await expect(page.locator('#credentials-list')).toBeVisible();

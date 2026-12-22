@@ -57,6 +57,8 @@ function kindsFor(kind: TimelineKind | null, window: TimelineWindow): ReadonlySe
 export async function loadTimelinePage(env: Env, viewer: TimelineViewer, input: {
   subject?: Subject; kind?: TimelineKind; window?: TimelineWindow; entry?: string; limit?: number; member?: boolean;
   entryHref?: (id: string) => string;
+  /** The subject's own page reads its records without naming it; the timeline page names it. */
+  ownPage?: boolean;
 }, now: Date): Promise<TimelinePageModel> {
   const window = input.window ?? DEFAULT_TIMELINE_WINDOW;
   const timeline = await readTimeline(env, viewer, {
@@ -78,7 +80,7 @@ export async function loadTimelinePage(env: Env, viewer: TimelineViewer, input: 
     subjectLabel: input.subject ? labels.get(`${input.subject[0]}:${input.subject[1]}`) ?? null : null,
     kind: input.kind ?? null,
     window,
-    days: timelineDays(timeline.entries, { labels, now, member, entryHref: input.entryHref }),
+    days: timelineDays(timeline.entries, { labels, now, member, entryHref: input.entryHref, scope: input.ownPage ? input.subject : undefined }),
     totals: timeline.totals,
     more: timeline.more,
     selection: input.entry ? selection(timeline.entries, input.entry, labels, links) : null,

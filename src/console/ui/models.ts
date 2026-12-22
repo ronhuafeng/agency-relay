@@ -16,6 +16,8 @@ export interface FieldControl {
   readonly autoFocus?: boolean;
   readonly invalid?: boolean;
   readonly describedBy?: string;
+  /** How wide the value is, not the column: a name or date is short, a count narrow; an address, path or secret fills its column. */
+  readonly width?: "short" | "number" | "fill";
 }
 
 

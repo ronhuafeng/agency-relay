@@ -43,13 +43,25 @@ function Navigation({model}: {readonly model: DashboardChromeModel}) {
     <SidebarMenu>{DASHBOARD_NAV_VIEWS.filter(view => (DASHBOARD_VIEWS[view] as {group?: DashboardNavGroup}).group === group).map(view => <SidebarMenuItem key={view}><SidebarMenuButton isActive={view === model.view}><a href={viewHref(view, range)} data-dashboard-link="" aria-current={view === model.view ? "page" : undefined}><Icon name={view} /><span>{dashboardViewTitle(view)}</span>{view === "inbox" && model.attentionCount ? <span className="nav-count" aria-label={`${model.attentionCount} 件待处理`}>{model.attentionCount}</span> : null}</a></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
   </SidebarGroup>)}</ConsoleNavigation>;
 }
-export function renderDashboardDocument(model: DashboardChromeModel, nonce: string, content: ReactNode, revision?: string): string {
+/**
+ * An object page names its object in its own h1, below a crumb that already names the view; the
+ * view's title above it would say the view a third time. Missing objects keep the view's title.
+ */
+function objectPage(model: DashboardChromeModel | ConsolePageModel): boolean {
+  if (!("installations" in model || "selectedUser" in model || "selectedCredentialKey" in model)) return false;
+  const page = model as ConsolePageModel;
+  if (page.view === "people") return page.selectedUser !== null && (page.selectedKeyId === null || page.selectedKey !== null);
+  if (page.view === "credentials") return page.selectedCredentialKey !== null && page.credentials.some(row => row.key === page.selectedCredentialKey);
+  if (page.view === "runtime") return page.selectedId !== null && page.installations.some(row => row.id === page.selectedId);
+  return false;
+}
+export function renderDashboardDocument(model: DashboardChromeModel | ConsolePageModel, nonce: string, content: ReactNode, revision?: string): string {
   const ranged = isRangedView(model.view);
   return consoleDocument({
-    layout: "organization", title: model.documentTitle, heading: dashboardViewTitle(model.view), appEnabled: model.appEnabled,
+    layout: "organization", title: model.documentTitle, heading: objectPage(model) ? undefined : dashboardViewTitle(model.view), appEnabled: model.appEnabled,
     styles: dashboardViewStyles(model.view),
     email: model.operatorLabel, nav: <Navigation model={model} />,
-    view: model.view, range: ranged ? model.range?.trend.key : undefined, navigationUrl: model.canonicalUrl, mutation: model.mutationFlash?.kind,
+    view: model.view, range: ranged ? (model as DashboardChromeModel).range?.trend.key : undefined, navigationUrl: model.canonicalUrl, mutation: model.mutationFlash?.kind,
     readUrl: revision ? model.canonicalUrl : undefined, dataRevision: revision,
     main: content, confirm: true, nonce
   });

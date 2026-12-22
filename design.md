@@ -337,8 +337,16 @@ the relevant account or filtered evidence. Keep the selected account visible.
 ### Density and scroll
 
 Use 4px for small alignment adjustments, 8–12px within a related group, 16px inside
-ordinary task regions and 20–24px between tasks. These are reference steps, not a
-requirement to separate every field. Keep row identity, state and action together.
+ordinary task regions and 24px (`space-page`) between regions and between columns; a
+narrow container uses 16px between regions. A crumb sits 8px above its object's head,
+and page tabs 16px above their panel, because each belongs to what follows it. These
+are reference steps, not a requirement to separate every field. Keep row identity,
+state and action together.
+
+A field is as wide as its value, not its column: a name, header name, email or date
+is 320px, a count or percentage 8rem, and an address, path or secret fills the
+column. Paired fields share a row equally, and a form's button sits left-aligned
+below its fields. Pages do not cap a form's width; the field's kind does.
 Compact inventories use roughly 60–64px rows when the content fits. Short content
 must not create a tall empty card.
 
@@ -360,13 +368,22 @@ of content and the decisions a reader could not infer.
 Every object page reads in the same order: **state → actions → impact → timeline**. The
 timeline section shows the object's latest entries and ends in one link to its full timeline.
 
+An object page (account, key, connection, tool service) opens with a crumb back to its
+list, not with the view's title: the object's name is the page's one h1. Its state word
+and identity share that line and its actions stand beside it. The identity names the
+object's kind only where the crumb does not already say it (an account's role, 密钥);
+an object with key facts ends its head with one row of them. Its timeline section and
+its latest-change fact do not name the object itself: the page does. An account's own
+changes read as 本人操作, and refusal counts leave out the object they are about. The
+full timeline page names every object.
+
 | Page | Question it answers | Composition and non-obvious decisions |
 | --- | --- | --- |
 | 待处理 (default) | What needs me now? | One sentence per item: object, condition, cause and since when, how many keys or accounts are affected, one action. An item disappears with its condition; there is no dismiss or snooze. With nothing to do the page says so in one sentence. Below it one line of request totals for the range (requests, failures, refusals), each linking to its records, and the latest changes. No trend chart, shortcut or count cards: each fact has its page. |
 | 成员与服务 | Who can use what? | Two tabs: 账号 (the paginated list with today's requests and refusals per account) and 组织默认额度 (each service's default with how many accounts inherit it; the values save together under one confirmation). An account page: state and identity → actions → allowance, keys, xAI connection permissions, tool eligibility, managed services → timeline. A key page: state → replace, revoke, rebind, configure a client → the connection each service uses → timeline. Configuring a client is a task on the key page; held-key local generation is the initial mode because it creates no secret. A missing key never selects a substitute. |
-| 上游连接 | Is each connection serving, and whom does it affect? | The list leads with name, provider and admission state; duplicate names carry a short identifier. A connection page: authorization and admission state, expiry, daily usage and its connection test → reconnect, refresh, test, pause or resume, daily usage, default, migrate, disconnect → the keys and accounts bound to it, the services it is default for, the accounts with xAI permission → timeline. Health stays distinct from admission; pending authorization stays one task. |
+| 上游连接 | Is each connection serving, and whom does it affect? | The list leads with name, provider and admission state; duplicate names carry a short identifier. A connection page: authorization state and expiry, then admission, daily usage and its connection test as the head's facts → reconnect, refresh, test, pause or resume, daily usage, default, migrate, disconnect → the keys and accounts bound to it, the services it is default for, the accounts with xAI permission → timeline. Health stays distinct from admission; pending authorization stays one task. |
 | 接口目录 | Can this operation be used? | One page for administrators and members with different scope. Capability group → operation rows with path, protocol, whether it is charged, current access and the latest record through the selected connection; only connected operations by default. Grouping by upstream source shows each origin's egress (proxy or direct), both tests, switch and restore. The selected operation opens beside the list with aliases, authorization, references and links to its timeline and records. Members see a shared connection only as its service, and only the services their own live keys reach. |
-| 工具服务 | Which tools run, for whom? | The list is one table: service, state, address, granted accounts, latest change; a service opens as its own page. A service page: state and its one state action, with impact and the newest change as four facts (address, upstream credential, granted accounts, latest change) → page tabs 服务配置, 成员资格, 飞书工具 and 时间线, so the object's latest entries are a tab rather than a section below the work. 服务配置 groups name and path, then credentials, each beside what it changes; retirement stands apart. 飞书工具 is full width: search, status and the domain list stay in view while the page scrolls, each domain is one table of tool, calling identity and read/write, and pending changes pin one save bar. Every change saves under the current revision. |
+| 工具服务 | Which tools run, for whom? | The list is one table: service, state, address, granted accounts, latest change; a service opens as its own page. A service page: state and its one state action, with impact and the newest change as four facts in its head (address, upstream credential, granted accounts, latest change) → page tabs 服务配置, 成员资格, 飞书工具 and 时间线, so the object's latest entries are a tab rather than a section below the work. 服务配置 groups name and path, then credentials, each beside what it changes; retirement stands apart. 飞书工具 is full width: search, status and the domain list stay in view while the page scrolls, each domain is one table of tool, calling identity and read/write, and pending changes pin one save bar. Every change saves under the current revision. |
 | 时间线 | What happened to this object in this window? | Changes, connection tests, refusals and request failures merged and grouped by day, newest first; filter by kind and window, scope to one subject. Each row names actor, object and result in words; one entry opens beside the list. Members see only their own subjects, and a shared connection only as the service it affected. |
 | 请求记录 | What happened to these requests? | Filters (key, connection, result, range) with the applied range stated, the result mix and refusals, then the completion interval, then the record table. Detail opens in-page. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
 | 用量报告 | Who used what, and how completely was it measured? | UTC range selector, search and export above the chart; totals and coverage once; details grouped by connection, user or model. Partial measurement is stated once per report; rows carry only their own coverage numbers. |
