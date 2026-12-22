@@ -6,7 +6,8 @@ import { attentionCopy, PROBE_OUTCOME } from "../../attention-copy";
 import { PRODUCT_ACCESS, productAccessLabels, type ProductAccessId } from "../../client-setup";
 import { connectionServices, type ConnectionDetailFacts, type ConnectionSummary, type ConnectionTestFact } from "../../connections-data";
 import { formatNumber, formatOperatorInstant, formatRecentInstant, personLabel, presentText } from "../../format";
-import { keyStateLabel } from "../../key-label";
+import { keyStateWord } from "../../key-label";
+import { keyLifecycle } from "../../../auth/key-state";
 import type { RetirementPreview } from "../../../auth/credential-defaults";
 import { capabilitySourceLabel, surfaceSource, type CapabilitySource } from "../../../auth/credential-policy";
 import { AccountDossier } from "../account-dossier";
@@ -451,13 +452,13 @@ function BoundKeys({ model }: { readonly model: CredentialsPageModel }) {
   return <section className="sheet" id={SECTION.credentialKeys} tabIndex={-1} aria-labelledby="bound-keys-title" data-linked-keys={linked.total}>
     <div className="sheet-head"><h2 id="bound-keys-title">绑定的密钥 · {formatNumber(linked.total)} 把</h2><InventoryPages base={model.canonicalUrl} page={linked.page.page} hasNext={linked.page.hasNext} field="page" label="绑定的密钥" anchor={SECTION.credentialKeys} /></div>
     {linked.page.rows.length === 0 ? <p className="sheet-pad caption" data-empty={linked.total ? "page" : "none"}>{linked.total ? "这一页没有密钥。" : "没有密钥使用这个连接。"}</p>
-      : <ul className="value-rows" aria-label="绑定的密钥">{linked.page.rows.map(key => <li key={key.id} data-linked-key={key.id}>
+      : <ul className="value-rows" aria-label="绑定的密钥">{linked.page.rows.map(key => { const word = keyStateWord(keyLifecycle(key, key.user_status, model.nowMs), key.expires_at, model.nowMs); return <li key={key.id} data-linked-key={key.id}>
         <span className="two-line">
           <a href={adminHref("people", { person: key.user_id, key: key.id })} data-dashboard-link="" data-task-link="">{presentText(personLabel({ id: key.user_id, email: key.user_email }))}</a>
           <span className="caption"><code>{presentText(key.key_prefix)}</code> · {presentText(productAccessLabels(key.bound_grants).join(" · "))}</span>
         </span>
-        <span className="caption">{keyStateLabel(key, key.user_status ? { status: key.user_status } : undefined, model.nowMs)}</span>
-      </li>)}</ul>}
+        <span className="caption" data-key-state={word.hook}>{word.label}</span>
+      </li>; })}</ul>}
   </section>;
 }
 

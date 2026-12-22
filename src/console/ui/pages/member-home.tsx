@@ -71,7 +71,7 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
           : !model.keys.value.length ? <p className="sheet-pad">还没有有效的密钥。{model.canCreate ? "创建一把密钥后，把它配置到客户端即可使用。" : null}</p>
           : <ul className="value-rows">{model.keys.value.map(key => <li key={key.id}>
             <span className="two-line"><a href={scope.href("keys", key.id)}>{key.name}</a><span className="caption">{key.caption}</span></span>
-            <StateWord {...key.state} />
+            <span data-key-state={key.state.hook}><StateWord tone={key.state.tone} label={key.state.label} /></span>
           </li>)}</ul>}
         <div className="sheet-foot"><span className="caption">密钥只在创建时显示一次。</span><a className="text-link" href={scope.href("keys")}>密钥与客户端<Icon name="arrow" /></a></div>
       </section>

@@ -124,13 +124,13 @@ describe("credential linked access", () => {
   });
 
   it.each([
-    [{}, "有效"], [{ status: "revoked" }, "已撤销"], [{ expires: "2026-09-12T12:00:00.000Z" }, "已过期"],
-    [{ personStatus: "disabled" }, "已暂停 — 账号已停用"]
-  ] as const)("keeps access state explicit: %j", async (input, label) => {
+    [{}, "active"], [{ status: "revoked" }, "revoked"], [{ expires: "2026-09-12T12:00:00.000Z" }, "expired"],
+    [{ personStatus: "disabled" }, "paused"]
+  ] as const)("keeps access state explicit: %j", async (input, state) => {
     const f = fixture();
     seedLinkedKey(f, "state-key", input as Parameters<typeof seedLinkedKey>[2]);
     const { html } = await f.render("&credential=grok%3Atwin");
-    expect(linkedSection(html)).toContain(label);
+    expect(linkedSection(html)).toContain(`data-key-state="${state}"`);
   });
 
   it("counts every linked key and pages without duplicating multi-client bindings", async () => {

@@ -4,7 +4,8 @@ import { memberHref } from "../../member-href";
 import type { AdminDashboardPeopleModel } from "../../dashboard-data";
 import type { PeopleRow, SurfaceToday } from "../../people-data";
 import { PRODUCT_ACCESS, productAccessLabels, productLabel } from "../../client-setup";
-import { keyIsExpired } from "../../key-label";
+import { keyStateWord } from "../../key-label";
+import { keyIsLive, keyLifecycle } from "../../../auth/key-state";
 import { denialReason } from "../../denial-reasons";
 import { formatNumber, formatOperatorInstantOrDash, formatRecentInstant, personLabel } from "../../format";
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "../../admin-location";
@@ -213,15 +214,9 @@ function Credits({ model, personUrl }: { readonly model: AdminDashboardPeopleMod
 function AccountKeys({ model }: { readonly model: AdminDashboardPeopleModel }) {
   const user = model.selectedUser!;
   const keyHref = (id: string) => adminHref("people", { person: user.id, key: id });
-  const active = model.keys.filter(key => key.status === "active" && !keyIsExpired(key, model.nowMs)).length;
+  const active = model.keys.filter(key => keyIsLive(key, model.nowMs)).length;
   const search = new URL(model.canonicalUrl, "https://console.invalid").searchParams;
-  const state = (key: AdminDashboardPeopleModel["keys"][number]) => {
-    if (key.status !== "active") return { tone: "no" as const, label: "已撤销", hook: "revoked" };
-    if (keyIsExpired(key, model.nowMs)) return { tone: "bad" as const, label: "已过期", hook: "expired" };
-    if (user.status !== "active") return { tone: "no" as const, label: "账号已停用", hook: "paused" };
-    const days = Math.ceil((Date.parse(key.expires_at) - model.nowMs) / 86_400_000);
-    return days <= 14 ? { tone: "warn" as const, label: `${days} 天后到期`, hook: "active" } : { tone: "ok" as const, label: "有效", hook: "active" };
-  };
+  const state = (key: AdminDashboardPeopleModel["keys"][number]) => keyStateWord(keyLifecycle(key, user.status, model.nowMs), key.expires_at, model.nowMs);
   return <section className="sheet" id={SECTION.keys} tabIndex={-1} aria-labelledby="keys-title" data-advanced-keys="true">
     <div className="sheet-head"><h2 id="keys-title">密钥</h2><span className="caption">{formatNumber(active)} 个有效 · 最多 5 个</span></div>
     {!model.keyPage ? <p className="sheet-pad" role="alert">密钥列表暂时无法读取，不代表没有密钥。<a href={model.canonicalUrl}>重新读取</a></p> : <>
@@ -278,10 +273,13 @@ function ToolEligibility({ model }: { readonly model: AdminDashboardPeopleModel 
   </section>;
 }
 
-type ServiceKey = { readonly id: string; readonly key_prefix: string; readonly name?: string | null; readonly status: string };
+type ServiceKey = { readonly id: string; readonly key_prefix: string; readonly name?: string | null; readonly status: "active" | "revoked"; readonly expires_at: string };
 /** A service's keys by safe facts only: name, prefix and whether they still work, each with its own way to act. */
-function ServiceKeys({ keys, href }: { readonly keys: readonly ServiceKey[]; readonly href: (id: string) => string }) {
-  return <ul className="service-keys">{keys.map(key => <li key={key.id} className="caption">{key.name ?? "未命名密钥"} · <code className="technical">{key.key_prefix}</code> · {key.status === "active" ? "未撤销" : "已撤销"} · <a href={href(key.id)}>单独撤销或更换</a></li>)}</ul>;
+function ServiceKeys({ keys, ownerStatus, nowMs, href }: { readonly keys: readonly ServiceKey[]; readonly ownerStatus: string; readonly nowMs: number; readonly href: (id: string) => string }) {
+  return <ul className="service-keys">{keys.map(key => {
+    const word = keyStateWord(keyLifecycle(key, ownerStatus, nowMs), key.expires_at, nowMs);
+    return <li key={key.id} className="caption" data-key-state={word.hook}>{key.name ?? "未命名密钥"} · <code className="technical">{key.key_prefix}</code> · {word.label} · <a href={href(key.id)}>单独撤销或更换</a></li>;
+  })}</ul>;
 }
 
 function ManagedServices({ model, personUrl }: { readonly model: AdminDashboardPeopleModel; readonly personUrl: string }) {
@@ -293,7 +291,7 @@ function ManagedServices({ model, personUrl }: { readonly model: AdminDashboardP
       <ul className="value-rows">{impact.services.map(service => <li key={service.id} data-service-id={service.id}>
         <span className="two-line"><a href={adminHref("people", { person: service.id })} data-dashboard-link="">{service.display_name}</a>
           <span className="caption">{service.keys === null ? <span data-service-impact-state="unknown">密钥暂时无法读取，不代表没有密钥。<a href={memberHref("keys", undefined, service.id)}>在服务密钥页面核对</a></span> : `${formatNumber(service.keys.filter(key => key.status === "active").length)} 个未撤销的密钥${service.moreKeys ? "（仅读取前 10 个）" : ""}`}</span>
-          {service.keys?.length ? <ServiceKeys keys={service.keys} href={id => memberHref("keys", id, service.id)} /> : null}</span>
+          {service.keys?.length ? <ServiceKeys keys={service.keys} ownerStatus={service.status} nowMs={model.nowMs} href={id => memberHref("keys", id, service.id)} /> : null}</span>
         {service.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}</li>)}</ul>
       <div className="sheet-foot"><span className="caption">停用这个账号不会停用这些服务，也不会撤销它们的密钥。{impact.moreServices ? "仅显示前 20 个。" : ""}</span></div>
     </>}
@@ -333,7 +331,7 @@ function ServiceManager({ model, personUrl }: { readonly model: AdminDashboardPe
           {model.serviceOwnerCandidates.map(candidate => <option key={candidate.id} value={`user:${candidate.id}`}>{candidate.email}</option>)}
         </NativeSelect>
         <p className="caption">更改管理人会保留已有的 {formatNumber(model.serviceOwnerKeys.filter(key => key.status === "active").length)} 个未撤销密钥，需要时单独撤销或更换。<a href={memberHref("keys", undefined, user.id)}>管理服务密钥</a></p>
-        {model.serviceOwnerKeys.length ? <div id={`service-owner-keys-${user.id}`}><ServiceKeys keys={model.serviceOwnerKeys} href={id => memberHref("keys", id, user.id)} /></div> : null}
+        {model.serviceOwnerKeys.length ? <div id={`service-owner-keys-${user.id}`}><ServiceKeys keys={model.serviceOwnerKeys} ownerStatus={user.status} nowMs={model.nowMs} href={id => memberHref("keys", id, user.id)} /></div> : null}
         <input type="hidden" name="expected_revision" value={owner.revision ?? 0} /><input type="hidden" name="person_return" value={personUrl} /><input type="hidden" name="confirm" value="1" />
         <ConfirmationFallback message={warning.primary} details={warning.details} /><Button type="submit" variant="outline">更新管理人</Button>
       </form>}

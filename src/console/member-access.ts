@@ -29,7 +29,7 @@ export interface MemberKeyFact {
   bindings: Array<{ surface: MemberSurface; state: "not-granted" | "ready" | "paused" | "missing" | "unavailable" | "personal-reauth" | "unknown" }>;
   preflight: Array<{surface: MemberSurface; entitlement: Entitlement; replaceable: boolean | null; xaiAllowed: boolean | null}>;
   replacement: { allowed: boolean | null; reason: "permission" | "revoked" | "policy" | "binding" | "family" | "capacity" | "unknown" | null };
-  family: { id: string | null; liveSecrets: number; relatives: Array<{ id: string; prefix: string; state: KeyLifecycle["state"] }> };
+  family: { id: string | null; liveSecrets: number; relatives: Array<{ id: string; prefix: string; state: KeyLifecycle["state"]; expires_at: string }> };
   tasks: ReadFact<KeyClientVerificationRow[]>;
 }
 export interface MemberAccessModel {
@@ -170,7 +170,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     const preflight = conditions.map(({surface, replaceable, xaiAllowed}) => ({surface, replaceable, xaiAllowed,
       entitlement: serviceFacts.find(fact => fact.id === surface)?.entitlement ?? "unknown" as const}));
     return { key, preflight, bindings: conditions.map(({ surface, state }) => ({ surface, state })), replacement: { allowed: reason === "unknown" ? null : reason === null, reason },
-      family: { id: key.family_id, liveSecrets, relatives: relatives.filter(other => other.id !== key.id).map(other => ({ id: other.id, prefix: other.key_prefix, state: other.lifecycle.state })) },
+      family: { id: key.family_id, liveSecrets, relatives: relatives.filter(other => other.id !== key.id).map(other => ({ id: other.id, prefix: other.key_prefix, state: other.lifecycle.state, expires_at: other.expires_at })) },
       tasks: observations.known ? { known: true, value: observations.value.filter(row => row.key_id === key.id && row.user_id === userId) } : unknown };
   }));
   for (const fact of serviceFacts) {

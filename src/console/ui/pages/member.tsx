@@ -3,7 +3,7 @@ import { Fragment } from "react";
 import { generateId } from "../../../crypto";
 import { memberKeyAction } from "../../member-routes";
 import { formatNumber, formatOperatorInstant, formatRecentInstant } from "../../format";
-import { keyLifecycleLabel } from "../../key-label";
+import { keyStateWord } from "../../key-label";
 import { productLabel, type ClientSetupFile, type ProductAccessId } from "../../client-setup";
 import { type MemberAccessModel, type MemberKeyFact, verificationSurface } from "../../member-access";
 import { useMemberScope } from "../../member-scope";
@@ -80,10 +80,10 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     <TaskEvidence item={item} requestsHref={scope.location("requests", {key: key.id})}/>
     {item.family.relatives.length > 0 && <section className="key-related-versions" aria-label="同一密钥的其他版本">
       <h3>同一密钥的其他版本</h3>
-      <ul className="grid gap-2">{item.family.relatives.map(other => <li key={other.id} className="flex flex-wrap items-center gap-2">
+      <ul className="grid gap-2">{item.family.relatives.map(other => { const word = keyStateWord(other, other.expires_at, now.getTime()); return <li key={other.id} className="flex flex-wrap items-center gap-2">
         <a href={memberHref("keys",other.id)} data-member-key-toggle={other.id}><code>{other.prefix}</code></a>
-        <Badge data-related-key-state={other.state} data-tone={other.state === "active" ? "ok" : ["paused","expired","revoked"].includes(other.state) ? "bad" : undefined}>{keyLifecycleLabel({state: other.state})}</Badge>
-      </li>)}</ul>
+        <Badge data-related-key-state={word.hook} data-tone={word.tone}>{word.label}</Badge>
+      </li>; })}</ul>
       <p className="caption">新旧密钥需要分别撤销。</p>
     </section>}
     <section className="key-diagnosis" aria-label="连接和权限"><h3>连接和权限</h3>
@@ -152,13 +152,13 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
         {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。创建第一把密钥。" : "还没有密钥。当前不能创建，展开创建区域查看条件。"}</p></TableCell></TableRow> : model.keys.value.map(item=>{
           const days = Math.ceil((Date.parse(item.key.expires_at) - now.getTime()) / 86_400_000);
           const notes = item.key.lifecycle.state === "active" ? item.bindings.filter(binding => binding.state !== "ready").map(binding => `${label(binding.surface)} ${bindingNote[binding.state]}`) : [];
-          const state = item.key.lifecycle.state !== "active" ? {tone: "no" as const, label: keyLifecycleLabel(item.key.lifecycle)} : days <= 14 ? {tone: "warn" as const, label: "将到期"} : {tone: "ok" as const, label: "有效"};
+          const {hook, ...state} = keyStateWord(item.key.lifecycle, item.key.expires_at, now.getTime());
           return <Fragment key={item.key.id}><TableRow data-key-id={item.key.id} data-state={selectedId === item.key.id ? "selected" : undefined}>
           <TableCell><a className="key-manage-link" href={toggleHref(item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-current={selectedId === item.key.id ? "true" : undefined}><strong>{item.key.name ?? "未命名密钥"}</strong><code className="record-subline">{item.key.key_prefix}</code></a></TableCell>
           <TableCell><span className="two-line"><span>{scopeNames(item.key.scopes).map((id,index)=><Fragment key={id}>{index>0 && "、"}<span className="key-scope">{label(id)}</span></Fragment>)}{!item.key.scopes.length && "没有服务"}</span>{notes.length ? <span className="caption">{notes.join("；")}</span> : null}</span></TableCell>
           <TableCell><span className="two-line"><time dateTime={item.key.expires_at} title={instant(item.key.expires_at)}>{shortDate(item.key.expires_at)}</time>{item.key.lifecycle.state === "active" ? <span className="caption">{formatNumber(Math.max(days, 0))} 天后</span> : null}</span></TableCell>
           <TableCell>{item.key.last_used_at ? <time dateTime={item.key.last_used_at} title={instant(item.key.last_used_at)}>{formatRecentInstant(item.key.last_used_at, now)}</time> : "尚未使用"}</TableCell>
-          <TableCell><span data-key-state={item.key.lifecycle.state}><StateWord {...state}/></span></TableCell>
+          <TableCell><span data-key-state={hook}><StateWord {...state}/></span></TableCell>
           <TableCell className="row-actions">{item.key.lifecycle.state === "active" && item.bindings.some(binding => binding.state === "ready") ? <Button asChild variant="ghost" size="icon"><a href={keySetupHref(scope,item.key)} aria-label={`配置客户端：${item.key.name ?? item.key.key_prefix}`} title="配置客户端"><Icon name="configure"/></a></Button> : null}<Button asChild variant="ghost" size="icon"><a href={toggleHref(item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-label={`管理密钥：${item.key.name ?? item.key.key_prefix}`} title="管理密钥"><Icon name="expand"/></a></Button></TableCell>
         </TableRow><TableRow className="member-key-expanded-row" id={`member-key-detail-${item.key.id}`} data-member-key-row={item.key.id} data-member-key-open={selectedId === item.key.id ? "true" : undefined} hidden={selectedId !== item.key.id}><TableCell colSpan={6}><KeyDetail item={item} now={now} ownerEmail={ownerEmail}/></TableCell></TableRow></Fragment>;})}
         {selectedId && model.keys.known && !model.keys.value.some(item=>item.key.id===selectedId) ? <TableRow data-member-key-missing><TableCell colSpan={6}><p data-key-state="missing">没有这个密钥。<a href={memberHref("keys")}>查看密钥列表</a></p></TableCell></TableRow> : null}

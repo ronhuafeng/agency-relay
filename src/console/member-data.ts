@@ -12,7 +12,7 @@ import { memberLocationHref, type MemberView } from "./member-href";
 import type { MemberLocation } from "./member-location";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant } from "./format";
-import { keyLifecycleLabel } from "./key-label";
+import { keyStateWord, type KeyStateWord } from "./key-label";
 import { KEY_FAMILY_CAP } from "../auth/bindings";
 import { keyIsLive } from "../auth/key-state";
 import type { SurfaceCreditState } from "../auth/credits";
@@ -23,7 +23,6 @@ import { CODEX_OAUTH } from "../auth/oauth";
 import type { ConsolePrincipal } from "../auth/principal";
 import { verificationSurface } from "./member-access";
 
-const DAY_MS = 86_400_000;
 const SERVICE_LABEL: Readonly<Record<string, string>> = { codex: "Codex", grok: "Grok", xai: "xAI" };
 export const serviceLabel = (surface: string) => SERVICE_LABEL[surface] ?? surface;
 
@@ -81,7 +80,7 @@ export interface MemberServiceRow {
   next: { label: string; href: string; primary: boolean };
 }
 
-export interface MemberKeyRow { id: string; name: string; caption: string; state: { tone: Tone; label: string } }
+export interface MemberKeyRow { id: string; name: string; caption: string; state: KeyStateWord }
 
 export interface MemberHomeModel {
   attention: MemberAttentionItem[] | null;
@@ -165,13 +164,12 @@ function serviceRows(space: MemberSpace, model: MemberAccessModel, attention: re
 function keyRows(model: MemberAccessModel, now: Date): ReadFact<MemberKeyRow[]> {
   if (!model.keys.known) return { known: false };
   return { known: true, value: model.keys.value.filter(item => item.key.lifecycle.state === "active").map(({ key }) => {
-    const days = Math.ceil((Date.parse(key.expires_at) - now.getTime()) / DAY_MS);
     const services = key.scopes.map(scope => serviceLabel(scope.split(":")[1] ?? scope)).join("、") || "没有服务";
     const used = key.last_used_at ? `最近使用 ${formatRecentInstant(key.last_used_at, now)}` : "尚未使用";
     return {
       id: key.id, name: key.name ?? key.key_prefix,
       caption: `${services} · ${key.expires_at.slice(0, 10)} 到期 · ${used}`,
-      state: days <= 14 ? { tone: "warn", label: `${formatNumber(Math.max(days, 0))} 天后到期` } : { tone: "ok", label: keyLifecycleLabel(key.lifecycle) }
+      state: keyStateWord(key.lifecycle, key.expires_at, now.getTime())
     };
   }) };
 }

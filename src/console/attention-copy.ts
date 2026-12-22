@@ -1,5 +1,6 @@
 import type { AttentionItem } from "./attention";
 import { capabilitySourceLabel } from "../auth/credential-policy";
+import { KEY_EXPIRY_HORIZON_DAYS } from "../auth/key-state";
 import { UPSTREAMS } from "../plans/upstreams";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant, presentText } from "./format";
@@ -100,7 +101,7 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
     }
     case "api_keys": {
       const name = `密钥 · ${formatNumber(object.ids.length)} 把密钥`;
-      if (item.condition === "expiring_in_use") return { tone: "warn", object: name, title: "14 天内到期，近 7 天仍在使用",
+      if (item.condition === "expiring_in_use") return { tone: "warn", object: name, title: `${KEY_EXPIRY_HORIZON_DAYS} 天内到期，近 7 天仍在使用`,
         detail: item.impact.earliest ? `最早 ${item.impact.earliest.slice(0, 10)} 到期。` : null,
         impact: "到期后请求会被拒。由持有人或管理员更换密钥。",
         action: member ? null : { label: `查看 ${formatNumber(object.ids.length)} 把密钥`, href: adminHref("people") } };

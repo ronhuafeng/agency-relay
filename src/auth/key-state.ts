@@ -5,6 +5,9 @@ export interface KeyLifecycle {
   owner_active: boolean | null;
 }
 
+/** A live key that expires within this many days is shown, and reported, as expiring. */
+export const KEY_EXPIRY_HORIZON_DAYS = 14;
+
 /**
  * `expires_at` is stored as canonical ISO-8601 UTC (`Date#toISOString`, enforced by a
  * CHECK), so string order is instant order: this is the SQL predicate `expires_at <= ?now`.
