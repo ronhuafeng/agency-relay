@@ -4,7 +4,7 @@ import { keyStateWord } from "../key-label";
 import { keyIsExpired, keyIsLive, keyLifecycle } from "../../auth/key-state";
 import { PRODUCT_ACCESS, productAccessLabels, type ProductAccessId } from "../client-setup";
 import { denialReason } from "../denial-reasons";
-import { formatNumber, formatOperatorInstant, formatOperatorInstantOrDash, presentText } from "../format";
+import { formatNumber, formatOperatorInstant, formatOperatorInstantOrDash, personLabel, presentText } from "../format";
 import { planLabels, planOkEvidence } from "../plan-labels";
 import { SECTION } from "../sections";
 import { credentialChoices, clientFromGrant, type Client } from "./access-options";
@@ -16,8 +16,8 @@ import { Icon } from "./icon";
 import { SetupWorkbenchIsland } from "./islands";
 import { configurationTargets, type ConfigurationHelpProps } from "./task-help";
 import { adminHref, credentialHref } from "./href";
-import { StateWord } from "./timeline-list";
-import { accountName, ObjectTimeline, PeopleCrumb } from "./people-parts";
+import { StateWord } from "./state-word";
+import { ObjectTimeline, PeopleCrumb } from "./people-parts";
 
 type Key = NonNullable<AdminDashboardPeopleModel["selectedKey"]>;
 type Person = NonNullable<AdminDashboardPeopleModel["selectedUser"]>;
@@ -104,14 +104,14 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
   const taskUrl = adminHref("people", {person: person.id, key: key.id, task: "configure-client"}, "sync-configuration");
   const service = person.account_kind === "service";
   return <section className="span-12 key-configure" aria-label="配置客户端"><SetupWorkbenchIsland control={{id: "setup-workbench", localFiles: configurationTargets(Object.values(PRODUCT_ACCESS).map(access => access.grant)), selected: {
-    id: key.id, owner: service ? `服务账号 · ${presentText(accountName(person))}` : presentText(accountName(person)), name: key.name ?? "未命名密钥", prefix: presentText(key.key_prefix),
+    id: key.id, owner: service ? `服务账号 · ${presentText(personLabel(person))}` : presentText(personLabel(person)), name: key.name ?? "未命名密钥", prefix: presentText(key.key_prefix),
     preflight, replacementBlocker: reason && blocked ? {reason, message: blocked[0], action: blocked[1], href: blocked[2]} : undefined,
     state: word.hook, status: word.label, files,
     verifications: files.map(file => ({client: file.client, ...verificationText(file.client, setup?.verifications ?? null, person.id, key.id)})),
     closeHref: keyUrl, manageHref: `${accountUrl}#keys`,
     newKeyHref: person.status === "active" && key.status === "active" && expired && setup?.canCreate ? adminHref("people", {person: person.id, task: "give-access"}, "give-access") : undefined,
     replacement: canReplace ? {action: `/admin/ui/keys/${encodeURIComponent(key.id)}/replace`, returnHref: taskUrl.split("#")[0]!,
-      confirmation: `${service ? `服务账号 ${presentText(accountName(person))}（${person.id}） · ` : ""}为 ${key.key_prefix} 更换密钥并下载配置包？这会创建一个新密钥。`,
+      confirmation: `${service ? `服务账号 ${presentText(personLabel(person))}（${person.id}） · ` : ""}为 ${key.key_prefix} 更换密钥并下载配置包？这会创建一个新密钥。`,
       confirmationDetails: "原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
   }}}/></section>;
 }
@@ -119,7 +119,7 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
 export function KeyPage({model}: {readonly model: AdminDashboardPeopleModel}) {
   const key = model.selectedKey; const person = model.selectedUser!;
   const accountUrl = adminHref("people", {person: person.id});
-  if (!key) return <><PeopleCrumb trail={[{label: accountName(person), href: accountUrl}, {label: "没有这个密钥"}]}/>
+  if (!key) return <><PeopleCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: "没有这个密钥"}]}/>
     <section className="sheet" data-key-missing=""><div className="sheet-pad"><h2>没有这个密钥</h2><p className="caption">这个账号没有这个密钥。</p>
       <TaskLink className="text-link" href={`${accountUrl}#keys`}>查看这个账号的密钥</TaskLink></div></section></>;
   const keyUrl = adminHref("people", {person: person.id, key: key.id});
@@ -129,11 +129,11 @@ export function KeyPage({model}: {readonly model: AdminDashboardPeopleModel}) {
   const revoke: Confirmation = {primary: `撤销 ${key.key_prefix}？此密钥立即且永久失效。`, details: "已经开始的请求或外部任务不保证立即停止。"};
   const grants = key.grants.flatMap(grant => { const client = clientFromGrant(grant); return client ? [{grant, client}] : []; });
   return <>
-    <PeopleCrumb trail={[{label: accountName(person), href: accountUrl}, {label: key.name ?? "未命名密钥"}]}/>
+    <PeopleCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: key.name ?? "未命名密钥"}]}/>
     <div className="page-grid people-object" id={SECTION.keyDetail} tabIndex={-1} data-key-detail={key.id}>
       <section className="sheet span-12 object-head" aria-label="状态与动作">
         <div className="object-state">
-          <p className="eyebrow">密钥 · {accountName(person)}</p>
+          <p className="eyebrow">密钥 · {personLabel(person)}</p>
           <h2>{key.name ?? "未命名密钥"}</h2>
           <p><span className="key-state" data-key-state={lifecycle.state} data-owner-active={String(lifecycle.owner_active)}><StateWord tone={word.tone} label={word.label}/></span><span className="muted"> · <code className="technical">{key.key_prefix}</code></span></p>
           <p className="muted">{productAccessLabels(key.grants).join("、") || "无服务权限"} · {key.expires_at.slice(0, 10)} 到期 · {key.last_used_at ? `最近使用 ${formatOperatorInstant(key.last_used_at)}` : "尚未使用"}</p>
@@ -159,7 +159,7 @@ export function KeyPage({model}: {readonly model: AdminDashboardPeopleModel}) {
       <aside className="sheet span-4" aria-labelledby="key-facts">
         <div className="sheet-head"><h2 id="key-facts">密钥信息</h2></div>
         <div className="sheet-pad"><dl className="fact-list">
-          <dt>所属账号</dt><dd><a href={accountUrl} data-dashboard-link="">{accountName(person)}</a></dd>
+          <dt>所属账号</dt><dd><a href={accountUrl} data-dashboard-link="">{personLabel(person)}</a></dd>
           <dt>前缀</dt><dd className="technical">{key.key_prefix}</dd>
           <dt>服务</dt><dd>{productAccessLabels(key.grants).join("、") || "无"}</dd>
           <dt>创建</dt><dd>{formatOperatorInstantOrDash(key.created_at)}</dd>

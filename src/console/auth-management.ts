@@ -176,18 +176,19 @@ function withActions(
   };
 }
 
+/** The one word for each connection state, on every console page. */
 export function humanStatusLabel(state: AuthManagementState, raw: string = state): string {
   switch (state) {
     case "absent":
-      return "未连接";
+      return "授权未完成";
     case "active":
       return "已连接";
     case "expiring_soon":
       return "即将过期";
     case "expired":
-      return "访问已过期";
+      return "授权已到期";
     case "retiring":
-      return "正在退役";
+      return "退役中";
     case "reauth_required":
       return "需要重新连接";
     case "revoked":

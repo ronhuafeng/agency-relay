@@ -6,6 +6,7 @@ import { runtimeInstallations } from "../runtime/profiles";
 import type { ChangeEntry } from "./timeline";
 import { adminHref, credentialHref, runtimeAdminHref } from "../console/ui/href";
 import { spaceMixed } from "../console/format";
+import { serviceLabel } from "../console/client-setup";
 
 /**
  * The words for a recorded change: one sentence naming what changed, and who did it. Labels are
@@ -18,9 +19,9 @@ export type SubjectLabels = ReadonlyMap<string, string>;
 export type SubjectLinks = ReadonlyMap<string, string>;
 const key = (subject: Subject) => `${subject[0]}:${subject[1]}`;
 
-const SERVICE_NAMES: Readonly<Record<string, string>> = { "surface:codex": "Codex", "surface:grok": "Grok", "surface:xai": "xAI" };
 export function serviceName(surfaceGrant: unknown): string {
-  return typeof surfaceGrant === "string" ? SERVICE_NAMES[surfaceGrant] ?? profileForSurfaceGrant(surfaceGrant)?.id ?? "服务" : "服务";
+  const profile = typeof surfaceGrant === "string" ? profileForSurfaceGrant(surfaceGrant) : undefined;
+  return profile ? serviceLabel(profile.id) : "服务";
 }
 
 export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | "ADMIN_DASHBOARD_HOST">, subjects: readonly Subject[]): Promise<{ labels: SubjectLabels; links: SubjectLinks }> {

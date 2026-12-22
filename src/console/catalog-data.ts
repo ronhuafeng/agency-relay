@@ -3,7 +3,8 @@ import {
   connectionTestCurrent, readConnectionTest, readOperationRecords, readServiceDenials, readUpstreamSources,
   type ConnectionTest, type OperationRecord, type RecordScope, type ServiceDenial, type UpstreamSource
 } from "../catalog/records";
-import { capabilitySourceLabel, isCapabilitySource, type CapabilitySource } from "../auth/credential-policy";
+import { capabilitySourceLabel, isCapabilitySource, type CapabilitySource, type CredentialStatus } from "../auth/credential-policy";
+import { humanStatusLabel, projectStoredState } from "./auth-management";
 import type { ConsolePrincipal } from "../auth/principal";
 import { effectiveEgress, policySnapshot, type Policy } from "../egress/settings";
 import { executionPlanById, PROVIDER_RELAY_PROFILES } from "../plans/execution-plans";
@@ -189,9 +190,6 @@ const EGRESS: Record<UpstreamEgress, string> = { proxy: "代理", direct: "直�
 const PROBE_REASON: Readonly<Record<string, string>> = {
   denied: "上游拒绝", transport: "请求失败", invalid: "返回内容不可用", edge: "边缘拦截", timeout: "超时"
 };
-const STATUS: Readonly<Record<string, string>> = {
-  pending_credential: "授权未完成", reauth_required: "需要重新连接", retiring: "退役中", revoked: "已断开"
-};
 /** A test that has not finished within this long never will: the probe aborts at 8 seconds. */
 const PROBE_RUNNING_MS = 15_000;
 const NO_RECORD: RecordView = { state: "none", tone: "no", label: "尚无记录", at: null };
@@ -283,7 +281,7 @@ function testRevision(policy: Policy, planId: string): string | undefined {
 }
 
 interface SharedConnection {
-  id: string; source: CapabilitySource; label: string; status: string; admission: "enabled" | "paused"; updatedAt: string;
+  id: string; source: CapabilitySource; label: string; status: CredentialStatus; admission: "enabled" | "paused"; updatedAt: string;
 }
 
 /** The connections an administrator reads the catalog through: every shared one not disconnected. */
@@ -396,7 +394,7 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
     const probe = candidates.find(({ plan }) => choices.some(choice => choice.connection === chosen.id && choice.grant === plan.surfaceGrant));
     connection = {
       value: `${chosen.source}:${chosen.id}`, label: chosen.label,
-      status: STATUS[chosen.status] ?? (chosen.admission === "paused" ? "已暂停接收请求" : null),
+      status: chosen.status !== "active" ? humanStatusLabel(projectStoredState(chosen.status, null, now.getTime())) : chosen.admission === "paused" ? "已暂停接收请求" : null,
       test: testView(test, current, now),
       retest: probe ? { surface: probe.surface } : { blocked: "测试经你自己的密钥走真实准入；你还没有绑定这条连接的有效密钥。" }
     };

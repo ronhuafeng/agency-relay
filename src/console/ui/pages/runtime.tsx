@@ -6,11 +6,12 @@ import {Table,TableBody,TableCell,TableHead,TableHeader,TableRow} from "../compo
 import {TaskLink} from "../chrome";
 import {ConfirmationFallback} from "../fields";
 import {Field} from "../fields";
-import {formatNumber} from "../../format";
+import {formatNumber,formatOperatorInstant} from "../../format";
 import {runtimeClientRevokeHref,runtimeMemberHref,type RuntimeMemberSection,type RuntimeSection} from "../../runtime-location";
 import {adminHref,runtimeAdminHref} from "../href";
 import {Icon} from "../icon";
-import {StateWord,TimelineList} from "../timeline-list";
+import {StateWord} from "../state-word";
+import {TimelineList} from "../timeline-list";
 import type {ToolObjectModel} from "../../dashboard-data";
 import type {RuntimeAdminModel} from "../../../runtime/console";
 import {larkHostedTools,larkToolGroups,larkToolIdentities,larkToolsByName} from "../../../runtime/connectors/lark-doc/profile";
@@ -20,7 +21,6 @@ import {larkPermissionMessage} from "../../../runtime/connectors/lark-doc/permis
 
 export {runtimeMemberHref};
 const installationState={enabled:"已启用",disabled:"已停用",retired:"已退役"};
-const utc=(value:string)=>`${value.slice(0,19).replace("T"," ")} UTC`;
 type MemberInstallation = RuntimeMemberModel["installations"][number];
 function readyForLogin(installation: MemberInstallation) {
   return installation.state === "enabled" && installation.phase === "ready" && installation.credential_ready;
@@ -88,7 +88,7 @@ function ClientConsents({clients, installation, memberEmail, selectedConsent}: {
                   {others.length > 0 && <code className="runtime-client-id">{identifier}</code>}
                   {!installation && <span className="record-subline">{client.resource}</span>}
                   {warning && <span className="record-subline" data-consent-warning={warning}>{CONSENT_WARNINGS[warning]}</span>}
-                  {others.length>0 && <span className="record-subline">授权于 {utc(client.created_at)}</span>}
+                  {others.length>0 && <span className="record-subline">授权于 {formatOperatorInstant(client.created_at,"second")}</span>}
                   <time className="record-subline" dateTime={client.expires_at}>{client.expires_at.slice(0, 10)} 到期（UTC）</time>
                 </span>
                 <span className="runtime-client-toggle">管理<Icon name="expand"/></span>
@@ -97,8 +97,8 @@ function ClientConsents({clients, installation, memberEmail, selectedConsent}: {
                 <dl>
                   <div><dt>服务地址</dt><dd><code>{client.resource}</code></dd></div>
                   <div><dt>注册标识</dt><dd><code>{client.client_id}</code></dd></div>
-                  <div><dt>授权时间</dt><dd>{utc(client.created_at)}</dd></div>
-                  <div><dt>到期时间</dt><dd>{utc(client.expires_at)}</dd></div>
+                  <div><dt>授权时间</dt><dd>{formatOperatorInstant(client.created_at,"second")}</dd></div>
+                  <div><dt>到期时间</dt><dd>{formatOperatorInstant(client.expires_at,"second")}</dd></div>
                 </dl>
                 <form className="member-form" method="post"
                   action={runtimeClientRevokeHref(client.id)} data-confirmation={message} data-confirmation-details={details}>
@@ -281,7 +281,7 @@ function RuntimeMemberDiagnostics({model, installation}: {readonly model: Runtim
     <h2>最近传输</h2>
     <p><code>{installation.resource}</code></p>
     {fact ? <>
-      <p data-upstream-status={fact.attempted ? fact.upstream_status ?? "unrecorded" : "not-sent"} data-transfer-terminal={fact.terminal}><time dateTime={fact.finished_at}>{utc(fact.finished_at)}</time> · {fact.attempted ? `上游 HTTP ${fact.upstream_status ?? "未记录"}` : "未向上游发送"} · {fact.terminal === "completed" ? "传输结束" : fact.terminal === "cancelled" ? "传输取消" : "传输异常"}</p>
+      <p data-upstream-status={fact.attempted ? fact.upstream_status ?? "unrecorded" : "not-sent"} data-transfer-terminal={fact.terminal}><time dateTime={fact.finished_at}>{formatOperatorInstant(fact.finished_at,"second")}</time> · {fact.attempted ? `上游 HTTP ${fact.upstream_status ?? "未记录"}` : "未向上游发送"} · {fact.terminal === "completed" ? "传输结束" : fact.terminal === "cancelled" ? "传输取消" : "传输异常"}</p>
       <p className="caption" data-stale-authority={fact.authority_revision !== installation.authority_revision ? "" : undefined}>时长 {formatNumber(fact.duration_ms)} ms · 请求已观测 {formatNumber(fact.request_bytes_observed)} bytes · 响应已观测 {formatNumber(fact.response_bytes_observed)} bytes{fact.authority_revision !== installation.authority_revision ? " · 旧权限版本的记录" : ""}</p>
       {retired && fact.feishu_permissions?.length ? <p>该次传输记录了飞书权限问题。</p> : null}
       {!retired && !fact.feishu_permissions?.length && fact.error ? <p role="status">{fact.error === "lark_user_authorization_required" ? "请连接飞书账号并检查该工具所需的权限。" : fact.error === "upstream_credential_unavailable" ? "上游凭据不可用，请联系管理员，不需要反复登录。" : "传输没有正常结束。先查看当前授权与服务状态，不会自动重试工具操作。"}</p> : null}
@@ -306,7 +306,7 @@ export function RuntimeMemberPage({model,selectedId,section,memberEmail,selected
     <header className="runtime-member-heading">
       <a className="runtime-back" href={runtimeMemberHref()}><Icon name="back" />返回我的工具</a>
       <h1 id="runtime-detail-title">{selected.label}</h1>
-      {selected.access_expires_at && <span className="caption">使用资格于 {utc(selected.access_expires_at)} 到期</span>}
+      {selected.access_expires_at && <span className="caption">使用资格于 {formatOperatorInstant(selected.access_expires_at,"second")} 到期</span>}
       {section !== "configuration" && connect && <a href={runtimeMemberHref(selected.id)}>连接飞书账号</a>}
     </header>
     {!ready ? <p className="runtime-recovery" role="status">{selected.state === "retired"
@@ -489,7 +489,7 @@ export function RuntimeAdminPage({model,tool}:{readonly model:RuntimeAdminModel;
               <TableCell>{subject}{member.status !== "active" ? <span className="record-subline">成员已停用</span> : null}</TableCell>
               <TableCell><Badge data-access-state={member.state ?? "absent"}>{accessLabel}</Badge></TableCell>
               <TableCell>{member.state === "granted" || expired
-                ? (member.expires_at ? <time dateTime={member.expires_at}>{utc(member.expires_at)}</time> : "不设期限") : "—"}</TableCell>
+                ? (member.expires_at ? <time dateTime={member.expires_at}>{formatOperatorInstant(member.expires_at,"second")}</time> : "不设期限") : "—"}</TableCell>
               <TableCell>{selected.state !== "retired" && selected.phase === "ready" && (revoke || member.canGrant) ?
                 <form method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(selected.id)}`}
                   data-confirmation={confirmation} data-confirmation-details={confirmationDetails}>

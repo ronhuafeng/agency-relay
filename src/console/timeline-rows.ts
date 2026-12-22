@@ -2,6 +2,7 @@ import type { Subject } from "../auth/changes";
 import type { TimelineEntry } from "../timeline/timeline";
 import { describeActor, describeChange, serviceName, type SubjectLabels } from "../timeline/describe";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
+import { serviceLabel } from "./client-setup";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant, presentText, spaceMixed } from "./format";
 import type { IconName } from "./ui/icon";
@@ -49,7 +50,6 @@ export interface TimelineRowContext {
 
 const hm = (iso: string) => iso.slice(11, 16);
 const span = (from: string | null, to: string | null) => from && to && hm(from) !== hm(to) ? `${hm(from)} – ${hm(to)}` : hm(to ?? from ?? "");
-const SURFACES: Readonly<Record<string, string>> = { codex: "Codex", grok: "Grok", xai: "xAI" };
 const PROBE: Readonly<Record<string, { tone: "ok" | "bad" | "warn"; label: string }>> = {
   success: { tone: "ok", label: "通过" }, reached: { tone: "ok", label: "通过" }, conditions: { tone: "warn", label: "需要条件" },
   running: { tone: "warn", label: "进行中" }
@@ -116,7 +116,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
       };
     }
     case "requests": {
-      const bySurface = Object.entries(entry.bySurface).sort((a, b) => b[1] - a[1]).map(([surface, n]) => `${SURFACES[surface] ?? surface} ${formatNumber(n)}`).join(" · ");
+      const bySurface = Object.entries(entry.bySurface).sort((a, b) => b[1] - a[1]).map(([surface, n]) => `${serviceLabel(surface)} ${formatNumber(n)}`).join(" · ");
       return {
         key: `requests:${entry.day}`, at: entry.at, sortAt: entry.from ?? `${entry.day}T00:00:00.000Z`, time: entry.from ? span(entry.from, entry.to) : "全天", icon: "requests", kind: "requests",
         title: `${formatNumber(entry.total)} 次请求，${formatNumber(entry.failed)} 次失败`, caption: presentText(bySurface),

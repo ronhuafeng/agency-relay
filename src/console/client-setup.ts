@@ -8,21 +8,29 @@ export const PRODUCT_ACCESS = {
   codex: {
     id: codexProfile.id,
     label: "Codex",
+    service: "Codex",
     grant: codexProfile.surfaceGrant
   },
   grok: {
     id: grokProfile.id,
     label: "Grok",
+    service: "Grok",
     grant: grokProfile.surfaceGrant
   },
   xai: {
     id: xaiProfile.id,
     label: "xAI API",
+    service: "xAI",
     grant: xaiProfile.surfaceGrant
   }
 } as const;
 
 export type ProductAccessId = keyof typeof PRODUCT_ACCESS;
+
+/** A service's short name (`xAI`, where the client is `xAI API`); an unknown id reads as itself. */
+export function serviceLabel(id: string): string {
+  return Object.hasOwn(PRODUCT_ACCESS, id) ? PRODUCT_ACCESS[id as ProductAccessId].service : id;
+}
 
 export interface ClientSetupFile {
   client: ProductAccessId;

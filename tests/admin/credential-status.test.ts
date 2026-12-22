@@ -67,8 +67,8 @@ describe("administrator credential status metadata", () => {
     expect(body.actorId).toBe("status-admin");
     expect(body.credentials).toEqual([
       { admissionState: "enabled", key: "chatgpt:collision", refreshable: true, state: "active", statusLabel: "已连接", tone: "ok", hint: null, expiresAt: "2026-10-07T12:00:00.000Z", lastRefreshAt: "2026-10-06T11:30:00.000Z" },
-      { admissionState: "enabled", key: "chatgpt:expired", refreshable: true, state: "expired", statusLabel: "访问已过期", tone: "bad", hint: null, expiresAt: now.toISOString(), lastRefreshAt: null },
-      { admissionState: "enabled", key: "chatgpt:pending", refreshable: false, state: "absent", statusLabel: "未连接", tone: "neutral", hint: null, expiresAt: null, lastRefreshAt: null },
+      { admissionState: "enabled", key: "chatgpt:expired", refreshable: true, state: "expired", statusLabel: "授权已到期", tone: "bad", hint: null, expiresAt: now.toISOString(), lastRefreshAt: null },
+      { admissionState: "enabled", key: "chatgpt:pending", refreshable: false, state: "absent", statusLabel: "授权未完成", tone: "neutral", hint: null, expiresAt: null, lastRefreshAt: null },
       { admissionState: "enabled", key: "chatgpt:revoked", refreshable: false, state: "revoked", statusLabel: "已断开", tone: "neutral", hint: null, expiresAt: null, lastRefreshAt: null },
       { admissionState: "enabled", key: "chatgpt:soon", refreshable: true, state: "expiring_soon", statusLabel: "即将过期", tone: "warn", hint: null, expiresAt: "2026-10-06T12:05:00.000Z", lastRefreshAt: null },
       { admissionState: null, key: "grok:team", refreshable: false, state: "reauth_required", statusLabel: "需要重新连接", tone: "bad", hint: "请重新登录。登录完成前，客户端不能使用这个连接。", expiresAt: null, lastRefreshAt: "2026-10-06T11:25:00.000Z" }

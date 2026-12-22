@@ -1,5 +1,5 @@
 import { executionPlanById, profileForSurfaceGrant, type UsageObserver } from "../plans/execution-plans";
-import { PRODUCT_ACCESS, type ProductAccessId } from "./client-setup";
+import { PRODUCT_ACCESS, serviceLabel, type ProductAccessId } from "./client-setup";
 
 export interface PlanLabels {
   /** The client surface of a catalog plan; null for an id outside the catalog. */
@@ -17,7 +17,7 @@ export function planLabels(planId: string): PlanLabels {
   if (!plan || !profile) return { profile: null, clientLabel: "Client", usageLabel: planId };
   const clientLabel = PRODUCT_ACCESS[profile.id].label;
   const kind = profile.id === "codex" ? null : USAGE_KIND[plan.usageObserver];
-  return { profile: profile.id, clientLabel, usageLabel: kind ? `${profile.id === "xai" ? "xAI" : clientLabel} ${kind}` : clientLabel };
+  return { profile: profile.id, clientLabel, usageLabel: kind ? `${serviceLabel(profile.id)} ${kind}` : clientLabel };
 }
 
 /**

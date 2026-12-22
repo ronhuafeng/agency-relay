@@ -1,10 +1,12 @@
 import { MEMBER_SECTIONS, memberSectionViews, memberViewTitle, type MemberSection, type MemberView } from "../../member-href";
-import { allowanceUsed, serviceLabel, type MemberHomeModel } from "../../member-data";
+import { allowanceUsed, type MemberHomeModel } from "../../member-data";
+import { serviceLabel } from "../../client-setup";
 import { useMemberScope } from "../../member-scope";
 import { formatNumber } from "../../format";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
-import { StateWord, TimelineList } from "../timeline-list";
+import { StateWord } from "../state-word";
+import { TimelineList } from "../timeline-list";
 import type { ReactNode } from "react";
 
 /** A member page's heading, its one sentence and, in a section of several pages, its tabs. */

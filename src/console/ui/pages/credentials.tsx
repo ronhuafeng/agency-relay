@@ -20,9 +20,10 @@ import { NativeSelect, NativeSelectOption } from "../components/native-select";
 import { Switch } from "../components/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 import { ConfirmationFallback, Field, ReturnFields, confirmationAttributes, type Confirmation } from "../fields";
-import { Icon, type IconName } from "../icon";
+import { Icon } from "../icon";
 import { InventoryPages } from "../inventory";
-import { StateWord, TimelineList } from "../timeline-list";
+import { StateWord, TONE_GLYPH, type Tone } from "../state-word";
+import { TimelineList } from "../timeline-list";
 import { adminHref, credentialDashboardUrl } from "../href";
 import { SECTION } from "../../sections";
 
@@ -34,10 +35,7 @@ import { SECTION } from "../../sections";
 
 export type CredentialsPageModel = AdminDashboardCredentialsModel;
 type Connection = CredentialsPageModel["credentials"][number];
-type Tone = "ok" | "bad" | "warn" | "no";
-
 const TONE: Record<StatusTone, Tone> = { ok: "ok", warn: "warn", bad: "bad", neutral: "no" };
-const GLYPH: Record<Tone, IconName> = { ok: "check", bad: "close", warn: "attention", no: "unavailable" };
 
 // Keep identical labels distinguishable even if two ids share their suffix.
 function disambiguation(credential: { id: string; label: string }, credentials: readonly { id: string; label: string }[]) {
@@ -57,16 +55,16 @@ const listHref = (anchor: "" | typeof SECTION.issuanceDefaults = "") => adminHre
  */
 function ConnectionState({ projection }: { readonly projection: AuthManagementProjection }) {
   const tone = TONE[statusToneForState(projection.state)];
-  return <span className="state-word" data-tone={tone} data-credential-tone=""><Icon name={GLYPH[tone]} /><span data-credential-status="">{presentText(projection.statusLabel)}</span></span>;
+  return <StateWord tone={tone} data-credential-tone="" label={<span data-credential-status="">{presentText(projection.statusLabel)}</span>} />;
 }
 
 function GlyphTemplate() {
-  return <template data-state-glyphs="">{(Object.keys(GLYPH) as Tone[]).map(tone => <span key={tone} data-glyph={tone}><Icon name={GLYPH[tone]} /></span>)}</template>;
+  return <template data-state-glyphs="">{(Object.keys(TONE_GLYPH) as Tone[]).map(tone => <span key={tone} data-glyph={tone}><Icon name={TONE_GLYPH[tone]} /></span>)}</template>;
 }
 
 function PausedMark({ connection }: { readonly connection: Connection }) {
   if (connection.capability_source !== "chatgpt") return null;
-  return <span className="state-word" data-tone="bad" data-credential-admission="" hidden={connection.projection.admissionState !== "paused"}><Icon name="revoke" />已暂停接收请求</span>;
+  return <StateWord tone="bad" label="已暂停接收请求" data-credential-admission="" hidden={connection.projection.admissionState !== "paused"} />;
 }
 
 /** Since when the connection's leading condition holds, or when it last refreshed while it serves. */
@@ -320,7 +318,7 @@ function ConnectionHead({ model, connection, facts, now }: { readonly model: Cre
   return <section className="sheet span-12 connection-head" aria-labelledby="connection-title">
     <div className="connection-object">
       <div className="connection-identity">
-        <p className="eyebrow" data-tone={tone === "bad" || tone === "warn" ? tone : undefined}>{tone === "bad" || tone === "warn" ? <><Icon name={GLYPH[tone]} /><span className="sr-only">{tone === "bad" ? "需要处理：" : "需要留意："}</span></> : null}上游连接 · {kindLabel(connection.capability_source)} · 共享</p>
+        <p className="eyebrow" data-tone={tone === "bad" || tone === "warn" ? tone : undefined}>{tone === "bad" || tone === "warn" ? <><Icon name={TONE_GLYPH[tone]} /><span className="sr-only">{tone === "bad" ? "需要处理：" : "需要留意："}</span></> : null}上游连接 · {kindLabel(connection.capability_source)} · 共享</p>
         <h2 id="connection-title">{presentText(connection.label)}</h2>
         <p className="connection-status"><ConnectionState projection={projection} /><PausedMark connection={connection} />{caption ? <span className="caption">{caption}</span> : null}</p>
         {copy?.detail ? <p className="connection-reason">{copy.detail}</p> : null}

@@ -6,7 +6,8 @@ import { formatNumber } from "../../format";
 import { Button } from "../components/button";
 import { adminHref } from "../href";
 import { Icon } from "../icon";
-import { StateWord, TimelineList } from "../timeline-list";
+import { StateWord } from "../state-word";
+import { TimelineList } from "../timeline-list";
 
 const RANGES = [["1d", "1 天"], ["7d", "7 天"], ["30d", "30 天"]] as const;
 

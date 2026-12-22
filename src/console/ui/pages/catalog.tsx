@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type {
-  CatalogCapabilityRow, CatalogOperationRow, CatalogPageModel, CatalogSourceRow, MemberCatalogPageModel, MemberCatalogRow, RecordState, RecordView, Tone
+  CatalogCapabilityRow, CatalogOperationRow, CatalogPageModel, CatalogSourceRow, MemberCatalogPageModel, MemberCatalogRow, RecordState, RecordView
 } from "../../catalog-data";
 import { POLICY_BOUND_MS } from "../../../egress/settings";
 import { formatNumber } from "../../format";
@@ -9,23 +9,16 @@ import { Input } from "../components/input";
 import { Label } from "../components/label";
 import { NativeSelect, NativeSelectOption } from "../components/native-select";
 import { ConfirmationFallback, confirmationAttributes } from "../fields";
-import { Icon, type IconName } from "../icon";
-import { StateWord } from "../timeline-list";
+import { Icon } from "../icon";
+import { StateWord } from "../state-word";
 import { MemberPageHead } from "./member-home";
 import { useMemberScope } from "../../member-scope";
 
 const EGRESS_SETTLE_SECONDS = POLICY_BOUND_MS / 1000;
 const STATE_LABEL: Record<RecordState | "all", string> = { all: "全部", ok: "最近成功", failed: "最近失败", denied: "被拒", none: "尚无记录" };
-const TONE_ICON: Partial<Record<Tone, IconName>> = { ok: "check", bad: "close", warn: "revoke" };
-
-/** A state word; the word carries the meaning, the glyph and color repeat it. */
-function Word({ tone, label }: { readonly tone: Tone; readonly label: string }) {
-  const icon = TONE_ICON[tone];
-  return <span className="state-word" data-tone={tone}>{icon ? <Icon name={icon} /> : null}{label}</span>;
-}
 
 function Record({ record }: { readonly record: RecordView }) {
-  return <span data-record-state={record.state}><Word tone={record.tone} label={record.label} /></span>;
+  return <span data-record-state={record.state}><StateWord tone={record.tone} label={record.label} /></span>;
 }
 
 /** The hidden fields that keep the page's other choices when one form changes its own. */
@@ -55,7 +48,7 @@ function Scope({ catalog }: { readonly catalog: CatalogPageModel }) {
       </form>
       {connection ? <div className="catalog-test" data-connection-test={connection.test.label}>
         <span className="caption">连接测试 · 用免费的模型目录读取走一遍真实准入</span>
-        <span className="catalog-test-result"><Word tone={connection.test.tone} label={connection.test.label} /><span className="caption">{connection.test.detail}</span></span>
+        <span className="catalog-test-result"><StateWord tone={connection.test.tone} label={connection.test.label} /><span className="caption">{connection.test.detail}</span></span>
         {connection.status ? <span className="caption" data-connection-status="">连接{connection.status}</span> : null}
       </div> : <p className="caption catalog-test">选择一条连接，查看它的连接测试和经它的最近记录。</p>}
       {connection && actions ? "surface" in connection.retest
@@ -67,7 +60,7 @@ function Scope({ catalog }: { readonly catalog: CatalogPageModel }) {
         </form>
         : <p className="caption catalog-retest-blocked" data-retest="blocked">{connection.retest.blocked}</p> : null}
     </div>
-    {catalog.denials.length ? <ul className="catalog-denials" aria-label="被拒">{catalog.denials.map(line => <li key={line}><Word tone="warn" label={line} /></li>)}</ul> : null}
+    {catalog.denials.length ? <ul className="catalog-denials" aria-label="被拒">{catalog.denials.map(line => <li key={line}><StateWord tone="warn" label={line} /></li>)}</ul> : null}
   </section>;
 }
 
@@ -105,8 +98,8 @@ function Sources({ catalog, sources }: { readonly catalog: CatalogPageModel; rea
           <th scope="row"><span className="two-line"><a href={source.timelineHref} data-dashboard-link="">{source.label}</a><span className="technical caption">{source.origin}</span></span></th>
           <td className="numeric">{formatNumber(source.operations)}</td>
           <td data-egress={source.egress}><span className="two-line"><span>{source.egress}</span><span className="caption">{source.selection}</span></span></td>
-          <td data-egress-test="proxy"><Word {...source.tests.proxy} /></td>
-          <td data-egress-test="direct"><Word {...source.tests.direct} /></td>
+          <td data-egress-test="proxy"><StateWord {...source.tests.proxy} /></td>
+          <td data-egress-test="direct"><StateWord {...source.tests.direct} /></td>
           <td data-requests="">{source.requests ?? <span className="caption">尚无记录</span>}</td>
           <td><EgressActions source={source} catalog={catalog} /></td>
         </tr>)}</tbody>

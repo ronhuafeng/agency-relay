@@ -1,13 +1,8 @@
 import type { TimelineDay, TimelineRow } from "../timeline-rows";
-import { Icon, type IconName } from "./icon";
+import { Icon } from "./icon";
+import { StateWord } from "./state-word";
 
 const KIND_LABEL: Record<TimelineRow["kind"], string> = { change: "变更", system: "系统", probe: "连接测试", denials: "被拒", requests: "请求" };
-const TONE_ICON: Record<"ok" | "bad" | "warn" | "no", IconName> = { ok: "check", bad: "close", warn: "attention", no: "unavailable" };
-
-/** A state word with its glyph; the word carries the meaning, the color only repeats it. */
-export function StateWord({ tone, label }: { readonly tone: "ok" | "bad" | "warn" | "no"; readonly label: string }) {
-  return <span className="state-word" data-tone={tone}><Icon name={TONE_ICON[tone]} />{label}</span>;
-}
 
 function Row({ row, selected, entryHref, compact = false }: { readonly row: TimelineRow; readonly selected: boolean; readonly entryHref?: (id: string) => string; readonly compact?: boolean }) {
   const title = row.entryId && entryHref ? <a href={entryHref(row.entryId)} data-dashboard-link="">{row.title}</a> : row.title;

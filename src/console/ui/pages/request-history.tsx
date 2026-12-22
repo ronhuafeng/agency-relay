@@ -15,7 +15,7 @@ import { TaskClose } from "../task-workspace";
 import { RequestScope } from "../request-filters";
 import { PathSegments } from "../path-segments";
 import { RequestTrend } from "../request-trend";
-import { StateWord } from "../timeline-list";
+import { StateWord } from "../state-word";
 import { Icon } from "../icon";
 import { SECTION } from "../../sections";
 

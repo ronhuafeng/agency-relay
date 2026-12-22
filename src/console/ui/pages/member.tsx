@@ -17,7 +17,7 @@ import { Badge } from "../components/badge";
 import { InfoPopover } from "../components/info-popover";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 import { Icon } from "../icon";
-import { StateWord } from "../timeline-list";
+import { StateWord } from "../state-word";
 import { consoleErrorMessage } from "../messages";
 import { SECTION } from "../../sections";
 import { MemberPageHead, SETTINGS_INTRO } from "./member-home";

@@ -10,6 +10,7 @@ import { loadTimelinePage, type TimelinePageModel } from "./timeline-data";
 import type { TimelineRow } from "./timeline-rows";
 import { memberLocationHref, type MemberView } from "./member-href";
 import type { MemberLocation } from "./member-location";
+import { serviceLabel } from "./client-setup";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant } from "./format";
 import { keyStateWord, type KeyStateWord } from "./key-label";
@@ -23,8 +24,6 @@ import { CODEX_OAUTH } from "../auth/oauth";
 import type { ConsolePrincipal } from "../auth/principal";
 import { verificationSurface } from "./member-access";
 
-const SERVICE_LABEL: Readonly<Record<string, string>> = { codex: "Codex", grok: "Grok", xai: "xAI" };
-export const serviceLabel = (surface: string) => SERVICE_LABEL[surface] ?? surface;
 
 /** This month's used allowance against its cap, as every member page states it. */
 export function allowanceUsed(state: SurfaceCreditState): string {

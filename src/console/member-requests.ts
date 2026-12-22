@@ -8,9 +8,9 @@ import { operationById, operationOfPlan } from "../catalog/catalog";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { nonNegativeIntegerOrNull } from "../records";
 import { requestOutcomeReason } from "./request-outcome";
+import { serviceLabel } from "./client-setup";
 
 export const MEMBER_REQUEST_PAGE_SIZE = 25;
-const SURFACES: Readonly<Record<string, string>> = { codex: "Codex", grok: "Grok", xai: "xAI" };
 const plans = new Map(listExecutionPlans().map(plan => [plan.id, plan]));
 
 export interface MemberRequestQuery {
@@ -84,7 +84,7 @@ function project(row: StoredRequest): MemberRequest {
   const surface = row.plan_id.slice(0, row.plan_id.indexOf("."));
   return {
     id: row.id, at: row.created_at, requestId: row.request_id,
-    operation: operation?.name ?? "历史操作（当前目录没有）", service: SURFACES[surface] ?? surface,
+    operation: operation?.name ?? "历史操作（当前目录没有）", service: serviceLabel(surface),
     method: plan?.method ?? null, path: plan?.path ?? null,
     keyId: row.key_id, keyLabel: row.key_id ? row.key_name ?? row.key_prefix ?? "已删除的密钥" : null,
     status: row.status === "ok" || row.status === "error" ? row.status : "unknown", upstreamStatus,

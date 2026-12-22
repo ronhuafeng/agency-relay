@@ -7,10 +7,6 @@ import { TimelineList } from "./timeline-list";
 
 type Account = { readonly id: string; readonly email?: string | null; readonly role?: string; readonly account_kind?: string; readonly display_name?: string | null };
 
-/** The name a reader knows an account by: a service's name, a member's name or mailbox. */
-export function accountName(user: Account): string {
-  return user.display_name?.trim() || user.email?.trim() || user.id;
-}
 export function accountRole(user: Account): string {
   return user.account_kind === "service" ? "服务账号" : user.role === "admin" ? "管理员" : "成员";
 }

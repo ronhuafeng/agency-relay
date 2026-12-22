@@ -27,8 +27,8 @@ import { Icon } from "../icon";
 import { InventoryPages, inventorySearchControl } from "../inventory";
 import { personInputMessage } from "../messages";
 import { adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "../href";
-import { StateWord } from "../timeline-list";
-import { accountName, accountRole, ObjectTimeline, PeopleCrumb } from "../people-parts";
+import { StateWord } from "../state-word";
+import { accountRole, ObjectTimeline, PeopleCrumb } from "../people-parts";
 
 /** Today's refusals in a few words: how many at least, and why. */
 function deniedWord(denied: number, reasons: number, topReason: string | null) {
@@ -45,7 +45,7 @@ function PeopleListRow({ model, user }: { readonly model: AdminDashboardPeopleMo
   const owner = user.owner_user_id ? `管理人 ${user.owner_name || user.owner_email || user.owner_user_id}${user.owner_status === "disabled" ? "（已停用）" : ""}` : "没有管理人";
   const caption = user.account_kind === "service" ? `服务账号 · ${owner}` : user.display_name && user.email ? `${accountRole(user)} · ${user.email}` : accountRole(user);
   return <TableRow data-user-id={user.id} data-denied={user.denied || undefined}>
-    <TableCell><span className="two-line"><a href={adminHref("people", { person: user.id })} data-dashboard-link="">{accountName(user)}</a>
+    <TableCell><span className="two-line"><a href={adminHref("people", { person: user.id })} data-dashboard-link="">{personLabel(user)}</a>
       <span className="caption" data-owner-state={user.account_kind === "service" ? user.owner_user_id && user.owner_status !== "disabled" ? "assigned" : "missing" : undefined}>{caption}</span></span></TableCell>
     <TableCell data-label="状态">{user.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}</TableCell>
     <TableCell data-label="服务">{services.length ? <span className={user.status === "active" ? undefined : "muted"}>{services.join("、")}</span> : <span className="muted">没有有效密钥</span>}</TableCell>
@@ -135,7 +135,7 @@ function PeopleList({ model }: { readonly model: AdminDashboardPeopleModel }) {
 /* ---------- One account ---------- */
 
 function statusConfirmation(user: NonNullable<AdminDashboardPeopleModel["selectedUser"]>): Confirmation {
-  const next = user.status === "active" ? "disabled" : "active", name = accountName(user);
+  const next = user.status === "active" ? "disabled" : "active", name = personLabel(user);
   return user.account_kind === "service"
     ? next === "disabled" ? { primary: `停用服务账号 ${name}（${user.id}）？后续 API 鉴权立即被拒绝。`, details: "不保证中止已经开始的请求或外部任务。" }
       : { primary: `启用服务账号 ${name}（${user.id}）？有效密钥恢复原有访问。`, details: "额度限制仍然有效。已撤销的密钥不会恢复。" }
@@ -156,8 +156,8 @@ function AccountHead({ model, personUrl }: { readonly model: AdminDashboardPeopl
   return <section className="sheet span-12 object-head" aria-label="状态与动作">
     <div className="object-state">
       <p className="eyebrow" data-tone={tone}>{tone ? <><Icon name="attention" /><span className="sr-only">需要留意：</span></> : null}账号 · {accountRole(user)}</p>
-      <h2>{accountName(user)}</h2>
-      <p>{user.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}<span className="muted"> · 自 {user.created_at.slice(0, 10)} 加入{accountName(user) !== (user.email ?? user.id) ? ` · ${user.email ?? user.id}` : ""}</span></p>
+      <h2>{personLabel(user)}</h2>
+      <p>{user.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}<span className="muted"> · 自 {user.created_at.slice(0, 10)} 加入{personLabel(user) !== (user.email ?? user.id) ? ` · ${user.email ?? user.id}` : ""}</span></p>
       {denied ? <p className="muted" data-denied-today={denied}>今天至少 {formatNumber(denied)} 次请求被拒：{refused.map(row => `${PRODUCT_ACCESS[row.surface].label} ${denialReason(row.topReason ?? "")}`).join("；")}。</p> : null}
       {unmanaged ? <p className="muted" data-owner-state="missing">没有可用的管理人，成员端无人能管理它的密钥。</p> : null}
     </div>
@@ -378,7 +378,7 @@ function AccountPage({ model }: { readonly model: AdminDashboardPeopleModel }) {
       <DashLink className="text-link" href={adminHref("people")}>返回账号列表<Icon name="arrow" /></DashLink></div></section></>;
   const personUrl = adminHref("people", { person: user.id });
   return <>
-    <PeopleCrumb trail={[{ label: accountName(user) }]} />
+    <PeopleCrumb trail={[{ label: personLabel(user) }]} />
     <div className="page-grid people-object" id={SECTION.personDetail} tabIndex={-1} data-person-detail={user.id}>
       <AccountHead model={model} personUrl={personUrl} />
       {model.givingAccess && user.status === "active" ? <GiveAccess model={model} personId={user.id} cancelHref={`${personUrl}#keys`} /> : null}

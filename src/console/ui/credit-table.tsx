@@ -6,7 +6,7 @@ import { Button } from "./components/button";
 import { Progress } from "./components/progress";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "./components/table";
 import { ConfirmationFallback, confirmationAttributes, type Confirmation } from "./fields";
-import { Icon } from "./icon";
+import { StateWord } from "./state-word";
 import { formatNumber } from "../format";
 
 interface CreditTableState {
@@ -47,7 +47,7 @@ function PolicyRow({row}: {readonly row: CreditTableRow}) {
       <TableCell data-label="连接" data-access-client={surface} data-access-state={row.keyAccess}>{row.connections.length ? <span className="two-line">{row.connections.map(connection => connection.href
         ? <a key={connection.label} href={connection.href} data-dashboard-link="">{connection.label}</a> : <span key={connection.label}>{connection.label}</span>)}</span>
         : <span className="muted">{row.keyAccess === "none" ? "没有有效密钥" : row.keyAccess === "expired" ? "密钥已过期" : "没有绑定"}</span>}</TableCell>
-      <TableCell data-label="今天"><span className="state-word" data-tone={row.word.tone}><Icon name={({ok: "check", bad: "close", warn: "attention", no: "unavailable"} as const)[row.word.tone]}/>{row.word.label}</span></TableCell>
+      <TableCell data-label="今天"><StateWord tone={row.word.tone} label={row.word.label}/></TableCell>
       <TableCell data-label="操作">{state ? <details ref={disclosure} id={`credit-${surface}`} className="credit-policy-disclosure" open={editing} onToggle={event => setEditing(event.currentTarget.open)}>
         <summary ref={trigger} className="text-link" role="button" aria-expanded={enhanced ? editing : undefined} aria-label={`调整 ${control.clientLabel} 额度`} aria-controls={`${control.id}-editor`}>调整</summary></details>
         : <span role="alert">读取失败</span>}</TableCell>

@@ -14,12 +14,12 @@ export function formatNumber(value: number): string {
   return NUMBER_FORMAT.format(value);
 }
 
-/** Operator-facing instant. Invalid values stay as stored. */
-export function formatOperatorInstant(value: string): string {
+/** Operator-facing UTC instant, to the minute or the second. Invalid values stay as stored. */
+export function formatOperatorInstant(value: string, precision: "minute" | "second" = "minute"): string {
   const millis = parseIsoMillis(value);
   if (millis === undefined) return value;
   const iso = new Date(millis).toISOString();
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+  return `${iso.slice(0, 10)} ${iso.slice(11, precision === "second" ? 19 : 16)} UTC`;
 }
 
 export function formatOperatorInstantOrDash(value: string | null | undefined): string {

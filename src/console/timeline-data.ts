@@ -4,6 +4,7 @@ import { readTimeline, type TimelineEntry, type TimelineKind, type TimelineViewe
 import { describeActor, describeChange, labelSubjects, readSubjects, type SubjectLabels, type SubjectLinks } from "../timeline/describe";
 import type { TimelineWindow } from "./admin-location";
 import { timelineDays, type TimelineDay } from "./timeline-rows";
+import { formatOperatorInstant } from "./format";
 
 /**
  * The timeline page and the timeline section of every object page read through here: one window
@@ -98,7 +99,7 @@ function selection(entries: readonly TimelineEntry[], id: string, labels: Subjec
     const title = describeChange(entry, labels);
     return {
       id: entry.id, at: entry.at, title, kind: "change",
-      facts: [["时间", `${entry.at.slice(0, 10)} ${entry.at.slice(11, 19)} UTC`], ["发起", describeActor(entry, labels)],
+      facts: [["时间", formatOperatorInstant(entry.at, "second")], ["发起", describeActor(entry, labels)],
         ["结果", entry.result === "ok" ? "已生效" : "未生效"], ["记录 ID", entry.id]],
       objects: entry.subjects.map(object)
     };
@@ -106,7 +107,7 @@ function selection(entries: readonly TimelineEntry[], id: string, labels: Subjec
   if (entry.kind !== "probe") return null;
   return {
     id: entry.id, at: entry.at, title: entry.operation === "L1" ? "出口测试" : "连接测试", kind: "probe",
-    facts: [["时间", `${entry.at.slice(0, 10)} ${entry.at.slice(11, 19)} UTC`], ["发起", labels.get(`user:${entry.actor}`) ?? "已删除的账号"],
+    facts: [["时间", formatOperatorInstant(entry.at, "second")], ["发起", labels.get(`user:${entry.actor}`) ?? "已删除的账号"],
       ["出口", entry.egress === "proxy" ? "代理" : "直连"], ["结果", entry.outcome], ...(entry.status === null ? [] : [["上游状态", String(entry.status)] as [string, string]]), ["记录 ID", entry.id]],
     objects: entry.operation === "L1" ? [] : [object(["credential", entry.connection])]
   };

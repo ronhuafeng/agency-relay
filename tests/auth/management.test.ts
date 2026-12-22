@@ -104,7 +104,7 @@ describe("credential management projection", () => {
       expect(p.secondaryActions).toEqual(["reauth", "logout"]);
       expect(p.reauthReplacesActive).toBe(true);
       if (state === "expired") {
-        expect(p.statusLabel).toBe("访问已过期");
+        expect(p.statusLabel).toBe("授权已到期");
         expect(operatorHintForState(p.state)).toBeNull();
         expect(statusToneForState(p.state)).toBe("bad");
       }
@@ -174,9 +174,9 @@ describe("credential management projection", () => {
 
   it("exposes product-language status labels for every steady state", () => {
     const label = (credential: Observed, source: (credential: Observed) => CredentialProjectionInput["credential"] = chatgpt) => projectCredential({ credential: source(credential), nowMs }).statusLabel;
-    expect(label({ status: "pending_credential", expires_at: null, last_refresh_at: null })).toBe("未连接");
+    expect(label({ status: "pending_credential", expires_at: null, last_refresh_at: null })).toBe("授权未完成");
     expect(label({ status: "active", expires_at: "2026-08-01T00:00:00.000Z", last_refresh_at: null })).toBe("已连接");
-    expect(label({ status: "retiring", expires_at: null, last_refresh_at: null })).toBe("正在退役");
+    expect(label({ status: "retiring", expires_at: null, last_refresh_at: null })).toBe("退役中");
     expect(label({ status: "reauth_required", expires_at: null, last_refresh_at: null })).toBe("需要重新连接");
     expect(label({ status: "revoked", expires_at: null, last_refresh_at: null, label: "g" }, grok)).toBe("已断开");
   });
