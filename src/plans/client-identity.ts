@@ -1,4 +1,4 @@
-import type { UpstreamClientIdentity } from "./execution-plans";
+import { executionPlanById, type UpstreamClientIdentity } from "./execution-plans";
 
 const CODEX_ORIGINATOR_HEADER = "originator";
 const GROK_VERSION_HEADER = "x-grok-client-version";
@@ -99,9 +99,11 @@ function nativeCodexIdentity(
   return { originator, userAgent };
 }
 
+const CODEX_MODELS_PATH = executionPlanById("codex.models")!.path;
+
 /** The models catalog at its plan path; an alias is rewritten onto it before any identity is projected. */
 function isCodexModelsCatalog(pathname: string): boolean {
-  return pathname === "/backend-api/codex/models";
+  return pathname === CODEX_MODELS_PATH;
 }
 
 function nativeGrokIdentity(

@@ -10,7 +10,6 @@ export type UpstreamEgress = "proxy" | "direct";
  * leave Agency Relay. Administrators can override the default for HTTP; `effectiveEgress` in
  * `src/egress/settings.ts` is the one rule that combines them, and `src/egress/fetch.ts` applies it
  * to every outbound request by destination origin, so plans and forwarders never name an egress.
- * Kept free of the plan catalog so the console client can name upstreams without bundling every plan.
  */
 export const UPSTREAMS = {
   chatgpt: { id: "chatgpt", label: "ChatGPT", origin: "https://chatgpt.com", egress: "proxy" },

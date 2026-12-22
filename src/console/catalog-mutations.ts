@@ -4,7 +4,7 @@ import { isCapabilitySource } from "../auth/credential-policy";
 import { readConnectionTest } from "../catalog/records";
 import { type JsonObject, requireConfirmation } from "../control/input";
 import { egressProxyReady } from "../egress/fetch";
-import { effectiveEgress, policySnapshot } from "../egress/settings";
+import { effectiveEgress, POLICY_BOUND_MS, policySnapshot } from "../egress/settings";
 import { HttpError } from "../errors";
 import { executionPlanById } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../plans/upstreams";
@@ -76,7 +76,7 @@ export async function catalogMutation(request: Request, env: Env, deps: AppDepen
       const change = text(body, "change"), egress = text(body, "egress"), seq = Number(text(body, "seq"));
       if (change !== "switch" && change !== "restore" || !Number.isSafeInteger(seq)) throw refused();
       await verification(request, env, principal, deps, { action: change, upstream, egress, seq, confirm: true });
-      message = `${UPSTREAMS[upstream].label} 的出口已保存，15 秒内对所有 HTTP 请求生效。`;
+      message = `${UPSTREAMS[upstream].label} 的出口已保存，${POLICY_BOUND_MS / 1000} 秒内对所有 HTTP 请求生效。`;
     }
     return { flash: { kind: "catalog_changed", return_url, message }, status: 200 };
   } catch (error) {

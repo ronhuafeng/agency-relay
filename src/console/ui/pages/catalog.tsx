@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import type {
   CatalogCapabilityRow, CatalogOperationRow, CatalogPageModel, CatalogSourceRow, MemberCatalogPageModel, MemberCatalogRow, RecordState, RecordView, Tone
 } from "../../catalog-data";
+import { POLICY_BOUND_MS } from "../../../egress/settings";
 import { formatNumber } from "../../format";
 import { Button } from "../components/button";
 import { Input } from "../components/input";
@@ -13,6 +14,7 @@ import { StateWord } from "../timeline-list";
 import { MemberPageHead } from "./member-home";
 import { useMemberScope } from "../../member-scope";
 
+const EGRESS_SETTLE_SECONDS = POLICY_BOUND_MS / 1000;
 const STATE_LABEL: Record<RecordState | "all", string> = { all: "全部", ok: "最近成功", failed: "最近失败", denied: "被拒", none: "尚无记录" };
 const TONE_ICON: Partial<Record<Tone, IconName>> = { ok: "check", bad: "close", warn: "revoke" };
 
@@ -79,7 +81,7 @@ function EgressActions({ source, catalog }: { readonly source: CatalogSourceRow;
       <Button type="submit" variant="outline" size="sm">测试出口</Button>
     </form>
     {source.change ? <form method="post" action={actions.egress} data-action="egress-change"
-      {...confirmationAttributes({ primary: source.change.confirmation, details: "15 秒内对所有 HTTP 请求生效；WebSocket 始终直连。之后可以再切换或恢复默认。" })}>
+      {...confirmationAttributes({ primary: source.change.confirmation, details: `${EGRESS_SETTLE_SECONDS} 秒内对所有 HTTP 请求生效；WebSocket 始终直连。之后可以再切换或恢复默认。` })}>
       <input type="hidden" name="upstream" value={source.id} />
       <input type="hidden" name="change" value={source.change.action} />
       <input type="hidden" name="egress" value={source.change.egress} />
@@ -110,7 +112,7 @@ function Sources({ catalog, sources }: { readonly catalog: CatalogPageModel; rea
         </tr>)}</tbody>
       </table>
     </div>
-    <div className="sheet-foot"><span className="caption">出口测试只检查来源是否可达，不使用任何连接。切换需要确认，15 秒内生效，只影响 HTTP；WebSocket 始终直连。</span></div>
+    <div className="sheet-foot"><span className="caption">{`出口测试只检查来源是否可达，不使用任何连接。切换需要确认，${EGRESS_SETTLE_SECONDS} 秒内生效，只影响 HTTP；WebSocket 始终直连。`}</span></div>
   </section>;
 }
 

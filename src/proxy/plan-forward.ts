@@ -28,18 +28,7 @@ export interface PlanForwardExtras {
   responseDiagnostic?: ProxyForwardOptions["responseDiagnostic"];
 }
 
-/**
- * Forward one plan's request and settle its Provider Attempt by the one outcome rule shared by
- * every provider and transport. The attempt settles where the plan declares:
- *
- * - `headers`: ok when the upstream accepted the request (HTTP 2xx, WebSocket 101). The body stays opaque.
- * - `body`: ok when the upstream accepted it and the body reached the client to its end. A client
- *   cancel records `client_request_aborted`, a failed upstream read `provider_response_read_failed`
- *   and a rejected output binding `xai_file_binding_failed`.
- *
- * A provider rejection records its upstream status and no error code. A failure after the upstream
- * fetch started records the forwarder's code; a failure before it records no attempt outcome.
- */
+/** Forward one plan's request and settle its Provider Attempt by the rule in docs/develop/responses.md ("Every plan also declares when its Provider Attempt settles"). */
 export async function forwardPlan(
   request: Request,
   ctx: Pick<ExecutionContext, "waitUntil">,

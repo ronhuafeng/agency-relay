@@ -218,7 +218,8 @@ export function profileForSurfaceGrant(grant: string): ProviderRelayProfile | un
   return PROFILE_BY_GRANT.get(grant);
 }
 
-const PARAMETER = /^\{([a-z_]+)\}$/;
+/** One `{name}` path-template segment; group 1 is the name. */
+export const PATH_PARAMETER = /^\{([a-z_]+)\}$/;
 
 /**
  * The matcher of a `{name}` path template on the surface of `plan`, or null for a template
@@ -229,7 +230,7 @@ export function pathTemplatePattern(plan: Pick<ExecutionPlan, "surfaceGrant">, t
   const pieces = template.split(/(\{[a-z_]+\})/);
   if (pieces.length === 1) return null;
   return new RegExp(`^${pieces.map(piece => {
-    const name = PARAMETER.exec(piece)?.[1];
+    const name = PATH_PARAMETER.exec(piece)?.[1];
     if (name === undefined) return piece.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const grammar = Object.hasOwn(segments, name) ? segments[name] : segments.default;
     if (grammar === undefined) throw new Error(`Path template ${template} names {${name}} without a grammar`);

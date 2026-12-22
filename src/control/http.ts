@@ -30,7 +30,7 @@ import { getUser } from "../auth/access-store";
 import { listApiKeySurfaceCredentials, type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminRouteNotFound, credentialNotFound, jsonResponse, methodNotAllowed, publicInternalError, requiredTrimmedString, serviceNotFound, userNotFound } from "../errors";
 import { CODEX_API_HOSTNAME } from "../plans/execution-plans";
-import { egressProxyReadiness } from "../egress/fetch";
+import { egressProxyReady } from "../egress/fetch";
 import { type AppDependencies, type RequestContext } from "../types";
 import { CREDIT_SURFACE_PATTERN, listOrganizationCreditDefaults, listSurfaceCreditStates, type CreditSurfaceId } from "../auth/credits";
 
@@ -428,7 +428,7 @@ async function routeAdminRequestState(env: Env, url: URL, now: Date): Promise<Re
 async function routeAdminReadiness(env: Env, deps: AppDependencies): Promise<Response> {
   const database = await env.DB.prepare("SELECT 1 AS ok").first().then(() => "available" as const, () => "unavailable" as const);
   const tokenAuthority = env.TOKEN_AUTHORITY ? "available" as const : "unavailable" as const;
-  const egressProxy = egressProxyReadiness(env);
+  const egressProxy = egressProxyReady(env) ? "configured" : "missing";
   return jsonResponse({
     kind: "readiness",
     generated_at: deps.now().toISOString(),

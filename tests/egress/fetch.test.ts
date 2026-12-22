@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { egressFetch, egressProxyReadiness } from "../../src/egress/fetch";
+import { egressFetch, egressProxyReady } from "../../src/egress/fetch";
 import { forwardTransparentProxy } from "../../src/proxy/adapter";
 import type { AppDependencies } from "../../src/types";
 import { createTestD1 } from "../support/sqlite-d1";
@@ -151,12 +151,12 @@ describe("egress fetch", () => {
   });
 
   it.each([
-    [{ EGRESS_PROXY: { fetch: () => Promise.reject(new Error("unused")) } }, "configured"],
-    [{ EGRESS_PROXY: undefined }, "missing"],
-    [{ EGRESS_PROXY: { fetch: "not-a-function" } }, "missing"],
-    [{ EGRESS_PROXY: { fetch: () => Promise.reject(new Error("unused")) }, EGRESS_PROXY_SECRET: "" }, "missing"]
+    [{ EGRESS_PROXY: { fetch: () => Promise.reject(new Error("unused")) } }, true],
+    [{ EGRESS_PROXY: undefined }, false],
+    [{ EGRESS_PROXY: { fetch: "not-a-function" } }, false],
+    [{ EGRESS_PROXY: { fetch: () => Promise.reject(new Error("unused")) }, EGRESS_PROXY_SECRET: "" }, false]
   ])("reports readiness of %j as %s without performing a request", (overrides, expected) => {
-    expect(egressProxyReadiness(env(overrides as EnvOverrides))).toBe(expected);
+    expect(egressProxyReady(env(overrides as EnvOverrides))).toBe(expected);
   });
 });
 

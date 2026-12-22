@@ -6,11 +6,10 @@
 import { UPSTREAMS } from "./upstreams";
 import {
   listExecutionPlans,
+  PATH_PARAMETER,
   pathTemplatePattern,
   type ExecutionPlan
 } from "./execution-plans";
-
-const PARAMETER = /^\{([a-z_]+)\}$/;
 
 /** Values of a template's `{name}` segments in a concrete path, or null when the shapes differ. */
 function templateValues(template: string, pathname: string): Map<string, string> | null {
@@ -19,7 +18,7 @@ function templateValues(template: string, pathname: string): Map<string, string>
   if (expected.length !== actual.length) return null;
   const values = new Map<string, string>();
   for (const [index, part] of expected.entries()) {
-    const name = PARAMETER.exec(part)?.[1];
+    const name = PATH_PARAMETER.exec(part)?.[1];
     if (name) values.set(name, actual[index]!);
     else if (part !== actual[index]) return null;
   }
@@ -38,7 +37,7 @@ export function planPathValue(plan: Pick<ExecutionPlan, "id" | "path">, pathname
 
 function fillTemplate(template: string, values: ReadonlyMap<string, string>): string {
   return template.split("/").map(part => {
-    const name = PARAMETER.exec(part)?.[1];
+    const name = PATH_PARAMETER.exec(part)?.[1];
     if (!name) return part;
     const value = values.get(name);
     if (value === undefined) throw new Error(`Path template ${template} has no value for {${name}}`);
