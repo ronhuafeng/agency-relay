@@ -10,12 +10,6 @@ export interface Scope {
   revision: string;
   egress: UpstreamEgress;
 }
-export interface Evidence extends Omit<Scope, "actor"> {
-  started: number;
-  finished: number | null;
-  outcome: string;
-  status: number | null;
-}
 const iso = (ms: number) => new Date(ms).toISOString();
 
 export async function reserve(db: D1Database, s: Scope, now: number) {

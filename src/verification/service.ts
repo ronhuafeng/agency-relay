@@ -11,12 +11,12 @@ import type { ConsolePrincipal } from "../auth/principal";
 import { executeCodexPlan } from "../codex/execute";
 import { executeGrokPlan } from "../grok/execute";
 import { egressFetch } from "../egress/fetch";
-import { POLICY_BOUND_MS, effectiveEgress, policySnapshot, switchEgress } from "../egress/settings";
+import { policySnapshot, switchEgress } from "../egress/settings";
 import { HttpError } from "../errors";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 import type { AppDependencies, RequestContext } from "../types";
-import { attempt, type Evidence } from "./attempt";
+import { attempt } from "./attempt";
 import { catalog, scenarioFor } from "./catalog";
 
 export type ProbeConnection = {
@@ -97,58 +97,9 @@ export async function verification(
   const choices = await probeConnections(env, user, deps.now());
   const now = deps.now().getTime();
   if (request.method === "GET") {
-    const history = await db
-      .prepare(
-        `WITH ranked AS (SELECT *,ROW_NUMBER() OVER
-      (PARTITION BY operation,upstream,connection,egress,generation,revision,outcome='success' ORDER BY started DESC) AS n
-      FROM probes WHERE actor=? OR (?=1 AND operation IN ('L1','L2')))
-      SELECT operation,upstream,connection,egress,generation,revision,started,finished,status,outcome FROM ranked WHERE n=1 ORDER BY started DESC LIMIT 1000`,
-      )
-      .bind(user.id, Number(admin))
-      .all<Omit<Evidence, "started" | "finished"> & { started: string; finished: string | null }>()
-      .then(result => ({ results: result.results.map(row => ({
-        ...row, started: Date.parse(row.started), finished: row.finished === null ? null : Date.parse(row.finished)
-      })) }));
-    const traffic = admin
-      ? (
-          await db
-            .prepare(
-              `SELECT plan_id,egress,COUNT(*) AS total,SUM(status='ok') AS ok
-      FROM request_audit WHERE created_at>=? AND egress IS NOT NULL AND is_probe=0 GROUP BY plan_id,egress`,
-            )
-            .bind(new Date(now - 86400000).toISOString())
-            .all<{ plan_id: string; egress: string; total: number; ok: number }>()
-        ).results
-      : [];
     return {
       items,
-      choices: choices.map(({ connection, label, kind, generation, grant }) => ({
-        connection,
-        label,
-        kind,
-        generation,
-        grant,
-      })),
-      history: history.results
-        .filter((row) => row.operation === "L1" || choices.some((c) => c.connection === row.connection))
-        .map((row) => ({
-          ...row,
-          outcome: !row.finished && row.started < now - 15000 ? "timeout" : row.outcome,
-        })),
-      origins: admin
-        ? Object.values(UPSTREAMS).map((u) => {
-            const setting = policy.get(u.origin);
-            const ids = new Set(plans.filter((p) => p.upstream.id === u.id).map((p) => p.id));
-            return {
-              id: u.id,
-              seq: setting?.seq ?? 0,
-              egress: effectiveEgress(policy, u.origin, false),
-              // A stored change reaches every isolate within the snapshot bound.
-              settledAt: setting ? setting.changed + POLICY_BOUND_MS : null,
-              traffic: traffic.filter((t) => ids.has(t.plan_id)),
-            };
-          })
-        : [],
+      choices: choices.map(({ connection, label, kind, generation, grant }) => ({ connection, label, kind, generation, grant })),
     };
   }
   const { action, upstream, egress, operation, connection, generation, revision, seq } = body;

@@ -191,11 +191,14 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   expect(JSON.stringify(row)).not.toContain("private-marker");
   const read = async () =>
     (await (await admin(f, url, { method: "GET" })).json()) as {
-      history: { operation: string }[];
+      choices: { connection: string }[];
       items: { id: string; route: null | { revision: string } }[];
     };
+  const probed = () => f.db.sqlite.prepare("SELECT operation FROM probes ORDER BY operation").all().map((r) => r.operation);
   const page = await read();
-  expect(page.history.map((r) => r.operation)).toEqual(["L2"]);
+  // The read carries only what a test needs to send: the operations and the bindings that admit one.
+  expect(Object.keys(page).sort()).toEqual(["choices", "items"]);
+  expect(probed()).toEqual(["L2"]);
   expect(JSON.stringify(page)).not.toContain("private-marker");
   for (const id of ["openai.live_multipart", "openai.realtime_multipart"]) {
     expect(page.items.find((i) => i.id === id)?.route).toBeNull();
@@ -215,14 +218,14 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
       },
     });
   expect((await verify()).status).toBe(200);
-  expect((await read()).history.map((r) => r.operation).sort()).toEqual(["L2", "codex.models"]);
+  expect(probed()).toEqual(["L2", "codex.models"]);
   expect(
     f.db.sqlite
       .prepare("SELECT COUNT(*) AS n FROM request_audit WHERE is_probe=1")
       .get(),
   ).toMatchObject({ n: 2 });
   f.db.sqlite.prepare("UPDATE api_keys SET revoked_at='2026-06-24T00:00:00.000Z' WHERE user_id=?").run(DASHBOARD_ADMIN_ID);
-  expect((await read()).history).toHaveLength(0);
+  expect((await read()).choices).toHaveLength(0);
   expect((await verify()).status).toBe(403);
   expect(calls).toBe(2);
   // A probe runs only free plans: it admits no credit and consumes none.
