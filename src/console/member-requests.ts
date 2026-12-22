@@ -6,8 +6,8 @@
  */
 import { operationById, operationOfPlan } from "../catalog/catalog";
 import { listExecutionPlans } from "../plans/execution-plans";
-import { nonNegativeIntegerOrNull } from "../records";
-import { requestOutcomeReason } from "./request-outcome";
+import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
+import { normalizeOutcome } from "./request-outcome";
 import { serviceLabel } from "./client-setup";
 
 export const MEMBER_REQUEST_PAGE_SIZE = 25;
@@ -79,29 +79,25 @@ const SELECTION = `SELECT a.id, a.request_id, a.plan_id, a.key_id, k.name AS key
 function project(row: StoredRequest): MemberRequest {
   const plan = plans.get(row.plan_id);
   const operation = operationOfPlan(row.plan_id);
-  const stored = nonNegativeIntegerOrNull(row.upstream_status);
-  const upstreamStatus = stored !== null && stored >= 100 && stored <= 599 ? stored : null;
+  const outcome = normalizeOutcome(row);
   const surface = row.plan_id.slice(0, row.plan_id.indexOf("."));
   return {
     id: row.id, at: row.created_at, requestId: row.request_id,
     operation: operation?.name ?? "历史操作（当前目录没有）", service: serviceLabel(surface),
     method: plan?.method ?? null, path: plan?.path ?? null,
     keyId: row.key_id, keyLabel: row.key_id ? row.key_name ?? row.key_prefix ?? "已删除的密钥" : null,
-    status: row.status === "ok" || row.status === "error" ? row.status : "unknown", upstreamStatus,
-    reason: requestOutcomeReason({ status: row.status, errorCode: row.error_code, upstreamStatus }).text,
+    status: outcome.status, upstreamStatus: outcome.upstreamStatus, reason: outcome.reason.text,
     latencyMs: nonNegativeIntegerOrNull(row.latency_ms), tokens: nonNegativeIntegerOrNull(row.total_tokens),
     via: row.connection_kind === "personal" ? "personal" : row.connection_kind ? "team" : null
   };
 }
-
-const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00.000Z`) + 86_400_000).toISOString();
 
 export async function readMemberRequests(env: Pick<Env, "DB">, ownerId: string, query: MemberRequestQuery): Promise<MemberRequestPage> {
   const where: string[] = [], values: unknown[] = [ownerId];
   if (query.key) { where.push("a.key_id = ?"); values.push(query.key); }
   if (query.result === "ok") where.push("a.status = 'ok'");
   if (query.result === "error") where.push("a.status <> 'ok'");
-  if (query.day) { where.push("a.created_at >= ? AND a.created_at < ?"); values.push(`${query.day}T00:00:00.000Z`, nextDay(query.day)); }
+  if (query.day) { where.push("a.created_at >= ? AND a.created_at < ?"); values.push(utcDayStart(query.day), nextUtcDayStart(query.day)); }
   if (query.op) { where.push("a.plan_id IN (SELECT value FROM json_each(?))"); values.push(JSON.stringify(operationById(query.op)?.planIds ?? [])); }
   if (query.request) { where.push("(a.request_id = ? OR a.id = ?)"); values.push(query.request, query.request); }
   // The cursor is one of the owner's own records; another account's record id matches nothing.

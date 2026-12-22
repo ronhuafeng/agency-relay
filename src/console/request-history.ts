@@ -7,7 +7,7 @@ import { inventoryUrl } from "./ui/href";
 import { isSafePublicId } from "./public-id";
 import { parseRequestHistoryQuery, type RequestHistoryQuery } from "./request-history-query";
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
-import { recognizedErrorCode, requestOutcomeReason, type OutcomeReasonKind } from "./request-outcome";
+import { normalizeOutcome, recognizedErrorCode, type OutcomeReasonKind } from "./request-outcome";
 
 export const REQUEST_HISTORY_PAGE_SIZE = 25;
 const plans = listExecutionPlans();
@@ -55,9 +55,7 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
   const credentialId = safeId(row.credential_id);
   const catalog = plans.find(candidate => candidate.id === plan);
   const errorCode = recognizedErrorCode(row.error_code) ? row.error_code : null;
-  const stored = nonNegativeIntegerOrNull(row.upstream_status);
-  const upstreamStatus = stored !== null && stored >= 100 && stored <= 599 ? stored : null;
-  const reason = requestOutcomeReason({status: row.status, errorCode: row.error_code, upstreamStatus});
+  const outcome = normalizeOutcome(row);
   return {
     id, href: inventoryUrl(baseUrl, { record: id }, "request-detail"), at: row.created_at, requestId: safeId(row.request_id), plan,
     service: catalog ? planLabels(catalog.id).usageLabel : "历史服务（当前目录无标签）",
@@ -69,11 +67,11 @@ function project(row: StoredRequest, baseUrl: string): RequestHistoryRecord {
     credentialKey: credentialId && plan?.startsWith("codex.") ? `chatgpt:${credentialId}`
       : credentialId && plan?.startsWith("grok.") ? `grok:${credentialId}` : null,
     credentialId,
-    status: row.status === "ok" || row.status === "error" ? row.status : "unknown",
-    upstreamStatus,
+    status: outcome.status,
+    upstreamStatus: outcome.upstreamStatus,
     errorCode, unrecognizedError: Boolean(row.error_code && !errorCode), latencyMs: nonNegativeIntegerOrNull(row.latency_ms),
     tokens: nonNegativeIntegerOrNull(row.total_tokens), inputTokens: nonNegativeIntegerOrNull(row.input_tokens), cachedTokens: nonNegativeIntegerOrNull(row.cached_input_tokens), outputTokens: nonNegativeIntegerOrNull(row.output_tokens), reasoningTokens: nonNegativeIntegerOrNull(row.reasoning_tokens), costTicks: nonNegativeIntegerOrNull(row.provider_cost_usd_ticks),
-    reason: reason.text, reasonKind: reason.kind
+    reason: outcome.reason.text, reasonKind: outcome.reason.kind
   };
 }
 
