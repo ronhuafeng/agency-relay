@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { assertDeployment, assertReadiness, assertVersion, consoleAssets, pendingMigrations, productionConfig, releaseConfigScope, verifyConsoleAsset } from "../../scripts/release-control";
+import { assertDeployment, assertReadiness, assertVersion, consoleAssets, pendingMigrations, privateValues, wranglerFailure, productionConfig, releaseConfigScope, verifyConsoleAsset } from "../../scripts/release-control";
 
 it("adds only production deployment values to the verified local configuration", () => {
   const base = {name:"agency-relay-local", routes:[], compatibility_date:"2026-06-24", compatibility_flags:["global_fetch_strictly_public"],
@@ -183,4 +183,38 @@ describe("the deployed Console asset check", () => {
     await expect(verifyConsoleAsset("https://console.example.test", "/admin/page.css", digest, {...short.check, budgetMs: 5_000})).rejects.toThrow("(HTTP 500)");
     expect(short.waits).toEqual([2_000, 3_000]);
   });
+});
+
+it("prints a failed Wrangler step's error without the production configuration's values or identifiers", () => {
+  const base = {name:"agency-relay-local", routes:[], compatibility_date:"2026-06-24", compatibility_flags:["global_fetch_strictly_public"],
+    vars:{RUNTIME_MCP_ORIGIN:"",PUBLIC_SETTING:"30"}, secrets:{required:["KEY"]},
+    d1_databases:[{binding:"DB",database_id:"local",migrations_dir:"migrations"}],durable_objects:{bindings:[]}};
+  const settings = {name:"relay-primary",databaseName:"relay-ledger",databaseId:"1b26b984-8450-4220-bae0-330609b7cb9c",
+    routes:[{pattern:"api.example.test/*",zone_name:"example.test"}, {pattern:"mcp.example.test",custom_domain:true}, {pattern:"console.example.test",custom_domain:true}],
+    vars:{CONSOLE_HOST:"console.example.test",CONSOLE_EMAIL_DOMAIN:"example.test",RUNTIME_MCP_ORIGIN:"https://mcp.example.test"},egressProxyServiceId:"6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f"};
+  const account = "0123456789abcdef0123456789abcdef";
+  const hidden = [...privateValues(base, productionConfig(base, settings)), account];
+  const log = [
+    "Resource location: remote",
+    "Migrations to be applied: 0019_denial_reason_codes.sql",
+    "\u001b[31m✘ \u001b[41;31m[\u001b[41;97mERROR\u001b[41;31m]\u001b[0m Migration 0019_denial_reason_codes.sql failed with the following errors:",
+    `✘ [ERROR] A request to the Cloudflare API (/accounts/${account}/d1/database/1b26b984-8450-4220-bae0-330609b7cb9c/query) failed.`,
+    "  You do not have permission to perform this operation. [code: 7500]",
+    "  Worker relay-primary on api.example.test, database relay-ledger, console https://console.example.test, service 6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f",
+    ...Array.from({length: 30}, (_, index) => `  trailing ${index}`)
+  ].join("\n");
+  const shown = wranglerFailure(log, hidden);
+  // The cause survives: the failed migration, the message and Cloudflare's code.
+  expect(shown).toContain("Migration 0019_denial_reason_codes.sql failed");
+  expect(shown).toContain("You do not have permission to perform this operation. [code: 7500]");
+  // It starts at the first error, carries no colour codes and stops after 20 lines.
+  expect(shown.startsWith("✘ [ERROR] Migration")).toBe(true);
+  expect(shown).not.toContain("Resource location");
+  expect(shown).not.toContain("\u001b");
+  expect(shown.split("\n")).toHaveLength(20);
+  // No production value or identifier reaches the public log.
+  for (const value of [account, "1b26b984-8450-4220-bae0-330609b7cb9c", "6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f", "relay-primary", "relay-ledger",
+    "api.example.test", "console.example.test", "mcp.example.test", "example.test"]) expect(shown).not.toContain(value);
+  // Without an error line it shows the end of the output, still redacted.
+  expect(wranglerFailure("ok\nupload to relay-primary stopped", hidden)).toBe("ok\nupload to <private> stopped");
 });

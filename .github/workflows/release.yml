@@ -50,6 +50,7 @@ jobs:
         run: |
           if ! pnpm exec wrangler versions upload dist/worker/index.js --config "$WRANGLER_CONFIG_PATH" --no-bundle --message "release $GITHUB_SHA" > "$RUNNER_TEMP/wrangler-upload.log" 2>&1; then
             echo "Worker upload failed. Reconcile the deployment in Cloudflare before retrying."
+            pnpm exec tsx scripts/release-control.ts failure "$RUNNER_TEMP/wrangler-upload.log" || true
             exit 1
           fi
       - name: Verify uploaded identity and unchanged production
@@ -62,11 +63,13 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           if ! pnpm exec wrangler d1 migrations apply DB --remote --config "$WRANGLER_CONFIG_PATH" > "$RUNNER_TEMP/wrangler-migrations.log" 2>&1; then
             echo "Migration failed. Read back the D1 migration ledger before retrying."
+            pnpm exec tsx scripts/release-control.ts failure "$RUNNER_TEMP/wrangler-migrations.log" || true
             exit 1
           fi
           pnpm exec tsx scripts/release-control.ts migrated
           if ! pnpm exec wrangler versions deploy "$VERSION@100" --config "$WRANGLER_CONFIG_PATH" --message "release $GITHUB_SHA" --yes > "$RUNNER_TEMP/wrangler-deploy.log" 2>&1; then
             echo "Worker cutover failed. Reconcile the deployment in Cloudflare before retrying."
+            pnpm exec tsx scripts/release-control.ts failure "$RUNNER_TEMP/wrangler-deploy.log" || true
             exit 1
           fi
       - name: Read back the actual deployment

@@ -120,6 +120,24 @@ export function pendingMigrations(expected: string[], applied: string[]): string
   }
   return files.slice(ledger.length);
 }
+/** The strings the production configuration adds to the public template, with each URL's and
+ * route's bare host: none of them may reach a public log. */
+export function privateValues(base: unknown, config: unknown): string[] {
+  const strings = (value: unknown): string[] => typeof value === "string" ? [value]
+    : value && typeof value === "object" ? Object.values(value).flatMap(strings) : [];
+  const known = new Set(strings(base));
+  return [...new Set(strings(config).filter(value => !known.has(value))
+    .flatMap(value => [value, value.replace(/^https:\/\//, "").replace(/\/\*$/, "")]))];
+}
+/** A failed Wrangler step's error lines for a public log: from its first error, at most 20 lines,
+ * without colour codes, private configuration values or identifiers. */
+export function wranglerFailure(log: string, hidden: readonly string[]): string {
+  const lines = log.replace(/\u001b\[[0-9;]*m/g, "").split("\n");
+  const first = lines.findIndex(line => line.includes("[ERROR]"));
+  let text = (first < 0 ? lines.slice(-20) : lines.slice(first, first + 20)).join("\n");
+  for (const value of [...hidden].filter(value => value.length >= 4).sort((a, b) => b.length - a.length)) text = text.split(value).join("<private>");
+  return text.replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, "<id>").replace(/\b[0-9a-f]{32,}\b/gi, "<id>");
+}
 /** Operator readiness passes only when every production dependency reports ready, not on HTTP 200 alone. */
 export function assertReadiness(readiness: unknown): void {
   const value = readiness !== null && typeof readiness === "object" ? readiness as Record<string, unknown> : {};
@@ -200,6 +218,13 @@ async function run(mode: string): Promise<void> {
   }
   const config: Config = JSON.parse(readFileSync(configPath, "utf8"));
   if (mode === "smoke") return smoke(config);
+  if (mode === "failure") {
+    const log = process.argv[3];
+    if (!log) throw new Error("Missing Wrangler log path");
+    const hidden = [...privateValues(JSON.parse(readFileSync("wrangler.jsonc", "utf8")), config), process.env.CLOUDFLARE_ACCOUNT_ID ?? ""];
+    console.log(wranglerFailure(readFileSync(log, "utf8"), hidden));
+    return;
+  }
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   const account = process.env.CLOUDFLARE_ACCOUNT_ID, token = process.env.CLOUDFLARE_API_TOKEN;
   if (!account || !token) throw new Error("Missing Cloudflare release credentials");
