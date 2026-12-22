@@ -177,9 +177,12 @@ it("refuses a change to a counted column and keeps other columns writable", () =
   for (const assignment of ["status = 'error'", "plan_id = 'grok.responses'", "created_at = '2026-06-19T00:00:00.000Z'", "upstream_status = NULL", "latency_ms = 101"]) {
     expect(update(assignment), assignment).toThrow(/request_audit_counted_columns_immutable/);
   }
-  expect(update("status = status, error_code = 'synthetic_code'")).not.toThrow();
-  expect(db.sqlite.prepare("SELECT status, error_code FROM request_audit WHERE id = 'audit_2'").get())
-    .toEqual({ status: "ok", error_code: "synthetic_code" });
+  for (const assignment of ["error_code = 'synthetic_code'", "credential_id = 'other'", "user_id = 'usr_other'", "key_id = 'key_other'", "is_probe = 1"]) {
+    expect(update(assignment), assignment).toThrow(/request_outcomes_columns_immutable/);
+  }
+  expect(update("status = status, error_code = error_code, terminal_event = 'completed'")).not.toThrow();
+  expect(db.sqlite.prepare("SELECT status, terminal_event FROM request_audit WHERE id = 'audit_2'").get())
+    .toEqual({ status: "ok", terminal_event: "completed" });
 });
 
 it("seeks the latest outcomes of each route, never every retained request", async () => {

@@ -107,8 +107,8 @@ const KIND_FILTER: Record<PeopleKind, string> = {
 /** The list, most refused first, then busiest; each row with today's totals. */
 async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; page: number; pageSize: number }, now: Date): Promise<DashboardPage<PeopleRow>> {
   const result = await env.DB.prepare(`WITH requests AS (
-      SELECT user_id, COUNT(*) AS requests, SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS failed
-      FROM request_audit WHERE created_at >= ?2 GROUP BY user_id
+      SELECT user_id, SUM(requests) AS requests, SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS failed
+      FROM request_outcomes_hourly WHERE hour >= ?2 GROUP BY user_id
     ), refusals AS (
       SELECT user_id, reason, SUM(denials) AS denials FROM admission_denials WHERE day = ?1 GROUP BY user_id, reason
     ), denied AS (
@@ -132,7 +132,7 @@ async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; p
       AND (instr(lower(u.id), lower(?4)) > 0 OR instr(lower(COALESCE(u.email, '')), lower(?4)) > 0 OR instr(lower(COALESCE(u.display_name, '')), lower(?4)) > 0)
     ORDER BY COALESCE(d.denied, 0) DESC, COALESCE(r.requests, 0) DESC, u.created_at DESC, u.id ASC
     LIMIT ?5 OFFSET ?6`)
-    .bind(day(now), `${day(now)}T00:00:00.000Z`, now.toISOString(), input.search, input.pageSize + 1, (input.page - 1) * input.pageSize)
+    .bind(day(now), `${day(now)}T00`, now.toISOString(), input.search, input.pageSize + 1, (input.page - 1) * input.pageSize)
     .all<PeopleRow>();
   return { rows: result.results.slice(0, input.pageSize), page: input.page, hasNext: result.results.length > input.pageSize };
 }

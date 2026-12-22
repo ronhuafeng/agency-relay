@@ -100,9 +100,9 @@ describe("member console pages", () => {
     admit.run("own-ok", "member", "mine", 2, hour(10));
     admit.run("their-ok", "other", "theirs", 5, hour(12));
     request.run("own-ok", "shared-correlation", "member", "mine", "ok", 200, 640, hour(10));
-    request.run("own-error", "own-correlation", "member", "mine", "error", 502, null, hour(11));
+    db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,credential_id,status,upstream_status,latency_ms,created_at,is_probe)
+      VALUES ('own-error','own-correlation','codex.responses','member','mine','team-codex','error',502,NULL,?,1)`).run(hour(11));
     request.run("their-ok", "shared-correlation", "other", "theirs", "ok", 200, 10, hour(12));
-    db.sqlite.prepare("UPDATE request_audit SET is_probe=1 WHERE id='own-error'").run();
     request.run("own-later", null, "member", "mine", "ok", 200, 50, hour(12));
 
     const page = await readMemberRequests(f.env, "member", query);

@@ -76,8 +76,11 @@ it("gives each upstream origin its egress, the administrator's selection, the la
   probe.run("p2", "direct", "2026-12-19T15:40:00.000Z", "2026-12-19T15:40:01.000Z", 403, "edge");
   probe.run("p3", "direct", "2026-12-18T15:40:00.000Z", "2026-12-18T15:40:01.000Z", 200, "reached");
   request.run("r1", "xai.responses", "wang", null, "ok", 200, null, "2026-12-21T10:00:00.000Z", 0);
-  request.run("r2", "xai.responses", "wang", null, "error", 500, "upstream_error", "2026-12-20T11:08:00.000Z", 0);
-  request.run("r3", "xai.responses", "wang", null, "ok", 200, null, "2026-12-20T11:07:59.999Z", 0);
+  // The day is counted in whole hours: the first whole hour after 11:08 yesterday counts, the
+  // partial hour before it and a probe do not.
+  request.run("r2", "xai.responses", "wang", null, "error", 500, "upstream_error", "2026-12-20T12:00:00.000Z", 0);
+  request.run("r3", "xai.responses", "wang", null, "ok", 200, null, "2026-12-20T11:59:59.999Z", 0);
+  request.run("r4", "xai.responses", "wang", null, "ok", 200, null, "2026-12-21T11:00:00.000Z", 1);
 
   const sources = await readUpstreamSources(env, NOW);
   expect(sources.map(source => source.id)).toEqual(["chatgpt", "openai", "chatgpt_api", "codex_cloud", "grok_cli", "xai"]);

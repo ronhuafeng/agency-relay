@@ -1,3 +1,4 @@
+import { outcomeHour } from "../catalog/records";
 import type { Subject, SubjectType } from "../auth/changes";
 import { EXECUTION_PLANS } from "../plans/execution-plans";
 import { operationById } from "../catalog/catalog";
@@ -191,7 +192,7 @@ async function readProbes(env: Pick<Env, "DB">, subject: Subject | undefined, qu
   };
 }
 
-/** The request ledger filter for a scope, or null when the scope has no requests (a tool, a policy). */
+/** The request outcome filter for a scope, or null when the scope has no requests (a tool, a policy). */
 function requestFilter(scope: { users?: readonly string[]; subject?: Subject }): { sql: string; values: unknown[] } | null {
   if (scope.users) return { sql: "user_id IN (SELECT value FROM json_each(?))", values: [JSON.stringify(scope.users)] };
   if (!scope.subject) return { sql: "1", values: [] };
@@ -212,10 +213,11 @@ async function readRequests(env: Pick<Env, "DB">, scope: { users?: readonly stri
     ? env.DB.prepare(`SELECT day, plan_id, SUM(requests) AS total, SUM(CASE WHEN status = 'ok' THEN 0 ELSE requests END) AS failed,
           NULL AS first, NULL AS last FROM request_audit_daily WHERE day >= ? AND day < ? GROUP BY day, plan_id`)
       .bind(query.since.slice(0, 10), dayAfter(query.until))
-    : env.DB.prepare(`SELECT substr(created_at, 1, 10) AS day, plan_id, COUNT(*) AS total, SUM(status <> 'ok') AS failed,
-          MIN(created_at) AS first, MAX(created_at) AS last FROM request_audit
-        WHERE ${filter.sql} AND created_at >= ? AND created_at < ? GROUP BY day, plan_id`)
-      .bind(...filter.values, query.since, query.until)
+    // One object's requests come from the hourly outcomes, in the window's whole hours.
+    : env.DB.prepare(`SELECT substr(hour, 1, 10) AS day, plan_id, SUM(requests) AS total,
+          SUM(CASE WHEN status = 'ok' THEN 0 ELSE requests END) AS failed, MIN(first_at) AS first, MAX(last_at) AS last
+        FROM request_outcomes_hourly WHERE ${filter.sql} AND hour >= ? AND hour < ? GROUP BY day, plan_id`)
+      .bind(...filter.values, outcomeHour(query.since), outcomeHour(query.until))
   ).all<{ day: string; plan_id: string; total: number; failed: number; first: string | null; last: string | null }>()).results;
   const days = new Map<string, RequestsEntry>();
   for (const row of rows) {
