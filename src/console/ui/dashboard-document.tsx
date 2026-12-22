@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { DASHBOARD_NAV_GROUPS, DASHBOARD_NAV_VIEWS, DASHBOARD_VIEWS, dashboardViewStyles, dashboardViewTitle, isRangedView, type DashboardNavGroup, type DashboardRange } from "../admin-location";
-import { type AdminDashboardPageModelBase, type AdminDashboardPageModel } from "../dashboard-data";
+import { type ConsolePageModelBase, type ConsolePageModel } from "../dashboard-data";
 import { consoleDocument } from "../console-shell";
 import { InboxPage } from "./pages/inbox";
 import { CatalogPage } from "./pages/catalog";
@@ -18,8 +18,8 @@ import { capabilitySourceLabel } from "../../auth/credential-policy";
 import { ConsoleNavigation } from "./console-chrome";
 import { memberHref } from "../member-href";
 import { SidebarGroupLabel, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./components/sidebar";
-type DashboardChromeModel = AdminDashboardPageModelBase & { readonly range?: DashboardRange };
-function DashboardPage({model}: {readonly model: AdminDashboardPageModel}) {
+type DashboardChromeModel = ConsolePageModelBase & { readonly range?: DashboardRange };
+function DashboardPage({model}: {readonly model: ConsolePageModel}) {
   switch (model.view) {
     case "search": return <SearchResults model={model}/>;
     case "inbox": return <InboxPage inbox={model.inbox} range={model.range} now={new Date(model.nowMs)} />;
@@ -32,7 +32,7 @@ function DashboardPage({model}: {readonly model: AdminDashboardPageModel}) {
     case "usage": return <UsagePage model={model} organization />;
   }
 }
-export function DashboardContent({model}: {readonly model: AdminDashboardPageModel}) {
+export function DashboardContent({model}: {readonly model: ConsolePageModel}) {
   return <><MutationNotice flash={model.mutationFlash} /><DashboardPage model={model} /></>;
 }
 function Navigation({model}: {readonly model: DashboardChromeModel}) {
@@ -58,7 +58,7 @@ export function ReadUnavailable({url, requestId}: {readonly url: string; readonl
   return <section className="unavailable-view" data-dashboard-unavailable="" role="alert"><h2>控制台暂时打不开</h2><p>当前数据读取失败。</p><Button asChild><a href={url} data-dashboard-link="">重试</a></Button><p className="data-note">请求 ID：{requestId}</p></section>;
 }
 
-function SearchResults({model}:{model:Extract<AdminDashboardPageModel,{view:"search"}>}) {
+function SearchResults({model}:{model:Extract<ConsolePageModel,{view:"search"}>}) {
   const {q,people,credentials,partial,requests,requestUrl}=model.results;
   const groups = [
     {label:"账号",all:adminHref("people",{kind:"everyone",q}),
@@ -66,7 +66,7 @@ function SearchResults({model}:{model:Extract<AdminDashboardPageModel,{view:"sea
     {label:"上游连接",all:adminHref("credentials"),partial,
       rows:credentials.map(row=>({href:adminHref("credentials",{credential:row.key}),title:row.title,detail:capabilitySourceLabel(row.source)+(credentials.some(other=>other!==row && other.title===row.title) ? " · "+row.key.slice(-6) : "")}))},
     {label:"请求记录",all:requestUrl,
-      rows:requests?.map(row=>({href:row.href,title:row.title,detail:row.at+" · "+({ok:"成功",error:"失败",unknown:"未知"}[row.status])}))}
+      rows:requests?.map(row=>({href:row.href,title:row.title,detail:row.at+" · "+({ok:"成功",error:"失败"}[row.status])}))}
   ];
   return <section className="search-results">
     <h2>“{q}”</h2>

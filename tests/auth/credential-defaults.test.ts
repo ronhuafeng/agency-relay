@@ -277,9 +277,9 @@ describe("credential defaults and retirement", () => {
     const { env, sqlite } = fixture();
     seedCredential(sqlite, { id: "codex_old", expires_at: "2020-01-01T00:00:00.000Z", at: AT });
     seedCredential(sqlite, { id: "codex_new", expires_at: "2026-09-01T00:00:00.000Z", at: AT });
-    seedKey(sqlite, { id: "key_keep", user_id: "user_a", key_prefix: "key_keep", key_hash: "hash_keep", family_id: "family_keep", at: AT, bindings: { "surface:codex": "codex_old" } });
-    seedKey(sqlite, { id: "key_move", user_id: "user_a", key_prefix: "key_move", key_hash: "hash_move", family_id: "family_keep", at: AT, bindings: { "surface:codex": "codex_old" } });
-    seedKey(sqlite, { id: "key_move2", user_id: "user_a", key_prefix: "key_move2", key_hash: "hash_move2", family_id: "family_keep", at: AT, bindings: { "surface:codex": "codex_old" } });
+    seedKey(sqlite, { id: "key_keep", user_id: "user_a", key_prefix: "key_keep", key_hash: "hash_keep", family_id: "family:key_keep", at: AT, bindings: { "surface:codex": "codex_old" } });
+    seedKey(sqlite, { id: "key_move", user_id: "user_a", key_prefix: "key_move", key_hash: "hash_move", family_id: "family:key_keep", at: AT, bindings: { "surface:codex": "codex_old" } });
+    seedKey(sqlite, { id: "key_move2", user_id: "user_a", key_prefix: "key_move2", key_hash: "hash_move2", family_id: "family:key_keep", at: AT, bindings: { "surface:codex": "codex_old" } });
     await commitCredentialDefault(env, ACTOR, { surface_grant: "surface:codex", credential_id: "codex_old" }, NOW);
     const preview = await previewCredentialRetirement(env, "chatgpt", "codex_old");
     expect(preview.live_keys.map((key) => key.id).sort()).toEqual(["key_keep", "key_move", "key_move2"]);
@@ -448,7 +448,7 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}): { env: Env; 
   onTestFinished(() => testDb.close());
   seedUser(testDb, { id: "user_a", email: "a@example.com", at: AT });
   setAllowance(testDb, 10);
-  return { sqlite: testDb.sqlite, env: { DB: testDb.binding, CONSOLE_EMAIL_DOMAIN: "example.com", ADMIN_DASHBOARD_HOST: "admin.example.test", API_KEY_HASH_PEPPER: "synthetic-test-pepper" } as Env };
+  return { sqlite: testDb.sqlite, env: { DB: testDb.binding, CONSOLE_EMAIL_DOMAIN: "example.com", CONSOLE_HOST: "admin.example.test", API_KEY_HASH_PEPPER: "synthetic-test-pepper" } as Env };
 }
 
 function seedSurfaceBinding(sqlite: DatabaseSync, id: string, surface: "codex" | "grok" | "xai", credentialId: string): void {

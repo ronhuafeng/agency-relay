@@ -1,4 +1,3 @@
-import { CODEX_OAUTH } from "./oauth";
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { nowIso } from "../crypto";
 import { d1ChangeCount } from "../records";
@@ -359,9 +358,8 @@ export async function consumeSurfaceCredits(
   const xai = input.surface_grant === XAI_SURFACE;
   const codex = input.surface_grant === "surface:codex";
   const generation = input.personal_credential_generation ?? null;
-  const client = generation === null ? null : CODEX_OAUTH.clientId;
-  const bound = [input.key_id, input.credential_id, ...(codex ? [generation, client] : [])];
-  const accessSql = (key: string, account: string, generation: string, client: string) => xai ? `EXISTS (
+  const bound = [input.key_id, input.credential_id, ...(codex ? [generation] : [])];
+  const accessSql = (key: string, account: string, generation: string) => xai ? `EXISTS (
     SELECT 1 FROM api_keys k JOIN users u ON u.id = k.user_id
     JOIN api_key_surface_credentials b ON b.api_key_id = k.id
     WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
@@ -373,13 +371,13 @@ export async function consumeSurfaceCredits(
     WHERE k.id = ${key} AND k.user_id = ?1 AND k.status = 'active' AND u.status = 'active'
       AND b.surface_grant = ?2 AND a.id = ${account}
       AND ((${generation} IS NULL AND a.kind = 'shared')
-        OR ${personalCodexUsableSql("a.id", "k.user_id", client, generation)})
+        OR ${personalCodexUsableSql("a.id", "k.user_id", generation)})
   )`;
   // A shared pause still applies at slot selection, not retroactively.
   const protectedSurface = xai || codex;
   const readState = () => readResolvedCredit(env, input.user_id, input.surface_grant,
     protectedSurface ? {
-      sql: accessSql("?3", "?4", "?5", "?6"), bindings: bound,
+      sql: accessSql("?3", "?4", "?5"), bindings: bound,
       denied: xai ? xaiAccessDenied : generation === null ? codexBindingUnavailable : personalCodexUnavailable
     } : undefined);
   if (input.credit_charge === 0) {
@@ -393,7 +391,7 @@ export async function consumeSurfaceCredits(
     `INSERT INTO user_surface_credit_usage
        (user_id, surface_grant, period_start, consumed_credits)
      SELECT ?1, ?2, ?3, ?4
-     WHERE ${protectedSurface ? accessSql("?5", "?6", "?7", "?8") + " AND " : ""}(${RESOLVED_MODE} = 'unlimited'
+     WHERE ${protectedSurface ? accessSql("?5", "?6", "?7") + " AND " : ""}(${RESOLVED_MODE} = 'unlimited'
         OR (
           ${RESOLVED_MODE} = 'limited'
           AND ?4 <= ${RESOLVED_ALLOWANCE} - COALESCE((

@@ -1,5 +1,4 @@
--- Every key has a name. Issuance and rename already require one; a key issued before that
--- takes the name the console showed for it.
+-- Every key has a name; a key stored without one is named 未命名密钥.
 -- A NOT NULL column needs a new api_keys table. Dropping the old one would delete the bindings
 -- that reference it by cascade, so they are set aside and put back unchanged; the rules on
 -- choosing a connection do not apply to a restore.

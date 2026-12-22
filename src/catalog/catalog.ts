@@ -34,28 +34,32 @@ interface UpstreamReference {
   readonly text: string;
 }
 
-export interface CatalogOperation {
+interface OperationFacts {
   readonly id: string;
   readonly name: string;
   readonly surface: CatalogSurface;
   readonly groupId: string;
   readonly capabilityId: string;
-  /** Whether Agency Relay has a plan for the operation. */
-  readonly connected: boolean;
   readonly planIds: readonly string[];
   readonly routes: readonly CatalogRoute[];
   /** The facts below come from the plans; an operation without a plan has none of them. */
   readonly protocol?: OperationProtocol;
   readonly chargesCredit?: boolean;
   readonly personalOnly?: boolean;
-  /** Derived from the plans, or declared for an operation without a plan when known. */
-  readonly upstream?: UpstreamId;
   /** Static capability evidence of a connected operation. */
   readonly evidence?: CapabilityEvidence;
   /** The connection-test scenario that reads this operation, when it has one. */
   readonly scenario?: ProbeScenario;
   readonly references: readonly UpstreamReference[];
 }
+
+/** Whether Agency Relay has a plan for the operation, and the upstream it goes to. */
+export type CatalogOperation = OperationFacts & (
+  /** The upstream of its plans. */
+  | { readonly connected: true; readonly upstream: UpstreamId }
+  /** The upstream its reference names, or null for an origin Agency Relay does not reach. */
+  | { readonly connected: false; readonly upstream: UpstreamId | null }
+);
 
 interface CatalogCapability {
   readonly id: string;
@@ -151,7 +155,7 @@ function operation(declaration: OperationDeclaration, groupId: string, capabilit
     connected: false,
     planIds: [],
     routes: [],
-    ...(unconnected.upstream ? { upstream: unconnected.upstream } : {}),
+    upstream: unconnected.upstream,
     references: [{ id: declaration.id, text: unconnected.reference }]
   };
 }
@@ -187,7 +191,7 @@ export const CATALOG: readonly CatalogGroup[] = [
         id: `${entry.id}:${reference}`,
         name: reference,
         planIds: [],
-        unconnected: { surface: UNCONNECTED_SURFACE, reference }
+        unconnected: { surface: UNCONNECTED_SURFACE, upstream: null, reference }
       }))
     }))
   }

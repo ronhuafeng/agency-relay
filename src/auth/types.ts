@@ -5,8 +5,8 @@ export interface UserRow {
   email: string | null;
   status: string;
   role?: "admin" | "user";
-  account_kind?: AccountKind;
-  display_name?: string | null;
+  account_kind: AccountKind;
+  display_name: string | null;
   created_at: string;
   updated_at: string;
 }

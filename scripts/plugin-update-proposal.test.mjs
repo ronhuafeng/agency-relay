@@ -9,7 +9,7 @@ import { pluginUpdateProposal, proposalFailure, publishPluginUpdate } from './pl
 test('an unchanged marketplace does not open a pull request', () => {
   assert.deepEqual(pluginUpdateProposal({ changed: false, openHeadRefs: [] }), { action: 'skip', reason: 'unchanged' });
   assert.deepEqual(
-    pluginUpdateProposal({ changed: false, openHeadRefs: ['automation/plugin-revisions-1-1'] }),
+    pluginUpdateProposal({ changed: false, openHeadRefs: ['automation/plugin-revisions'] }),
     { action: 'skip', reason: 'unchanged' },
   );
 });
@@ -25,7 +25,7 @@ test('a pending automated proposal blocks another pull request', () => {
   assert.deepEqual(
     pluginUpdateProposal({
       changed: true,
-      openHeadRefs: ['feature/unrelated', 'automation/plugin-revisions-42-1'],
+      openHeadRefs: ['feature/unrelated', 'automation/plugin-revisions'],
     }),
     { action: 'skip', reason: 'pending' },
   );
@@ -42,7 +42,7 @@ test('a missing or malformed proposal list fails visibly', () => {
 // not the create command's exit status. Readback may use any equivalent query.
 const identity = {
   repository: 'example/relay',
-  branch: 'automation/plugin-revisions-42-1',
+  branch: 'automation/plugin-revisions',
   sha: 'a'.repeat(40),
 };
 function remote({ lostResponse = false, rejectCreate = false, readError = false, response, existing = [], preflightError = false, createError } = {}) {
@@ -70,10 +70,13 @@ function remote({ lostResponse = false, rejectCreate = false, readError = false,
       assert.equal(query.pathname, '/repos/example/relay/pulls');
       assert.equal(query.searchParams.get('base'), null);
       assert.equal(query.searchParams.get('head'), `example:${identity.branch}`);
-      assert.equal(query.searchParams.get('state'), 'all');
+      const status = query.searchParams.get('state');
+      const count = Number(query.searchParams.get('per_page'));
+      assert.ok(status === 'open' || (status === 'closed' && count === 1));
       state.reads++;
       if (preflightError || (readError && state.creates > 0)) throw new Error('read unavailable');
-      return response === undefined || state.creates === 0 ? JSON.stringify(state.proposals) : response(state.proposals);
+      if (response !== undefined && state.creates > 0) return response(state.proposals);
+      return JSON.stringify(state.proposals.filter(pr => pr.state === status).slice(0, count));
     }
     // Any attempted cleanup or second kind of mutation fails the test.
     assert.fail(`unexpected external mutation: ${args[0]}`);
@@ -82,13 +85,13 @@ function remote({ lostResponse = false, rejectCreate = false, readError = false,
     for (const { command, args } of state.commands) {
       assert.equal(command, 'gh');
       if (args[0] === 'api') {
-        assert.equal(args.length, 5);
-        assert.deepEqual(args.slice(2, 4), ['--paginate', '--jq']);
         const query = new URL(args[1], 'https://api.github.com');
-      assert.equal(query.origin, 'https://api.github.com');
+        const paginated = query.searchParams.get('state') === 'open';
+        assert.equal(args.length, paginated ? 5 : 4);
+        assert.deepEqual(args.slice(2, paginated ? 4 : 3), paginated ? ['--paginate', '--jq'] : ['--jq']);
+        assert.equal(query.origin, 'https://api.github.com');
         assert.equal(query.pathname, '/repos/example/relay/pulls');
         assert.equal(query.searchParams.get('head'), `example:${identity.branch}`);
-        assert.equal(query.searchParams.get('state'), 'all');
       } else {
         assert.equal(args[0], 'pr');
         assert.equal(args[1], 'create');
@@ -157,7 +160,7 @@ test('failed creation retains only a bounded diagnostic, never stderr or secrets
     return true;
   });
   assert.equal(state.creates, 1);
-  assert.equal(state.reads, 2);
+  assert.equal(state.reads, 4);
   assert.equal(proposalFailure({ stderr: 'Bearer synthetic-secret', status: 128 }), 'unclassified; exit=128');
 });
 
@@ -212,7 +215,7 @@ process.stdout.write(fs.existsSync(process.env.TEST_CREATED) ? process.env.TEST_
     const result = spawnSync(process.execPath, [new URL('./plugin-update-proposal.mjs', import.meta.url).pathname, 'create'], {
       encoding: 'utf8', env: {
         ...process.env, PATH: `${directory}:${process.env.PATH}`,
-        GITHUB_REPOSITORY: identity.repository, PLUGIN_UPDATE_BRANCH: identity.branch,
+        GITHUB_REPOSITORY: identity.repository,
         TEST_CREATED: join(directory, `created-${status}`),
         PLUGIN_UPDATE_SHA: identity.sha, TEST_READBACK: JSON.stringify(proposals),
       },
@@ -289,7 +292,9 @@ function publication(t) {
       const status = url.searchParams.get('state');
       const count = Number(url.searchParams.get('per_page'));
       assert.ok(status === 'open' || (status === 'closed' && count === 1));
-      return JSON.stringify(state.prs.filter(pr => pr.head.ref === stable && pr.state === status).slice(0, count));
+      const [owner, ref] = url.searchParams.get('head').split(':');
+      return JSON.stringify(state.prs.filter(pr => pr.head.ref === ref && pr.head.repo.full_name.split('/')[0] === owner
+        && pr.state === status).slice(0, count));
     }
     const n = Number(url.pathname.match(/\/pulls\/(\d+)\/files$/)?.[1]);
     assert.ok(n);
@@ -321,10 +326,10 @@ test('rejected creation over several days uses one ref, reuses the same SHA and 
   assert.equal(f.state.prs.length, 1);
 });
 
-test('existing legacy PR holds publication, and an unconfirmed create is reconciled on the next day', t => {
+test('an open review from this repository holds publication, a fork\'s does not, and an unconfirmed create is reconciled on the next day', t => {
   const f = publication(t);
   f.select('b');
-  f.state.prs.push({ state: 'open', head: { ref: 'automation/plugin-revisions-888-1', repo: {full_name: identity.repository} } });
+  f.state.prs.push({ state: 'open', head: { ref: stable, repo: {full_name: identity.repository} } });
   assert.match(f.publish(), /review head was left/);
   assert.deepEqual(f.refs(), ['main']);
   f.state.prs[0].head.repo.full_name = 'someone/fork';
@@ -388,9 +393,9 @@ test('a later page can hold an active review; unreadable metadata and a supersed
   const f = publication(t);
   f.select('b');
   f.state.openResponse = JSON.stringify([{head: 'some-feature', repo: identity.repository}]) + '\n'
-    + JSON.stringify([{head: 'automation/plugin-revisions-110-1', repo: identity.repository}]) + '\n';
+    + JSON.stringify([{head: stable, repo: identity.repository}]) + '\n';
   assert.match(f.publish(), /review head was left/);
-  for (const bad of ['', 'null', '{}', JSON.stringify([{head: 'automation/plugin-revisions-110-1'}])]) {
+  for (const bad of ['', 'null', '{}', JSON.stringify([{head: stable}])]) {
     f.state.openResponse = bad;
     assert.throws(f.publish, /metadata unavailable/);
   }

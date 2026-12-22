@@ -1,4 +1,3 @@
-import { CODEX_OAUTH } from "../../src/auth/oauth";
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { createTestD1 } from '../support/sqlite-d1';
@@ -17,7 +16,7 @@ function fixture(onPrepare?: (sql: string) => void) {
   seedCredential(db,{id:'layout-account',label:'Display only',at:'t'});
   setDefaultCredential(db,'surface:codex','layout-account','t');
   for (const id of ['first','second']) {
-    seedKey(db,{id,user_id:'member',key_prefix:`display_${id}`,key_hash:`invalid-display-only-hash-${id}`,name:`Workstation ${id}`,family_id:`family-${id}`,
+    seedKey(db,{id,user_id:'member',key_prefix:`display_${id}`,key_hash:`invalid-display-only-hash-${id}`,name:`Workstation ${id}`,family_id:`family:${id}`,
       expires_at:'2026-09-01T00:00:00.000Z',at,bindings:{'surface:codex':'layout-account'}});
   }
   const open = async (path:string, identity='admin') => {
@@ -227,7 +226,7 @@ describe('task-oriented console layouts',()=>{
   });
   it('visibly distinguishes same-name old and replacement keys by their safe prefixes',async()=>{
     const f=fixture();
-    f.db.sqlite.exec("UPDATE api_keys SET name='Workstation', family_id='family-first' WHERE id IN ('first','second')");
+    f.db.sqlite.exec("UPDATE api_keys SET name='Workstation', family_id='family:first' WHERE id IN ('first','second')");
     for(const [id,other] of [['first','second'],['second','first']]) {
       const doc=await f.open(`/admin?area=me&view=keys&key=${id}`,'member');
       const selected=doc.querySelector(`[data-key-detail="${id}"]`)!;
@@ -340,7 +339,7 @@ it('keeps an explicit subscription across shared, sole, multiple and stale choic
   const second='personal_22222222-2222-4222-8222-222222222222';
   function add(id:string){
     seedCredential(db,{id,kind:'personal',label:'Work',at:'t'});
-    seedPersonalConnection(db,{credential_id:id,owner_user_id:'member',client_id:CODEX_OAUTH.clientId,subject:id,upstream_account_id:id,vault_id:id});
+    seedPersonalConnection(db,{credential_id:id,owner_user_id:'member',subject:id,upstream_account_id:id,vault_id:id});
   }
   const form='/admin?area=me&view=keys&client=codex';
   const page=(suffix='')=>open(form+suffix,'member');

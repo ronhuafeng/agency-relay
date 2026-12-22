@@ -1,10 +1,8 @@
 -- History holds only what the current design writes and can name. A change record keeps its row
 -- when its action is one the console describes, its actor is a signed-in account, the operator
--- bearer or the system, and every account, key and connection it names exists: accounts, keys and
--- connections are never deleted, so a record naming a missing one, an action no code writes or a
--- maintenance actor is history of a former design and goes. Requests to an operation the catalog
--- no longer serves go the same way. Requests through a removed connection were deleted in bounded
--- batches before this migration, because one statement over them would exceed D1's resource window.
+-- bearer or the system, and every account, key and connection it names exists (accounts, keys and
+-- connections are never deleted). Every other change record goes, as do requests to an operation
+-- the catalog does not serve.
 CREATE TABLE former_changes AS
 SELECT id FROM control_changes
 WHERE action NOT IN (

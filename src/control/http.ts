@@ -1,8 +1,8 @@
 import { listXaiAccess, setXaiAccess } from "../auth/xai-access";
 import { authorizeConsole } from "../console/http";
 import { assertConsoleReadAuthority } from "../console/read-authority";
-import { routeDashboardUiMutation } from "../console/mutations";
-import { isDashboardRoute, wantsHtml, isAdminDashboardPage } from "../console/request";
+import { routeConsoleUiMutation } from "../console/mutations";
+import { isDashboardRoute, wantsHtml, isConsolePage } from "../console/request";
 import { commitLifecycle, ownerInput, publicService, publicCreditState, optionalOAuthStartBody, readJsonObject, capabilitySourceField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, credentialBindingsField, requireConfirmation, operatorMutationContext, hasQueryParams } from "./input";
 import { tokenAuthority } from "../auth/token-authority-stub";
 import { parseUsageQuery, parseUsageTrendRange, MAX_USAGE_RANGE_DAYS } from "../usage/usage-query";
@@ -17,7 +17,7 @@ import { readTokenResult } from "../auth/token-result";
 import { credentialStatusResponse, credentialEventsResponse } from "../console/credential-status";
 import { credentialControlResponse } from "./credential-control";
 
-import { adminDashboardResponse, consoleReadFailure } from "../console/dashboard";
+import { consoleResponse, consoleReadFailure } from "../console/dashboard";
 import { dashboardReadView } from "../console/admin-location";
 import { serviceDocumentId } from "../console/return-target";
 import { ConsoleRead } from "../console/read-recovery";
@@ -38,8 +38,8 @@ export async function routeAdmin(request: Request, env: Env, url: URL, deps: App
   // Every console document is one bounded read whatever the caller's Accept header,
   // so each failure names its view and stage. A caller that did not ask for HTML
   // keeps the JSON internal error, referenced by the same read ID.
-  if (request.method === "GET" && url.hostname === env.ADMIN_DASHBOARD_HOST
-    && (isAdminDashboardPage(url, env) || serviceDocumentId(url.pathname) !== null)) {
+  if (request.method === "GET" && url.hostname === env.CONSOLE_HOST
+    && (isConsolePage(url, env) || serviceDocumentId(url.pathname) !== null)) {
     const read = new ConsoleRead(request.signal, dashboardReadView(url));
     try { return await dispatchAdmin(request, env, url, deps, requestContext, read); }
     catch (error) {
@@ -54,11 +54,11 @@ export async function routeAdmin(request: Request, env: Env, url: URL, deps: App
 }
 
 async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext, read?: ConsoleRead): Promise<Response> {
-  if (url.hostname === env.ADMIN_DASHBOARD_HOST && request.method === "GET" && url.search === "") {
+  if (url.hostname === env.CONSOLE_HOST && request.method === "GET" && url.search === "") {
     const asset = consoleVersionedClientResponse(url.pathname) ?? consoleStylesheetResponse(url.pathname);
     if (asset) return asset;
   }
-  if (url.hostname === env.ADMIN_DASHBOARD_HOST) {
+  if (url.hostname === env.CONSOLE_HOST) {
     const login = await routeConsoleLogin(request, env, url, deps, requestContext);
     if (login) return login;
   }
@@ -66,7 +66,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   if (authorized instanceof Response) return authorized;
   const admin = authorized;
   if (["/admin/credential-status", "/admin/events/credentials"].includes(url.pathname)) {
-    if (url.hostname !== env.ADMIN_DASHBOARD_HOST || request.method !== "GET" || admin.actorKind !== "console" || !admin.userId) {
+    if (url.hostname !== env.CONSOLE_HOST || request.method !== "GET" || admin.actorKind !== "console" || !admin.userId) {
       throw new HttpError(403, "Console administrator required", "authentication_error", "admin_required");
     }
     if (url.pathname === "/admin/events/credentials") return credentialEventsResponse(request, env);
@@ -80,8 +80,8 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
   const credentialResponse = await credentialControlResponse(request, env, url, operator);
   if (credentialResponse) return credentialResponse;
 
-  if (isAdminDashboardPage(url, env) && request.method === "GET") {
-    const response = await adminDashboardResponse({
+  if (isConsolePage(url, env) && request.method === "GET") {
+    const response = await consoleResponse({
       unchangedRevision: request.headers.get("X-Console-Revision"),
       env,
       url,
@@ -101,9 +101,9 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     return response;
   }
 
-  // Access Dashboard mutations (dashboard host only — allowlist).
-  if (url.hostname === env.ADMIN_DASHBOARD_HOST && url.pathname.startsWith("/admin/ui/")) {
-    return routeDashboardUiMutation(request, env, url, deps, requestContext, admin);
+  // Console mutations (console host only — allowlist).
+  if (url.hostname === env.CONSOLE_HOST && url.pathname.startsWith("/admin/ui/")) {
+    return routeConsoleUiMutation(request, env, url, deps, requestContext, admin);
   }
 
   if (url.pathname === "/admin/users" && request.method === "POST") {
@@ -160,7 +160,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
     const issued = await issueApiKey(operator, {
       user_id: decodeURIComponent(createKeyMatch[1]),
       name: typeof body.name === "string" ? body.name : "",
-      grants: stringArrayField(body, "scopes") ?? [],
+      grants: stringArrayField(body, "grants") ?? [],
       expires_at: nullableStringField(body, "expires_at"),
       credential_bindings: "credential_bindings" in body ? credentialBindingsField(body) : undefined
     });
@@ -171,7 +171,7 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
         user_id: issued.user_id,
         key_prefix: issued.key_prefix,
         status: issued.status,
-        scopes: issued.scopes,
+        grants: issued.grants,
         expires_at: issued.expires_at,
         last_used_at: issued.last_used_at,
         created_at: issued.created_at,
@@ -299,7 +299,6 @@ async function dispatchAdmin(request: Request, env: Env, url: URL, deps: AppDepe
       const body = await readJsonObject(request);
       const result = await importCredential(operator, source, credentialId, {
         session: nullableStringField(body, "session"),
-        content: nullableStringField(body, "content"),
         access_token: nullableStringField(body, "access_token"),
         refresh_token: nullableStringField(body, "refresh_token"),
         id_token: nullableStringField(body, "id_token"),

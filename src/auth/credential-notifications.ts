@@ -1,7 +1,7 @@
 /** Resolve the console's channel without importing its Workers-only class into
  * HTTP handlers or local metadata previews. */
 export function credentialEvents(env: Env) {
-  return env.CREDENTIAL_EVENTS.get(env.CREDENTIAL_EVENTS.idFromName(env.ADMIN_DASHBOARD_HOST));
+  return env.CREDENTIAL_EVENTS.get(env.CREDENTIAL_EVENTS.idFromName(env.CONSOLE_HOST));
 }
 
 /** Best effort after metadata commit; never replaces a provider or write result. */

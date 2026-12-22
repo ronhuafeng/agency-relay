@@ -4,7 +4,7 @@ import { raceDatabase } from "../support/race";
 const { db, data, report } = raceDatabase<{ token: string; path: string; body: Record<string, string> }>();
 const env = {
   DB: db.binding,
-  ADMIN_DASHBOARD_HOST: "admin.example.test",
+  CONSOLE_HOST: "admin.example.test",
   CONSOLE_EMAIL_DOMAIN: "example.com",
   API_KEY_HASH_PEPPER: "synthetic-race-pepper",
   TOKEN_AUTHORITY: {

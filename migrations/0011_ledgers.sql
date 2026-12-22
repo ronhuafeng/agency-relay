@@ -1,13 +1,9 @@
 -- Four ledgers with one envelope (an id, an ISO-8601 UTC time, an action, an actor, a result):
--- request_audit (unchanged), admission_denials (new), control_changes (every state change, with
--- the objects it touches) and probes (connection and egress tests, ISO times).
+-- request_audit, admission_denials, control_changes (every state change, with the objects it
+-- touches) and probes (connection and egress tests, ISO times).
 --
--- This migration only adds, and copies what the old tables hold. It is applied before the release
--- that uses it, so the previous Worker version keeps writing operator_mutation_audit,
--- egress_changes and verification_audit until cutover. No trigger copies those writes: D1 counts
--- a trigger's rows in the statement's own row count, which the previous version checks. The next
--- migration re-runs the copies below (each ignores rows already copied), then drops the old tables
--- and the legacy_changes view.
+-- This migration only adds tables and copies the rows of operator_mutation_audit, egress_changes
+-- and verification_audit into them; 0013 drops those tables and the legacy_changes view.
 
 -- control_changes: every state change, by a person, the operator bearer or the system.
 -- `subjects` is the writer's explicit list of every object the change touches, as a JSON array

@@ -76,10 +76,10 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums}
 .wide-table-wrap:focus-visible{outline:3px solid var(--color-ring);outline-offset:4px}
 .data-note{margin:var(--space-micro) 0 0;color:var(--color-muted-foreground);font-size:var(--typography-technical-font-size)}
 .empty{padding:var(--space-content) 0;text-align:left;color:var(--color-muted-foreground);font-size:var(--typography-body-font-size);line-height:var(--typography-label-line-height);margin:0}
-.auth dl,.data-list{padding:var(--space-tight) 0 var(--space-related);margin:0}
+.data-list{padding:var(--space-tight) 0 var(--space-related);margin:0}
 .data-list.compact{padding:0}
-.auth dl div,.data-list>div,.window dl>div{display:grid;grid-template-columns:140px minmax(0,1fr);gap:var(--space-compact);align-items:baseline;padding:var(--space-content) 0;border-bottom:1px solid var(--color-line-soft)}
-.auth dl div:last-child,.data-list>div:last-child{border-bottom:0}
+.data-list>div,.window dl>div{display:grid;grid-template-columns:140px minmax(0,1fr);gap:var(--space-compact);align-items:baseline;padding:var(--space-content) 0;border-bottom:1px solid var(--color-line-soft)}
+.data-list>div:last-child{border-bottom:0}
 dt{color:var(--color-muted-foreground);font-size:var(--typography-technical-font-size);overflow-wrap:anywhere}
 dd{margin:0;text-align:left;font-size:var(--typography-body-font-size);overflow-wrap:anywhere}
 .account-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--stack);padding-top:var(--space-compact);align-items:start}
@@ -111,8 +111,8 @@ dd{margin:0;text-align:left;font-size:var(--typography-body-font-size);overflow-
 .scroll-hint{display:block}
 }
 @media(max-width:520px){
-.auth dl div,.data-list>div,.window dl>div{grid-template-columns:minmax(0,40%) minmax(0,1fr);align-items:baseline;gap:var(--space-compact)}
-.auth dd,.data-list dd,.window dd{text-align:left}
+.data-list>div,.window dl>div{grid-template-columns:minmax(0,40%) minmax(0,1fr);align-items:baseline;gap:var(--space-compact)}
+.data-list dd,.window dd{text-align:left}
 }
 .mutation-flash{margin:0 0 var(--space-content)}
 /* A reading-unit segment (PathSegments, AddressSegments) moves to the next line whole; only a segment wider than the line breaks inside. */
@@ -257,8 +257,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .setup-verification [data-result=works] span{color:var(--color-ok);font-weight:var(--typography-label-font-weight)}
 .setup-verification [data-result=failed] span{color:var(--color-destructive);font-weight:var(--typography-label-font-weight)}
 .setup-verification [data-result=not-verified] span{color:var(--color-muted-foreground)}
-.setup-detail h3{font-size:var(--size-metric);font-weight:var(--typography-section-title-font-weight);letter-spacing:-.03em;line-height:var(--typography-page-title-line-height);margin:0}
-.setup-detail .mutation-flash{margin:0}
 .setup-package{display:grid;gap:var(--space-content);min-width:0}
 .setup-package>.panel-head{padding:0;border:0}
 .setup-package>.panel-head h2{margin:0;font-size:var(--size-metric);line-height:var(--typography-page-title-line-height)}
@@ -282,9 +280,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .inventory-search button:disabled{opacity:.5;cursor:not-allowed}
 .inventory-search[aria-busy=true] button:disabled{cursor:wait}
 .inventory-pages .ui-icon{width:16px;height:16px}
-.person-access[data-access-state=granted]{color:var(--color-ok);font-weight:var(--typography-label-font-weight)}
-.person-access[data-access-state=none]{color:var(--color-muted-foreground);font-weight:var(--typography-body-font-weight)}
-.person-access[data-access-state=expired],.person-access[data-access-state=paused]{color:var(--color-destructive);font-weight:var(--typography-label-font-weight)}
 [data-action=give-access] .board-form{max-width:640px;gap:var(--space-section)}
 [data-action=give-access] .access-option{border-top-color:transparent;padding-block:var(--space-related)}
 [data-action=give-access] .access-choice-body>strong,[data-action=give-access] .access-choice-promise{color:var(--color-muted-foreground)}
@@ -450,7 +445,7 @@ a[aria-current=true]:active { background:var(--color-accent); }
 .offline-page a.retry:active { background:var(--color-primary); color:var(--color-primary-foreground); transform:translate(2px,2px); box-shadow:none; }
 
 /* Names share one size. Section titles share another. */
-:is(.panel-head h2,.panel-head h3,.console-simple h2,.workspace-section>h2,.setup-detail h3,[data-slot=alert-dialog-title]){font-size:var(--size-metric);font-weight:var(--typography-section-title-font-weight);letter-spacing:-.03em;line-height:var(--typography-page-title-line-height)}
+:is(.panel-head h2,.panel-head h3,.console-simple h2,.workspace-section>h2,[data-slot=alert-dialog-title]){font-size:var(--size-metric);font-weight:var(--typography-section-title-font-weight);letter-spacing:-.03em;line-height:var(--typography-page-title-line-height)}
 
 /* Confirmation stays with its action. The checkbox and sentence stay on one row. */
 :is(.console-simple,.board-form,.inline-form) label.confirmation-fallback,
@@ -508,8 +503,6 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 /* Plain native selects retain the same usable target size as select islands. */
 .board-form>select,.request-filters select { min-height:44px; padding:var(--space-related) var(--space-compact); border:1px solid var(--color-border); border-radius:var(--rounded-control); background:var(--color-card); color:var(--color-foreground); font-family:inherit; font-size:var(--typography-input-phone-font-size); }
 
-/* People: identity, granted surfaces and account status are separate dimensions. */
-.person-identity small { font-size:var(--typography-technical-font-size); color:var(--color-muted-foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @import "./ui/components/primitives.css";
 @import "./console-layout.css";
 @import "./recovery.css";

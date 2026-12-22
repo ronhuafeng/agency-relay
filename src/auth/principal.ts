@@ -12,17 +12,19 @@ export interface ConsolePrincipal {
   sessionEpoch: number;
 }
 
-interface StoredUser {
+/** A users row: the schema gives every human a mailbox and every service account a name and no mailbox. */
+type StoredUser = {
   id: string;
-  email: string | null;
   role: "admin" | "user";
   status: string;
-  account_kind: "human" | "service";
   admin_protected: number;
   console_session_epoch: number;
   created_at: string;
   updated_at: string;
-}
+} & (
+  | { account_kind: "human"; email: string; display_name: string | null }
+  | { account_kind: "service"; email: null; display_name: string }
+);
 
 const MAILBOX = /^[^\s@]+@[^\s@]+$/;
 
@@ -62,7 +64,7 @@ export async function resolveConsolePrincipal(
 }
 
 /** Human provisioning shares the lifecycle authorization/audit commit boundary. */
-export async function commitHumanUser(env: Env, actor: Actor, email: unknown, now = new Date()): Promise<UserRow> {
+export async function commitHumanUser(env: Env, actor: Actor, email: unknown, now = new Date()): Promise<UserRow & { email: string; account_kind: "human" }> {
   const canonical = organizationMailbox(env, email);
   const id = generateId("usr");
   const at = nowIso(now);
@@ -82,7 +84,7 @@ export async function commitHumanUser(env: Env, actor: Actor, email: unknown, no
     if (isUniqueCanonical(error)) throw emailConflict();
     throw error;
   }
-  return { id, email: canonical, role: "user", status: "active", account_kind: "human", created_at: at, updated_at: at };
+  return { id, email: canonical, role: "user", status: "active", account_kind: "human", display_name: null, created_at: at, updated_at: at };
 }
 
 export function userRole(value: string): "admin" | "user" {
@@ -186,7 +188,7 @@ export async function commitUserStatus(
   userId: string,
   status: "active" | "disabled",
   now = new Date()
-): Promise<{ id: string; email: string | null; status: "active" | "disabled"; previous_status: string }> {
+): Promise<Pick<StoredUser, "id" | "account_kind" | "email" | "display_name"> & { status: "active" | "disabled"; previous_status: string }> {
   userStatus(status);
   const existing = await requireTarget(env, userId);
   const protectsAdmin = existing.role === "admin" && existing.status === "active" && isOrganizationLoginUser(env, existing);
@@ -213,7 +215,7 @@ export async function commitUserStatus(
   if (!committed) {
     await rejectLifecycle(env, actor, userId, status === "disabled" ? "disable" : "enable");
   }
-  return { id: userId, email: existing.email, status, previous_status: existing.status };
+  return { id: userId, account_kind: existing.account_kind, email: existing.email, display_name: existing.display_name, status, previous_status: existing.status };
 }
 
 export async function commitUserEmail(
@@ -222,7 +224,7 @@ export async function commitUserEmail(
   userId: string,
   email: string,
   now = new Date()
-): Promise<{ id: string; email: string; previous_email: string | null }> {
+): Promise<{ id: string; email: string; previous_email: string }> {
   const canonical = organizationMailbox(env, email);
   const existing = await requireTarget(env, userId);
   if (existing.account_kind === "service") throw new HttpError(409, "Service accounts cannot gain a login identity.", "invalid_request_error", "human_identity_required");
@@ -345,10 +347,10 @@ async function requireTarget(env: Env, userId: string): Promise<StoredUser> {
   return user;
 }
 
-const STORED_USER_COLUMNS = "id, email, role, status, account_kind, admin_protected, console_session_epoch, created_at, updated_at";
+const STORED_USER_COLUMNS = "id, email, role, status, account_kind, display_name, admin_protected, console_session_epoch, created_at, updated_at";
 
-/** A person's row: the schema gives every human a mailbox. */
-type LoginUser = StoredUser & { email: string; account_kind: "human" };
+/** A person's row. */
+type LoginUser = Extract<StoredUser, { account_kind: "human" }>;
 
 async function findLoginUser(env: Env, email: string): Promise<LoginUser | null> {
   return env.DB.prepare(

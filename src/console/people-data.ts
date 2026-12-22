@@ -1,4 +1,4 @@
-import type { AdminDashboardInput } from "./dashboard-data";
+import type { ConsoleInput } from "./dashboard-data";
 import type { AdminQuery } from "./admin-location";
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./admin-location";
 import type { ConsoleRead } from "./read-recovery";
@@ -6,7 +6,6 @@ import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service
 import { listServiceOwnerCandidates, readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
 import { listXaiAccess } from "../auth/xai-access";
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
-import { getUser } from "../auth/access-store";
 import { isOrganizationLoginUser } from "../auth/principal";
 import { listCredentials, type CredentialRow } from "../auth/credentials";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
@@ -15,7 +14,7 @@ import { listExecutionPlans } from "../plans/execution-plans";
 import { runtimeInstallations } from "../runtime/profiles";
 import { readMemberAccess, type MemberKeyFact } from "./member-access";
 import type { KeyClientVerificationRow } from "../usage/queries";
-import { dashboardAccessKeys, dashboardCreditImpact, dashboardKeyBindings, dashboardKeyPage, dashboardPersonKey, type DashboardAccessKey, type DashboardKey, type DashboardPage } from "./inventory";
+import { dashboardAccessKeys, dashboardCreditImpact, dashboardKeyBindings, dashboardKeyPage, dashboardPersonKey, readPerson, type ConsolePerson, type DashboardAccessKey, type DashboardKey, type DashboardPage } from "./inventory";
 import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, type TimelinePageModel } from "./timeline-data";
 
 /**
@@ -29,8 +28,8 @@ type PeopleKind = typeof PEOPLE_KINDS[number];
 
 /** One account in the list, with what it did today (UTC). */
 export interface PeopleRow {
-  id: string; email: string | null; role?: "admin" | "user"; status: string; account_kind?: "human" | "service";
-  display_name?: string | null; created_at: string; can_sign_in?: boolean;
+  id: string; email: string | null; role: "admin" | "user"; status: string; account_kind: "human" | "service";
+  display_name: string | null; created_at: string; can_sign_in?: boolean;
   owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; owner_name?: string | null;
   requests: number; failed: number; denied: number; denial_reasons: number; top_reason: string | null; keys: number;
 }
@@ -59,7 +58,7 @@ export interface PeopleModel {
 
   selectedPersonId: string | null;
   /** `can_sign_in`: a person whose mailbox is in the organization domain. */
-  selectedUser: (NonNullable<Awaited<ReturnType<typeof getUser>>> & { can_sign_in?: boolean }) | null;
+  selectedUser: (ConsolePerson & { can_sign_in?: boolean }) | null;
   addingPerson: boolean;
   addingService: boolean;
   givingAccess: boolean;
@@ -204,7 +203,7 @@ async function lastRequest(env: Env, userId: string): Promise<string | null> {
   return row?.at ?? null;
 }
 
-export async function loadPeople(input: AdminDashboardInput, query: AdminQuery, trace?: ConsoleRead): Promise<PeopleModel> {
+export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?: ConsoleRead): Promise<PeopleModel> {
   const { env, now } = input;
   const person = query.person ?? null, keyId = query.key ?? null, task = query.task ?? null;
   const tab = query.tab === "defaults" ? "defaults" : "accounts";
@@ -219,7 +218,7 @@ export async function loadPeople(input: AdminDashboardInput, query: AdminQuery, 
     // The defaults are the tab itself: when they cannot be read the page is unavailable, not empty.
     tab === "defaults" ? listOrganizationCreditDefaults(env) : null,
     tab === "defaults" ? dashboardCreditImpact(env).catch(() => null) : null,
-    person === null ? null : getUser(env, person)
+    person === null ? null : readPerson(env, person)
   ]);
   const user = selectedUser ? { ...selectedUser, can_sign_in: isOrganizationLoginUser(env, selectedUser) } : null;
   const ids = [...new Set([...page.rows.map(row => row.id), ...(user ? [user.id] : [])])];

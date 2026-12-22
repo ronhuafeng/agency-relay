@@ -16,6 +16,7 @@ function setup() {
   const fixture = makeFixture({ env: { DB: db.binding } });
   for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, role: id === "admin" ? "admin" : "user", at });
   seedKey(db, { id: "historical-key", user_id: "other", key_prefix: "display_only", key_hash: "must-not-render-key-hash", name: "Renamed workstation", at });
+  seedCredential(db, { id: "saved-account", label: "Saved account", at });
   const seed = (id: string, changes: Record<string, string | number | null> = {}) => {
     const row = { id, request_id: "request-duplicate", plan_id: "codex.responses", user_id: "other", key_id: "historical-key", credential_id: "saved-account", status: "ok", upstream_status: 200, created_at: at, ...changes };
     const fields = Object.keys(row);
@@ -32,7 +33,7 @@ describe("retained request SQL projection", () => {
   it("shows personal Codex usage to administrators without exposing its connection ID", async () => {
     const f = setup();
     seedCredential(f.db, { id: "personal-private", kind: "personal", label: "ChatGPT", at });
-    seedPersonalConnection(f.db, { credential_id: "personal-private", owner_user_id: "other", client_id: "fixture", subject: "subject", upstream_account_id: "account", vault_id: null });
+    seedPersonalConnection(f.db, { credential_id: "personal-private", owner_user_id: "other", subject: "subject", upstream_account_id: "account", vault_id: null });
     f.seed("private-attempt", { credential_id: "personal-private", total_tokens: 42 });
     f.seed("shared-attempt");
     const result = await readRequestHistory(f.env, f.url("&record=private-attempt"));
@@ -130,9 +131,9 @@ describe("retained request SQL projection", () => {
   });
 
   it("omits forbidden fields and an unsafe correlation without inventing missing measurements", async () => {
-    const f = setup(); f.seed("audit-old", { credential_id: null, upstream_status: null, status: "error", request_id: "https://temporary.invalid/token", latency_ms: null, input_tokens: 9, total_tokens: null });
+    const f = setup(); f.seed("audit-old", { upstream_status: null, status: "error", request_id: "https://temporary.invalid/token", latency_ms: null, input_tokens: 9, total_tokens: null });
     const history = await readRequestHistory(f.env, f.url("&record=audit-old"));
-    expect(history.detail).toMatchObject({ credentialId: null, tokens: null, inputTokens: 9, latencyMs: null, requestId: null, errorCode: null, reasonKind: "unrecorded" });
+    expect(history.detail).toMatchObject({ credentialId: "saved-account", tokens: null, inputTokens: 9, latencyMs: null, requestId: null, errorCode: null, reasonKind: "unrecorded" });
     expect(JSON.stringify(history)).not.toMatch(/secret-|temporary.invalid|must-not-render/);
     expect(f.reads.find(sql => /\bFROM request_audit\b/.test(sql))).not.toMatch(/key_hash|upstream_account_id/);
   });
@@ -305,10 +306,11 @@ describe("request history protected router and HTML", () => {
 it("shows service names across history, grouping and export without widening personal usage", async () => {
   const f = setup();
   seedUser(f.db, { id: "usr_service_record", account_kind: "service", display_name: "Daily builds", at: "t" });
+  seedKey(f.db, { id: "service-record-key", user_id: "usr_service_record", at: "t" });
   seedCredential(f.db, { id: "test-a", label: "Primary", at: "t" });
   seedCredential(f.db, { id: "test-b", label: "Reserve", at: "t" });
   for (const [connection, tokens] of [["test-a", 50], ["test-b", 20]] as const) {
-    f.seed(connection, {user_id:"usr_service_record", key_id:null, credential_id:connection, usage_observer:"responses", response_model:"model-a", total_tokens:tokens});
+    f.seed(connection, {user_id:"usr_service_record", key_id:"service-record-key", credential_id:connection, usage_observer:"responses", response_model:"model-a", total_tokens:tokens});
   }
   const report = "/admin?view=usage&range=7d&q=builds";
   const page = async (path:string) => {

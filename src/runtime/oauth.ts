@@ -40,7 +40,7 @@ interface Pending {
 type Consent = {
   id:string;subject:string;client:string;installation:string;resource:string;
   access_revision:number;authority_revision:number;deadline:number;revoked:number;created:number;
-  scope:string;feishu_tools:string|null;
+  scope:string;
 }
 type Code = {hash:string;consent:string;redirect:string;challenge:string;expires:number;used:number};
 type Refresh = {hash:string;consent:string;expires:number;spent:number};
@@ -66,8 +66,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS pending (id TEXT PRIMARY KEY,data TEXT NOT NULL,expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS consents (id TEXT PRIMARY KEY,subject TEXT NOT NULL,client TEXT NOT NULL,
         installation TEXT NOT NULL,resource TEXT NOT NULL,access_revision INTEGER NOT NULL,
-        authority_revision INTEGER NOT NULL,deadline INTEGER NOT NULL,revoked INTEGER NOT NULL,created INTEGER NOT NULL,scope TEXT NOT NULL,
-        feishu_tools TEXT);
+        authority_revision INTEGER NOT NULL,deadline INTEGER NOT NULL,revoked INTEGER NOT NULL,created INTEGER NOT NULL,scope TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY,consent TEXT NOT NULL,redirect TEXT NOT NULL,
         challenge TEXT NOT NULL,expires INTEGER NOT NULL,used INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS refresh_tokens (hash TEXT PRIMARY KEY,consent TEXT NOT NULL,expires INTEGER NOT NULL,spent INTEGER NOT NULL);
@@ -77,14 +76,9 @@ export class RuntimeOAuth extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS refresh_consent ON refresh_tokens(consent);
       CREATE INDEX IF NOT EXISTS access_consent ON access_tokens(consent);
       CREATE INDEX IF NOT EXISTS access_expires ON access_tokens(expires);`);
-    // Objects created before feishu_tools became a consents column keep it in a side table; move it in place.
-    ctx.storage.transactionSync(()=>{
-      const has=(table:string,column="id")=>ctx.storage.sql.exec<{name:string}>(`PRAGMA table_info(${table})`).toArray().some(row=>row.name===column);
-      if(has("consents","feishu_tools"))return;
-      ctx.storage.sql.exec("ALTER TABLE consents ADD COLUMN feishu_tools TEXT");
-      if(has("lark_tool_consents"))ctx.storage.sql.exec(`UPDATE consents SET feishu_tools=(SELECT tools FROM lark_tool_consents WHERE id=consents.id);
-        DROP TRIGGER IF EXISTS lark_tool_consent_cleanup;DROP TABLE lark_tool_consents;`);
-    });
+    // One-time: a consent keeps no Feishu tool snapshot. Removed once the organization object has run it.
+    if(ctx.storage.sql.exec("SELECT 1 FROM pragma_table_info('consents') WHERE name='feishu_tools'").toArray().length)
+      ctx.storage.sql.exec("ALTER TABLE consents DROP COLUMN feishu_tools");
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS relay_leases (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,subject TEXT NOT NULL,
       installation TEXT NOT NULL,consent TEXT NOT NULL,authority_revision INTEGER NOT NULL,
@@ -195,9 +189,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
       return this.ctx.storage.transaction(async()=>{
         const consent:Consent={id:crypto.randomUUID(),subject:principal.id,client:client.id,installation:pending.installation,
           resource:authority.resource,access_revision:authority.access_revision,authority_revision:authority.authority_revision,
-          deadline:Date.now()+FAMILY_MS,revoked:0,created:Date.now(),scope:RUNTIME_SCOPE,
-          // Retain the snapshot as the existing Feishu grant marker and for code rollback.
-          feishu_tools:authority.feishu_tools?JSON.stringify(authority.feishu_tools):null};
+          deadline:Date.now()+FAMILY_MS,revoked:0,created:Date.now(),scope:RUNTIME_SCOPE};
         const count=this.ctx.storage.sql.exec<{count:number}>(`SELECT count(*) AS count FROM consents
           WHERE subject=? AND installation=? AND client<>? AND revoked=0 AND deadline>?
             AND access_revision=? AND authority_revision=?`,principal.id,pending.installation,client.id,Date.now(),authority.access_revision,authority.authority_revision).one().count;
@@ -404,8 +396,8 @@ export class RuntimeOAuth extends DurableObject<Env> {
         const codeHash=await this.hash(code.authorizationCode);
         if(performance.now()>=deadline)throw new Error();
         this.ctx.storage.sql.exec("UPDATE consents SET revoked=1 WHERE subject=? AND installation=? AND client=?",consent.subject,consent.installation,client.id);
-        this.ctx.storage.sql.exec(`INSERT INTO consents(id,subject,client,installation,resource,access_revision,authority_revision,deadline,revoked,created,scope,feishu_tools)
-          VALUES (?,?,?,?,?,?,?,?,0,?,?,?)`,consent.id,consent.subject,consent.client,consent.installation,consent.resource,consent.access_revision,consent.authority_revision,consent.deadline,consent.created,(code.scope??[]).join(" "),consent.feishu_tools);
+        this.ctx.storage.sql.exec(`INSERT INTO consents(id,subject,client,installation,resource,access_revision,authority_revision,deadline,revoked,created,scope)
+          VALUES (?,?,?,?,?,?,?,?,0,?,?)`,consent.id,consent.subject,consent.client,consent.installation,consent.resource,consent.access_revision,consent.authority_revision,consent.deadline,consent.created,(code.scope??[]).join(" "));
         renewRegistration();
         this.clearRejection(consent);
         this.ctx.storage.sql.exec("INSERT INTO codes VALUES (?,?,?,?,?,0)",codeHash,consent.id,code.redirectUri,code.codeChallenge!,code.expiresAt.getTime());
@@ -528,7 +520,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
 
 function matchesAuthority(consent:Consent,authority:RuntimeAuthority|null):authority is RuntimeAuthority {
   return !!authority&&authority.resource===consent.resource&&authority.access_revision===consent.access_revision&&
-    authority.authority_revision===consent.authority_revision&&(authority.profile!=="lark.doc"||consent.feishu_tools!==null);
+    authority.authority_revision===consent.authority_revision;
 }
 function redirectMatches(registered:string,requested:string):boolean {
   if(registered===requested)return true;

@@ -1,4 +1,4 @@
-import type { UserRow, ApiKeyRow } from "./types";
+import type { AccountKind, UserRow, ApiKeyRow } from "./types";
 import { nowIso } from "../crypto";
 import { decodeKeyGrants, keyGrantsSql, withKeyGrants } from "./key-grants";
 
@@ -14,16 +14,17 @@ interface EndUserAuthRow {
   api_key_created_at: string;
   revoked_at: string | null;
   name: string;
-  user_id: string | null;
   user_email: string | null;
-  user_status: string | null;
-  user_created_at: string | null;
-  user_updated_at: string | null;
+  user_status: string;
+  user_account_kind: AccountKind;
+  user_display_name: string | null;
+  user_created_at: string;
+  user_updated_at: string;
 }
 
 export interface EndUserAuthCandidate {
   apiKey: ApiKeyRow;
-  user: UserRow | null;
+  user: UserRow;
 }
 
 export async function getUser(env: Env, userId: string): Promise<UserRow | null> {
@@ -53,13 +54,14 @@ async function findEndUserAuth(env: Env, column: "key_prefix" | "id", value: str
        ak.created_at AS api_key_created_at,
        ak.revoked_at AS revoked_at,
        ak.name AS name,
-       u.id AS user_id,
        u.email AS user_email,
        u.status AS user_status,
+       u.account_kind AS user_account_kind,
+       u.display_name AS user_display_name,
        u.created_at AS user_created_at,
        u.updated_at AS user_updated_at
      FROM api_keys AS ak
-     LEFT JOIN users AS u ON u.id = ak.user_id
+     JOIN users AS u ON u.id = ak.user_id
      WHERE ak.${column} = ?
      LIMIT 1`
   ).bind(value).first<EndUserAuthRow>();
@@ -79,15 +81,15 @@ async function findEndUserAuth(env: Env, column: "key_prefix" | "id", value: str
     revoked_at: row.revoked_at,
     name: row.name
   };
-  const user = row.user_id && row.user_status && row.user_created_at && row.user_updated_at
-    ? {
-        id: row.user_id,
-        email: row.user_email,
-        status: row.user_status,
-        created_at: row.user_created_at,
-        updated_at: row.user_updated_at
-      }
-    : null;
+  const user: UserRow = {
+    id: row.api_key_user_id,
+    email: row.user_email,
+    status: row.user_status,
+    account_kind: row.user_account_kind,
+    display_name: row.user_display_name,
+    created_at: row.user_created_at,
+    updated_at: row.user_updated_at
+  };
   return { apiKey, user };
 }
 

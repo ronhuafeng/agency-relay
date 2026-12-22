@@ -13,11 +13,6 @@ describe("recorded plan labels", () => {
     expect(planLabels("xai.models").usageLabel).toBe("xAI API");
   });
 
-  it("shows an id outside the catalog as itself", () => {
-    expect(planLabels("xai.unknown")).toEqual({ profile: null, clientLabel: "Client", usageLabel: "xai.unknown" });
-    expect(planOkEvidence("xai.unknown")).toBe("recorded_result");
-  });
-
   it("reads an ok outcome by where the plan settles, whatever its provider", () => {
     for (const id of ["codex.models", "codex.responses_websocket", "xai.models", "xai.responses_compact"]) {
       expect(planOkEvidence(id), id).toBe("http_acceptance");

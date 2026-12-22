@@ -2,16 +2,22 @@ import { expect, it, onTestFinished } from "vitest";
 import { connectionTestCurrent, readConnectionTest, readOperationRecords, readServiceDenials, readUpstreamSources } from "../../src/catalog/records";
 import { connectionTestTargets } from "../../src/verification/catalog";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedUser } from "../support/rows";
+import { seedCredential, seedKey, seedUser } from "../support/rows";
 
 const NOW = new Date("2026-12-21T11:08:00.000Z");
 
 function setup() {
   const db = createTestD1();
   onTestFinished(() => db.close());
-  for (const id of ["wang", "li"]) seedUser(db, { id });
-  const request = db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, credential_id, status, upstream_status, error_code, created_at, is_probe)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const id of ["team", "other"]) seedCredential(db, { id });
+  seedCredential(db, { id: "grok-team", capability_source: "grok" });
+  for (const id of ["wang", "li"]) {
+    seedUser(db, { id });
+    seedKey(db, { id: `key-${id}`, user_id: id, bindings: { "surface:codex": "team" } });
+  }
+  // Every request is through its user's key.
+  const request = db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, status, upstream_status, error_code, created_at, is_probe)
+    VALUES (?1, ?2, ?3, 'key-' || ?3, ?4, ?5, ?6, ?7, ?8, ?9)`);
   return { db, env: { DB: db.binding }, request };
 }
 
@@ -19,8 +25,8 @@ it("gives each operation's requests through one connection, with its latest succ
   const { env, request } = setup();
   request.run("r1", "codex.responses", "wang", "team", "ok", 200, null, "2026-12-21T10:58:00.000Z", 0);
   request.run("r2", "codex.responses", "li", "team", "ok", 200, null, "2026-12-21T09:00:00.000Z", 0);
-  request.run("r3", "codex.responses", "wang", "team", "error", 502, "upstream_error", "2026-12-19T14:02:00.000Z", 0);
-  request.run("r4", "codex.responses", "wang", "team", "error", 500, "upstream_error", "2026-12-18T00:00:00.000Z", 0);
+  request.run("r3", "codex.responses", "wang", "team", "error", 502, null, "2026-12-19T14:02:00.000Z", 0);
+  request.run("r4", "codex.responses", "wang", "team", "error", 500, "provider_upstream_transport_error", "2026-12-18T00:00:00.000Z", 0);
   // Outside a 30-day window, through another connection, and a probe: none counts.
   request.run("r5", "codex.responses", "wang", "team", "ok", 200, null, "2026-11-21T11:07:59.999Z", 0);
   request.run("r6", "codex.responses", "wang", "other", "ok", 200, null, "2026-12-21T11:00:00.000Z", 0);
@@ -29,7 +35,7 @@ it("gives each operation's requests through one connection, with its latest succ
   const records = await readOperationRecords(env, { credentialId: "team" }, NOW, 30);
   expect([...records]).toEqual([["codex.responses", {
     total: 4, failed: 2, lastOk: "2026-12-21T10:58:00.000Z",
-    lastError: { at: "2026-12-19T14:02:00.000Z", upstreamStatus: 502, errorCode: "upstream_error" }
+    lastError: { at: "2026-12-19T14:02:00.000Z", upstreamStatus: 502, errorCode: null }
   }]]);
   // The window is the configured one: two days leave out r4, and an unstated window counts r5 too.
   expect((await readOperationRecords(env, { credentialId: "team" }, NOW, 2)).get("codex.responses")).toMatchObject({ total: 3, failed: 1 });
@@ -41,7 +47,7 @@ it("gives each operation's requests through one connection, with its latest succ
 it("gives each service's latest denial and today's count for it", async () => {
   const { db, env } = setup();
   const denial = db.sqlite.prepare(`INSERT INTO admission_denials (day, key_id, user_id, surface_grant, credential_id, reason, denials, first_at, last_at)
-    VALUES (?, 'k', 'wang', ?, 'team', ?, ?, ?, ?)`);
+    VALUES (?, 'key-wang', 'wang', ?, 'team', ?, ?, ?, ?)`);
   denial.run("2026-12-20", "surface:codex", "surface_credit_exhausted", 9, "2026-12-20T08:00:00.000Z", "2026-12-20T09:00:00.000Z");
   denial.run("2026-12-21", "surface:codex", "surface_credit_exhausted", 41, "2026-12-21T08:12:00.000Z", "2026-12-21T11:02:00.000Z");
   denial.run("2026-12-20", "surface:grok", "surface_disabled", 2, "2026-12-20T08:00:00.000Z", "2026-12-20T08:01:00.000Z");
@@ -78,8 +84,8 @@ it("gives a connection's latest test, which stops speaking for it once the gener
 
 it("gives each upstream origin its egress, the administrator's selection, the latest test per egress and a day's requests", async () => {
   const { db, env, request } = setup();
-  db.sqlite.prepare("INSERT INTO egress_selections (upstream, origin, selection, seq, updated_at) VALUES ('xai', 'https://api.x.ai', 'proxy', 2, '2026-12-19T15:00:00.000Z')").run();
-  db.sqlite.prepare("INSERT INTO egress_selections (upstream, origin, selection, seq, updated_at) VALUES ('openai', 'https://api.openai.com', NULL, 3, '2026-12-19T16:00:00.000Z')").run();
+  db.sqlite.prepare("INSERT INTO egress_selections (upstream, selection, seq, updated_at) VALUES ('xai', 'proxy', 2, '2026-12-19T15:00:00.000Z')").run();
+  db.sqlite.prepare("INSERT INTO egress_selections (upstream, selection, seq, updated_at) VALUES ('openai', NULL, 3, '2026-12-19T16:00:00.000Z')").run();
   db.sqlite.prepare(`INSERT INTO control_changes (id, at, actor_kind, actor_user_id, action, result, subjects)
     VALUES ('chg_x', '2026-12-19T15:00:00.000Z', 'console', 'li', 'egress.set', 'ok', '[["upstream","xai"]]')`).run();
   const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
@@ -87,12 +93,12 @@ it("gives each upstream origin its egress, the administrator's selection, the la
   probe.run("p1", "proxy", "2026-12-19T15:41:00.000Z", "2026-12-19T15:41:01.000Z", 200, "reached");
   probe.run("p2", "direct", "2026-12-19T15:40:00.000Z", "2026-12-19T15:40:01.000Z", 403, "edge");
   probe.run("p3", "direct", "2026-12-18T15:40:00.000Z", "2026-12-18T15:40:01.000Z", 200, "reached");
-  request.run("r1", "xai.responses", "wang", null, "ok", 200, null, "2026-12-21T10:00:00.000Z", 0);
+  request.run("r1", "xai.responses", "wang", "grok-team", "ok", 200, null, "2026-12-21T10:00:00.000Z", 0);
   // The day is counted in whole hours: the first whole hour after 11:08 yesterday counts, the
   // partial hour before it and a probe do not.
-  request.run("r2", "xai.responses", "wang", null, "error", 500, "upstream_error", "2026-12-20T12:00:00.000Z", 0);
-  request.run("r3", "xai.responses", "wang", null, "ok", 200, null, "2026-12-20T11:59:59.999Z", 0);
-  request.run("r4", "xai.responses", "wang", null, "ok", 200, null, "2026-12-21T11:00:00.000Z", 1);
+  request.run("r2", "xai.responses", "wang", "grok-team", "error", 500, null, "2026-12-20T12:00:00.000Z", 0);
+  request.run("r3", "xai.responses", "wang", "grok-team", "ok", 200, null, "2026-12-20T11:59:59.999Z", 0);
+  request.run("r4", "xai.responses", "wang", "grok-team", "ok", 200, null, "2026-12-21T11:00:00.000Z", 1);
 
   const sources = await readUpstreamSources(env, NOW);
   expect(sources.map(source => source.id)).toEqual(["chatgpt", "openai", "chatgpt_api", "codex_cloud", "grok_cli", "xai"]);

@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import type { AdminDashboardCredentialsModel } from "../../dashboard-data";
+import type { ConsoleCredentialsModel } from "../../dashboard-data";
 import type { AuthManagementAction, AuthManagementProjection, StatusTone } from "../../auth-management";
 import { actionButtonLabel, operatorHintForState, statusToneForState } from "../../auth-management";
 import { attentionCopy, PROBE_OUTCOME } from "../../attention-copy";
@@ -33,7 +33,7 @@ import { SECTION } from "../../sections";
  * and its timeline. Every task posts to the same credential endpoints as before.
  */
 
-type CredentialsPageModel = AdminDashboardCredentialsModel;
+type CredentialsPageModel = ConsoleCredentialsModel;
 type Connection = CredentialsPageModel["credentials"][number];
 const TONE: Record<StatusTone, Tone> = { ok: "ok", warn: "warn", bad: "bad", neutral: "no" };
 
@@ -444,7 +444,7 @@ function BoundKeys({ model }: { readonly model: CredentialsPageModel }) {
     {linked.page.rows.length === 0 ? <p className="sheet-pad caption" data-empty={linked.total ? "page" : "none"}>{linked.total ? "这一页没有密钥。" : "没有密钥使用这个连接。"}</p>
       : <ul className="value-rows" aria-label="绑定的密钥">{linked.page.rows.map(key => { const word = keyStateWord(keyLifecycle(key, key.user_status, model.nowMs), key.expires_at, model.nowMs); return <li key={key.id} data-linked-key={key.id}>
         <span className="two-line">
-          <a href={adminHref("people", { person: key.user_id, key: key.id })} data-dashboard-link="" data-task-link="">{presentText(personLabel({ id: key.user_id, email: key.user_email }))}</a>
+          <a href={adminHref("people", { person: key.user_id, key: key.id })} data-dashboard-link="" data-task-link="">{presentText(personLabel({ account_kind: key.user_account_kind, email: key.user_email, display_name: key.user_display_name }))}</a>
           <span className="caption"><code>{presentText(key.key_prefix)}</code> · {presentText(productAccessLabels(key.bound_grants).join(" · "))}</span>
         </span>
         <span className="caption" data-key-state={word.hook}>{word.label}</span>

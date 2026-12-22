@@ -1,5 +1,6 @@
+/** An explicit confirmation: the form field `confirm=1` or the JSON member `"confirm": true`. */
 export function isConfirmValue(value: unknown): boolean {
-  return value === true || value === 1 || value === "1" || value === "true" || value === "on" || value === "yes";
+  return value === true || value === "1";
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

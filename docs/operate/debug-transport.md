@@ -28,7 +28,7 @@ excludes account identifiers, query values and exception text.
   failed authority read the private response is withheld: a 503 with
   `X-Console-Authority: unverified` clears retained private state and offers a
   fresh GET. A failed personal view keeps the personal shell and a retry link.
-- `admin_dashboard_read_failed` distinguishes the organization view read from
+- `organization_read_failed` distinguishes the organization view read from
   rendering. A successful final authority check permits the console shell and a
   retry link for the same filters.
 - `console_read_retry` records one additional attempt for a transient storage

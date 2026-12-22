@@ -142,7 +142,7 @@ describe("Execution Plans", () => {
     }
     expect(planCostBasis("codex.responses")).toBe("openai_standard");
     expect(planCostBasis("codex.models")).toBe("none");
-    expect(planCostBasis("xai.unknown")).toBe("none");
+    expect(() => planCostBasis("xai.unknown")).toThrow();
   });
 
   it("maps every issuable surface grant to at least one plan", () => {

@@ -9,7 +9,7 @@ it("imports only display metadata and substitutes unusable local key material", 
     const stamp = "2026-10-04T00:00:00.000Z";
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys({ ...snapshotColumns, ...reportSnapshotColumns }).map(name=>[name, []])) };
     snapshot.tables.users = [{ id: "member", email: "member@example.test", account_kind: "human", role: "user", status: "active", display_name: null, created_at: stamp, updated_at: stamp }];
-    snapshot.tables.api_keys = [{ id: "key", user_id: "member", name: "Work", family_id: "family", expires_at: "2099-01-01T00:00:00.000Z", created_at: stamp, key_hash: "must-not-import", key_prefix: "must-not-import" }];
+    snapshot.tables.api_keys = [{ id: "key", user_id: "member", name: "Work", family_id: "family:key", expires_at: "2099-01-01T00:00:00.000Z", created_at: stamp, key_hash: "must-not-import", key_prefix: "must-not-import" }];
     importSnapshot(db.sqlite, snapshot);
     const key = db.sqlite.prepare("SELECT key_prefix, key_hash, user_id FROM api_keys").get();
     expect(key).toEqual({ key_prefix: "preview_0", key_hash: "invalid-preview-hash-0", user_id: "member" });
@@ -32,8 +32,8 @@ it("queries only the selected account and required defaults, preserving report c
       setAllowance(source, 100, { user_id: id, surface_grant: "surface:codex", at: stamp });
       seedCreditUsage(source, { user_id: id, surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7 });
       source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(id, stamp);
-      source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','grok.videos_generations','video_generation',3,2,2,2,0,0,?)").run(id, stamp);
-      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request',?)").run(`${id}-request`, id, `${id}-key`, stamp);
+      source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,credential_id,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','grok.videos_generations','video_generation',?,3,2,2,2,0,0,?)").run(id, `${id}-auth`, stamp);
+      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,credential_id,plan_id,status,request_id,created_at) VALUES (?,?,?,?,'codex.responses','ok','excluded-request',?)").run(`${id}-request`, id, `${id}-key`, `${id}-auth`, stamp);
     }
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: {} };
     for (const query of snapshotQueries(" O'Connor@example.test ")) snapshot.tables[query.table] = source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
@@ -74,12 +74,12 @@ it("imports the entire organization with real roles, service ownership and compl
     setAllowance(source, 50, { user_id: "member", surface_grant: "surface:codex", at: stamp });
     setAllowance(source, "unlimited", { user_id: "service", surface_grant: "surface:grok", at: stamp });
     for (const owner of ["member", "service"]) {
-      seedKey(source, { id: `${owner}-key`, user_id: owner, key_prefix: `excluded-${owner}-prefix`, key_hash: "excluded-hash", family_id: `${owner}-family`, at: stamp, bindings: { "surface:codex": "auth" } });
+      seedKey(source, { id: `${owner}-key`, user_id: owner, key_prefix: `excluded-${owner}-prefix`, key_hash: "excluded-hash", family_id: `family:${owner}`, at: stamp, bindings: { "surface:codex": "auth" } });
       seedCreditUsage(source, { user_id: owner, surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7 });
       source.sqlite.prepare("INSERT INTO usage_daily (user_id,day,plan_id,response_model,requests,ok_requests,error_requests,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at) VALUES (?,'2026-10-04','codex.responses','N/A',11,9,2,1200,8,42,1,?)").run(owner, stamp);
-      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,plan_id,status,request_id,created_at) VALUES (?,?,?,'codex.responses','ok','excluded-request',?)").run(`${owner}-request`, owner, `${owner}-key`, stamp);
+      source.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,credential_id,plan_id,status,request_id,created_at) VALUES (?,?,?,'auth','codex.responses','ok','excluded-request',?)").run(`${owner}-request`, owner, `${owner}-key`, stamp);
     }
-    source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,last_seen_at) VALUES ('service','2026-10-04','grok.videos_generations','video_generation',3,2,2,2,0,0,?)").run(stamp);
+    source.sqlite.prepare("INSERT INTO media_usage_daily (user_id,day,plan_id,capability,credential_id,started_jobs,completed_jobs,outputs,output_measurements,duration_measurements,cost_measurements,last_seen_at) VALUES ('service','2026-10-04','grok.videos_generations','video_generation','subscription',3,2,2,2,0,0,?)").run(stamp);
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: {} };
     for (const query of snapshotQueries(undefined, 5000)) snapshot.tables[query.table] = source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
     expect(snapshot.tables.users.map(row => row.id).sort()).toEqual(["admin", "member", "service"]);
@@ -112,13 +112,17 @@ it("selects the latest requests with a stable tie break and counts all matching 
   const db = createTestD1();
   const stamp = "2026-10-04T00:00:00.000Z";
   try {
-    for (const id of ["target", "foreign"]) seedUser(db, { id, email: `${id}@example.test`, at: stamp });
-    const request = db.sqlite.prepare("INSERT INTO request_audit (id,user_id,plan_id,status,created_at) VALUES (?,?,'codex.responses','ok',?)");
-    request.run("old", "target", "2026-10-01T00:00:00.000Z");
-    request.run("tie-a", "target", stamp);
-    request.run("tie-z", "foreign", stamp);
-    request.run("tie-m", "target", stamp);
-    request.run("newest", "foreign", "2026-10-05T00:00:00.000Z");
+    seedCredential(db, { id: "auth", at: stamp });
+    for (const id of ["target", "foreign"]) {
+      seedUser(db, { id, email: `${id}@example.test`, at: stamp });
+      seedKey(db, { id: `${id}-key`, user_id: id, at: stamp, bindings: { "surface:codex": "auth" } });
+    }
+    const request = db.sqlite.prepare("INSERT INTO request_audit (id,user_id,key_id,credential_id,plan_id,status,created_at) VALUES (?,?,?,'auth','codex.responses','ok',?)");
+    request.run("old", "target", "target-key", "2026-10-01T00:00:00.000Z");
+    request.run("tie-a", "target", "target-key", stamp);
+    request.run("tie-z", "foreign", "foreign-key", stamp);
+    request.run("tie-m", "target", "target-key", stamp);
+    request.run("newest", "foreign", "foreign-key", "2026-10-05T00:00:00.000Z");
     const organization = snapshotQueries(undefined, 3).find(query => query.table === "request_audit")!;
     expect(organization.countSql).toBeDefined();
     const selected = db.sqlite.prepare(organization.sql);
@@ -158,7 +162,7 @@ it("rolls back earlier inventory, report rows and default replacement when the f
     const defaults = db.sqlite.prepare("SELECT * FROM organization_surface_credit_defaults ORDER BY surface_grant").all();
     const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: Object.fromEntries(Object.keys({ ...snapshotColumns, ...reportSnapshotColumns }).map(name => [name, []])) };
     snapshot.tables.users = [{ id: "member", email: "member@example.test", role: "user", status: "active", account_kind: "human", display_name: null, created_at: stamp, updated_at: stamp }];
-    snapshot.tables.api_keys = [{ id: "key", user_id: "member", expires_at: "2099-01-01T00:00:00.000Z", last_used_at: null, created_at: stamp, revoked_at: null, name: "Synthetic review", family_id: "family" }];
+    snapshot.tables.api_keys = [{ id: "key", user_id: "member", expires_at: "2099-01-01T00:00:00.000Z", last_used_at: null, created_at: stamp, revoked_at: null, name: "Synthetic review", family_id: "family:key" }];
     snapshot.tables.organization_surface_credit_defaults = [{ surface_grant: "surface:codex", monthly_allowance: 100, created_at: stamp, updated_at: stamp }];
     snapshot.tables.user_surface_credit_usage = [{ user_id: "member", surface_grant: "surface:codex", period_start: "2026-10-01", consumed_credits: 7 }];
     snapshot.tables.request_audit = [{ id: "invalid-record", user_id: "member", plan_id: "codex.responses", response_model: "N/A", status: null, created_at: stamp }];
@@ -183,7 +187,7 @@ it("restores a retained xAI binding after revoke and grants with no bound keys, 
     for (const id of ["person", "other"]) seedUser(source, { id, email: `${id}@example.test`, at: "t" });
     for (const [id, label] of [["previous", "A"], ["current", "B"], ["foreign", "C"]]) seedCredential(source, { id, capability_source: "grok", label, at: "t" });
     source.sqlite.exec("INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('person','previous','t'),('person','current','t'),('other','foreign','t')");
-    seedKey(source, { id: "desk", user_id: "person", key_prefix: "invalid-preview", key_hash: "invalid", family_id: "f", at: "t", bindings: { "surface:xai": "previous" } });
+    seedKey(source, { id: "desk", user_id: "person", key_prefix: "invalid-preview", key_hash: "invalid", family_id: "family:desk", at: "t", bindings: { "surface:xai": "previous" } });
     source.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='person' AND credential_id='previous'");
     const snapshot: PreviewSnapshot = {capturedAt:stamp,domain:"example.test",tables:{}};
     for (const query of snapshotQueries("person@example.test")) snapshot.tables[query.table] = source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
@@ -201,7 +205,7 @@ it("replays captured paused shared and disconnected personal bindings with inert
   try {
     seedUser(source,{id:"owner",email:"owner@example.test",at:"t"});
     seedCredential(source,{id:"a",label:"A",at:"t"});seedCredential(source,{id:"b",kind:"personal",label:"B",at:"t"});
-    seedPersonalConnection(source,{credential_id:"b",owner_user_id:"owner",client_id:"excluded-client",subject:"excluded-subject",upstream_account_id:"excluded-provider",vault_id:"excluded-reference"});
+    seedPersonalConnection(source,{credential_id:"b",owner_user_id:"owner",subject:"excluded-subject",upstream_account_id:"excluded-provider",vault_id:"excluded-reference"});
     seedKey(source,{id:"key",user_id:"owner",key_prefix:"local-only",key_hash:"invalid",at:"t",bindings:{"surface:codex":"b"}});
     setDefaultCredential(source,"surface:codex","a","t");
     source.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE id='a'; UPDATE personal_codex_connections SET vault_id=NULL;");

@@ -13,16 +13,17 @@ function ledger() {
   seedUser(db, { id: "wang" });
   seedUser(db, { id: "li" });
   seedUser(db, { id: "svc", account_kind: "service", display_name: "Release" });
+  seedUser(db, { id: "admin", role: "admin" });
   seedCredential(db, { id: "team" });
   seedCredential(db, { id: "other_team" });
   seedKey(db, { id: "k_wang", user_id: "wang", bindings: { "surface:codex": "team" } });
   seedKey(db, { id: "k_li", user_id: "li", bindings: { "surface:codex": "other_team" } });
-  const change = db.sqlite.prepare(`INSERT INTO control_changes (id, at, actor_kind, actor_user_id, action, result, meta, subjects)
-    VALUES (?, ?, ?, ?, ?, 'ok', ?, ?)`);
-  change.run("chg_key", "2026-12-20T14:20:00.000Z", "console", "wang", "key.replace.create", "{}", '[["api_key","k_wang"],["user","wang"]]');
-  change.run("chg_reauth", "2026-12-21T10:00:00.000Z", "system", null, "credential.reauth_required", '{"capability_source":"chatgpt"}', '[["credential","team"]]');
-  change.run("chg_li", "2026-12-21T09:15:00.000Z", "console", "admin", "credit_policy.set", "{}", '[["user","li"]]');
-  change.run("chg_before", "2026-12-19T23:59:59.999Z", "console", "admin", "user.create", "{}", '[["user","wang"]]');
+  const change = db.sqlite.prepare(`INSERT INTO control_changes (id, at, actor_kind, actor_user_id, actor_role, action, result, meta, subjects)
+    VALUES (?, ?, ?, ?, ?, ?, 'ok', ?, ?)`);
+  change.run("chg_key", "2026-12-20T14:20:00.000Z", "console", "wang", "user", "key.replace.create", "{}", '[["api_key","k_wang"],["user","wang"]]');
+  change.run("chg_reauth", "2026-12-21T10:00:00.000Z", "system", null, null, "credential.reauth_required", '{"capability_source":"chatgpt"}', '[["credential","team"]]');
+  change.run("chg_li", "2026-12-21T09:15:00.000Z", "console", "admin", "admin", "credit_policy.set", null, '[["user","li"]]');
+  change.run("chg_before", "2026-12-19T23:59:59.999Z", "console", "admin", "admin", "user.create", "{}", '[["user","wang"]]');
   const request = db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
   request.run("r1", "codex.responses", "wang", "k_wang", "team", "ok", "2026-12-21T08:00:00.000Z");
   request.run("r2", "codex.responses", "wang", "k_wang", "team", "error", "2026-12-21T09:00:00.000Z");
@@ -58,6 +59,12 @@ describe("timeline", () => {
     const changes = await readTimeline(env, { role: "admin" }, { ...WINDOW, kinds: new Set(["change"]) });
     // chg_before is one millisecond before the window.
     expect(changes.entries.map(entry => entry.kind === "change" && entry.id)).toEqual(["chg_reauth", "chg_li", "chg_key"]);
+    // Each recorded actor reads as its own kind; a change stored without details reads as none.
+    expect(changes.entries.map(entry => entry.kind === "change" && [entry.actor, entry.meta])).toEqual([
+      [{ kind: "system" }, { capability_source: "chatgpt" }],
+      [{ kind: "console", userId: "admin", role: "admin" }, {}],
+      [{ kind: "console", userId: "wang", role: "user" }, {}]
+    ]);
     const limited = await readTimeline(env, { role: "admin" }, { ...WINDOW, kinds: new Set(["change"]), limit: 2 });
     expect(limited).toMatchObject({ more: true, entries: [{ id: "chg_reauth" }, { id: "chg_li" }] });
   });

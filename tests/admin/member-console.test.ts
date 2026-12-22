@@ -155,7 +155,7 @@ describe("role-aware console", () => {
       method: "POST",
       body: {
         name: "Hidden key",
-        scopes: ["surface:codex"],
+        grants: ["surface:codex"],
         credential_bindings: [{ surface_grant: "surface:codex", credential_id: "shared_default" }]
       }
     })).status).toBe(201);

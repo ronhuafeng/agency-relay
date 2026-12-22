@@ -185,7 +185,7 @@ describe("router admission", () => {
       method: "POST",
       body: {
         name: "Request key",
-        scopes: ["surface:codex"],
+        grants: ["surface:codex"],
         credential_bindings: [{
           surface_grant: "surface:codex",
           credential_id: SHARED_CREDENTIAL_ID
@@ -194,14 +194,14 @@ describe("router admission", () => {
     });
     expect(defaultKey.status).toBe(201);
     await expect(defaultKey.json()).resolves.toMatchObject({
-      key: { scopes: ["surface:codex"] }
+      key: { grants: ["surface:codex"] }
     });
 
     const multiProfileKey = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${user.user.id}/keys`, {
       method: "POST",
       body: {
         name: "Request key",
-        scopes: [
+        grants: [
           "surface:codex",
           "surface:grok"
         ],
@@ -214,14 +214,14 @@ describe("router admission", () => {
     expect(multiProfileKey.status).toBe(201);
     await expect(multiProfileKey.json()).resolves.toMatchObject({
       key: {
-        scopes: ["surface:codex", "surface:grok"]
+        grants: ["surface:codex", "surface:grok"]
       }
     });
 
-    for (const scopes of [["not-a-surface-grant"], ["surface:codex:production"], []]) {
+    for (const grants of [["not-a-surface-grant"], ["surface:codex:production"], []]) {
       const rejected = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${user.user.id}/keys`, {
         method: "POST",
-        body: { scopes }
+        body: { grants }
       });
       expect(rejected.status).toBe(400);
       await expect(rejected.json()).resolves.toMatchObject({

@@ -8,6 +8,9 @@ import type { CredentialTokenInput, CredentialTokenRecord, FreshAccessToken } fr
 import type { CapabilitySource } from "../../src/auth/credential-policy";
 import type { AppDependencies } from "../../src/types";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../src/usage/types";
+
+/** A ledger row as seeded: the owner's kind and name come from the seeded account. */
+export type UsageSeed<T> = Omit<T, "account_kind" | "display_name">;
 import { codexAccountResponses } from "../fixtures/codex-account";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
 import { egressProxyTo } from "../support/upstream";
@@ -46,7 +49,7 @@ const fixtureEnvBindings = {
   TOKEN_ENCRYPTION_KEY_V1: "secret",
   API_KEY_HASH_PEPPER: "pepper",
   ADMIN_SECRET: "admin-secret",
-  ADMIN_DASHBOARD_HOST: "admin.example.test",
+  CONSOLE_HOST: "admin.example.test",
   CONSOLE_EMAIL_DOMAIN: "example.com",
   RUNTIME_MCP_ORIGIN: "",
   RUNTIME_CREDENTIALS: undefined as unknown as Env["RUNTIME_CREDENTIALS"],
@@ -212,18 +215,18 @@ export async function createUser(fixture: Fixture, email: string): Promise<{ use
 }
 
 /** Issues a key through the operator seam with one binding per grant: the shared fixture connection of each provider. */
-export async function createKey(fixture: Fixture, userId: string, scopes: string[]): Promise<{ api_key: string; key: { id: string; key_prefix: string; key_hash?: string } }> {
-  fixture.db.ensureCredentialsForScopes(scopes);
-  if (scopes.includes("surface:xai")) {
+export async function createKey(fixture: Fixture, userId: string, grants: string[]): Promise<{ api_key: string; key: { id: string; key_prefix: string; key_hash?: string } }> {
+  fixture.db.ensureCredentialsForScopes(grants);
+  if (grants.includes("surface:xai")) {
     await fixture.env.DB.prepare("INSERT OR IGNORE INTO xai_connection_access (user_id,credential_id,updated_at) VALUES (?, 'sub_grok_test', ?)").bind(userId, fixture.deps.now().toISOString()).run();
   }
-  const credential_bindings = scopes.map((scope) => ({
-    surface_grant: scope,
-    credential_id: scope === "surface:codex" ? SHARED_CREDENTIAL_ID : "sub_grok_test"
+  const credential_bindings = grants.map((grant) => ({
+    surface_grant: grant,
+    credential_id: grant === "surface:codex" ? SHARED_CREDENTIAL_ID : "sub_grok_test"
   }));
   const response = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${userId}/keys`, {
     method: "POST",
-    body: { name: "Fixture key", scopes, credential_bindings }
+    body: { name: "Fixture key", grants, credential_bindings }
   });
   expect(response.status).toBe(201);
   return response.json() as Promise<{ api_key: string; key: { id: string; key_prefix: string; key_hash?: string } }>;
@@ -311,14 +314,14 @@ export function seedDashboardAdmin(fixture: Fixture): void {
 }
 
 export async function admin(fixture: Fixture, url: string, input: { method: string; body?: unknown }): Promise<Response> {
-  if (new URL(url).hostname === fixture.env.ADMIN_DASHBOARD_HOST) {
+  if (new URL(url).hostname === fixture.env.CONSOLE_HOST) {
     seedDashboardAdmin(fixture);
     const headers: Record<string, string> = {
       Cookie: `__Host-agency-console=${await consoleCookie(fixture, DASHBOARD_ADMIN_EMAIL)}`,
       "Content-Type": "application/json"
     };
     if (input.method !== "GET" && input.method !== "HEAD") {
-      headers.Origin = `https://${fixture.env.ADMIN_DASHBOARD_HOST}`;
+      headers.Origin = `https://${fixture.env.CONSOLE_HOST}`;
     }
     return handleRequest(new Request(url, {
       method: input.method,
@@ -736,18 +739,24 @@ export class RouterTestDatabase {
     ).run(status, expiresAt, "2026-06-24T00:00:00.000Z", id);
   }
 
+  /** Every request is recorded under the key that authenticated it and the connection it used. */
   seedAudits(...rows: Array<Record<string, unknown>>): void {
+    this.ensureCredentialsForScopes(["surface:codex"]);
     for (const row of rows) {
       const userId = String(row.user_id);
       this.ensureUser(userId, null);
+      const keyId = String(row.key_id ?? `key_${userId}`);
+      if (this.sqlite.prepare("SELECT 1 FROM api_keys WHERE id = ?").get(keyId) === undefined) seedKey(this, { id: keyId, user_id: userId });
       this.sqlite.prepare(
         `INSERT INTO request_audit
-           (id, plan_id, user_id, status, created_at)
-         VALUES (?, ?, ?, ?, ?)`
+           (id, plan_id, user_id, key_id, credential_id, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
       ).run(...sqliteValues(
         row.id,
         row.plan_id ?? "codex.responses",
         userId,
+        keyId,
+        row.credential_id ?? SHARED_CREDENTIAL_ID,
         row.status,
         row.created_at
       ));
@@ -787,22 +796,25 @@ export class RouterTestDatabase {
     ));
   }
 
+  /** Each job starts through the shared connection unless the row names its own. */
   seedVideoJobs(...rows: Array<Record<string, unknown>>): void {
+    this.ensureCredentialsForScopes(["surface:codex"]);
     for (const row of rows) {
       const userId = String(row.user_id ?? "retention_user");
       this.ensureUser(userId, null);
       this.sqlite.prepare(
         `INSERT INTO video_jobs
            (request_id_hash, user_id, plan_id, capability, status,
-            video_seconds, outputs, provider_cost_usd_ticks, created_at,
+            video_seconds, outputs, provider_cost_usd_ticks, start_credential_id, created_at,
             updated_at, terminal_at, usage_finalized_at)
          VALUES (?, ?, ?, 'video_generation',
-                 'pending', NULL, NULL, NULL, ?, ?, NULL, NULL)`
-      ).run(...sqliteValues(row.request_id_hash, userId, row.plan_id ?? "grok.videos_generations", row.updated_at, row.updated_at));
+                 'pending', NULL, NULL, NULL, ?, ?, ?, NULL, NULL)`
+      ).run(...sqliteValues(row.request_id_hash, userId, row.plan_id ?? "grok.videos_generations",
+        row.start_credential_id ?? SHARED_CREDENTIAL_ID, row.updated_at, row.updated_at));
     }
   }
 
-  seedUsageSummary(rows: UsageSummaryRow[]): void {
+  seedUsageSummary(rows: UsageSeed<UsageSummaryRow>[]): void {
     this.sqlite.exec("DELETE FROM usage_daily");
     for (const row of rows) {
       if (row.first_day !== row.last_day) {
@@ -827,23 +839,26 @@ export class RouterTestDatabase {
     }
   }
 
-  seedMediaUsageSummary(rows: MediaUsageSummaryRow[]): void {
+  /** Media rows are attributed to the shared connection. */
+  seedMediaUsageSummary(rows: UsageSeed<MediaUsageSummaryRow>[]): void {
     this.sqlite.exec("DELETE FROM media_usage_daily");
+    this.ensureCredentialsForScopes(["surface:codex"]);
     for (const row of rows) {
       const userId = String(row.user_id);
       this.ensureUser(userId, row.email ?? null);
       this.sqlite.prepare(
         `INSERT INTO media_usage_daily
-           (user_id, day, plan_id, capability, started_jobs,
+           (user_id, day, plan_id, capability, credential_id, started_jobs,
             completed_jobs, failed_jobs, expired_jobs, outputs, video_seconds,
             output_measurements, duration_measurements, provider_cost_usd_ticks,
             cost_measurements, last_seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(...sqliteValues(
         userId,
         row.last_day,
         row.plan_id,
         row.capability,
+        SHARED_CREDENTIAL_ID,
         row.started_jobs,
         row.completed_jobs,
         row.failed_jobs,

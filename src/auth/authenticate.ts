@@ -74,7 +74,7 @@ export function assertKeyAdmits<K extends Pick<EndUserAuthCandidate["apiKey"], "
   candidate: { apiKey: K; user: EndUserAuthCandidate["user"] },
   surfaceGrant: string,
   now: Date
-): { apiKey: K; user: NonNullable<EndUserAuthCandidate["user"]> } {
+): { apiKey: K; user: EndUserAuthCandidate["user"] } {
   if (candidate.apiKey.status !== "active") {
     throw invalidApiKey();
   }
@@ -84,11 +84,10 @@ export function assertKeyAdmits<K extends Pick<EndUserAuthCandidate["apiKey"], "
   if (!candidate.apiKey.grants.includes(surfaceGrant)) {
     throw new HttpError(403, "API key scope denied", "authentication_error", "scope_denied");
   }
-  const user = candidate.user;
-  if (!user || user.status !== "active") {
+  if (candidate.user.status !== "active") {
     throw userInactive();
   }
-  return { user, apiKey: candidate.apiKey };
+  return candidate;
 }
 
 /** Validate grants for new key issuance — surface+env only, non-empty. */

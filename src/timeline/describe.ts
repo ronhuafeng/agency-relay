@@ -33,7 +33,7 @@ export function serviceName(surfaceGrant: unknown): string {
   return profile ? serviceLabel(profile.id) : "服务";
 }
 
-export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | "ADMIN_DASHBOARD_HOST">, subjects: readonly Subject[]): Promise<{ labels: SubjectLabels; links: SubjectLinks }> {
+export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | "CONSOLE_HOST">, subjects: readonly Subject[]): Promise<{ labels: SubjectLabels; links: SubjectLinks }> {
   const ids = (type: Subject[0]) => JSON.stringify([...new Set(subjects.filter(s => s[0] === type).map(s => s[1]))]);
   const [users, keys, credentials] = await Promise.all([
     env.DB.prepare(`SELECT id, COALESCE(display_name, email) AS label FROM users WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("user")).all<{ id: string; label: string }>(),
@@ -70,10 +70,16 @@ export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | 
   return { labels, links };
 }
 
-/** The label of the first subject of a type the change names; `absent` when it names none. */
-function named(change: TimelineChange, labels: SubjectLabels, type: Subject[0], absent: string): string {
+/**
+ * The label of the first subject of a type the change names. Every action names the objects its
+ * sentence reads. A tool the deployment no longer declares has no label; it reads as `unlabeled`.
+ */
+function named(change: TimelineChange, labels: SubjectLabels, type: Subject[0], unlabeled?: string): string {
   const subject = change.subjects.find(s => s[0] === type);
-  return subject ? subjectLabel(labels, subject) ?? absent : absent;
+  if (!subject) throw new Error(`A ${change.action} record names no ${type}.`);
+  const label = subjectLabel(labels, subject) ?? unlabeled;
+  if (label === undefined) throw new Error(`A ${change.action} record names a ${type} that has no label.`);
+  return label;
 }
 
 const possessive = (name: string) => `${name}的`;
@@ -85,11 +91,11 @@ export function describeChange(change: TimelineChange, labels: SubjectLabels): s
 }
 
 function sentence(change: TimelineChange, labels: SubjectLabels): string {
-  const user = () => named(change, labels, "user", "一个账号");
-  const apiKey = () => { const subject = change.subjects.find(s => s[0] === "api_key"); return subject ? `密钥「${subjectLabel(labels, subject)}」` : "一把密钥"; };
-  const credential = () => named(change, labels, "credential", "一条上游连接");
+  const user = () => named(change, labels, "user");
+  const apiKey = () => `密钥「${named(change, labels, "api_key")}」`;
+  const credential = () => named(change, labels, "credential");
   const tool = () => named(change, labels, "tool", "工具服务");
-  const upstream = () => named(change, labels, "upstream", "上游来源");
+  const upstream = () => named(change, labels, "upstream");
   const meta = change.meta;
   const service = serviceName(meta.surface_grant);
   const egress = (value: unknown) => value === "proxy" ? "代理" : value === "direct" ? "直连" : "默认";
@@ -163,11 +169,11 @@ export function describeActor(change: Pick<TimelineChange, "actor" | "action">, 
   const { actor } = change;
   if (actor.kind === "system") return change.action === "credential.refresh_failed" || change.action === "credential.reauth_required" ? "系统 · 自动刷新被上游拒绝" : "系统";
   if (actor.kind === "admin_secret") return "运维接口";
-  const name = actor.userId ? subjectLabel(labels, ["user", actor.userId])! : actor.email ?? "未登录的账号";
+  const name = subjectLabel(labels, ["user", actor.userId])!;
   return actor.role === "admin" ? `${name}（管理员）` : name;
 }
 
 /** Every subject the changes name and every actor, for one label read. */
 export function labelSubjects(changes: readonly TimelineChange[]): Subject[] {
-  return changes.flatMap(change => [...change.subjects, ...(change.actor.userId ? [["user", change.actor.userId] as Subject] : [])]);
+  return changes.flatMap(change => [...change.subjects, ...(change.actor.kind === "console" ? [["user", change.actor.userId] as Subject] : [])]);
 }

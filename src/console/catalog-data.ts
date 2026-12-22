@@ -68,7 +68,8 @@ export interface CatalogCapabilityRow {
 interface CatalogGroupView { id: string; name: string; capabilities: CatalogCapabilityRow[] }
 
 interface CatalogSourceGroup {
-  id: UpstreamId | "none";
+  /** An upstream, or the interfaces whose origin Agency Relay does not reach. */
+  id: UpstreamId | "unreached";
   label: string;
   /** "HTTP 经代理", "直连". */
   egress: string;
@@ -361,16 +362,16 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
 
   const sourceGroups: CatalogSourceGroup[] = [];
   if (by === "source") {
-    for (const key of [...(Object.keys(UPSTREAMS) as UpstreamId[]), "none"] as const) {
-      const operations = inScope.filter(operation => rows.has(operation.id) && (operation.upstream ?? "none") === key).map(operation => {
+    for (const key of [...(Object.keys(UPSTREAMS) as UpstreamId[]), "unreached"] as const) {
+      const operations = inScope.filter(operation => rows.has(operation.id) && (operation.upstream === null ? "unreached" : operation.upstream) === key).map(operation => {
         const row = rows.get(operation.id)!;
         // The proxy carries HTTP only: a WebSocket always leaves directly.
         return operation.protocol === "websocket" ? { ...row, protocol: `${row.protocol} · 直连` } : row;
       });
       if (!operations.length) continue;
       sourceGroups.push({
-        id: key, label: key === "none" ? "上游未知" : UPSTREAMS[key].label, operations,
-        egress: key === "none" ? "" : effectiveEgress(policy, UPSTREAMS[key].origin, false) === "proxy" ? "HTTP 经代理" : "直连",
+        id: key, label: key === "unreached" ? "尚未接入的接口" : UPSTREAMS[key].label, operations,
+        egress: key === "unreached" ? "" : effectiveEgress(policy, UPSTREAMS[key].origin, false) === "proxy" ? "HTTP 经代理" : "直连",
         // The source table above already summarizes each source: a source opens when filtered or selected.
         open: filtered || operations.some(row => row.selected)
       });
@@ -452,15 +453,15 @@ function selectionOf(id: string, connection: string | null, records: ReadonlyMap
   const operation = operationById(id);
   if (!operation?.connected) return undefined;
   const plan = executionPlanById(operation.planIds[0]!)!;
-  const upstream = operation.upstream ? UPSTREAMS[operation.upstream] : null;
+  const upstream = UPSTREAMS[operation.upstream];
   const websocket = operation.protocol === "websocket";
-  const egress = upstream ? effectiveEgress(policy, upstream.origin, websocket) : "direct";
+  const egress = effectiveEgress(policy, upstream.origin, websocket);
   const service = serviceName(`surface:${operation.surface}`);
   const aliases = operation.routes.flatMap(route => route.aliases);
   const note = CATALOG.flatMap(group => group.capabilities).find(entry => entry.id === operation.capabilityId)?.notes[operation.surface];
   const facts: Array<[string, string]> = [
     ...(aliases.length ? [["也接受", aliases.join("、")] as [string, string]] : []),
-    ["上游来源", upstream ? `${upstream.label} · 出口为${EGRESS[egress]}` : "未知"],
+    ["上游来源", `${upstream.label} · 出口为${EGRESS[egress]}`],
     ["需要的授权", `密钥含 ${service} 服务${operation.surface === "xai" ? "，以及这条连接的 xAI 权限" : ""}`],
     ["连接类型", operation.personalOnly ? "仅限个人 ChatGPT 连接" : plan.credentialSlot === "chatgpt" ? "ChatGPT 连接，共享或个人" : "Grok 连接"],
     ["计额度", operation.chargesCredit ? "每次放行 1 credit" : "不计额度"],

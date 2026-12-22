@@ -1,5 +1,4 @@
 import { describe, expect, it, onTestFinished } from "vitest";
-import { CODEX_OAUTH } from "../../src/auth/oauth";
 import { PersonalGrantVault } from "../../src/auth/personal-grant-vault";
 import type { CredentialTokenRecord } from "../../src/auth/token-records";
 import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
@@ -19,7 +18,7 @@ async function fixture() {
   onTestFinished(() => db.close());
   seedUser(db, { id: "member", email: "member@example.test" });
   seedCredential(db, { id: "plan", kind: "personal" });
-  seedPersonalConnection(db, { credential_id: "plan", owner_user_id: "member", client_id: CODEX_OAUTH.clientId,
+  seedPersonalConnection(db, { credential_id: "plan", owner_user_id: "member", 
     subject: "member-subject", upstream_account_id: "account_plan", vault_id: "vault_a" });
   seedKey(db, { id: "key", user_id: "member", bindings: { "surface:codex": "plan" } });
 
@@ -51,7 +50,7 @@ async function fixture() {
     access_token: "expired-access", refresh_token: "spent-refresh", id_token: `synthetic.${claims}.synthetic`,
     upstream_account_id: "account_plan", expires_at: new Date(NOW.getTime() - 60_000).toISOString()
   };
-  await vault.stage({ connection: "plan", vaultId: "vault_a", clientId: CODEX_OAUTH.clientId, token });
+  await vault.stage({ connection: "plan", vaultId: "vault_a", token });
   const secretBefore = stored.get("personal_grant");
   // What disconnectPersonal commits: the vault id is withdrawn and the generation advances.
   const disconnect = () => db.sqlite.exec("UPDATE personal_codex_connections SET vault_id = NULL, credential_generation = 2 WHERE credential_id = 'plan'");

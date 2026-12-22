@@ -1,6 +1,5 @@
 import { expect, it, onTestFinished } from "vitest";
 import type { ConsolePrincipal } from "../../src/auth/principal";
-import { CODEX_OAUTH } from "../../src/auth/oauth";
 import { readPersonalSubscriptions } from "../../src/codex/personal-subscriptions";
 import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
@@ -19,7 +18,7 @@ function fixture() {
   for (const id of ["alice", "bob"]) seedUser(db, { id });
   for (const [id, owner] of [["pa1", "alice"], ["pa2", "alice"], ["pb1", "bob"]] as const) {
     seedCredential(db, { id, kind: "personal" });
-    seedPersonalConnection(db, { credential_id: id, owner_user_id: owner, client_id: CODEX_OAUTH.clientId });
+    seedPersonalConnection(db, { credential_id: id, owner_user_id: owner });
   }
   seedCredential(db, { id: "shared" });
   for (const id of ["a1", "a2", "a3"]) seedKey(db, { id, user_id: "alice", name: `key ${id}`, status: id === "a3" ? "revoked" : "active" });

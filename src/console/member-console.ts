@@ -145,7 +145,7 @@ export function memberSecretPage(input: {
   previousPrefix?: string;
   oldKeyRemainsActive?: boolean;
 }): Response {
-  const files = buildClientSetupFiles({ token: input.token, scopes: input.key.scopes });
+  const files = buildClientSetupFiles({ token: input.token, scopes: input.key.grants });
   const body = createElement(MemberSecretPage, {
     token: input.token,
     files,

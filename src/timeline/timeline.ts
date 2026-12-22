@@ -26,9 +26,11 @@ interface TimelineQuery {
 
 export interface TimelineChange {
   kind: "change"; id: string; at: string; action: string; result: string;
-  actor: { kind: string; userId: string | null; email: string | null; role: string | null };
+  actor: ChangeActor;
   meta: Record<string, unknown>; subjects: Subject[];
 }
+/** Who recorded a change: a signed-in account with the role it held, the operator bearer, or the relay itself. */
+export type ChangeActor = { kind: "console"; userId: string; role: "admin" | "user" } | { kind: "admin_secret" } | { kind: "system" };
 interface ProbeEntry {
   kind: "probe"; id: string; at: string; finished: string | null; actor: string; operation: string;
   upstream: string; connection: string; egress: string; outcome: string; status: number | null;
@@ -114,25 +116,21 @@ export async function readTimeline(env: Pick<Env, "DB">, viewer: TimelineViewer,
   };
 }
 
-interface ChangeRow {
-  id: string; at: string; action: string; result: string; actor_kind: string; actor_user_id: string | null;
-  actor_email: string | null; actor_role: string | null; meta: string | null; subjects: string;
-}
+type ChangeRow = { id: string; at: string; action: string; result: string; meta: string | null; subjects: string } & (
+  | { actor_kind: "console"; actor_user_id: string; actor_role: "admin" | "user" }
+  | { actor_kind: "admin_secret" | "system"; actor_user_id: null; actor_role: null });
 
 function changeEntry(row: ChangeRow): TimelineChange {
-  let meta: Record<string, unknown> = {};
-  try {
-    const parsed: unknown = row.meta ? JSON.parse(row.meta) : {};
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) meta = parsed as Record<string, unknown>;
-  } catch { /* details that are not an object are not shown */ }
   return {
     kind: "change", id: row.id, at: row.at, action: row.action, result: row.result,
-    actor: { kind: row.actor_kind, userId: row.actor_user_id, email: row.actor_email, role: row.actor_role },
-    meta, subjects: JSON.parse(row.subjects) as Subject[]
+    actor: row.actor_kind === "console" ? { kind: "console", userId: row.actor_user_id, role: row.actor_role } : { kind: row.actor_kind },
+    // A change without details stores none; every stored detail is an object.
+    meta: row.meta === null ? {} : JSON.parse(row.meta) as Record<string, unknown>,
+    subjects: JSON.parse(row.subjects) as Subject[]
   };
 }
 
-const CHANGE_COLUMNS = "c.id, c.at, c.action, c.result, c.actor_kind, c.actor_user_id, c.actor_email, c.actor_role, c.meta, c.subjects";
+const CHANGE_COLUMNS = "c.id, c.at, c.action, c.result, c.actor_kind, c.actor_user_id, c.actor_role, c.meta, c.subjects";
 
 async function readChanges(env: Pick<Env, "DB">, scope: { users?: readonly string[]; subject?: Subject }, query: TimelineQuery, limit: number) {
   const window = [query.since, query.until];

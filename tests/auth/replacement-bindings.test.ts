@@ -65,7 +65,7 @@ it.each([[["codex"]],[["grok"]],[["codex","grok"]],[["codex","grok","xai"]]] as 
     const issued=await replaceMemberKey(env,actor,"owner","source",null,now);
     const expected=surfaces.map(surface=>({surface_grant:`surface:${surface}`,credential_id:account(surface)}));
     expect(issuedBindings(db)).toEqual(expected);expect(bindingsOf(db,issued.replacement.id)).toEqual(expected);
-    expect([...issued.replacement.scopes].sort()).toEqual(expected.map(row=>row.surface_grant));
+    expect([...issued.replacement.grants].sort()).toEqual(expected.map(row=>row.surface_grant));
   }finally{db.close();}
 });
 

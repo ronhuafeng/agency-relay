@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { CREDIT_SURFACE_IDS, creditStateEntitlesIssuance } from "../../../auth/credits";
 import { memberHref } from "../../member-href";
-import type { AdminDashboardPeopleModel } from "../../dashboard-data";
+import type { ConsolePeopleModel } from "../../dashboard-data";
 import type { PeopleRow, SurfaceToday } from "../../people-data";
 import { PRODUCT_ACCESS, productAccessLabels, productLabel } from "../../client-setup";
 import { keyStateWord } from "../../key-label";
@@ -39,7 +39,7 @@ function deniedWord(denied: number, reasons: number, topReason: string | null) {
 
 const KIND_CHIPS = [["everyone", "全部"], ["human", "成员"], ["admin", "管理员"], ["service", "服务账号"], ["denied", "今天被拒"]] as const;
 
-function PeopleListRow({ model, user }: { readonly model: AdminDashboardPeopleModel; readonly user: PeopleRow }) {
+function PeopleListRow({ model, user }: { readonly model: ConsolePeopleModel; readonly user: PeopleRow }) {
   const services = clientAccess(model, user).filter(item => item.state === "granted" || item.state === "paused").map(item => item.label);
   const owner = user.owner_user_id ? `管理人 ${user.owner_name || user.owner_email || user.owner_user_id}${user.owner_status === "disabled" ? "（已停用）" : ""}` : "没有管理人";
   const caption = user.account_kind === "service" ? `服务账号 · ${owner}` : user.display_name && user.email ? `${accountRole(user)} · ${user.email}` : accountRole(user);
@@ -54,7 +54,7 @@ function PeopleListRow({ model, user }: { readonly model: AdminDashboardPeopleMo
   </TableRow>;
 }
 
-function AccountList({ model }: { readonly model: AdminDashboardPeopleModel }) {
+function AccountList({ model }: { readonly model: ConsolePeopleModel }) {
   const search = new URL(model.canonicalUrl, "https://console.invalid").searchParams;
   const current = (kind: string) => kind === model.kind || kind === "everyone" && !search.has("kind");
   const total = model.counts?.[model.kind] ?? null;
@@ -82,7 +82,7 @@ function AccountList({ model }: { readonly model: AdminDashboardPeopleModel }) {
   </>;
 }
 
-function DefaultCredits({ model }: { readonly model: AdminDashboardPeopleModel }) {
+function DefaultCredits({ model }: { readonly model: ConsolePeopleModel }) {
   const defaults = model.defaults ?? [];
   const complete = defaults.length === CREDIT_SURFACE_IDS.length;
   const warning: Confirmation = {
@@ -113,7 +113,7 @@ function DefaultCredits({ model }: { readonly model: AdminDashboardPeopleModel }
   </form>;
 }
 
-function PeopleList({ model }: { readonly model: AdminDashboardPeopleModel }) {
+function PeopleList({ model }: { readonly model: ConsolePeopleModel }) {
   const error = model.mutationFlash?.kind === "user_create_error" ? model.mutationFlash : null;
   const serviceError = model.mutationFlash?.kind === "service_error" && model.mutationFlash.action === "create" ? model.mutationFlash : null;
   const listUrl = adminHref("people");
@@ -133,7 +133,7 @@ function PeopleList({ model }: { readonly model: AdminDashboardPeopleModel }) {
 
 /* ---------- One account ---------- */
 
-function statusConfirmation(user: NonNullable<AdminDashboardPeopleModel["selectedUser"]>): Confirmation {
+function statusConfirmation(user: NonNullable<ConsolePeopleModel["selectedUser"]>): Confirmation {
   const next = user.status === "active" ? "disabled" : "active", name = personLabel(user);
   return user.account_kind === "service"
     ? next === "disabled" ? { primary: `停用服务账号 ${name}（${user.id}）？后续 API 鉴权立即被拒绝。`, details: "不保证中止已经开始的请求或外部任务。" }
@@ -142,7 +142,7 @@ function statusConfirmation(user: NonNullable<AdminDashboardPeopleModel["selecte
       : { primary: `启用 ${name}？有效密钥恢复原有访问。`, details: "额度限制仍然有效。旧控制台会话不会恢复，需要重新登录。" };
 }
 
-function AccountHead({ model, personUrl }: { readonly model: AdminDashboardPeopleModel; readonly personUrl: string }) {
+function AccountHead({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
   const user = model.selectedUser!;
   const next = user.status === "active" ? "disabled" : "active";
   const warning = statusConfirmation(user);
@@ -171,7 +171,7 @@ function AccountHead({ model, personUrl }: { readonly model: AdminDashboardPeopl
   </section>;
 }
 
-function GiveAccess({ model, personId, cancelHref }: { readonly model: AdminDashboardPeopleModel; readonly personId: string; readonly cancelHref: string }) {
+function GiveAccess({ model, personId, cancelHref }: { readonly model: ConsolePeopleModel; readonly personId: string; readonly cancelHref: string }) {
   const services = Object.values(PRODUCT_ACCESS).map(access => {
     const state = model.creditStates?.find(row => row.user_id === personId && row.surface_grant === access.grant);
     return { access, accounts: credentialChoices(model, access.id), entitled: Boolean(state && creditStateEntitlesIssuance(state)) };
@@ -196,11 +196,11 @@ function todayWord(row: SurfaceToday | undefined): { tone: "ok" | "bad" | "warn"
   return { tone: "no", label: "尚无请求" };
 }
 
-function Credits({ model, personUrl }: { readonly model: AdminDashboardPeopleModel; readonly personUrl: string }) {
+function Credits({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
   const resets = [...new Set((model.creditStates ?? []).map(state => state.reset_at.slice(0, 10)))];
   return <section className="sheet" id={SECTION.credits} tabIndex={-1} data-credit-allowances="true" aria-labelledby="credits-title">
     <div className="sheet-head"><h2 id="credits-title">服务与额度</h2><span className="caption">本月 · UTC{resets.length === 1 ? ` · ${resets[0]} 重置` : ""} · 这个账号的密钥共用</span></div>
-    <PersonCredits model={model} personId={model.selectedUser!.id} personReturn={personUrl} today={service => {
+    <PersonCredits model={model} person={model.selectedUser!} personReturn={personUrl} today={service => {
       const row = model.today?.find(entry => entry.surface === service);
       return { word: model.today === null ? { tone: "no", label: "暂时无法读取" } : todayWord(row),
         connections: (row?.connections ?? []).map(connection => ({ label: connection.personal ? "个人连接" : connection.label, href: connection.personal ? null : credentialHref(connection.source, connection.id) })) };
@@ -210,12 +210,12 @@ function Credits({ model, personUrl }: { readonly model: AdminDashboardPeopleMod
   </section>;
 }
 
-function AccountKeys({ model }: { readonly model: AdminDashboardPeopleModel }) {
+function AccountKeys({ model }: { readonly model: ConsolePeopleModel }) {
   const user = model.selectedUser!;
   const keyHref = (id: string) => adminHref("people", { person: user.id, key: id });
   const active = model.keys.filter(key => keyIsLive(key, model.nowMs)).length;
   const search = new URL(model.canonicalUrl, "https://console.invalid").searchParams;
-  const state = (key: AdminDashboardPeopleModel["keys"][number]) => keyStateWord(keyLifecycle(key, user.status, model.nowMs), key.expires_at, model.nowMs);
+  const state = (key: ConsolePeopleModel["keys"][number]) => keyStateWord(keyLifecycle(key, user.status, model.nowMs), key.expires_at, model.nowMs);
   return <section className="sheet" id={SECTION.keys} tabIndex={-1} aria-labelledby="keys-title" data-advanced-keys="true">
     <div className="sheet-head"><h2 id="keys-title">密钥</h2><span className="caption">{formatNumber(active)} 个有效 · 最多 5 个</span></div>
     {!model.keyPage ? <p className="sheet-pad" role="alert">密钥列表暂时无法读取，不代表没有密钥。<a href={model.canonicalUrl}>重新读取</a></p> : <>
@@ -233,7 +233,7 @@ function AccountKeys({ model }: { readonly model: AdminDashboardPeopleModel }) {
   </section>;
 }
 
-function XaiConnectionAccess({ model, personUrl }: { readonly model: AdminDashboardPeopleModel; readonly personUrl: string }) {
+function XaiConnectionAccess({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
   const user = model.selectedUser!;
   const subject = personLabel(user);
   return <section className="sheet" id={SECTION.xaiAccess} tabIndex={-1} aria-labelledby="xai-access-title">
@@ -258,7 +258,7 @@ function XaiConnectionAccess({ model, personUrl }: { readonly model: AdminDashbo
   </section>;
 }
 
-function ToolEligibility({ model }: { readonly model: AdminDashboardPeopleModel }) {
+function ToolEligibility({ model }: { readonly model: ConsolePeopleModel }) {
   const user = model.selectedUser!;
   const word = (access: string) => access === "granted" ? { tone: "ok" as const, label: "已授予" } : access === "expired" ? { tone: "warn" as const, label: "已过期" } : access === "revoked" ? { tone: "no" as const, label: "已撤回" } : { tone: "no" as const, label: "未授予" };
   return <section className="sheet" aria-labelledby="tools-title" data-tool-eligibility="">
@@ -281,7 +281,7 @@ function ServiceKeys({ keys, ownerStatus, nowMs, href }: { readonly keys: readon
   })}</ul>;
 }
 
-function ManagedServices({ model, personUrl }: { readonly model: AdminDashboardPeopleModel; readonly personUrl: string }) {
+function ManagedServices({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
   const impact = model.assignedServiceImpact;
   if (!impact || impact.known && impact.services.length === 0 && !impact.moreServices) return null;
   return <section className="sheet" id={SECTION.assignedServices} tabIndex={-1} aria-labelledby="assigned-services-title" data-assigned-service-impact="">
@@ -297,7 +297,7 @@ function ManagedServices({ model, personUrl }: { readonly model: AdminDashboardP
   </section>;
 }
 
-function ServiceNameField({ model }: { readonly model: AdminDashboardPeopleModel }) {
+function ServiceNameField({ model }: { readonly model: ConsolePeopleModel }) {
   const user = model.selectedUser!;
   const flash = model.mutationFlash;
   const error = flash?.kind === "service_error" && flash.action === "rename" && flash.user_id === user.id ? flash : null;
@@ -309,7 +309,7 @@ function ServiceNameField({ model }: { readonly model: AdminDashboardPeopleModel
   </>;
 }
 
-function ServiceManager({ model, personUrl }: { readonly model: AdminDashboardPeopleModel; readonly personUrl: string }) {
+function ServiceManager({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
   const user = model.selectedUser!;
   const owner = model.serviceOwner;
   const assignable = (model.serviceOwnerCandidates ?? []).some(candidate => candidate.id === owner?.owner_user_id);
@@ -337,7 +337,7 @@ function ServiceManager({ model, personUrl }: { readonly model: AdminDashboardPe
   </section>;
 }
 
-function AccountFacts({ model, personUrl }: { readonly model: AdminDashboardPeopleModel; readonly personUrl: string }) {
+function AccountFacts({ model, personUrl }: { readonly model: ConsolePeopleModel; readonly personUrl: string }) {
   const user = model.selectedUser!;
   const service = user.account_kind === "service";
   const facts: Array<[string, ReactNode]> = [
@@ -370,7 +370,7 @@ function AccountFacts({ model, personUrl }: { readonly model: AdminDashboardPeop
   </section>;
 }
 
-function AccountPage({ model }: { readonly model: AdminDashboardPeopleModel }) {
+function AccountPage({ model }: { readonly model: ConsolePeopleModel }) {
   const user = model.selectedUser;
   if (!user) return <><PeopleCrumb trail={[{ label: "没有这个账号" }]} />
     <section className="sheet" data-person-missing=""><div className="sheet-pad"><h2>没有这个账号</h2><p className="caption">账号可能已被移除，或地址有误。</p>
@@ -396,7 +396,7 @@ function AccountPage({ model }: { readonly model: AdminDashboardPeopleModel }) {
   </>;
 }
 
-export function PeoplePage({ model }: { readonly model: AdminDashboardPeopleModel }) {
+export function PeoplePage({ model }: { readonly model: ConsolePeopleModel }) {
   return <div className="people-page" data-view-role="people" data-keys-admin="true">
     {model.selectedPersonId === null ? <PeopleList model={model} /> : model.selectedKeyId !== null && model.selectedUser ? <KeyPage model={model} /> : <AccountPage model={model} />}
   </div>;

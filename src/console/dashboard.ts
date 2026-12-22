@@ -6,7 +6,7 @@ import { memberHref } from "./member-href";
 import { createElement, Fragment } from "react";
 import { DashboardContent, ReadUnavailable, renderDashboardDocument } from "./ui/dashboard-document";
 import { MutationNotice } from "./ui/mutation-notice";
-import { loadDashboard, type DashboardMutationFlash, type AdminDashboardInput } from "./dashboard-data";
+import { loadDashboard, type DashboardMutationFlash, type ConsoleInput } from "./dashboard-data";
 import { base64UrlEncode } from "../crypto";
 import { consoleDocument } from "./console-shell";
 import { ReadError } from "./ui/read-error";
@@ -22,7 +22,7 @@ export function dashboardCredentialForMutation(flash: DashboardMutationFlash | n
   return null;
 }
 
-export async function adminDashboardResponse(input: AdminDashboardInput, read?: ConsoleRead): Promise<Response> {
+export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): Promise<Response> {
   const nonce = randomNonce();
   let location: AdminLocation;
   try {
@@ -37,7 +37,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
       try {
         const recovery = parseAdminLocation(validationUrl, input.now);
         const model = {
-          appEnabled: input.url.hostname === input.env.ADMIN_DASHBOARD_HOST,
+          appEnabled: input.url.hostname === input.env.CONSOLE_HOST,
           canonicalUrl: `${input.url.pathname}${input.url.search}`,
           documentTitle: dashboardDocumentTitle(recovery),
           operatorId: input.identity.userId ?? null,
@@ -69,7 +69,7 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
 
   const {view, range, query} = location;
   const base = {
-    appEnabled: input.url.hostname === input.env.ADMIN_DASHBOARD_HOST,
+    appEnabled: input.url.hostname === input.env.CONSOLE_HOST,
     canonicalUrl: `${input.url.pathname}${adminLocationSearch(view, query)}`,
     documentTitle: dashboardDocumentTitle(location),
     operatorId: input.identity.userId ?? null,
@@ -96,17 +96,18 @@ export async function adminDashboardResponse(input: AdminDashboardInput, read?: 
     trace.stage = "render";
     // Selected upstream snapshots can read providers; only local inventories and
     // ledgers participate in periodic console updates. Write results stay put.
-    // A selection that names no declared tool service, or a timeline object that does not exist, is a
+    // A selection that names no declared tool service, or a timeline object or usage account that does not exist, is a
     // missing object: answered once, never polled.
     const missing = model.view === "runtime" && model.selectedId !== null && !model.installations.some(row => row.id === model.selectedId)
-      || model.view === "timeline" && model.timeline.subject !== null && model.timeline.subjectLabel === null;
+      || model.view === "timeline" && model.timeline.subject !== null && model.timeline.subjectLabel === null
+      || model.view === "usage" && model.personMissing;
     const revision = !input.mutationFlash && !query.task && !missing && !(view === "credentials" && query.credential !== undefined)
       ? await consoleDataRevision(model, input.now.getTime()) : undefined;
     const unchanged = unchangedConsoleRead(input.unchangedRevision, revision, input.identity.userId);
     if (unchanged) return unchanged;
     return htmlResponse(renderDashboardDocument(model, nonce, createElement(DashboardContent, {model}), revision), missing ? 404 : 200, nonce, true, input.url.origin);
   } catch (error) {
-    trace.failure("admin_dashboard_read_failed", error);
+    trace.failure("organization_read_failed", error);
     const requestId = trace.id;
     const notice = input.mutationFlash?.kind === "user_create_error"
       ? createElement("p", {role: "alert", "data-mutation-input-error": "", "data-error-code": input.mutationFlash.error_code}, input.mutationFlash.message)

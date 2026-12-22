@@ -20,7 +20,6 @@ import type { SurfaceCreditState } from "../auth/credits";
 import { CATALOG_OPERATIONS } from "../catalog/catalog";
 import type { MemberCatalogService } from "./catalog-data";
 import { listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
-import { CODEX_OAUTH } from "../auth/oauth";
 import type { ConsolePrincipal } from "../auth/principal";
 import { verificationSurface } from "./member-access";
 
@@ -167,7 +166,7 @@ function serviceRows(space: MemberSpace, model: MemberAccessModel, attention: re
 function keyRows(model: MemberAccessModel, now: Date): ReadFact<MemberKeyRow[]> {
   if (!model.keys.known) return { known: false };
   return { known: true, value: model.keys.value.filter(item => item.key.lifecycle.state === "active").map(({ key }) => {
-    const services = key.scopes.map(scope => serviceLabel(scope.split(":")[1] ?? scope)).join("、") || "没有服务";
+    const services = key.grants.map(grant => serviceLabel(grant.split(":")[1] ?? grant)).join("、") || "没有服务";
     const used = key.last_used_at ? `最近使用 ${formatRecentInstant(key.last_used_at, now)}` : "尚未使用";
     return {
       id: key.id, name: key.name,
@@ -182,12 +181,12 @@ function keyRows(model: MemberAccessModel, now: Date): ReadFact<MemberKeyRow[]> 
 async function readReach(env: Env, ownerId: string, now: Date): Promise<Map<string, Reach>> {
   const rows = (await env.DB.prepare(`SELECT DISTINCT b.surface_grant, c.kind, CASE WHEN c.kind = 'personal' THEN c.label END AS label FROM api_keys k
       JOIN api_key_surface_credentials b ON b.api_key_id = k.id JOIN credentials c ON c.id = b.credential_id
-    WHERE k.user_id = ? AND k.status = 'active' AND k.expires_at > ? ORDER BY label`).bind(ownerId, now.toISOString()).all<{ surface_grant: string; kind: string; label: string | null }>()).results;
+    WHERE k.user_id = ? AND k.status = 'active' AND k.expires_at > ? ORDER BY label`).bind(ownerId, now.toISOString()).all<{ surface_grant: string } & ({ kind: "personal"; label: string } | { kind: "shared"; label: null })>()).results;
   const reach = new Map<string, Reach>();
   for (const row of rows) {
     const surface = row.surface_grant.split(":")[1] ?? row.surface_grant;
     const entry = reach.get(surface) ?? { team: false, personal: [] };
-    if (row.kind === "personal") entry.personal.push(row.label ?? "个人订阅");
+    if (row.kind === "personal") entry.personal.push(row.label);
     else entry.team = true;
     reach.set(surface, entry);
   }
@@ -199,7 +198,7 @@ async function readReach(env: Env, ownerId: string, now: Date): Promise<Map<stri
 async function readServiceFacts(env: Env, space: MemberSpace, now: Date, degraded: (read: string, error: unknown) => void) {
   const viewer = { role: "member" as const, userIds: [space.ownerId] };
   const personal = space.service ? Promise.resolve(false)
-    : env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE owner_user_id=? AND client_id=? LIMIT 1").bind(space.ownerId, CODEX_OAUTH.clientId).first().then(Boolean);
+    : env.DB.prepare("SELECT 1 FROM usable_personal_codex_connections WHERE owner_user_id=? LIMIT 1").bind(space.ownerId).first().then(Boolean);
   const [model, attention, reach] = await Promise.all([
     readMemberAccess(env, space.ownerId, now, personal, degraded),
     readAttention(env, viewer, now).catch((error: unknown) => { degraded("attention", error); return null; }),

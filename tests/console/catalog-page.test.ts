@@ -1,7 +1,7 @@
 import { CATALOG_OPERATIONS } from "../../src/catalog/catalog";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { adminDashboardResponse } from "../../src/console/dashboard";
+import { consoleResponse } from "../../src/console/dashboard";
 import { createTestD1 } from "../support/sqlite-d1";
 import { seedCredential, seedUser } from "../support/rows";
 import { adminForm, createKey, DASHBOARD_ADMIN_ID, importSharedCredential, makeFixture, SHARED_CREDENTIAL_ID } from "../router/fixture";
@@ -38,10 +38,10 @@ function setup(proxy = true) {
 }
 
 async function open(env: Env, search: string) {
-  const response = await adminDashboardResponse({
+  const response = await consoleResponse({
     env, url: new URL(`https://admin.example.test/admin?view=catalog${search}`), identity: IDENTITY, now: NOW, requestId: "req_catalog",
     loadCodexAccount: async () => { throw new Error("The catalog reads no provider account"); }
-  } as Parameters<typeof adminDashboardResponse>[0]);
+  } as Parameters<typeof consoleResponse>[0]);
   expect(response.status).toBe(200);
   return new JSDOM(await response.text()).window.document;
 }
@@ -138,7 +138,7 @@ describe("catalog by capability", () => {
 describe("catalog by upstream source", () => {
   it("lists each source's egress, both egress tests and the one egress action that applies", async () => {
     const { db, env } = setup();
-    db.sqlite.prepare(`INSERT INTO egress_selections (upstream, origin, selection, seq, updated_at) VALUES ('xai', 'https://api.x.ai', 'proxy', 3, ?)`).run(ago(60 * 20));
+    db.sqlite.prepare(`INSERT INTO egress_selections (upstream, selection, seq, updated_at) VALUES ('xai', 'proxy', 3, ?)`).run(ago(60 * 20));
     db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
       VALUES ('o1', 'admin', 'L1', 'chatgpt', '', '', '1', 'direct', ?, ?, 403, 'edge')`).run(ago(2), ago(2));
     const page = await open(env, "&by=source");
@@ -193,7 +193,7 @@ describe("selected operation", () => {
 });
 
 describe("catalog actions", () => {
-  const catalogUrl = (f: ReturnType<typeof makeFixture>, path: string) => `https://${f.env.ADMIN_DASHBOARD_HOST}${path}`;
+  const catalogUrl = (f: ReturnType<typeof makeFixture>, path: string) => `https://${f.env.CONSOLE_HOST}${path}`;
 
   it("switches and restores an egress through the native form and shows the stored selection", async () => {
     const f = makeFixture();

@@ -57,10 +57,10 @@ export async function policySnapshot(db: D1Database, fresh = false): Promise<Pol
   const cached = snapshot;
   if (!fresh && cached && cached.until > now) return cached.policy;
   const rows = await db
-    .prepare("SELECT origin, selection, seq, updated_at FROM egress_selections")
-    .all<{ origin: string; selection: UpstreamEgress | null; seq: number; updated_at: string }>();
+    .prepare("SELECT upstream, selection, seq, updated_at FROM egress_selections")
+    .all<{ upstream: UpstreamId; selection: UpstreamEgress | null; seq: number; updated_at: string }>();
   const policy: Policy = new Map(rows.results.map((row) =>
-    [row.origin, { selection: row.selection, seq: row.seq, changed: Date.parse(row.updated_at) }]));
+    [UPSTREAMS[row.upstream].origin, { selection: row.selection, seq: row.seq, changed: Date.parse(row.updated_at) }]));
   if (snapshot === cached) snapshot = { until: now + POLICY_BOUND_MS, policy };
   return policy;
 }
@@ -84,12 +84,12 @@ export async function switchEgress(
   if ((current?.seq ?? 0) !== seq) throw policyChanged();
   const results = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO egress_selections (upstream, origin, selection, seq, updated_at)
-    SELECT ?, ?, ?, ? + 1, ?
+      `INSERT INTO egress_selections (upstream, selection, seq, updated_at)
+    SELECT ?, ?, ? + 1, ?
     WHERE COALESCE((SELECT seq FROM egress_selections WHERE upstream = ?), 0) = ?
     AND (SELECT COUNT(*) FROM control_changes WHERE actor_user_id = ? AND action IN ('egress.set', 'egress.restore') AND at > ?) < 12
     ON CONFLICT(upstream) DO UPDATE SET selection = excluded.selection, seq = excluded.seq, updated_at = excluded.updated_at`,
-    ).bind(id, u.origin, selection, seq, at, id, seq, actor.userId, new Date(now - 60000).toISOString()),
+    ).bind(id, selection, seq, at, id, seq, actor.userId, new Date(now - 60000).toISOString()),
     changeStatement(env, actor, {
       action: selection === null ? "egress.restore" : "egress.set",
       subjects: [["upstream", id]],

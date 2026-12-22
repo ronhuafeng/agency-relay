@@ -272,7 +272,7 @@ describe("member and operator allowance routes", () => {
 
     const issued = await admin(fixture, "https://api.trustedtunnel.app/admin/users/" + owner.user.id + "/keys", {
       method: "POST",
-      body: { name: "Denied", scopes: ["surface:codex"], credential_bindings: [] }
+      body: { name: "Denied", grants: ["surface:codex"], credential_bindings: [] }
     });
     expect(issued.status).toBe(403);
     expect(fixture.db.apiKeys.size).toBe(0);

@@ -3,9 +3,7 @@
 -- source traffic and an object's timeline read a few rows per hour from here instead of
 -- every retained request; one organization-wide 30-day scan of request_audit exceeds D1's
 -- per-database resource window and refuses every other query for its duration.
--- It counts the non-probe rows request_audit receives from this migration on: an insert adds
--- its row and a retention delete takes it away. Earlier rows are not backfilled; reading them
--- once is the same full scan this table exists to avoid.
+-- An insert of a non-probe request_audit row adds its row and a retention delete takes it away.
 CREATE TABLE request_outcomes_hourly (
   hour TEXT NOT NULL,
   plan_id TEXT NOT NULL,
@@ -42,7 +40,7 @@ END;
 
 -- A retention delete removes the oldest rows; the group's bounds may then name a removed
 -- time within the same hour, which no reader distinguishes from a retained one. A row older
--- than its group's first counted request was written before this migration and was never counted.
+-- than its group's first counted request was never counted, and its delete changes nothing.
 CREATE TRIGGER request_outcomes_hourly_remove AFTER DELETE ON request_audit WHEN OLD.is_probe = 0
 BEGIN
   DELETE FROM request_outcomes_hourly

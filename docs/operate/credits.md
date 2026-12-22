@@ -35,7 +35,7 @@ Read models expose mode, effective allowance, source (`personal`/`organization`)
 
 Policy updates change the current monthly cap and subsequent admission; they do not grant an additional amount or rewrite historical consumption. Example: consumed 70, old cap 100, new cap 80 -> remaining 10. Lowering the cap to 50 leaves consumed 70 and remaining zero. Restoring inheritance does not erase those 70 credits.
 
-A finite zero cap blocks positive-charge use without editing scopes or permanently revoking the key. Raising it can restore that use for otherwise valid scoped keys. New issuance and replacement require Unlimited or a positive finite allowance for every selected/copied surface, even when the current month is exhausted. A key does not itself confer additional allowance.
+A finite zero cap blocks positive-charge use without changing a key's grants or revoking it. Raising it can restore that use for otherwise valid keys. New issuance and replacement require Unlimited or a positive finite allowance for every selected/copied surface, even when the current month is exhausted. A key does not itself confer additional allowance.
 
 ## Enforcement
 

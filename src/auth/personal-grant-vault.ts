@@ -1,16 +1,15 @@
 import { decryptJson, encryptJson, type TokenCiphertext } from "../crypto";
 import { HttpError } from "../errors";
 import { personalCodexIdentity, personalCodexTokenExpiry, refreshCodexToken } from "../codex/oauth";
-import { CODEX_OAUTH } from "./oauth";
 import type { CredentialTokenRecord, FreshAccessToken } from "./token-records";
 import type { AppDependencies } from "../types";
 
 export interface PersonalGrantRecord {
-  connection: string; vaultId: string; clientId: string; token: CredentialTokenRecord;
+  connection: string; vaultId: string; token: CredentialTokenRecord;
 }
 /** The pointer is the vault's identity; the secret holds only the grant. */
 type Pointer = Pick<PersonalGrantRecord, "connection" | "vaultId">;
-type Secret = Pick<PersonalGrantRecord, "clientId" | "token">;
+type Secret = Pick<PersonalGrantRecord, "token">;
 const secretKey = "personal_grant", pointerKey = "personal_pointer";
 const stale = () => new HttpError(409, "Credential changed during refresh", "authentication_error", "credential_lifecycle_changed");
 const reauth = () => new HttpError(401, "Credential requires reauthorization", "authentication_error", "reauth_required");
@@ -21,7 +20,7 @@ export class PersonalGrantVault {
   constructor(private readonly storage: DurableObjectStorage, private readonly env: Env, private readonly deps: AppDependencies) {}
 
   async stage(record: PersonalGrantRecord) {
-    const cipher = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { clientId: record.clientId, token: record.token } satisfies Secret);
+    const cipher = await encryptJson(this.env.TOKEN_ENCRYPTION_KEY_V1, { token: record.token } satisfies Secret);
     await this.storage.transaction(async tx => {
       if (await tx.get(pointerKey)) throw stale();
       await tx.put(pointerKey, { connection: record.connection, vaultId: record.vaultId });
@@ -52,15 +51,15 @@ export class PersonalGrantVault {
       JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.credential_id=pc.credential_id
       WHERE k.id=? AND b.surface_grant='surface:codex' AND k.status='active'
         AND k.expires_at>?
-        AND c.vault_id=? AND pc.credential_id=? AND pc.credential_generation=? AND pc.client_id=?`)
-      .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation, CODEX_OAUTH.clientId).first();
+        AND c.vault_id=? AND pc.credential_id=? AND pc.credential_generation=?`)
+      .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation).first();
   }
 
   private async current(): Promise<Secret> {
     const ciphertext = await this.storage.get<TokenCiphertext>(secretKey);
     if (!ciphertext) throw reauth();
     const record = await decryptJson<Secret>(this.env.TOKEN_ENCRYPTION_KEY_V1, ciphertext);
-    if (record.clientId !== CODEX_OAUTH.clientId || !personalCodexIdentity(record.token)) throw stale();
+    if (!personalCodexIdentity(record.token)) throw stale();
     return record;
   }
 

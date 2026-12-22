@@ -61,17 +61,6 @@ describe("upstream identity version", () => {
       "codex_cli",
       incomplete
     )).resolves.toBe(TEST_IDENTITY_VERSION);
-    stored.sqlite.prepare(
-      "UPDATE upstream_identity_version SET version = 'not-a-version' WHERE identity = 'codex_cli'"
-    ).run();
-    await expect(requireFallbackIdentityVersion(
-      env(stored.binding),
-      "codex_cli",
-      incomplete
-    )).rejects.toMatchObject({
-      status: 503,
-      code: "upstream_identity_unavailable"
-    } satisfies Partial<HttpError>);
     stored.close();
   });
 

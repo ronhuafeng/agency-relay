@@ -3,9 +3,9 @@
 -- status, upstream status, error code, connection, account, key), with their first and latest time
 -- and latency. Every request total the console and `/admin/request-state` show is read from here;
 -- an insert adds its row and a retention delete takes it away.
--- It is rebuilt only from the hour the previous hourly table started: earlier rows are not counted.
--- Counting them means scanning the whole retained request_audit, which exceeds D1's per-database
--- resource window and refuses the proxy's own queries for its duration.
+-- It is rebuilt from the first hour request_outcomes_hourly covers, not by one statement over the
+-- whole retained request_audit: that scan exceeds D1's per-database resource window and refuses
+-- the proxy's own queries for its duration.
 DROP TRIGGER request_audit_daily_add;
 DROP TRIGGER request_audit_daily_remove;
 DROP TRIGGER request_audit_counted_columns;
@@ -95,8 +95,8 @@ WHEN NEW.created_at IS NOT OLD.created_at OR NEW.plan_id IS NOT OLD.plan_id OR N
   OR NEW.key_id IS NOT OLD.key_id OR NEW.is_probe IS NOT OLD.is_probe
 BEGIN SELECT RAISE(ABORT, 'request_audit_counted_columns_immutable'); END;
 
--- request_audit.egress is unused and no longer written; dropping the column would rewrite the whole
--- retained audit. Nothing reads by egress or by key admission time.
+-- request_audit.egress is neither written nor read, and stays: dropping the column would rewrite
+-- the whole retained audit. Nothing reads by egress or by key admission time.
 DROP INDEX request_traffic;
 DROP INDEX idx_credit_admissions_key_time;
 ALTER TABLE probes DROP COLUMN colo;

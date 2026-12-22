@@ -188,7 +188,7 @@ test('expired-source replacement preserves family, selected expiry and its one-t
   })).toBe(true);
   const rows=worker.keyMetadata();expect(rows).toHaveLength(2);
   const replacement=rows.find(row=>row.id!=='member-key')!;
-  expect(replacement.family_id).toBe('member-family');expect(replacement.expires_at).toBe('2026-07-24T12:00:00.000Z');
+  expect(replacement.family_id).toBe('family:member');expect(replacement.expires_at).toBe('2026-07-24T12:00:00.000Z');
   await page.getByRole('link',{name:'管理新密钥',exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`key=${replacement.id}`));
   await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
@@ -341,7 +341,7 @@ test('key identity, status and dates stay intact across the navigation and inven
   expect(await rows.count()).toBeGreaterThan(1);
   // Use constant-width synthetic labels so the test does not depend on random fixtures.
   await rows.evaluateAll(items=>items.forEach((row,i)=>{
-    row.querySelector('strong')!.textContent=i?'私人账户 Codex':'未命名密钥';
+    row.querySelector('strong')!.textContent=i?'私人账户 Codex':'工作站密钥';
     row.querySelector('code')!.textContent='sample_number_001';
     const cells=row.querySelectorAll('td');
     cells[3]!.textContent='2027-12-13';

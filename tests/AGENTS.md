@@ -16,7 +16,7 @@ A negative assertion counts only if the wrong value could reach what it inspects
 
 An assertion also passes with the behaviour removed when its expected value is what a fallback or schema default supplies anyway, when optional chaining feeds a `.not` matcher, or when an `every` check or loop runs over a collection whose size is never asserted.
 
-Preserve an accepted published protocol, fixture identity or historical compatibility requirement when real clients depend on it.
+Preserve an accepted external protocol contract that real clients depend on.
 
 ## Choose the smallest sufficient proof
 
@@ -61,7 +61,7 @@ Classify a failure before changing code: product-contract regression, invalid te
 
 For a repair, restate the protected invariant, the incorrect counterexample, and the equivalent correct change. Re-run the wrong case and the relevant success, rejection, cancellation and stale-result paths. Do not weaken assertions, add skip/only, mask exit codes, or change CI to manufacture green results.
 
-Merge/delete a redundant test only after identifying its unique guarantee and the surviving executable owner. Preserve security, privacy, destructive-action and backward-compatibility guarantees. Verify the affected native gates on the actual candidate and report failed/unverified evidence as such.
+Merge/delete a redundant test only after identifying its unique guarantee and the surviving executable owner. Preserve security, privacy, destructive-action and external protocol guarantees. Verify the affected native gates on the actual candidate and report failed/unverified evidence as such.
 
 ## RSI tail: refine principles, not incident history
 

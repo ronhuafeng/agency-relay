@@ -14,9 +14,7 @@ export function pluginUpdateProposal({ changed, openHeadRefs }) {
     throw new Error('open proposal list is unavailable');
   }
   if (!changed) return { action: 'skip', reason: 'unchanged' };
-  if (openHeadRefs.some((ref) => ref === branchName || ref.startsWith('automation/plugin-revisions-'))) {
-    return { action: 'skip', reason: 'pending' };
-  }
+  if (openHeadRefs.includes(branchName)) return { action: 'skip', reason: 'pending' };
   return { action: 'open', reason: 'changed' };
 }
 
@@ -36,22 +34,20 @@ export function proposalFailure(error) {
 }
 
 /** Reconcile the remote identity before and after a single create attempt. */
-export function createPluginUpdateProposal({ repository, branch, sha, run = execFileSync }) {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? '')
-    || !(branch === branchName || /^automation\/plugin-revisions-\d+-\d+$/.test(branch ?? ''))
-    || !/^[a-f0-9]{40}$/.test(sha ?? '')) {
+export function createPluginUpdateProposal({ repository, sha, run = execFileSync }) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repository ?? '') || !oid.test(sha ?? '')) {
     throw new Error('invalid plugin proposal identity');
   }
+  const branch = branchName;
   const options = commandOptions;
   const preserved = `preserved ${branch} at ${sha}. Reconcile it before retrying.`;
   const confirmed = `Confirmed an open review PR for ${branch} at ${sha}. Review and approve its required workflows before merge.`;
   const read = () => {
     try {
-      const proposals = branchHistory(repository, branch, run);
-      // A stable ref can have older, completed reviews. Only a closed PR at the
+      const proposals = branchHistory(repository, run);
+      // The stable ref can have older, completed reviews. Only a closed PR at the
       // current SHA or an open PR can describe this creation attempt.
-      return proposals.filter(pr => branch !== branchName || pr.state !== 'closed'
-        || pr.head.sha === sha);
+      return proposals.filter(pr => pr.state !== 'closed' || pr.head.sha === sha);
     } catch (error) {
       throw new Error(`PR readback failed; ${preserved} ${error.message}`);
     }
@@ -105,8 +101,8 @@ function readRows(repository, query, projection, run, paginate = true) {
   }
 }
 
-function branchHistory(repository, branch, run) {
-  const head = encodeURIComponent(`${repository.split('/')[0]}:${branch}`);
+function branchHistory(repository, run) {
+  const head = encodeURIComponent(`${repository.split('/')[0]}:${branchName}`);
   function read(state, limit) {
     const query = `pulls?state=${state}&head=${head}&sort=created&direction=desc&per_page=${limit}`;
     const rows = readRows(repository, query, '{number,state,merged_at,head:{ref:.head.ref,sha:.head.sha,repo:{full_name:.head.repo.full_name}},base:{ref:.base.ref,repo:{full_name:.base.repo.full_name}}}', run, limit !== 1);
@@ -116,7 +112,6 @@ function branchHistory(repository, branch, run) {
     }
     return rows;
   }
-  if (branch !== branchName) return read('all', 100);
   // Review history on the stable branch grows indefinitely. The complete open
   // set owns current review; only the newest closed decision governs a retry.
   const open = read('open', 100);
@@ -168,7 +163,7 @@ export function publishPluginUpdate({ repository, base, run = execFileSync }) {
   if (open()) return pending;
 
   const previous = current();
-  const history = branchHistory(repository, branchName, run);
+  const history = branchHistory(repository, run);
   if (history.some(pr => pr.state === 'open')) return pending;
   const latest = history[0];
   if (latest && !latest.merged_at && sameEndpoints(latest, repository, branchName)) {
@@ -201,7 +196,7 @@ export function publishPluginUpdate({ repository, base, run = execFileSync }) {
   }
   if (current() !== candidate) throw new Error(`Stable plugin branch publication was not confirmed. ${pushFailure}`.trim());
   // The ref and the PR are separate GitHub writes. No outcome deletes the ref.
-  return createPluginUpdateProposal({ repository, branch: branchName, sha: candidate, run });
+  return createPluginUpdateProposal({ repository, sha: candidate, run });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -210,8 +205,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const mode = process.argv[2];
     let result;
     if (mode === 'publish') result = publishPluginUpdate({ repository, base: process.env.GITHUB_SHA });
-    else if (mode === 'create') result = createPluginUpdateProposal({ repository,
-      branch: process.env.PLUGIN_UPDATE_BRANCH, sha: process.env.PLUGIN_UPDATE_SHA });
+    else if (mode === 'create') result = createPluginUpdateProposal({ repository, sha: process.env.PLUGIN_UPDATE_SHA });
     else throw new Error('Expected publish or create');
     process.stdout.write(`${result}\n`);
   } catch (error) {

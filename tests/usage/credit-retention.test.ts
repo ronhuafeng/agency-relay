@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { pruneCreditAdmissions, pruneCreditUsage } from "../../src/auth/credits";
 import { handleScheduled } from "../../src/router";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedCreditUsage, seedUser } from "../support/rows";
+import { seedCredential, seedCreditUsage, seedKey, seedUser } from "../support/rows";
 
 const NOW = new Date("2026-12-21T03:17:00.000Z");
 
@@ -74,6 +74,9 @@ describe("credit history retention", () => {
   it("keeps denial counts and probes for the request window and every change forever", async () => {
     const db = createTestD1();
     onTestFinished(db.close);
+    seedUser(db, { id: "member" });
+    seedCredential(db, { id: "c" });
+    for (const id of ["old", "edge"]) seedKey(db, { id, user_id: "member" });
     // The window is 30 days before 2026-12-21T03:17Z: 2026-11-21T03:17Z. A row exactly at the cutoff is kept.
     const denial = db.sqlite.prepare(`INSERT INTO admission_denials
       (day, key_id, user_id, surface_grant, credential_id, reason, denials, first_at, last_at) VALUES (?, ?, 'member', 'surface:codex', '', 'scope_denied', 1, ?, ?)`);

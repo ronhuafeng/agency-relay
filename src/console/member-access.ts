@@ -5,7 +5,6 @@ import { keyCapacityBlocker } from "../auth/bindings";
 import { CREDIT_SURFACE_IDS, listSurfaceCreditStates, type CreditSurfaceId, type SurfaceCreditState } from "../auth/credits";
 import { listCredentialDefaults, type OrganizationSurface } from "../auth/credential-defaults";
 import { credentialUsableAs, surfaceSource } from "../auth/credential-policy";
-import { CODEX_OAUTH } from "../auth/oauth";
 import { assertSlotCredentialMetadata } from "../auth/slots";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { queryClientVerification, type KeyClientVerificationRow } from "../usage/queries";
@@ -96,11 +95,11 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     let pending = credentials.get(key);
     if (!pending) {
       pending = read("credential_metadata", async () => {
-        // One statement: a personal connection is usable only by its owner's current client.
+        // One statement: a personal connection is usable only by its owner.
         const row = await env.DB.prepare(`SELECT status, capability_source, kind, admission_state,
-            kind = 'personal' AND EXISTS (SELECT 1 FROM usable_personal_codex_connections WHERE credential_id = c.id AND owner_user_id = ?3 AND client_id = ?4) AS usable
+            kind = 'personal' AND EXISTS (SELECT 1 FROM usable_personal_codex_connections WHERE credential_id = c.id AND owner_user_id = ?3) AS usable
           FROM credentials AS c WHERE id = ?1 AND capability_source = ?2`)
-          .bind(id, source, userId, CODEX_OAUTH.clientId).first<CredentialMetadata & {usable: number}>();
+          .bind(id, source, userId).first<CredentialMetadata & {usable: number}>();
         if (!row) return null;
         const {usable, ...meta} = row;
         if (meta.kind !== "personal") return meta;
@@ -133,7 +132,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
   const capacity = !inventory.known ? "unknown" : keyCapacityBlocker(liveFamilies, null) ? "key_family_cap" : "available";
   const observations = inventory.known && keys.length ? verification : { known: true, value: [] } as const;
   const projected: MemberKeyFact[] = await Promise.all(keys.map(async key => {
-    const keySurfaces = key.scopes.map(surfaceOf);
+    const keySurfaces = key.grants.map(surfaceOf);
     const conditions = await Promise.all(keySurfaces.filter((surface): surface is MemberSurface => surface !== null).map(async surface => {
       if (!bindings.known) return { surface, state: "unknown" as const, selectable: null, replaceable: null, xaiAllowed: null };
       const row = bindings.value.find(binding => binding.api_key_id === key.id && binding.surface_grant === grant(surface));
@@ -174,7 +173,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
       tasks: observations.known ? { known: true, value: observations.value.filter(row => row.key_id === key.id && row.user_id === userId) } : unknown };
   }));
   for (const fact of serviceFacts) {
-    const relevant = projected.filter(item => item.key.scopes.includes(grant(fact.id)));
+    const relevant = projected.filter(item => item.key.grants.includes(grant(fact.id)));
     const active = relevant.filter(item => item.key.lifecycle.state === "active");
     const ready = active.filter(item => item.bindings.find(binding => binding.surface === fact.id)?.state === "ready").length;
     const unobserved = active.filter(item => item.bindings.find(binding => binding.surface === fact.id)?.state === "unknown").length;

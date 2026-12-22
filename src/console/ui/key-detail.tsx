@@ -1,4 +1,4 @@
-import type { AdminDashboardPeopleModel } from "../dashboard-data";
+import type { ConsolePeopleModel } from "../dashboard-data";
 import type { KeyClientVerificationRow } from "../../usage/queries";
 import { keyStateWord } from "../key-label";
 import { keyIsExpired, keyIsLive, keyLifecycle } from "../../auth/key-state";
@@ -20,11 +20,11 @@ import { adminHref, credentialHref } from "./href";
 import { StateWord } from "./state-word";
 import { ObjectTimeline, PeopleCrumb } from "./people-parts";
 
-type Key = NonNullable<AdminDashboardPeopleModel["selectedKey"]>;
-type Person = NonNullable<AdminDashboardPeopleModel["selectedUser"]>;
+type Key = NonNullable<ConsolePeopleModel["selectedKey"]>;
+type Person = NonNullable<ConsolePeopleModel["selectedUser"]>;
 
 /** One service of the key: the connection it uses, and the choice of another while the key can still be used. */
-function KeyBinding({model, keyId, grant, client, editable}: {readonly model: AdminDashboardPeopleModel; readonly keyId: string; readonly grant: string; readonly client: Client; readonly editable: boolean}) {
+function KeyBinding({model, keyId, grant, client, editable}: {readonly model: ConsolePeopleModel; readonly keyId: string; readonly grant: string; readonly client: Client; readonly editable: boolean}) {
   const binding = model.credentialBindings.find(binding => binding.api_key_id === keyId && binding.surface_grant === grant);
   const credentialId = binding?.credential_id ?? ""; const credentials = credentialChoices(model, client);
   const label = PRODUCT_ACCESS[client].label;
@@ -72,7 +72,7 @@ function verificationText(client: ProductAccessId, verifications: readonly KeyCl
 }
 
 /** The client configuration task: replace the key and download its package, or build files from a held key. */
-function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: AdminDashboardPeopleModel; readonly apiKey: Key; readonly person: Person; readonly keyUrl: string}) {
+function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: ConsolePeopleModel; readonly apiKey: Key; readonly person: Person; readonly keyUrl: string}) {
   const setup = model.setup;
   const accountUrl = adminHref("people", {person: person.id});
   const files = configurationTargets(key.grants);
@@ -117,7 +117,7 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
   }}}/></section>;
 }
 
-export function KeyPage({model}: {readonly model: AdminDashboardPeopleModel}) {
+export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
   const key = model.selectedKey; const person = model.selectedUser!;
   const accountUrl = adminHref("people", {person: person.id});
   if (!key) return <><PeopleCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: "没有这个密钥"}]}/>

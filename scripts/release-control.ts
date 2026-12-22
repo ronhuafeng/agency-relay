@@ -21,7 +21,7 @@ interface Config {
 }
 
 type ProductionRoute = { pattern: string; zone_name?: string; custom_domain?: true };
-const privateVariables = ["ADMIN_DASHBOARD_HOST", "CONSOLE_EMAIL_DOMAIN", "RUNTIME_MCP_ORIGIN"] as const;
+const privateVariables = ["CONSOLE_HOST", "CONSOLE_EMAIL_DOMAIN", "RUNTIME_MCP_ORIGIN"] as const;
 const EGRESS_PROXY_BINDING = "EGRESS_PROXY";
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -41,7 +41,7 @@ export function productionConfig(base: Config, input: unknown) {
       privateVariables.some(key => typeof variables[key] !== "string" || !/^[a-z0-9.\-:/]+$/.test(variables[key]))) throw invalid();
   const host = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
   const values = variables as Record<(typeof privateVariables)[number], string>;
-  if (!host.test(values.ADMIN_DASHBOARD_HOST) || !host.test(values.CONSOLE_EMAIL_DOMAIN) ||
+  if (!host.test(values.CONSOLE_HOST) || !host.test(values.CONSOLE_EMAIL_DOMAIN) ||
       !values.RUNTIME_MCP_ORIGIN.startsWith("https://") || !host.test(values.RUNTIME_MCP_ORIGIN.slice(8))) throw invalid();
   const checkedRoutes = routes.map((route: unknown): ProductionRoute => {
     if (!route || typeof route !== "object" || Array.isArray(route)) throw invalid();
@@ -53,7 +53,7 @@ export function productionConfig(base: Config, input: unknown) {
     throw invalid();
   });
   if (new Set(checkedRoutes.map(route=>route.pattern)).size !== checkedRoutes.length ||
-      ![values.ADMIN_DASHBOARD_HOST,values.RUNTIME_MCP_ORIGIN.slice(8)].every(domain=>
+      ![values.CONSOLE_HOST,values.RUNTIME_MCP_ORIGIN.slice(8)].every(domain=>
         checkedRoutes.some(route=>route.custom_domain && route.pattern === domain))) throw invalid();
   return { ...base, vpc_services: [{ binding: EGRESS_PROXY_BINDING, service_id: egressProxyServiceId }],
     name, routes: checkedRoutes, vars: { ...base.vars, ...values },
@@ -181,7 +181,7 @@ async function smoke(config: Config): Promise<void> {
   console.log("Operator readiness: HTTP 200; provider task not exercised");
   const check: AssetCheck = { fetch: url => reach(url), sleep: ms => new Promise(resolve => setTimeout(resolve, ms)), log: line => console.log(line) };
   for (const [path, digest] of consoleAssets(consoleClient, consoleStyles)) {
-    await verifyConsoleAsset(`https://${config.vars.ADMIN_DASHBOARD_HOST}`, path, digest, check);
+    await verifyConsoleAsset(`https://${config.vars.CONSOLE_HOST}`, path, digest, check);
   }
 }
 async function run(mode: string): Promise<void> {

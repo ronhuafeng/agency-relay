@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { adminDashboardResponse } from "../../src/console/dashboard";
+import { consoleResponse } from "../../src/console/dashboard";
 import { createTestD1 } from "../support/sqlite-d1";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
 
@@ -33,7 +33,7 @@ function setup() {
 }
 
 async function open(env: Env, search: string) {
-  const response = await adminDashboardResponse({ env, url: new URL(`https://admin.example.test/admin${search}`), identity: IDENTITY, now: NOW, requestId: "req_inbox",
+  const response = await consoleResponse({ env, url: new URL(`https://admin.example.test/admin${search}`), identity: IDENTITY, now: NOW, requestId: "req_inbox",
     loadCodexAccount: async () => { throw new Error("The inbox and timeline never read a Codex account"); } });
   expect(response.status).toBe(200);
   return new JSDOM(await response.text()).window.document;
@@ -156,7 +156,7 @@ describe("timeline", () => {
 
   it("answers an object that does not exist as missing", async () => {
     const { env } = setup();
-    const response = await adminDashboardResponse({ env, url: new URL("https://admin.example.test/admin?view=timeline&subject=user:nobody"), identity: IDENTITY, now: NOW, requestId: "req_inbox",
+    const response = await consoleResponse({ env, url: new URL("https://admin.example.test/admin?view=timeline&subject=user:nobody"), identity: IDENTITY, now: NOW, requestId: "req_inbox",
       loadCodexAccount: async () => { throw new Error("The timeline never reads a Codex account"); } });
     expect(response.status).toBe(404);
     expect(text(new JSDOM(await response.text()).window.document.querySelector(".timeline-subject strong"))).toBe("没有这个对象");

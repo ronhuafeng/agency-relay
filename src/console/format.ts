@@ -1,4 +1,5 @@
 import { parseIsoMillis } from "../crypto";
+import type { AccountKind } from "../auth/types";
 
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const PRESENTATION_CODE_POINT_LIMIT = 256;
@@ -27,13 +28,18 @@ export function formatOperatorInstantOrDash(value: string | null | undefined): s
   return formatOperatorInstant(value);
 }
 
-/** Visible person. Service labels are display metadata; human mailboxes remain login identities. */
-export function personLabel(person: { readonly id: string; readonly email?: string | null; readonly account_kind?: string; readonly display_name?: string | null } | null | undefined, fallback = "未记录账号"): string {
-  if (person?.account_kind === "service" && person.display_name) return person.display_name;
-  const email = person?.email?.trim();
-  if (email) return email;
-  const id = person?.id.trim();
-  return id || fallback;
+/** An account as the users table holds it: every human has a mailbox, every service account a name. */
+export interface PersonIdentity {
+  readonly account_kind: AccountKind;
+  readonly email: string | null;
+  readonly display_name: string | null;
+}
+
+/** Visible person: a human by login mailbox, a service account by its name. */
+export function personLabel(person: PersonIdentity): string {
+  const label = person.account_kind === "service" ? person.display_name : person.email;
+  if (label === null) throw new Error(`A ${person.account_kind} account has no ${person.account_kind === "service" ? "name" : "mailbox"}`);
+  return label;
 }
 
 export function formatUsdTicks(ticks: number): string {

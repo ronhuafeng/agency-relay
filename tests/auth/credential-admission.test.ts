@@ -96,7 +96,8 @@ describe("ChatGPT credential admission", () => {
     for (const id of ["admin", "owner"]) sessions.set(id, await createConsoleSession(f.env, {
       id, email: `${id}@example.test`, sessionEpoch: 0
     }, NOW));
-    const send = (kind: "operator" | "admin" | "owner", action: "pause" | "resume", confirm?: number) => {
+    // A form confirms with confirm=1; the JSON operator API with "confirm": true.
+    const send = (kind: "operator" | "admin" | "owner", action: "pause" | "resume", confirm?: string | number | boolean) => {
       const browser = kind !== "operator";
       const host = browser ? "admin.example.test" : "api.trustedtunnel.app";
       // Console routes take the form a browser submits; the operator API takes JSON.
@@ -115,11 +116,17 @@ describe("ChatGPT credential admission", () => {
     const unconfirmed = await send("operator", "pause");
     expect(unconfirmed.status).toBe(400);
     expect(await unconfirmed.json()).toMatchObject({ error: { code: "confirm_required" } });
-    expect((await send("owner", "pause", 1)).status).toBe(403);
+    // Truthy values that are not the documented confirmation do not confirm.
+    for (const [kind, value] of [["operator", 1], ["operator", "yes"], ["operator", "true"], ["admin", "on"], ["admin", "true"]] as const) {
+      const loose = await send(kind, "pause", value);
+      expect([kind, value, loose.status]).toEqual([kind, value, 400]);
+      if (kind === "operator") expect(await loose.json()).toMatchObject({ error: { code: "confirm_required" } });
+    }
+    expect((await send("owner", "pause", "1")).status).toBe(403);
     expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: "enabled" });
     expect(audits(f.db.sqlite)).toEqual([]);
     for (const [kind, action, state] of [["operator", "pause", "paused"], ["admin", "resume", "enabled"]] as const) {
-      const response = await send(kind, action, 1);
+      const response = await send(kind, action, kind === "operator" ? true : "1");
       expect(response.status).toBe(200);
       if (kind === "operator") expect(await response.json()).toMatchObject({ credential: { id: "account_a", status: "active", admission_state: state } });
       expect(await getCredential(f.env, "chatgpt", "account_a")).toMatchObject({ admission_state: state });
@@ -623,7 +630,7 @@ function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
   const tokenReads: string[] = [];
   const env = {
     DB: db.binding, API_KEY_HASH_PEPPER: "synthetic-pepper", TOKEN_ENCRYPTION_KEY_V1: "synthetic-encryption",
-    CONSOLE_EMAIL_DOMAIN: "example.test", ADMIN_DASHBOARD_HOST: "admin.example.test", ADMIN_SECRET: "synthetic-admin",
+    CONSOLE_EMAIL_DOMAIN: "example.test", CONSOLE_HOST: "admin.example.test", ADMIN_SECRET: "synthetic-admin",
     REQUEST_AUDIT_RETENTION_DAYS: "30",
     EGRESS_PROXY_SECRET: "synthetic-egress",
     TOKEN_AUTHORITY: {

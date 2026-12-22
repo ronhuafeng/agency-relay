@@ -41,7 +41,7 @@ interface MemberRequest {
   latencyMs: number | null;
   tokens: number | null;
   /** Through the member's own subscription or a team connection; never which team connection. */
-  via: "personal" | "team" | null;
+  via: "personal" | "team";
 }
 
 export interface MemberRequestDetail extends MemberRequest {
@@ -65,16 +65,17 @@ interface StoredRequest {
   id: string; request_id: string | null; plan_id: string; key_id: string; key_name: string;
   status: "ok" | "error"; upstream_status: number | null; error_code: ProviderAttemptErrorCode | null; latency_ms: number | null;
   total_tokens: number | null; input_tokens: number | null; cached_input_tokens: number | null; output_tokens: number | null;
-  reasoning_tokens: number | null; created_at: string; connection_kind: string | null;
+  reasoning_tokens: number | null; created_at: string; connection_kind: "personal" | "shared";
 }
 
-// The owner predicate is bound first in every statement below.
+// The owner predicate is bound first in every statement below. Every record names its key and
+// connection; CROSS JOIN keeps request_audit the driving table.
 const SELECTION = `SELECT a.id, a.request_id, a.plan_id, a.key_id, k.name AS key_name, a.status, a.upstream_status,
     a.error_code, a.latency_ms, a.total_tokens, a.input_tokens, a.cached_input_tokens, a.output_tokens, a.reasoning_tokens,
     a.created_at, c.kind AS connection_kind
   FROM request_audit a
-  LEFT JOIN api_keys k ON k.id = a.key_id AND k.user_id = a.user_id
-  LEFT JOIN credentials c ON c.id = a.credential_id
+  CROSS JOIN api_keys k ON k.id = a.key_id AND k.user_id = a.user_id
+  CROSS JOIN credentials c ON c.id = a.credential_id
   WHERE a.user_id = ? AND a.is_probe = 0`;
 
 function project(row: StoredRequest): MemberRequest {
@@ -87,7 +88,7 @@ function project(row: StoredRequest): MemberRequest {
     keyId: row.key_id, keyLabel: row.key_name,
     status: row.status, upstreamStatus: row.upstream_status, reason: outcomeReason(row).text,
     latencyMs: nonNegativeIntegerOrNull(row.latency_ms), tokens: nonNegativeIntegerOrNull(row.total_tokens),
-    via: row.connection_kind === "personal" ? "personal" : row.connection_kind ? "team" : null
+    via: row.connection_kind === "personal" ? "personal" : "team"
   };
 }
 

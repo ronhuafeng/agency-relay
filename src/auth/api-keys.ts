@@ -37,7 +37,7 @@ export interface PublicApiKey {
   name: string;
   key_prefix: string;
   status: ApiKeyRow["status"];
-  scopes: string[];
+  grants: string[];
   family_id: string | null;
   expires_at: string;
   last_used_at: string | null;
@@ -87,7 +87,7 @@ function publicApiKey(row: Omit<ApiKeyRow, "key_hash">, now = new Date(), ownerS
     name: row.name,
     key_prefix: row.key_prefix,
     status: row.status,
-    scopes: row.grants,
+    grants: row.grants,
     family_id: row.family_id ?? null,
     expires_at: row.expires_at,
     last_used_at: row.last_used_at,

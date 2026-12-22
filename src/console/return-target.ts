@@ -8,7 +8,7 @@ import { isSafePublicId } from "./public-id";
 import { CONSOLE_SECTIONS } from "./sections";
 /** The console's own HTML document paths. `/` is the role-neutral entry and the installed
  * app's start URL; `/admin` serves organization and (with `area=me`) personal pages. */
-export const CONSOLE_DOCUMENT_PATHS = ['/', '/admin', '/admin/'] as const;
+export const CONSOLE_DOCUMENT_PATHS = ['/', '/admin'] as const;
 export function isConsoleDocumentPath(pathname: string): boolean {
   return CONSOLE_DOCUMENT_PATHS.some(path => path === pathname);
 }

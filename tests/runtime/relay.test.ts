@@ -226,7 +226,7 @@ it("rejects an Upgrade on the exact POST before reading a body or acquiring auth
   const request=new Request(RESOURCE,{method:"POST",headers:{Upgrade:"websocket"},body:"{}"});
   const db=createTestD1();
   try {
-    const env={DB:db.binding,ADMIN_DASHBOARD_HOST:"console.example.test",RUNTIME_MCP_ORIGIN:new URL(RESOURCE).origin} as Env;
+    const env={DB:db.binding,CONSOLE_HOST:"console.example.test",RUNTIME_MCP_ORIGIN:new URL(RESOURCE).origin} as Env;
     await configureRuntimeInstallation(env,{actorKind:"admin_secret",userId:null,email:null,role:null,requestId:"relay-fixture"},"google-stitch");
     const result=await admitRuntimeRequest(request,env);
     expect(result instanceof Response&&result.status===400).toBe(true);

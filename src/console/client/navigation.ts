@@ -220,7 +220,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     const url = new URL(link.href, location.href); if (url.origin !== location.origin || url.pathname !== currentUrl.pathname) return;
     event.preventDefault(); void navigateTask(url, link.hasAttribute("data-dashboard-refresh") || url.href === currentUrl.href ? "refresh" : "push", null, link);
   }, { signal });
-  const paneTarget = (target: EventTarget | null): HTMLElement | null => target instanceof HTMLElement && target.matches("input,select,textarea,button,a[href],summary") && target.closest(".object-workspace-collection,[data-task-close]") ? target : null;
+  const paneTarget = (target: EventTarget | null): HTMLElement | null => target instanceof HTMLElement && target.matches("input,select,textarea,button,a[href],summary") && target.closest("[data-task-close]") ? target : null;
   document.addEventListener("pointerdown", (event) => { paneFocus = paneTarget(event.target); }, { signal });
   document.addEventListener("focusin", (event) => { paneFocus = paneTarget(event.target); }, { signal });
   window.addEventListener("resize", () => requestAnimationFrame(() => {

@@ -78,13 +78,6 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
           if(kind==='pending')this.ctx.storage.sql.exec('UPDATE pending SET expires=0 WHERE id=?',value);
           if(kind==='family')this.ctx.storage.sql.exec('UPDATE consents SET deadline=0 WHERE client=?',value);
           if(kind==='scope')this.ctx.storage.sql.exec("UPDATE consents SET scope='' WHERE client=?",value);
-          if(kind==='legacy-feishu-consent')this.ctx.storage.sql.exec("UPDATE consents SET feishu_tools=NULL WHERE client=?",value);
-          // Rebuild the storage layout of an object created before feishu_tools was a consents column.
-          if(kind==='pre-column-consents')this.ctx.storage.transactionSync(()=>this.ctx.storage.sql.exec(
-            'CREATE TABLE lark_tool_consents (id TEXT PRIMARY KEY, tools TEXT NOT NULL);'+
-            'INSERT INTO lark_tool_consents SELECT id,feishu_tools FROM consents WHERE feishu_tools IS NOT NULL;'+
-            'ALTER TABLE consents DROP COLUMN feishu_tools;'+
-            'CREATE TRIGGER lark_tool_consent_cleanup AFTER DELETE ON consents BEGIN DELETE FROM lark_tool_consents WHERE id=OLD.id; END;'));
           if(kind==='time')fixtureTime=Number(value);
           if(kind==='tick'){
             fixtureTime+=Number(value);
@@ -165,7 +158,7 @@ export async function oauthFixture(persist?:string,options:{upstream?:(request:R
     define:{"process.env.NODE_ENV":'"production"'},logLevel:"silent"
   });
   const bindings={
-    ADMIN_DASHBOARD_HOST:new URL(issuer).hostname,CONSOLE_EMAIL_DOMAIN:"example.test",
+    CONSOLE_HOST:new URL(issuer).hostname,CONSOLE_EMAIL_DOMAIN:"example.test",
     ADMIN_SECRET:"synthetic-operator",API_KEY_HASH_PEPPER:"synthetic-pepper",TOKEN_ENCRYPTION_KEY_V1:"synthetic-root",
     RUNTIME_MCP_ORIGIN:new URL(RESOURCE).origin
   };

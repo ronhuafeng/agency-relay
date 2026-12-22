@@ -193,7 +193,7 @@ export function MemberRequestsPage({ model, location, now }: { readonly model: M
           <dt>时间</dt><dd>{formatOperatorInstant(detail.at)}</dd>
           <dt>结果</dt><dd><RequestState status={detail.status} />{detail.status !== "ok" ? <span className="caption"> · {detail.reason}</span> : null}</dd>
           <dt>是否计次</dt><dd data-request-charge={detail.charge === "unavailable" ? "unknown" : detail.charge ? "counted" : "not-counted"}>{chargeText(detail.charge)}</dd>
-          <dt>服务</dt><dd>{detail.service}{detail.via ? ` · 经${detail.via === "personal" ? "个人订阅" : "团队连接"}` : ""}</dd>
+          <dt>服务</dt><dd>{detail.service} · 经{detail.via === "personal" ? "个人订阅" : "团队连接"}</dd>
           <dt>路径</dt><dd className="technical">{detail.method} {detail.path}</dd>
           <dt>密钥</dt><dd>{detail.keyLabel}</dd>
           {detail.upstreamStatus !== null ? <><dt>上游状态</dt><dd>HTTP {detail.upstreamStatus}</dd></> : null}

@@ -25,6 +25,9 @@ interface StoredRequest {
 
 // Explicit field allowlist. Bodies, raw resource IDs,
 // account provider IDs, key hashes and live credentials never enter this read model.
+// Every record names its account and key. CROSS JOIN keeps request_audit the driving table:
+// an inner join lets the planner start a key filter from api_keys and scan the owner's records.
+// A member's own subscription is not named: its credential reads as null.
 const selection = `SELECT a.id, a.request_id, a.plan_id, a.user_id,
   CASE WHEN u.account_kind = 'service' THEN u.display_name
     WHEN length(u.email) > 254 THEN substr(u.email, 1, 253) || '…' ELSE u.email END AS account_label,
@@ -33,8 +36,8 @@ const selection = `SELECT a.id, a.request_id, a.plan_id, a.user_id,
   a.status, a.upstream_status,
   a.error_code, a.latency_ms, a.total_tokens, a.input_tokens, a.cached_input_tokens,
   a.output_tokens, a.reasoning_tokens, a.provider_cost_usd_ticks, a.created_at
-  FROM request_audit a LEFT JOIN users u ON u.id = a.user_id
-  LEFT JOIN api_keys k ON k.id = a.key_id AND k.user_id = a.user_id
+  FROM request_audit a CROSS JOIN users u ON u.id = a.user_id
+  CROSS JOIN api_keys k ON k.id = a.key_id AND k.user_id = a.user_id
   LEFT JOIN personal_codex_connections c ON c.credential_id = a.credential_id`;
 
 export interface RequestHistoryRecord {

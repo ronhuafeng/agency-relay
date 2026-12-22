@@ -1,8 +1,8 @@
 import type { AccountKind } from "../auth/types";
 
 interface UsageIdentity {
-  account_kind?: AccountKind;
-  display_name?: string | null;
+  account_kind: AccountKind;
+  display_name: string | null;
   /** Present only on an organization breakdown. Never identifies a personal connection. */
   credential_id?: string | null;
   credential_label?: string | null;

@@ -25,7 +25,7 @@ import { MemberPageHead, SETTINGS_INTRO } from "./member-home";
 const label = (surface: string) => productLabel(surface) ?? surface;
 const scopeNames = (scopes: readonly string[]) => scopes.map(scope => scope.split(":")[1] ?? scope);
 function keySetupHref(scope: ReturnType<typeof useMemberScope>, key: MemberKeyFact["key"], surface?: string): string {
-  const clients = scopeNames(key.scopes);
+  const clients = scopeNames(key.grants);
   return scope.location("keys", {key: key.id, client: surface ?? (clients.length===1 ? clients[0] : undefined)}) + "#member-client-setup";
 }
 const shortDate = (value: string) => instant(value).slice(0, 10);
@@ -47,7 +47,7 @@ function RevokeForm({action,message,details,submitLabel,keyId,primary=false,owne
 }
 function TaskEvidence({item,requestsHref}: {item:MemberKeyFact;requestsHref:string}) {
   return <section className="key-task-evidence" aria-label="这个密钥的任务记录"><h3>最近任务请求结果</h3>
-    {!item.tasks.known?<p>任务记录暂时无法读取。</p>:scopeNames(item.key.scopes).map(surface=>{
+    {!item.tasks.known?<p>任务记录暂时无法读取。</p>:scopeNames(item.key.grants).map(surface=>{
       const rows=item.tasks.known?item.tasks.value.filter(row=>verificationSurface(row.plan_id)===surface):[];
       const success=rows.map(row=>row.last_success_at).filter((value):value is string=>value!==null).sort().at(-1);
       const accepted=rows.some(row=>row.last_success_at===success && planOkEvidence(row.plan_id)==="http_acceptance");
@@ -155,7 +155,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
           const {hook, ...state} = keyStateWord(item.key.lifecycle, item.key.expires_at, now.getTime());
           return <Fragment key={item.key.id}><TableRow data-key-id={item.key.id} data-state={selectedId === item.key.id ? "selected" : undefined}>
           <TableCell><a className="key-manage-link" href={toggleHref(item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-current={selectedId === item.key.id ? "true" : undefined}><strong>{item.key.name}</strong><code className="record-subline">{item.key.key_prefix}</code></a></TableCell>
-          <TableCell><span className="two-line"><span>{scopeNames(item.key.scopes).map((id,index)=><Fragment key={id}>{index>0 && "、"}<span className="key-scope">{label(id)}</span></Fragment>)}{!item.key.scopes.length && "没有服务"}</span>{notes.length ? <span className="caption">{notes.join("；")}</span> : null}</span></TableCell>
+          <TableCell><span className="two-line"><span>{scopeNames(item.key.grants).map((id,index)=><Fragment key={id}>{index>0 && "、"}<span className="key-scope">{label(id)}</span></Fragment>)}{!item.key.grants.length && "没有服务"}</span>{notes.length ? <span className="caption">{notes.join("；")}</span> : null}</span></TableCell>
           <TableCell><span className="two-line"><time dateTime={item.key.expires_at} title={instant(item.key.expires_at)}>{shortDate(item.key.expires_at)}</time>{item.key.lifecycle.state === "active" ? <span className="caption">{formatNumber(Math.max(days, 0))} 天后</span> : null}</span></TableCell>
           <TableCell>{item.key.last_used_at ? <time dateTime={item.key.last_used_at} title={instant(item.key.last_used_at)}>{formatRecentInstant(item.key.last_used_at, now)}</time> : "尚未使用"}</TableCell>
           <TableCell><span data-key-state={hook}><StateWord {...state}/></span></TableCell>

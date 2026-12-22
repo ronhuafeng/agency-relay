@@ -1,6 +1,6 @@
 import {verification} from "../verification/service";
 import {cancelPersonalSignIn, completePersonalSignIn, disconnectPersonal, readPersonalSubscriptions, startPersonalSignIn} from "../codex/personal-subscriptions";
-import { wantsHtml, isAdminDashboardPage, isOwnConsolePath } from "./request";
+import { wantsHtml, isConsolePage, isOwnConsolePath } from "./request";
 import { type JsonObject, nullableStringField, readFormObject } from "../control/input";
 import { invalidRuntimeOperation } from "../runtime/installations";
 import { revokeRuntimeClient } from "../runtime/console";
@@ -42,7 +42,7 @@ export async function authorizeConsole(
   read?: ConsoleRead
 ): Promise<Actor | Response> {
   if (url.hostname === CODEX_API_HOSTNAME) return requireOperator(request, env, requestContext.requestId);
-  if (url.hostname !== env.ADMIN_DASHBOARD_HOST) {
+  if (url.hostname !== env.CONSOLE_HOST) {
     throw adminRouteNotFound();
   }
   assertConsoleBrowserWrite(request, env, url);
@@ -59,7 +59,7 @@ export async function authorizeConsole(
       return new Response(null, {
         status: 302,
         headers: {
-          Location: `https://${env.ADMIN_DASHBOARD_HOST}${consoleLoginHref(url.pathname + url.search)}`,
+          Location: `https://${env.CONSOLE_HOST}${consoleLoginHref(url.pathname + url.search)}`,
           "Cache-Control": "no-store",
           "Referrer-Policy": "no-referrer"
         }
@@ -187,7 +187,7 @@ export async function authorizeConsole(
   }
   // Exact non-personal installation resources share the active-session boundary.
   if (request.method === "GET" && isDashboardAppPath(url.pathname)) return dashboardAppResponse(url.pathname)!;
-  if (request.method === "GET" && isAdminDashboardPage(url, env) && url.searchParams.has("area")) {
+  if (request.method === "GET" && isConsolePage(url, env) && url.searchParams.has("area")) {
     if (url.searchParams.getAll("area").length !== 1 || url.searchParams.get("area") !== "me") {
       throw new HttpError(404, "Console area not found", "invalid_request_error", "not_found");
     }
@@ -195,7 +195,7 @@ export async function authorizeConsole(
     return finishRead(response);
   }
   if (principal.role !== "admin") {
-    if (request.method === "GET" && isAdminDashboardPage(url, env)) {
+    if (request.method === "GET" && isConsolePage(url, env)) {
       const response = await memberConsoleResponse({
         request,
         unchangedRevision: request.headers.get("X-Console-Revision"),
@@ -247,7 +247,7 @@ async function ownKeyResponse(
       rejectMemberCredentialChoice(body, Boolean(service));
       const canonical = JSON.stringify({ actor: principal.id, ...(service ? {service:service.id} : {}), action: url.pathname,
         name: typeof body.name === "string" ? body.name.trim() : body.name ?? null,
-        surfaces: memberStringList(body, "surfaces").sort(),
+        surfaces: [...memberSurfaceIds(body)].sort(),
         ...(typeof body.personal_codex_id==="string" && body.personal_codex_id ? {personal_codex_id:body.personal_codex_id} : {}),
         expires_at: typeof body.expires_at === "string" ? body.expires_at.trim() : null });
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
@@ -305,7 +305,7 @@ async function ownKeyOperation(request: Request, env: Env, operation: MemberKeyO
       const issued = await issueMemberKey(env, actor, owner, {
         name: body.name,
         ...(body.personal_codex_id ? {personal_codex_id:body.personal_codex_id as string} : {}),
-        surfaces: memberStringList(body, "surfaces"),
+        surfaces: memberSurfaceIds(body),
         expires_at: nullableStringField(body, "expires_at")
       }, now, issuanceId, fingerprint);
       if (html) return memberSecretPage({ principal, service, token: issued.token, key: memberKey(issued), requestId: actor.requestId ?? "" });
@@ -355,7 +355,7 @@ function memberKey(key: PublicApiKey & { token?: string }): PublicApiKey {
     name: key.name,
     key_prefix: key.key_prefix,
     status: key.status,
-    scopes: key.scopes,
+    grants: key.grants,
     family_id: key.family_id,
     expires_at: key.expires_at,
     last_used_at: key.last_used_at,
@@ -364,20 +364,25 @@ function memberKey(key: PublicApiKey & { token?: string }): PublicApiKey {
   };
 }
 
-function memberStringList(body: JsonObject, field: string): string[] {
-  const value = body[field];
-  if (typeof value === "string") return value.trim() ? [value.trim()] : [];
-  if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim());
+/** The requested surface ids: a JSON array of strings, or the form's repeated `surfaces` field.
+ * An absent field chooses none. */
+function memberSurfaceIds(body: JsonObject): string[] {
+  const value = body.surfaces;
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every((item): item is string => typeof item === "string")) {
+    throw new HttpError(400, "surfaces must be an array of surface ids.", "invalid_request_error", "invalid_surface_grants");
+  }
+  return value;
 }
 
 function rejectMemberCredentialChoice(body: JsonObject, delegated: boolean): void {
-  // Personal /me compatibility: caller-supplied owner fields are ignored and
-  // ownership is always derived from the principal. The new explicit service
-  // API rejects target overrides rather than silently retargeting the operation.
+  // The owner is always the principal or the service it acts for: a body never names a target.
+  if (Object.keys(body).some((key) => ["user_id", "owner_user_id", "service_id"].includes(key))) {
+    throw new HttpError(400, "The key owner comes from the address, not the request body.", "invalid_request_error", "owner_selection_forbidden");
+  }
   const forbidden = Object.keys(body).some((key) =>
     (key==="personal_codex_id" && (delegated || typeof body[key]!=="string" || (body[key]!=="" && !/^personal_[a-f0-9-]{36}$/.test(body[key] as string)))) ||
-    (delegated && ["user_id", "owner_user_id", "service_id"].includes(key)) || key === "credential_bindings" || key === "credential_id" || key.endsWith("_credential_id")
+    key === "credential_bindings" || key === "credential_id" || key.endsWith("_credential_id")
   );
   if (forbidden) {
     throw new HttpError(400, "Members cannot choose a credential.", "invalid_request_error", "credential_selection_forbidden");

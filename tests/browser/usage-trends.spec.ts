@@ -69,7 +69,7 @@ for (const scenario of [
     await expect(page.locator('[data-trend-plan="codex.responses"]')).not.toContainText(COST_LABELS.api_equivalent);
     await expect(page.locator('[data-usage-plan="codex.responses"]').filter({hasText: 'gpt-5.5'})).toContainText('$0.0007');
     // Personal rows name no account: every row is the member's own.
-    const usageDetail = page.getByRole('button', {name: scenario.identity === 'member' ? '查看用量详情：Codex · gpt-5.5' : '查看用量详情：Codex · gpt-5.5 · member@example.test', exact: true});
+    const usageDetail = page.getByRole('button', {name: scenario.identity === 'member' ? '查看用量详情：Codex · gpt-5.5' : '查看用量详情：Codex · gpt-5.5 · member@example.test · Synthetic Codex', exact: true});
     await usageDetail.click();
     const detail = page.getByRole('complementary', {name: '用量详情'});
     if (scenario.identity === 'admin') await expect(detail.getByText('member@example.test', {exact: true})).toBeVisible();
@@ -79,7 +79,8 @@ for (const scenario of [
     await expect(detail).toHaveCount(0);
     if (scenario.identity === "member") expect((await page.locator('main').textContent())?.includes('other-private-model')).toBe(false);
     await expectNoPageOverflow(page);
-    await expect(page.getByRole('table', {name: scenario.identity === 'member' ? '按服务和模型的用量' : '按账号和服务的用量'})).toHaveCount(1);
+    // The organization groups usage per service and connection: Codex, Grok and xAI through the two seeded connections.
+    await expect(page.getByRole('table', {name: scenario.identity === 'member' ? '按服务和模型的用量' : '按账号和服务的用量'})).toHaveCount(scenario.identity === 'member' ? 1 : 3);
     const metric = page.getByRole('combobox', {name: '图表指标', exact: true});
     await expect(metric).toHaveValue(scenario.identity === 'member' ? 'count' : 'tokens');
     await metric.selectOption('count');

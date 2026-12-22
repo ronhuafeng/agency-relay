@@ -6,7 +6,6 @@ import { commitServiceOwner } from "../../src/auth/service-delegation";
 import { readMemberRequests } from "../../src/console/member-requests";
 import { handleRequest } from "../../src/router";
 import { makeFixture } from "../router/fixture";
-import { CODEX_OAUTH } from "../../src/auth/oauth";
 import { seedCredential, seedCreditUsage, seedKey, seedPersonalConnection, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
@@ -23,9 +22,9 @@ function fixture() {
   setAllowance(db, 100);
   seedCredential(db, { id: "team-codex", label: "Team connection label", at: "t" });
   setDefaultCredential(db, "surface:codex", "team-codex", "t");
-  seedKey(db, { id: "mine", user_id: "member", key_prefix: "display_mine", key_hash: "invalid-hash-mine", name: "Desk", family_id: "family-mine",
+  seedKey(db, { id: "mine", user_id: "member", key_prefix: "display_mine", key_hash: "invalid-hash-mine", name: "Desk", family_id: "family:mine",
     expires_at: "2026-09-01T00:00:00.000Z", at, bindings: { "surface:codex": "team-codex" } });
-  seedKey(db, { id: "theirs", user_id: "other", key_prefix: "display_theirs", key_hash: "invalid-hash-theirs", name: "Their laptop", family_id: "family-theirs",
+  seedKey(db, { id: "theirs", user_id: "other", key_prefix: "display_theirs", key_hash: "invalid-hash-theirs", name: "Their laptop", family_id: "family:theirs",
     expires_at: "2026-09-01T00:00:00.000Z", at, bindings: { "surface:codex": "team-codex" } });
   const request = db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,credential_id,status,upstream_status,latency_ms,created_at)
     VALUES (?,?,'codex.responses',?,?,'team-codex',?,?,?,?)`);
@@ -77,7 +76,7 @@ describe("member console pages", () => {
   it("never offers a personal subscription as the way past a spent allowance, which every connection draws on", async () => {
     const { db, open } = fixture();
     seedCredential(db, { id: "personal-codex", kind: "personal", label: "ChatGPT · own", at });
-    seedPersonalConnection(db, { credential_id: "personal-codex", owner_user_id: "member", client_id: CODEX_OAUTH.clientId });
+    seedPersonalConnection(db, { credential_id: "personal-codex", owner_user_id: "member" });
     seedCreditUsage(db, { user_id: "member", surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 100 });
     const row = (await open("/admin?area=me&view=home")).doc.querySelector('[data-surface="codex"]')!;
     expect(row.getAttribute("data-service-reason")).toBe("exhausted");
@@ -178,7 +177,7 @@ describe("member console pages", () => {
     const { db, f, request, open } = fixture();
     const service = await commitServiceAccount(f.env, operator, "Nightly automation", new Date(at));
     await commitServiceOwner(f.env, operator, service.id, { owner_user_id: "member", expected_revision: 0 }, new Date(at));
-    seedKey(db, { id: "service-key", user_id: service.id, key_prefix: "display_service", key_hash: "invalid-hash-service", name: "Build", family_id: "family-service",
+    seedKey(db, { id: "service-key", user_id: service.id, key_prefix: "display_service", key_hash: "invalid-hash-service", name: "Build", family_id: "family:service-key",
       expires_at: "2026-09-01T00:00:00.000Z", at, bindings: { "surface:codex": "team-codex" } });
     request.run("service-ok", null, service.id, "service-key", "ok", 200, 5, hour(10));
     request.run("own-ok", null, "member", "mine", "ok", 200, 5, hour(10));

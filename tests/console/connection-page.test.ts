@@ -3,7 +3,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { unavailableCodexAccountSnapshot } from "../../src/codex/account";
 import { readAttention } from "../../src/console/attention";
 import { attentionCopy } from "../../src/console/attention-copy";
-import { adminDashboardResponse } from "../../src/console/dashboard";
+import { consoleResponse } from "../../src/console/dashboard";
 import { policySnapshot } from "../../src/egress/settings";
 import { catalog } from "../../src/verification/catalog";
 import { seedCredential, seedKey, seedUser, setDefaultCredential } from "../support/rows";
@@ -20,7 +20,7 @@ async function setup() {
   onTestFinished(() => db.close());
   // The token store holds a fresh token for every connection; a default is usable unless its row says otherwise.
   const tokens = { idFromName: (name: string) => name, get: () => ({ fresh: async () => ({ ok: true, value: { token: "synthetic-display-only" } }) }) };
-  const env = { DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test", TOKEN_AUTHORITY: tokens } as unknown as Env;
+  const env = { DB: db.binding, CONSOLE_HOST: "admin.example.test", TOKEN_AUTHORITY: tokens } as unknown as Env;
   for (const id of ["admin", "wang", "li"]) seedUser(db, { id, email: `${id}@example.test`, ...(id === "admin" ? { role: "admin" } : {}), at: SEEDED });
   seedUser(db, { id: "build", account_kind: "service", display_name: "Daily builds", at: SEEDED });
   seedCredential(db, { id: "team", label: "Team Codex", expires_at: "2027-01-01T00:00:00.000Z", at: SEEDED });
@@ -38,8 +38,10 @@ async function setup() {
   setDefaultCredential(db, "surface:xai", "grok-team", SEEDED);
 
   const change = (id: string, at: string, actorKind: string, action: string, credential: string) => {
-    db.sqlite.prepare("INSERT INTO control_changes (id, at, actor_kind, action, result, subjects) VALUES (?, ?, ?, ?, 'ok', ?)")
-      .run(id, at, actorKind, action, JSON.stringify([["credential", credential]]));
+    // A console change is made by a signed-in administrator; a system change has no actor account.
+    const byConsole = actorKind === "console";
+    db.sqlite.prepare("INSERT INTO control_changes (id, at, actor_kind, actor_user_id, actor_email, actor_role, action, result, subjects) VALUES (?, ?, ?, ?, ?, ?, ?, 'ok', ?)")
+      .run(id, at, actorKind, byConsole ? "admin" : null, byConsole ? "admin@example.test" : null, byConsole ? "admin" : null, action, JSON.stringify([["credential", credential]]));
   };
   change("chg-create", "2026-12-20T09:00:00.000Z", "console", "credential.chatgpt_create", "team");
   change("chg-reauth", "2026-12-21T10:00:00.000Z", "system", "credential.reauth_required", "grok-team");
@@ -58,7 +60,7 @@ async function setup() {
   probe.run("p-grok", "grok_cli", "grok-team", "", "1", "direct", "2026-12-21T09:00:00.000Z", "2026-12-21T09:00:01.000Z", 401, "denied");
 
   const render = async (query: string) => {
-    const response = await adminDashboardResponse({
+    const response = await consoleResponse({
       env, url: new URL(`https://admin.example.test/admin?view=credentials${query}`),
       identity: { actorKind: "console", email: "admin@example.test", userId: "admin", role: "admin", requestId: null },
       now: NOW, requestId: "connection-page", loadCodexAccount: async () => unavailableCodexAccountSnapshot()

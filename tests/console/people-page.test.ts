@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { adminDashboardResponse } from "../../src/console/dashboard";
+import { consoleResponse } from "../../src/console/dashboard";
 import { createTestD1 } from "../support/sqlite-d1";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
 
@@ -41,7 +41,7 @@ function setup() {
 }
 
 async function open(env: Env, search: string, status = 200) {
-  const response = await adminDashboardResponse({ env, url: new URL(`https://admin.example.test/admin?view=people${search}`), identity: IDENTITY, now: NOW,
+  const response = await consoleResponse({ env, url: new URL(`https://admin.example.test/admin?view=people${search}`), identity: IDENTITY, now: NOW,
     requestId: "req_people", loadCodexAccount: async () => { throw new Error("No ChatGPT account in this test"); } });
   expect(response.status).toBe(status);
   return new JSDOM(await response.text()).window.document;

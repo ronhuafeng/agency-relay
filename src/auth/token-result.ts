@@ -22,7 +22,6 @@ const EXPECTED: ReadonlySet<string> = new Set([
   "401:invalid_grant",
   "401:invalid_client",
   "409:credential_lifecycle_changed",
-  "500:unsupported_token_kid",
   "502:codex_token_refresh_failed",
   "502:invalid_token_response",
   "502:missing_access_token",

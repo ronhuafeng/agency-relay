@@ -7,7 +7,7 @@ import { parseRequestHistoryQuery } from "../../src/console/request-history-quer
 import { readTimeline } from "../../src/timeline/timeline";
 import { queryRequestAttemptState } from "../../src/usage/queries";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedUser } from "../support/rows";
+import { seedCredential, seedKey, seedUser } from "../support/rows";
 
 const NOW = new Date("2026-12-21T11:08:00.000Z");
 const COLUMNS = "hour, plan_id, status, upstream_status, error_code, credential_id, user_id, key_id, requests, first_at, last_at, latency_ms_total, latency_measurements";
@@ -17,6 +17,9 @@ function database() {
   const db = createTestD1({ onBind(sql, values) { bound.push({ sql, values }); } });
   onTestFinished(() => db.close());
   for (const id of ["wang", "li"]) seedUser(db, { id });
+  seedCredential(db, { id: "team" });
+  seedKey(db, { id: "k1", user_id: "wang", bindings: { "surface:codex": "team" } });
+  seedKey(db, { id: "k2", user_id: "li", bindings: { "surface:codex": "team" } });
   const insert = db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, status, upstream_status, error_code, created_at, is_probe, latency_ms)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const rows = () => db.sqlite.prepare(`SELECT ${COLUMNS} FROM request_outcomes_hourly ORDER BY hour, plan_id, status, user_id`).all();
@@ -28,20 +31,20 @@ it("counts each real request once in its hour and object group with its latency,
   const { db, insert, rows } = database();
   insert.run("a", "codex.responses", "wang", "k1", "team", "ok", 200, null, "2026-12-21T10:05:00.000Z", 0, 120);
   insert.run("b", "codex.responses", "wang", "k1", "team", "ok", 200, null, "2026-12-21T10:01:00.000Z", 0, 30);
-  insert.run("c", "codex.responses", "wang", "k1", "team", "error", 502, "upstream_error", "2026-12-21T10:30:00.000Z", 0, null);
-  insert.run("d", "codex.responses", "li", null, null, "ok", 200, null, "2026-12-21T11:00:00.000Z", 0, 7);
+  insert.run("c", "codex.responses", "wang", "k1", "team", "error", 502, null, "2026-12-21T10:30:00.000Z", 0, null);
+  insert.run("d", "codex.responses", "li", "k2", "team", "ok", 200, null, "2026-12-21T11:00:00.000Z", 0, 7);
   // A probe of an existing group and a probe alone in its group: neither is a request.
   insert.run("probe", "codex.responses", "wang", "k1", "team", "ok", 200, null, "2026-12-21T10:40:00.000Z", 1, 5000);
   insert.run("probe-only", "codex.models", "wang", "k1", "team", "ok", 200, null, "2026-12-21T10:41:00.000Z", 1, 40);
   expect(rows()).toEqual([
-    { hour: "2026-12-21T10", plan_id: "codex.responses", status: "error", upstream_status: 502, error_code: "upstream_error", credential_id: "team", user_id: "wang", key_id: "k1", requests: 1, first_at: "2026-12-21T10:30:00.000Z", last_at: "2026-12-21T10:30:00.000Z", latency_ms_total: 0, latency_measurements: 0 },
+    { hour: "2026-12-21T10", plan_id: "codex.responses", status: "error", upstream_status: 502, error_code: null, credential_id: "team", user_id: "wang", key_id: "k1", requests: 1, first_at: "2026-12-21T10:30:00.000Z", last_at: "2026-12-21T10:30:00.000Z", latency_ms_total: 0, latency_measurements: 0 },
     { hour: "2026-12-21T10", plan_id: "codex.responses", status: "ok", upstream_status: 200, error_code: null, credential_id: "team", user_id: "wang", key_id: "k1", requests: 2, first_at: "2026-12-21T10:01:00.000Z", last_at: "2026-12-21T10:05:00.000Z", latency_ms_total: 150, latency_measurements: 2 },
-    { hour: "2026-12-21T11", plan_id: "codex.responses", status: "ok", upstream_status: 200, error_code: null, credential_id: null, user_id: "li", key_id: null, requests: 1, first_at: "2026-12-21T11:00:00.000Z", last_at: "2026-12-21T11:00:00.000Z", latency_ms_total: 7, latency_measurements: 1 }
+    { hour: "2026-12-21T11", plan_id: "codex.responses", status: "ok", upstream_status: 200, error_code: null, credential_id: "team", user_id: "li", key_id: "k2", requests: 1, first_at: "2026-12-21T11:00:00.000Z", last_at: "2026-12-21T11:00:00.000Z", latency_ms_total: 7, latency_measurements: 1 }
   ]);
   db.sqlite.prepare("DELETE FROM request_audit WHERE id IN ('b', 'c', 'probe', 'probe-only')").run();
   expect(rows()).toEqual([
     { hour: "2026-12-21T10", plan_id: "codex.responses", status: "ok", upstream_status: 200, error_code: null, credential_id: "team", user_id: "wang", key_id: "k1", requests: 1, first_at: "2026-12-21T10:01:00.000Z", last_at: "2026-12-21T10:05:00.000Z", latency_ms_total: 120, latency_measurements: 1 },
-    { hour: "2026-12-21T11", plan_id: "codex.responses", status: "ok", upstream_status: 200, error_code: null, credential_id: null, user_id: "li", key_id: null, requests: 1, first_at: "2026-12-21T11:00:00.000Z", last_at: "2026-12-21T11:00:00.000Z", latency_ms_total: 7, latency_measurements: 1 }
+    { hour: "2026-12-21T11", plan_id: "codex.responses", status: "ok", upstream_status: 200, error_code: null, credential_id: "team", user_id: "li", key_id: "k2", requests: 1, first_at: "2026-12-21T11:00:00.000Z", last_at: "2026-12-21T11:00:00.000Z", latency_ms_total: 7, latency_measurements: 1 }
   ]);
 });
 

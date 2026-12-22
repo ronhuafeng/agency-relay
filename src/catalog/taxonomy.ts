@@ -31,7 +31,8 @@ export interface OperationDeclaration {
   /** An operation without a plan: the reference that names it and where it would go. */
   readonly unconnected?: {
     readonly surface: CatalogSurface;
-    readonly upstream?: UpstreamId;
+    /** Null for an origin Agency Relay does not reach. */
+    readonly upstream: UpstreamId | null;
     readonly reference: string;
   };
 }

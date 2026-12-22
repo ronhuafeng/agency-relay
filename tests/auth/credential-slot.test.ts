@@ -1,6 +1,5 @@
 import { expect, it, onTestFinished } from "vitest";
 import { resolveCredentialSlot } from "../../src/auth/slots";
-import { CODEX_OAUTH } from "../../src/auth/oauth";
 import type { CapabilitySource } from "../../src/auth/credential-policy";
 import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
@@ -18,9 +17,9 @@ function fixture() {
   for (const id of ["owner", "other"]) seedUser(db, { id, email: `${id}@example.com` });
   for (const id of ["shared", "paused", "reauth"]) seedCredential(db, { id });
   seedCredential(db, { id: "grok", capability_source: "grok" });
-  for (const [id, owner, client] of [["personal", "owner", CODEX_OAUTH.clientId], ["other_client", "owner", "app_synthetic"], ["moved", "other", CODEX_OAUTH.clientId]] as const) {
+  for (const [id, owner] of [["personal", "owner"], ["moved", "other"]] as const) {
     seedCredential(db, { id, kind: "personal" });
-    seedPersonalConnection(db, { credential_id: id, owner_user_id: owner, client_id: client });
+    seedPersonalConnection(db, { credential_id: id, owner_user_id: owner });
   }
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id, credential_id, updated_at) VALUES ('owner','grok','t'), ('other','grok','t')");
   const keys: Array<[string, string, Record<string, string>]> = [
@@ -28,7 +27,6 @@ function fixture() {
     ["k_paused", "owner", { [CODEX]: "paused" }],
     ["k_reauth", "owner", { [CODEX]: "reauth" }],
     ["k_personal", "owner", { [CODEX]: "personal" }],
-    ["k_other_client", "owner", { [CODEX]: "other_client" }],
     ["k_moved", "other", { [CODEX]: "moved" }],
     ["k_withdrawn", "other", { [XAI]: "grok" }],
     ["k_unbound", "owner", {}]
@@ -71,7 +69,6 @@ it.each([
   ["k_paused", "chatgpt", CODEX, false, "credential_paused", []],
   ["k_reauth", "chatgpt", CODEX, false, "reauth_required", []],
   ["k_personal", "chatgpt", CODEX, true, "personal", ["personal-codex:vault_personal:k_personal:1"]],
-  ["k_other_client", "chatgpt", CODEX, false, "personal_connection_unavailable", []],
   ["k_moved", "chatgpt", CODEX, false, "personal_connection_unavailable", []],
   ["k_withdrawn", "grok", XAI, false, "xai_access_denied", []],
   ["k_unbound", "chatgpt", CODEX, false, "missing_credential_binding", []],
@@ -94,10 +91,8 @@ it.each([
  */
 it("refuses a key whose personal connection stopped being usable, and cannot bind a missing or other-provider connection", async () => {
   const f = fixture();
-  for (const key of ["k_moved", "k_other_client"]) {
-    await expect(resolveCredentialSlot(f.env, "chatgpt", { apiKeyId: key, surfaceGrant: CODEX, personalOnly: false }))
-      .rejects.toMatchObject({ status: 403, code: "personal_connection_unavailable" });
-  }
+  await expect(resolveCredentialSlot(f.env, "chatgpt", { apiKeyId: "k_moved", surfaceGrant: CODEX, personalOnly: false }))
+    .rejects.toMatchObject({ status: 403, code: "personal_connection_unavailable" });
   await expect(resolveCredentialSlot(f.env, "chatgpt", { apiKeyId: "k_unbound", surfaceGrant: CODEX, personalOnly: false }))
     .rejects.toMatchObject({ status: 503, code: "missing_credential_binding" });
   const bind = (credential: string) => f.env.DB.prepare(`INSERT INTO api_key_surface_credentials

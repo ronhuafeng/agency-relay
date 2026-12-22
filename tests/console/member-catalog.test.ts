@@ -1,7 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
-import { CODEX_OAUTH } from "../../src/auth/oauth";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
 import { CATALOG_OPERATIONS } from "../../src/catalog/catalog";
@@ -30,8 +29,8 @@ function fixture() {
   seedCredential(db, { id: "team-grok", capability_source: "grok", label: "Team grok label", at: "t" });
   setDefaultCredential(db, "surface:codex", "team-codex", "t");
   setDefaultCredential(db, "surface:grok", "team-grok", "t");
-  seedKey(db, { id: "mine", user_id: "member", name: "Desk", family_id: "family-mine", expires_at: "2026-09-01T00:00:00.000Z", at, bindings: { "surface:codex": "team-codex" } });
-  seedKey(db, { id: "theirs", user_id: "other", name: "Their laptop", family_id: "family-theirs", expires_at: "2026-09-01T00:00:00.000Z", at,
+  seedKey(db, { id: "mine", user_id: "member", name: "Desk", family_id: "family:mine", expires_at: "2026-09-01T00:00:00.000Z", at, bindings: { "surface:codex": "team-codex" } });
+  seedKey(db, { id: "theirs", user_id: "other", name: "Their laptop", family_id: "family:theirs", expires_at: "2026-09-01T00:00:00.000Z", at,
     bindings: { "surface:codex": "team-codex", "surface:grok": "team-grok" } });
   const request = db.sqlite.prepare(`INSERT INTO request_audit (id,request_id,plan_id,user_id,key_id,credential_id,status,upstream_status,latency_ms,created_at)
     VALUES (?,NULL,?,?,?,?,?,200,5,?)`);
@@ -110,8 +109,8 @@ describe("member catalog", () => {
   it("lists personal-only operations by default when a live key uses the member's own subscription", async () => {
     const { db, open } = fixture();
     seedCredential(db, { id: "personal-codex", kind: "personal", label: "ChatGPT · own", at });
-    seedPersonalConnection(db, { credential_id: "personal-codex", owner_user_id: "member", client_id: CODEX_OAUTH.clientId });
-    seedKey(db, { id: "personal-key", user_id: "member", name: "Phone", family_id: "family-personal", expires_at: "2026-09-01T00:00:00.000Z", at,
+    seedPersonalConnection(db, { credential_id: "personal-codex", owner_user_id: "member" });
+    seedKey(db, { id: "personal-key", user_id: "member", name: "Phone", family_id: "family:personal-key", expires_at: "2026-09-01T00:00:00.000Z", at,
       bindings: { "surface:codex": "personal-codex" } });
     const { doc } = await open(`/admin?area=me&view=catalog&op=${personalOnly}`);
     expect(operations(doc)).toContain(personalOnly);
@@ -138,7 +137,7 @@ describe("member catalog", () => {
     const { db, f, request, open } = fixture();
     const service = await commitServiceAccount(f.env, operator, "Nightly automation", new Date(at));
     await commitServiceOwner(f.env, operator, service.id, { owner_user_id: "member", expected_revision: 0 }, new Date(at));
-    seedKey(db, { id: "service-key", user_id: service.id, name: "Build", family_id: "family-service", expires_at: "2026-09-01T00:00:00.000Z", at,
+    seedKey(db, { id: "service-key", user_id: service.id, name: "Build", family_id: "family:service-key", expires_at: "2026-09-01T00:00:00.000Z", at,
       bindings: { "surface:grok": "team-grok" } });
     request.run("service-ok", "grok.responses", service.id, "service-key", "team-grok", "ok", hour(10));
     // The owner's own request on a Grok operation is not the service account's.

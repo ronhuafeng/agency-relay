@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
-import { CODEX_OAUTH } from "../../src/auth/oauth";
 
 // Only display metadata. Never export session material, hashes, provider IDs or payloads.
 export const snapshotColumns: Record<string, string[]> = {
@@ -78,9 +77,9 @@ export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) 
           // Local-only inert references let SQLite enforce ownership on every binding.
           const local="preview-only-"+index;
           sqlite.prepare(`INSERT INTO personal_codex_connections
-            (credential_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id)
-            SELECT ?,id,console_session_epoch,?,?,?,1,? FROM users WHERE id=?`)
-            .run(row.credential_id!,CODEX_OAUTH.clientId,local,local,local,row.owner_user_id!);
+            (credential_id,owner_user_id,session_epoch,subject,upstream_account_id,credential_generation,vault_id)
+            SELECT ?,id,console_session_epoch,?,?,1,? FROM users WHERE id=?`)
+            .run(row.credential_id!,local,local,local,row.owner_user_id!);
         }
         continue;
       }

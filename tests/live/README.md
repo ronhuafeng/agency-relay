@@ -59,7 +59,7 @@ Only dispatch it for an authorized test subscription.
 | Realtime client credential | Request a 60-second credential, check value, expiry and no-store handling in memory. Issuance does not establish a downstream connection. |
 | Room attachment | Locally set `LIVE_PERSONAL_CHATGPT_TEST_ROOM` to an isolated messaging room you own and filter with `-t 'uploads one private'`. A synthetic PNG remains there. Read its metadata and fetch Estuary content via Relay or use the issued HTTPS storage URL without credentials. Reject redirects. Local attachment checks require FFmpeg to compare decoded pixels. |
 | Content variants | The issuer can select `content`, `decryption_proxy` or `public_content/enc/{id}`. Never construct alternate signed URLs. A successful download covers only the issued variant. |
-| Rejections | Random missing IDs exercise upload, metadata, three content routes and video status separately. These checks do not count as successful resource use. |
+| Rejections | Random missing IDs exercise upload, metadata and three content routes separately. These checks do not count as successful resource use. |
 
 Do not retry uncertain creates. Keep media, credentials, SDP, signed links, transcripts and provider bodies out of logs and uploaded artifacts.
 

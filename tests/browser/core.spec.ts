@@ -342,7 +342,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
     await expect.poll(() => page.locator('[data-one-time-key]').isVisible()).toBe(true);
     expect(await page.evaluate(() => document.querySelector('[data-one-time-key]')?.textContent?.includes('display_member') === true)).toBe(true);
     expect(worker.countKeys()).toBe(3);
-    expect(worker.keyMetadata().filter((row) => row.family_id === 'member-family' && row.status === 'active')).toHaveLength(2);
+    expect(worker.keyMetadata().filter((row) => row.family_id === 'family:member' && row.status === 'active')).toHaveLength(2);
     await noSecretPersistence(page);
     const replacementUrl = page.url();
     await page.getByRole('navigation', { name: '成员页面' }).getByRole('link', { name: '记录', exact: true }).click();
@@ -448,7 +448,7 @@ test.describe('native administrator issuance recovery',()=>{
     await expect.poll(()=>page.locator('[data-one-time-key]').isVisible()).toBe(true);
     const issued=worker.keyMetadata().find(row=>row.id!=='member-key')!;
     expect(issued.expires_at).toBe('2026-07-24T12:00:00.000Z');
-    expect(issued.family_id).toBe('member-family');
+    expect(issued.family_id).toBe('family:member');
     // The package element is visible before the previous-prefix caption is parsed.
     await page.waitForLoadState('domcontentloaded');
     expect(await page.locator('[data-one-time-key]').evaluate(node=>{

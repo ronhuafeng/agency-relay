@@ -153,7 +153,7 @@ export async function setApiKeyCredentialBinding(
 export async function revokeApiKey(
   ctx: OperatorMutationContext,
   keyId: string
-): Promise<{ id: string; revoked: true; already_revoked: boolean; key_prefix: string | null }> {
+): Promise<{ id: string; revoked: true; already_revoked: boolean; key_prefix: string }> {
   const existing = await getApiKeyById(ctx.env, keyId);
   if (!existing) {
     throw keyNotFound();
@@ -288,7 +288,6 @@ export async function completeCredentialOAuth(
 
 interface CredentialImportInput {
   session?: string | null;
-  content?: string | null;
   access_token?: string | null;
   refresh_token?: string | null;
   id_token?: string | null;
@@ -326,7 +325,7 @@ async function importChatGptCredential(
   input: CredentialImportInput
 ): Promise<CredentialImportResult> {
   await requireCredential(ctx.env, "chatgpt", credentialId);
-  const sessionBlob = input.session?.trim() || input.content?.trim() || "";
+  const sessionBlob = input.session?.trim() || "";
   const expiresAtDefaulted = !sessionBlob && !input.expires_at;
   let token: CredentialTokenInput;
   let importSource = "manual_fields";
@@ -387,7 +386,7 @@ async function importGrokCredential(
   input: CredentialImportInput
 ): Promise<CredentialImportResult> {
   await requireCredential(ctx.env, "grok", credentialId);
-  const sessionBlob = input.session?.trim() || input.content?.trim() || "";
+  const sessionBlob = input.session?.trim() || "";
   let material;
   let importSource = "manual_fields";
   let warnings: string[] = [];

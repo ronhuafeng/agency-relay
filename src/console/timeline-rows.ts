@@ -93,7 +93,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
     }
     case "probe": {
       const origin = entry.operation === "L1";
-      const target = origin ? UPSTREAMS[entry.upstream as UpstreamId]?.label ?? "上游来源" : label(["credential", entry.connection]);
+      const target = origin ? UPSTREAMS[entry.upstream as UpstreamId].label : label(["credential", entry.connection]);
       const outcome = probeOutcomeAt(entry, context.now);
       const status = connectionTestWord({ outcome: outcome === "reached" ? "success" : outcome, current: true });
       return {

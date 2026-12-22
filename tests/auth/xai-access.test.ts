@@ -23,7 +23,7 @@ async function setup() {
     method: "PUT", body: {granted, expected_granted: !granted, expected_revision: revision}
   });
   const issue = (user: string) => admin(f, api + "/users/" + user + "/keys", {method: "POST", body: {
-    name: "Device", scopes: [XAI_SURFACE], credential_bindings: [{surface_grant: XAI_SURFACE, credential_id: source}]
+    name: "Device", grants: [XAI_SURFACE], credential_bindings: [{surface_grant: XAI_SURFACE, credential_id: source}]
   }});
   const call = async (token: string, path: string, method: string) => {
     const result = await handleRequest(new Request("https://xai.trustedtunnel.app" + path, {
@@ -47,7 +47,7 @@ describe("connection-specific xAI access", () => {
     const issued = await f.issue(f.owner);
     expect(issued.status).toBe(201);
     const {api_key: token} = await issued.json() as {api_key: string};
-    const origin = `https://${f.env.ADMIN_DASHBOARD_HOST}`;
+    const origin = `https://${f.env.CONSOLE_HOST}`;
     const cookie = `__Host-agency-console=${await consoleCookie(f, "owner@example.com")}`;
     const readAccount = () => handleRequest(new Request(origin + "/me", {headers: {Cookie: cookie}}), f.env, f.ctx, f.deps);
     expect((await readAccount()).status).toBe(200);

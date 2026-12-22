@@ -23,26 +23,26 @@ const liveSession = `EXISTS(SELECT 1 FROM console_sessions s JOIN users u ON u.i
 const conflict = () => new HttpError(409, "The subscription or login changed. Reopen My subscriptions.", "invalid_request_error", "personal_connection_changed");
 const missing = () => new HttpError(404, "Subscription not found.", "invalid_request_error", "not_found");
 const unknown = () => new HttpError(502, "The subscription change has not been confirmed. Reopen My subscriptions before retrying.", "upstream_error", "personal_change_unconfirmed");
-type Target = {vault_id:string|null; credential_generation:number; client_id:string;subject:string;upstream_account_id:string};
+type Target = {vault_id:string|null; credential_generation:number; subject:string;upstream_account_id:string};
 async function login(env:Env, user:ConsolePrincipal, request:Request, now:Date) {
   const cookie=consoleCookieToken(request);
   if (!cookie) throw conflict();
   return [await hmacSha256Hex(env.API_KEY_HASH_PEPPER,cookie),user.id,user.sessionEpoch,nowIso(now),organizationDomainBinding(env)] as const;
 }
 function getTarget(env:Env,id:string,owner:string) {
-  return env.DB.prepare("SELECT vault_id, credential_generation, client_id, subject, upstream_account_id FROM personal_codex_connections WHERE credential_id=? AND owner_user_id=?").bind(id,owner).first<Target>();
+  return env.DB.prepare("SELECT vault_id, credential_generation, subject, upstream_account_id FROM personal_codex_connections WHERE credential_id=? AND owner_user_id=?").bind(id,owner).first<Target>();
 }
 /** The principal's own connections and their state, in creation order. */
 const connectionsSql = `SELECT c.credential_id AS id, a.label, CASE
       WHEN c.vault_id IS NULL THEN 'disconnected'
-      WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' OR c.client_id IS NOT ? THEN 'reauth_required' ELSE 'active' END AS status
+      WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' THEN 'reauth_required' ELSE 'active' END AS status
       FROM personal_codex_connections c JOIN credentials a ON a.id=c.credential_id JOIN users u ON c.owner_user_id=u.id
       WHERE u.id=? AND u.status='active' AND u.console_session_epoch=? ORDER BY a.created_at, a.id`;
 
 /** Only the active connections a new key can name: one statement, without the usage aggregate. */
 export async function readActivePersonalConnections(env:Env, principal:ConsolePrincipal): Promise<{id:string; label:string}[]> {
   const rows=await env.DB.prepare(`SELECT id, label FROM (${connectionsSql}) WHERE status='active'`)
-    .bind(CODEX_OAUTH.clientId,principal.id,principal.sessionEpoch).all<{id:string; label:string}>();
+    .bind(principal.id,principal.sessionEpoch).all<{id:string; label:string}>();
   return rows.results ?? [];
 }
 
@@ -64,7 +64,7 @@ const personalUsageSql = `WITH requested AS (
 export async function readPersonalSubscriptions(env:Env, principal:ConsolePrincipal, now=new Date()) {
   // All projections observe one D1 snapshot, never another owner's key or usage.
   const [connections,keys,usage]=await env.DB.batch([
-    env.DB.prepare(connectionsSql).bind(CODEX_OAUTH.clientId,principal.id,principal.sessionEpoch),
+    env.DB.prepare(connectionsSql).bind(principal.id,principal.sessionEpoch),
     env.DB.prepare(`SELECT b.credential_id AS connection, k.id,k.name,k.key_prefix FROM api_key_surface_credentials b
       JOIN api_keys k ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.credential_id=b.credential_id AND k.user_id=c.owner_user_id
       WHERE c.owner_user_id=? AND k.status='active' AND k.expires_at>? ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now)),
@@ -82,9 +82,9 @@ export async function startPersonalSignIn(env:Env, principal:ConsolePrincipal,re
   const challenge = JSON.stringify(await encryptJson(env.TOKEN_ENCRYPTION_KEY_V1, { codeVerifier: pending.code_verifier }));
   const session = await login(env, principal, request, now);
   const results=await env.DB.batch([env.DB.prepare("DELETE FROM personal_codex_transactions WHERE expires_at<=? OR session_hash=?").bind(nowIso(now), session[0]),
-    env.DB.prepare(`INSERT INTO personal_codex_transactions(state_hash,session_hash,owner_user_id,session_epoch,target_id,target_generation,client_id,redirect_uri,challenge,expires_at)
-      SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${liveSession}`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,pending.state), ...session.slice(0,3),targetId,target?.credential_generation??null,
-      CODEX_OAUTH.clientId, pending.redirect_uri, challenge, pending.expires_at, ...session)]);
+    env.DB.prepare(`INSERT INTO personal_codex_transactions(state_hash,session_hash,owner_user_id,session_epoch,target_id,target_generation,challenge,expires_at)
+      SELECT ?,?,?,?,?,?,?,? WHERE ${liveSession}`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,pending.state), ...session.slice(0,3),targetId,target?.credential_generation??null,
+      challenge, pending.expires_at, ...session)]);
   if(d1ChangeCount(results[1])!==1) throw conflict();
   return { authorizeUrl: pending.authorize_url, redirectUri: pending.redirect_uri, state: pending.state };
 }
@@ -110,8 +110,8 @@ export async function completePersonalSignIn(
   // DELETE ... RETURNING owns the one time code across workers; a different
   // session cannot consume the rightful owner's pending flow.
   const pending=await env.DB.prepare(`DELETE FROM personal_codex_transactions WHERE state_hash=? AND session_hash=? AND owner_user_id=?
-    AND session_epoch=? AND expires_at>? AND client_id=? AND redirect_uri=? AND ${liveSession}
-    RETURNING challenge,target_id,target_generation,expires_at`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,state),...session.slice(0,4),CODEX_OAUTH.clientId,CODEX_OAUTH.redirectUri,...session)
+    AND session_epoch=? AND expires_at>? AND ${liveSession}
+    RETURNING challenge,target_id,target_generation,expires_at`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,state),...session.slice(0,4),...session)
     .first<{challenge:string;target_id:string|null;target_generation:number|null;expires_at:string}>();
   if (!pending) throw conflict();
   const challenge = await decryptJson<{ codeVerifier: string }>(env.TOKEN_ENCRYPTION_KEY_V1, JSON.parse(pending.challenge));
@@ -123,13 +123,13 @@ export async function completePersonalSignIn(
     "authentication_error", "personal_codex_identity_required");
   const target = pending.target_id ? await getTarget(env, pending.target_id, principal.id) : null;
   if (pending.target_id && (!target || target.credential_generation !== pending.target_generation ||
-      target.client_id !== CODEX_OAUTH.clientId || target.subject !== identity.subject ||
+      target.subject !== identity.subject ||
       target.upstream_account_id !== identity.upstreamAccountId)) throw conflict();
   const vaultId = generateId("generation");
   const candidate=personalGrantVault(env,vaultId);
   // Stage separately: D1 can publish only this new vault generation. A lost
   // acknowledgement does not authorize deleting a potentially published token.
-  readTokenResult(await candidate.stagePersonalGrant({connection:id,vaultId,clientId:CODEX_OAUTH.clientId,token}));
+  readTokenResult(await candidate.stagePersonalGrant({connection:id,vaultId,token}));
   const at=nowIso(deps.now());
   if (pending.expires_at<=at || !(personalCodexTokenExpiry(token)>Date.parse(at))) {
     await candidate.discardPersonalGrant().catch(()=>{});
@@ -144,11 +144,11 @@ export async function completePersonalSignIn(
   ]:[
     env.DB.prepare(`INSERT INTO credentials (id,capability_source,kind,label,status,created_at,updated_at)
       SELECT ?,'chatgpt','personal',?,'active',?,? WHERE ${liveSession}
-        AND NOT EXISTS(SELECT 1 FROM personal_codex_connections WHERE client_id=? AND subject=? AND upstream_account_id=?)`)
-      .bind(id,"ChatGPT · "+id.slice(-8),at,at,...currentSession,CODEX_OAUTH.clientId,identity.subject,identity.upstreamAccountId),
-    env.DB.prepare(`INSERT INTO personal_codex_connections(credential_id,owner_user_id,session_epoch,client_id,subject,upstream_account_id,credential_generation,vault_id)
-      SELECT ?,?,?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM credentials WHERE id=?)`)
-      .bind(id,principal.id,principal.sessionEpoch,CODEX_OAUTH.clientId,identity.subject,identity.upstreamAccountId,vaultId,id)
+        AND NOT EXISTS(SELECT 1 FROM personal_codex_connections WHERE subject=? AND upstream_account_id=?)`)
+      .bind(id,"ChatGPT · "+id.slice(-8),at,at,...currentSession,identity.subject,identity.upstreamAccountId),
+    env.DB.prepare(`INSERT INTO personal_codex_connections(credential_id,owner_user_id,session_epoch,subject,upstream_account_id,credential_generation,vault_id)
+      SELECT ?,?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM credentials WHERE id=?)`)
+      .bind(id,principal.id,principal.sessionEpoch,identity.subject,identity.upstreamAccountId,vaultId,id)
   ];
   const action = target ? "personal_codex.reconnect" : "personal_codex.connect";
   const result = await env.DB.batch([

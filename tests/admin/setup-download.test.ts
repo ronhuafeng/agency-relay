@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminDashboardResponse } from "../../src/console/dashboard";
+import { consoleResponse } from "../../src/console/dashboard";
 
 import { buildClientSetupFiles } from "../../src/console/client-setup";
 import { createTestD1 } from "../support/sqlite-d1";
@@ -22,13 +22,13 @@ describe("one-time setup downloads", () => {
       seedKey(db, { id: "new-key", user_id: "Alex", key_prefix: "cfwd_test",
         bindings: Object.fromEntries(scopes.map(scope => [scope, scope === "surface:codex" ? "shared-codex" : "shared-grok"])) });
       const token = "cfwd_" + "synthetic_only_".repeat(8);
-      const response = await adminDashboardResponse({
-        env: { DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test" } as Env,
+      const response = await consoleResponse({
+        env: { DB: db.binding, CONSOLE_HOST: "admin.example.test" } as Env,
         url: new URL("https://admin.example.test/admin?view=people&person=Alex&key=new-key"),
         identity: { actorKind: "console", email: "operator@example.test", userId: null, role: "admin", requestId: null },
         now: new Date("2026-09-12T09:00:00Z"), requestId: "download-integrity",
         loadCodexAccount: async () => { throw new Error("No provider read expected"); },
-        mutationFlash: { kind: "key_created", token, key_id: "new-key", key_prefix: "cfwd_test", user_id: "Alex", scopes }
+        mutationFlash: { kind: "key_created", token, key_id: "new-key", key_prefix: "cfwd_test", user_id: "Alex", person: "alex@example.test", grants: scopes }
       });
       const html = await response.text();
       const downloads = [...html.matchAll(/href="(data:text\/plain[^\"]+)" download="([^\"]+)"/g)];

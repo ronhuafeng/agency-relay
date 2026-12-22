@@ -198,7 +198,7 @@ function isConfirmed(body: JsonObject): boolean {
 
 export function requireConfirmation(body: JsonObject, action: string): void {
   if (!isConfirmed(body)) {
-    throw new HttpError(400, `${action} requires confirm=1`, "invalid_request_error", "confirm_required");
+    throw new HttpError(400, `${action} requires confirm=1 (form) or "confirm": true (JSON)`, "invalid_request_error", "confirm_required");
   }
 }
 

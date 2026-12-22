@@ -231,7 +231,8 @@ no daily percentage setting.
 ## Pause one shared ChatGPT credential
 
 Pause and resume require an administrator Console session or the protected
-operator API, an exact ChatGPT credential ID, and `confirm=1`. They set an independent
+operator API, an exact ChatGPT credential ID, and confirmation: the form field
+`confirm=1` or the JSON member `"confirm": true`. They set an independent
 `admission_state` (`paused` or `enabled`), never the provider credential `status`.
 Read the returned credential and its admission state to confirm the committed result;
 `GET /admin/credentials/:credential_id` is the operator recovery read. Repeating the same
@@ -279,7 +280,7 @@ The ID identifies an owner-scoped connection, not a provider credential. Omit it
 to use the organization default. An unavailable explicit choice fails the entire
 creation: it does not fall back to the shared connection.
 
-The operator seam `POST /admin/users/:userId/keys` takes the key's exact surface grants in its `scopes` field and one `credential_bindings` entry per grant; the response returns `key.scopes` as the same array of grants. All issuance follows the [canonical key policy](../product/organization-access.md#5-api-key-lifecycle); the interface cannot bypass expiry, capacity, entitlement or actor checks. Administrative assignment chooses among compatible organization connections only; it cannot attach, replace or rebind a member’s personal Codex binding.
+The operator seam `POST /admin/users/:userId/keys` takes the key's exact surface grants in its `grants` field and one `credential_bindings` entry per grant; the response returns the same array as `key.grants`. All issuance follows the [canonical key policy](../product/organization-access.md#5-api-key-lifecycle); the interface cannot bypass expiry, capacity, entitlement or actor checks. Administrative assignment chooses among compatible organization connections only; it cannot attach, replace or rebind a member’s personal Codex binding.
 
 ## Personal ChatGPT connections
 

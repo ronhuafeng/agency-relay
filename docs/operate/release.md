@@ -63,7 +63,7 @@ an ignored `.wrangler.production.json` from that verified template and the
 repository secret `WRANGLER_PRODUCTION_SETTINGS`. Supply a JSON
 object with `name` (Worker name), `databaseName`, `databaseId`, `routes` (the
 existing Wrangler route array), and `vars` with exactly
-`ADMIN_DASHBOARD_HOST`, `CONSOLE_EMAIL_DOMAIN` and `RUNTIME_MCP_ORIGIN`, plus
+`CONSOLE_HOST`, `CONSOLE_EMAIL_DOMAIN` and `RUNTIME_MCP_ORIGIN`, plus
 `egressProxyServiceId`, the production egress VPC Service UUID. The public
 template declares no VPC Service because local `wrangler dev` cannot emulate one; the
 `EGRESS_PROXY` binding exists only in the production configuration. Include the MCP and console Custom Domains in `routes`.

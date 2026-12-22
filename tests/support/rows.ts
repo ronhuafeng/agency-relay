@@ -72,6 +72,8 @@ export type KeySeed = Record<string, Value | readonly string[] | Record<string, 
   user_id: string;
   /** `status` is derived from `revoked_at`; "revoked" without `revoked_at` revokes at creation. */
   status?: "active" | "revoked";
+  /** `family:<id>` unless named; keys of one family name the same value. */
+  family_id?: string;
   /**
    * surface_grant → credential id, written as api_key_surface_credentials rows. These rows are
    * the key's grants; a key seeded without them grants no surface.
@@ -94,6 +96,7 @@ export function seedKey(db: Database, seed: KeySeed): void {
     key_prefix: `prefix_${row.id}`,
     key_hash: `hash_${row.id}`,
     expires_at: "2099-01-01T00:00:00.000Z",
+    family_id: `family:${row.id}`,
     ...row,
     revoked_at: status === "revoked" ? row.revoked_at ?? createdAt : row.revoked_at,
     created_at: createdAt
@@ -182,7 +185,6 @@ export type PersonalConnectionSeed = Row & {
 export function seedPersonalConnection(db: Database, seed: PersonalConnectionSeed): void {
   insert(db, "personal_codex_connections", {
     session_epoch: 0,
-    client_id: "app_synthetic",
     subject: `subject_${seed.credential_id}`,
     upstream_account_id: `account_${seed.credential_id}`,
     credential_generation: 1,

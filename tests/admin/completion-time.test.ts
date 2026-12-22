@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { handleRequest } from "../../src/router";
-import { seedUser } from "../support/rows";
+import { seedCredential, seedKey, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
 
@@ -14,13 +14,19 @@ function setup() {
   const db = createTestD1({ onPrepare: sql => { reads.push(sql); }, onBind: (sql, values) => { bound.push({ sql, values }); } });
   onTestFinished(() => db.close());
   const fixture = makeFixture({ env: { DB: db.binding } });
-  for (const id of ["admin", "member", "other"]) seedUser(db, { id, email: `${id}@example.com`, role: id === "admin" ? "admin" : "user", at });
+  seedCredential(db, { id: "shared", at });
+  for (const id of ["admin", "member", "other"]) {
+    seedUser(db, { id, email: `${id}@example.com`, role: id === "admin" ? "admin" : "user", at });
+    seedKey(db, { id: `key-${id}`, user_id: id, at, bindings: { "surface:codex": "shared" } });
+  }
+  // Every request is recorded under its user's key and the shared connection.
   const seed = (id: string, changes: Record<string, string | number | null> = {}) => {
-    const row = {
-      id, request_id: "request-shared", plan_id: "codex.responses",
+    const base = {
+      id, request_id: "request-shared", plan_id: "codex.responses", credential_id: "shared",
       user_id: "other", status: "ok", upstream_status: 200, latency_ms: 1000, output_tokens: 10, reasoning_tokens: 0,
       created_at: "2026-06-24T08:00:00.000Z", ...changes
     };
+    const row = { ...base, key_id: `key-${base.user_id}` };
     const fields = Object.keys(row);
     db.sqlite.prepare(`INSERT INTO request_audit (${fields.join(",")}) VALUES (${fields.map(() => "?").join(",")})`).run(...Object.values(row));
   };

@@ -5,7 +5,6 @@ import { listApiKeySurfaceCredentials, replaceApiKeySurfaceCredential } from "..
 import { commitCredentialAdmission } from "../../src/auth/credential-admission";
 import { commitCredentialDefault, disconnectCredential, migrateCredentialBindings, previewCredentialRetirement, retryCredentialCleanup } from "../../src/auth/credential-defaults";
 import { consumeSurfaceCredits } from "../../src/auth/credits";
-import { CODEX_OAUTH } from "../../src/auth/oauth";
 import { seedCredential, seedPersonalConnection, seedUser, setAllowance } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
@@ -19,11 +18,11 @@ function fixture(onBatch?: () => void) {
   onTestFinished(() => db.close());
   const sql = db.sqlite;
   const env = { DB: db.binding, API_KEY_HASH_PEPPER:"synthetic-pepper", CONSOLE_EMAIL_DOMAIN:"example.test",
-    ADMIN_DASHBOARD_HOST:"admin.example.test" } as unknown as Env;
+    CONSOLE_HOST:"admin.example.test" } as unknown as Env;
   for (const name of ["a","b","admin"]) {
     seedUser(sql,{id:name,email:name+"@example.test",role:name==="admin"?"admin":"user",at:"t"});
     seedCredential(sql,{id:"plan_"+name,kind:"personal",label:"ChatGPT",at:"t"});
-    seedPersonalConnection(sql,{credential_id:"plan_"+name,owner_user_id:name,client_id:CODEX_OAUTH.clientId,subject:"sub_"+name,upstream_account_id:"account_"+name,vault_id:"vault_"+name});
+    seedPersonalConnection(sql,{credential_id:"plan_"+name,owner_user_id:name,subject:"sub_"+name,upstream_account_id:"account_"+name,vault_id:"vault_"+name});
   }
   setAllowance(sql,10);seedCredential(sql,{id:"shared",label:"ChatGPT",at:"t"});
   const issue = (actor:Actor,owner:string,id:string, surfaces = ["codex"]) =>
@@ -117,10 +116,6 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     for (const charge of [0,1]) await expect(f.admit("a",a.id,"plan_a",1,charge)).rejects.toMatchObject({status:403});
     f.sql.exec("UPDATE personal_codex_connections SET session_epoch=1,credential_generation=2 WHERE credential_id='plan_a'");
     for (const charge of [0,1]) await expect(f.admit("a",a.id,"plan_a",1,charge)).rejects.toMatchObject({status:403});
-    f.sql.exec("UPDATE personal_codex_connections SET client_id='different-client' WHERE credential_id='plan_a'");
-    await expect(issueMemberKey(f.env, {...member("a"),email:"new@example.test",sessionEpoch:1}, "a",
-      { name:"laptop",surfaces:["codex"],personal_codex_id:"plan_a" }, NOW)).rejects.toMatchObject({code:"personal_codex_unavailable"});
-    f.sql.prepare("UPDATE personal_codex_connections SET client_id=? WHERE credential_id='plan_a'").run(CODEX_OAUTH.clientId);
     expect(f.sql.prepare("SELECT count(*) AS n FROM credit_admissions").get()).toEqual({n:0});
     await f.admit("a",a.id,"plan_a",2,1);
     expect(f.sql.prepare("SELECT consumed_credits FROM user_surface_credit_usage WHERE user_id='a'").get()).toEqual({consumed_credits:1});

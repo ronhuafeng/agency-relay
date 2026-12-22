@@ -63,8 +63,7 @@ async function readIdentityVersion(env: Env, identity: ChannelIdentity): Promise
   const row = await env.DB.prepare(
     "SELECT version FROM upstream_identity_version WHERE identity = ?"
   ).bind(identity).first<{ version: string }>();
-  if (!row || !STABLE_VERSION.test(row.version)) return null;
-  return row.version;
+  return row?.version ?? null;
 }
 
 async function adoptChannel(

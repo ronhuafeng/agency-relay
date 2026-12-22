@@ -56,7 +56,7 @@ it("names the view, stage and class of a persistent overload on the failure the 
   const reference = response.headers.get("x-request-id");
   expect(logs()).toEqual([
     expect.objectContaining({event: "console_read_retry", request_id: reference}),
-    expect.objectContaining({event: "admin_dashboard_read_failed", request_id: reference, view: "inbox", stage: "view",
+    expect.objectContaining({event: "organization_read_failed", request_id: reference, view: "inbox", stage: "view",
       error_category: "transient_storage", error_kind: "d1_overloaded", retried: true})
   ]);
 });

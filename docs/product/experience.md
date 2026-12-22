@@ -60,13 +60,13 @@ Recent successful work is dated and attributed to the exact key and service. Mod
 
 ## My keys
 
-The inventory exposes safe key metadata and replacement relationships. An exact-key URL presents that key with an explicit return to its scoped collection; missing selection never substitutes another key. A key may have no name; show its safe prefix. Name validation, expiry and family capacity are defined once in [API-key lifecycle](organization-access.md#5-api-key-lifecycle).
+The inventory exposes safe key metadata and replacement relationships. An exact-key URL presents that key with an explicit return to its scoped collection; missing selection never substitutes another key. Name validation, expiry and family capacity are defined once in [API-key lifecycle](organization-access.md#5-api-key-lifecycle).
 
 The empty inventory has a visible **Create key** action. Other inventories keep creation and bulk revocation in the header. Enhanced management expands the selected row and retains its edit draft when collapsed. Open details defer background replacement. Native exact-key links and forms use the same scope and server authorization. Home and the key list open the same local configuration task. A single-service key preselects its client. A multi-service key leaves that choice open.
 
 Creation asks for a name, eligible services and expiry. The server resolves current defaults for the selected services. Selecting xAI discloses access to shared team resources and provider-issued credentials that may outlive the Relay key.
 
-When issuance is unavailable, show its current eligibility or family-capacity reason in the creation task. Replacement confirmation explains rotation overlap; do not call overlapping secrets one secret. Preserve legacy inventory and show why new issuance is unavailable rather than hiding existing keys.
+When issuance is unavailable, show its current eligibility or family-capacity reason in the creation task and keep existing keys listed. Replacement confirmation explains rotation overlap; do not call overlapping secrets one secret.
 
 Creation is all-or-nothing under the [issuance contract](organization-access.md#6-default-and-sticky-credentials). If one selected surface lacks a usable default, show which service needs administrator setup without disclosing credentials.
 
@@ -358,7 +358,7 @@ Wide screens show the selected route and its authorization details beside the li
 
 For an xAI grant decision, the event row shows the stable connection, the recorded permission change and its revision.
 
-时间线 merges changes, connection tests, refusals and request failures in the selected window, newest first, and states when more records exist. Scoped to one object it reads only records about that object. Each xAI decision identifies the target account and the credential by stable ID and shows the recorded grant state before and after the decision and the revision. Current object names and exact links aid navigation. The actor email and role remain those recorded at the time of the event. Retirement, disconnect, credential cleanup and cleanup retry are distinct events. A failed cleanup leaves the committed disconnect visible. Missing objects retain their recorded IDs. Members read only their own subjects.
+时间线 merges changes, connection tests, refusals and request failures in the selected window, newest first, and states when more records exist. Scoped to one object it reads only records about that object. Each xAI decision identifies the target account and the credential by stable ID and shows the recorded grant state before and after the decision and the revision. Current object names and exact links aid navigation. The actor email and role remain those recorded at the time of the event. Retirement, disconnect, credential cleanup and cleanup retry are distinct events. A failed cleanup leaves the committed disconnect visible. Every subject is shown by its current name. A timeline for an object that does not exist is 404. Members read only their own subjects.
 
 Configuring a client from an exact key's page refers to that key only; a missing or foreign key never selects a substitute. The independent held-key mode does not borrow the selected key's permissions or task evidence; one client choice controls its download and destination. A replacement action must disclose that it issues a new key. See [Console design](../../design.md#layout) for page composition.
 

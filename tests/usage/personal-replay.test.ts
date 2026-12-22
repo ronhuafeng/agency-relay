@@ -1,5 +1,4 @@
 import { expect, it, onTestFinished } from "vitest";
-import { CODEX_OAUTH } from "../../src/auth/oauth";
 import { readPersonalSubscriptions } from "../../src/codex/personal-subscriptions";
 import { commitProviderAttemptAccounting } from "../../src/usage/accounting";
 import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
@@ -18,7 +17,7 @@ it("counts a replayed commit of one personal attempt once, in the audit, the dai
   onTestFinished(() => db.close());
   seedUser(db, { id: "member", email: "member@example.test" });
   seedCredential(db, { id: "plan", kind: "personal" });
-  seedPersonalConnection(db, { credential_id: "plan", owner_user_id: "member", client_id: CODEX_OAUTH.clientId });
+  seedPersonalConnection(db, { credential_id: "plan", owner_user_id: "member" });
   seedKey(db, { id: "key", user_id: "member", name: "laptop", bindings: { "surface:codex": "plan" } });
   const env = { DB: db.binding } as unknown as Env;
   const commit = () => commitProviderAttemptAccounting(env, {

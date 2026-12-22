@@ -87,7 +87,7 @@ it("distinguishes an expired key blocked by other live families from overlapping
     seed(db);
     db.sqlite.exec("UPDATE api_keys SET expires_at='2026-10-01T00:00:00.000Z' WHERE id='key'");
     seedCredential(db, {id:"grok",capability_source:"grok",label:"Synthetic",at:"t"});
-    for (let i = 0; i < 5; i++) seedKey(db, {id:`group-${i}`,user_id:"owner",key_prefix:`display-${i}`,key_hash:`invalid-${i}`,bindings:{"surface:grok":"grok"},family_id:`family-${i}`,at:"t"});
+    for (let i = 0; i < 5; i++) seedKey(db, {id:`group-${i}`,user_id:"owner",key_prefix:`display-${i}`,key_hash:`invalid-${i}`,bindings:{"surface:grok":"grok"},family_id:`family:group-${i}`,at:"t"});
     const read = () => readMemberAccess({DB:db.binding} as Env, "owner", now);
     const target = (model: Awaited<ReturnType<typeof read>>) => model.keys.known && model.keys.value.find(item => item.key.id === "key");
     const full = await read();
@@ -114,7 +114,7 @@ it("keeps incumbent xAI access, issuance on the default and dated task evidence 
     seedCredential(db, {id:"desk-b",capability_source:"grok",label:"B",at:"t"});
     db.sqlite.exec("INSERT INTO xai_connection_access(user_id,credential_id,updated_at) VALUES ('owner','desk-a','t'), ('other','desk-b','t')");
     setDefaultCredential(db, "surface:xai", "desk-b", "t");
-    seedKey(db, {id:"work",user_id:"owner",key_hash:"invalid-work",key_prefix:"display-work",family_id:"family-work",at:"t",bindings:{"surface:xai":"desk-a"}});
+    seedKey(db, {id:"work",user_id:"owner",key_hash:"invalid-work",key_prefix:"display-work",family_id:"family:work",at:"t",bindings:{"surface:xai":"desk-a"}});
     db.sqlite.exec(`INSERT INTO request_audit(id,plan_id,user_id,key_id,status,upstream_status,created_at)
       VALUES ('historical','xai.responses','owner','work','ok',200,'2026-10-01T01:00:00Z')`);
     const read = () => readMemberAccess({DB:db.binding} as Env, "owner", now);

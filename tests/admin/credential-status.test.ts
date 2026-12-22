@@ -25,7 +25,7 @@ async function fixture() {
     get: vi.fn(() => { throw new Error("Status must not read provider secrets"); })
   };
   const env = {
-    DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test", CONSOLE_EMAIL_DOMAIN: "example.test",
+    DB: db.binding, CONSOLE_HOST: "admin.example.test", CONSOLE_EMAIL_DOMAIN: "example.test",
     API_KEY_HASH_PEPPER: "synthetic-status-pepper", ADMIN_SECRET: "synthetic-operator",
     TOKEN_AUTHORITY: authority
   } as unknown as Env;

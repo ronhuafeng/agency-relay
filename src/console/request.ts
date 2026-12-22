@@ -5,7 +5,7 @@ import { isConsoleDocumentPath } from "./return-target";
 import { runtimeClientRevokeCommand } from "./runtime-location";
 
 export function isDashboardRoute(request: Request, url: URL, env: Env): boolean {
-  if (url.hostname !== env.ADMIN_DASHBOARD_HOST) {
+  if (url.hostname !== env.CONSOLE_HOST) {
     return false;
   }
   if (url.pathname === "/login" || url.pathname === "/login/callback" || url.pathname === "/logout") return true;
@@ -17,7 +17,7 @@ export function isDashboardRoute(request: Request, url: URL, env: Env): boolean 
   if (isConsoleAsset(url.pathname) && url.search === "" && request.method === "GET") return true;
   return request.method === "GET"
     && (
-      isAdminDashboardPage(url, env)
+      isConsolePage(url, env)
       || isDashboardAppPath(url.pathname)
       || url.pathname === "/admin/usage"
       || url.pathname === "/admin/credentials"
@@ -42,8 +42,8 @@ export function wantsHtml(request: Request): boolean {
 }
 
 /** The console document. `/` is the console only on the dashboard host. */
-export function isAdminDashboardPage(url: URL, env: Env): boolean {
-  return isConsoleDocumentPath(url.pathname) && (url.pathname !== "/" || url.hostname === env.ADMIN_DASHBOARD_HOST);
+export function isConsolePage(url: URL, env: Env): boolean {
+  return isConsoleDocumentPath(url.pathname) && (url.pathname !== "/" || url.hostname === env.CONSOLE_HOST);
 }
 
 export function isOwnConsolePath(pathname: string, method: string): boolean {

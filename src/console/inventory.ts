@@ -1,4 +1,4 @@
-import type { ApiKeyRow, UserRow } from "../auth/types";
+import type { AccountKind, ApiKeyRow, UserRow } from "../auth/types";
 import { API_KEY_SURFACE_CREDENTIAL_COLUMNS, type ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import { keyGrantsSql, withKeyGrants } from "../auth/key-grants";
 import { DASHBOARD_PAGE_SIZE } from "./dashboard-page";
@@ -8,7 +8,9 @@ import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./admin
 export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "grants" | "expires_at" | "last_used_at" | "created_at"> & { readonly name: string; readonly personal_codex_bound?: 0 | 1 };
 export type DashboardAccessKey = Pick<ApiKeyRow, "user_id" | "grants" | "expires_at">;
 export interface DashboardPage<T> { rows: T[]; page: number; hasNext: boolean }
-type DashboardCredentialKey = DashboardKey & { user_status: string | null; user_email: string | null; bound_grants: string[] };
+/** The owner of a key a connection serves: keys always belong to an existing account. */
+type KeyOwner = { user_status: string; user_account_kind: AccountKind; user_email: string | null; user_display_name: string | null };
+type DashboardCredentialKey = DashboardKey & KeyOwner & { bound_grants: string[] };
 
 /** A selected row whose grants are still the JSON projection. */
 type Projected<T extends { grants: string[] }> = Omit<T, "grants"> & { grants: string };
@@ -17,7 +19,17 @@ const slots = (ids: readonly string[]) => ids.length ? ids.map(() => "?").join("
 const USER_ROW_COLUMNS = "id, email, role, status, account_kind, display_name, created_at, updated_at";
 const pageResult = <T>(rows: T[], page: number): DashboardPage<T> => ({ rows: rows.slice(0, DASHBOARD_PAGE_SIZE), page, hasNext: rows.length > DASHBOARD_PAGE_SIZE });
 
-interface DashboardPerson extends UserRow {
+/** An account with the identity the console shows: its kind, and a human's mailbox or a service's name. */
+export interface ConsolePerson extends UserRow {
+  account_kind: AccountKind;
+  display_name: string | null;
+}
+
+export async function readPerson(env: Env, id: string): Promise<ConsolePerson | null> {
+  return env.DB.prepare(`SELECT ${USER_ROW_COLUMNS} FROM users WHERE id = ?`).bind(id).first<ConsolePerson>();
+}
+
+interface DashboardPerson extends ConsolePerson {
   owner_user_id: string | null;
   owner_email: string | null;
   owner_status: string | null;
@@ -105,10 +117,11 @@ export async function dashboardCredentialKeys(env: Env, source: CapabilitySource
   const [count, result] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS total FROM api_keys AS k WHERE ${linked}`).bind(credentialId).first<{ total: number }>(),
     env.DB.prepare(
-      `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS grants, k.expires_at, k.last_used_at, k.created_at, u.status AS user_status, u.email AS user_email
-       FROM api_keys AS k LEFT JOIN users AS u ON u.id = k.user_id WHERE ${linked}
+      `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS grants, k.expires_at, k.last_used_at, k.created_at, u.status AS user_status,
+         u.account_kind AS user_account_kind, u.email AS user_email, u.display_name AS user_display_name
+       FROM api_keys AS k JOIN users AS u ON u.id = k.user_id WHERE ${linked}
        ORDER BY k.user_id ASC, k.created_at DESC, k.id ASC LIMIT ? OFFSET ?`
-    ).bind(credentialId, DASHBOARD_PAGE_SIZE + 1, (page - 1) * DASHBOARD_PAGE_SIZE).all<Projected<DashboardKey & { user_status: string | null; user_email: string | null }>>()
+    ).bind(credentialId, DASHBOARD_PAGE_SIZE + 1, (page - 1) * DASHBOARD_PAGE_SIZE).all<Projected<DashboardKey & KeyOwner>>()
   ]);
   if (!count) throw new Error("Credential key count unavailable");
   const visible = pageResult(result.results.map(withKeyGrants), page);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { handleRequest } from "../../src/router";
 import type { UsageSummaryRow, UsageSummaryTotals } from "../../src/usage/types";
-import { admin, makeFixture } from "../router/fixture";
+import { admin, makeFixture, type UsageSeed } from "../router/fixture";
 
 describe("admin usage API", () => {
   it("rejects non-admin usage queries", async () => {
@@ -146,6 +146,8 @@ describe("admin usage API", () => {
           last_day: "2026-06-24",
           user_id: "usr_bob",
           email: "bob-usage@example.com",
+          account_kind: "human",
+          display_name: null,
           plan_id: "codex.responses",
           response_model: "gpt-5.5",
           requests: 5,
@@ -171,6 +173,8 @@ describe("admin usage API", () => {
           last_day: "2026-06-24",
           user_id: "usr_alice",
           email: "alice-usage@example.com",
+          account_kind: "human",
+          display_name: null,
           plan_id: "codex.responses",
           response_model: "gpt-5.5",
           requests: 3,
@@ -196,6 +200,8 @@ describe("admin usage API", () => {
           last_day: "2026-06-24",
           user_id: "usr_alice",
           email: "alice-usage@example.com",
+          account_kind: "human",
+          display_name: null,
           plan_id: "codex.responses",
           response_model: "gpt-5.4",
           requests: 3,
@@ -234,6 +240,8 @@ describe("admin usage API", () => {
         last_day: "2026-06-24",
         user_id: "usr_bob",
         email: "bob-usage@example.com",
+        account_kind: "human",
+        display_name: null,
         plan_id: "xai.images_generations",
         capability: "image_generation",
         started_jobs: 1,
@@ -380,7 +388,7 @@ describe("admin usage API", () => {
   });
 });
 
-function usageRow(row: Partial<UsageSummaryRow> & Pick<UsageSummaryRow, "first_day" | "last_day" | "user_id" | "email" | "last_seen_at"> & { model: string }): UsageSummaryRow {
+function usageRow(row: Partial<UsageSummaryRow> & Pick<UsageSummaryRow, "first_day" | "last_day" | "user_id" | "email" | "last_seen_at"> & { model: string }): UsageSeed<UsageSummaryRow> {
   const { model, ...rest } = row;
   return {
     ...zeroUsageTotals(),

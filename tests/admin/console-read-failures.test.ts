@@ -92,6 +92,6 @@ it("preserves the authorized task and exact filters without retrying a permanent
   expect(recovery?.querySelector("a")?.getAttribute("href")).toBe(path);
   const reference = response.headers.get("x-request-id");
   expect(recovery?.textContent).toContain(reference);
-  expect(logs).toEqual([expect.objectContaining({event: "admin_dashboard_read_failed", stage: "view", view: "requests",
+  expect(logs).toEqual([expect.objectContaining({event: "organization_read_failed", stage: "view", view: "requests",
     error_category: "schema_unavailable", request_id: reference, retried: false})]);
 });

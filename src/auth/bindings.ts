@@ -1,5 +1,4 @@
 import { selectableCredentialSql, sharedCredentialSql, surfaceSource, usableCredentialSql } from "./credential-policy";
-import { CODEX_OAUTH } from "./oauth";
 import { personalCodexUnavailable, personalCodexUsableSql } from "./personal-codex-eligibility";
 import { mapXaiBindingError, xaiAccessDenied } from "./xai-access";
 import { d1ChangeCount } from "../records";
@@ -81,12 +80,11 @@ export async function insertBoundApiKey(
   row.family_id = input.family_id || `family:${row.id}`;
   const grants = JSON.stringify(row.grants);
   const copySource = input.copy_bindings_from_api_key_id;
-  const client = personal !== undefined || copySource ? CODEX_OAUTH.clientId : null;
   const sharedCodex = personal === undefined && !copySource
     ? input.selections?.find(s => s.surface_grant === "surface:codex")?.credential_id : undefined;
   // A shared selection is never upgraded to personal authority, even if the
   // row for the observed ID changes between preflight and the write.
-  const selectedCodexGuard = personal !== undefined ? personalCodexUsableSql("?", "?", "?")
+  const selectedCodexGuard = personal !== undefined ? personalCodexUsableSql("?", "?")
     : sharedCodex !== undefined ? `EXISTS (SELECT 1 FROM credentials WHERE id=? AND ${sharedCredentialSql("chatgpt")})` : "1";
   const copyGuard = copySource ? copiedBindingsUsableSql() : "1";
   const authority = keyActorAuthority(env, input.actor, row.user_id);
@@ -114,7 +112,7 @@ export async function insertBoundApiKey(
       row.user_id,
       ...authority.values,
       input.copy_bindings_from_api_key_id ?? null, input.copy_bindings_from_api_key_id ?? null, row.user_id,
-      ...(personal !== undefined ? [personal, personalOwner, client] : sharedCodex !== undefined ? [sharedCodex] : []),
+      ...(personal !== undefined ? [personal, personalOwner] : sharedCodex !== undefined ? [sharedCodex] : []),
       ...(copySource ? copiedBindingsValues(copySource, grants, personalOwner) : []),
       ...liveCapacityValues(row.user_id, row.family_id, timestamp),
       grants, row.user_id
@@ -203,7 +201,7 @@ function copiedBindingsUsableSql(): string {
         AND ((required_surface.value = 'surface:codex' AND EXISTS (
           SELECT 1 FROM credentials AS credential WHERE credential.id = binding.credential_id
             AND ${usableCredentialSql("chatgpt", "credential")}
-        )) OR (required_surface.value = 'surface:codex' AND ${personalCodexUsableSql("binding.credential_id", "?", "?")})
+        )) OR (required_surface.value = 'surface:codex' AND ${personalCodexUsableSql("binding.credential_id", "?")})
         OR (required_surface.value IN (${GROK_SERVED_SURFACES_SQL}) AND EXISTS (
           SELECT 1 FROM credentials AS credential WHERE credential.id = binding.credential_id
             AND ${usableCredentialSql("grok", "credential")}
@@ -226,7 +224,7 @@ export async function assertCopiedBindingsUsable(env: Env, sourceId: string, gra
 }
 
 function copiedBindingsValues(sourceId: string, grants: string, owner: string | null): unknown[] {
-  return [grants, sourceId, grants, grants, sourceId, owner, CODEX_OAUTH.clientId];
+  return [grants, sourceId, grants, grants, sourceId, owner];
 }
 
 export function replacementBindingsUnavailable(): HttpError {
@@ -271,8 +269,8 @@ async function liveKeyFamilies(env: Env, userId: string, now: string): Promise<s
 
 async function explainIssueRejection(env: Env, row: ApiKeyRow, actor: Actor, sourceId?: string, personal?: string): Promise<Error> {
   if (personal !== undefined) {
-    const grant = await env.DB.prepare(`SELECT ${personalCodexUsableSql("?", "?", "?")} AS allowed`)
-      .bind(personal, interactiveOwner(actor, row.user_id), CODEX_OAUTH.clientId).first<{allowed: number}>();
+    const grant = await env.DB.prepare(`SELECT ${personalCodexUsableSql("?", "?")} AS allowed`)
+      .bind(personal, interactiveOwner(actor, row.user_id)).first<{allowed: number}>();
     if (grant?.allowed !== 1) return personalCodexUnavailable();
   }
   const user = await env.DB.prepare("SELECT status FROM users WHERE id = ?").bind(row.user_id).first<{ status: string }>();

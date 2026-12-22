@@ -23,7 +23,7 @@ it('accepts every console page location the console renders, for each role', asy
   setAllowance(db, 100);
   seedCredential(db, {id: 'shared', label: 'Display only', at: 't'});
   setDefaultCredential(db, 'surface:codex', 'shared', 't');
-  seedKey(db, {id: 'first', user_id: 'member', key_prefix: 'display_first', key_hash: 'invalid-display-only-hash', name: 'Workstation', family_id: 'family-first',
+  seedKey(db, {id: 'first', user_id: 'member', key_prefix: 'display_first', key_hash: 'invalid-display-only-hash', name: 'Workstation', family_id: 'family:first',
     expires_at: '2026-09-01T00:00:00.000Z', at, bindings: {'surface:codex': 'shared'}});
   const cookies = new Map<string, string>();
   for (const id of ['admin', 'member']) cookies.set(id, await createConsoleSession(f.env, {id, email: `${id}@example.com`, sessionEpoch: 0}, new Date(at)));

@@ -3,7 +3,7 @@ import { formatNumber, formatOperatorInstantOrDash, formatUsdColumn, formatUsage
 import { planLabels } from "../../plan-labels";
 import { PRODUCT_ACCESS } from "../../client-setup";
 import { surfaceSource } from "../../../auth/credential-policy";
-import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../../usage/types";
+import type { MediaUsageSummaryRow as MediaLedgerRow, UsageSummaryRow as ResponseLedgerRow } from "../../../usage/types";
 import { UsageReport, type UsageGroup } from "../usage-report";
 import type { UsageFact, UsageRecord } from "../models";
 import { usageCost } from "../../usage-cost";
@@ -25,6 +25,8 @@ export interface UsagePageModel {
   readonly limitNote?: string;
   readonly search?: string;
   readonly searchUrl?: string;
+  /** The address names an account that does not exist. */
+  readonly personMissing?: boolean;
 }
 function formatRatioPercent(numerator: number, denominator: number): string {
   return denominator > 0 ? `${(numerator / denominator * 100).toFixed(1)}%` : "—";
@@ -33,14 +35,14 @@ function formatRatioPercent(numerator: number, denominator: number): string {
  * serves its surface, except xAI's explicit shared-team authority. */
 function service(plan: string): {authority: string; label: string} {
   const {profile, clientLabel} = planLabels(plan);
-  if (!profile) return {authority: "unattributed", label: "来源未记录"};
   return {authority: profile === "xai" ? "xai" : surfaceSource(PRODUCT_ACCESS[profile].grant), label: clientLabel};
 }
+type UsageSummaryRow = ResponseLedgerRow;
+type MediaUsageSummaryRow = MediaLedgerRow;
 type UsageRow = UsageSummaryRow | MediaUsageSummaryRow;
 
 function usageOwner(row: UsageRow) {
-  const fallback = row.user_id.length > 14 ? `账号 …${row.user_id.slice(-8)}` : row.user_id;
-  return presentText(personLabel({id: fallback, email: row.email, account_kind: row.account_kind ?? undefined, display_name: row.display_name}));
+  return presentText(personLabel(row));
 }
 
 function recentService(row: { last_seen_at: string | null; plan_id: string }) {
@@ -110,13 +112,13 @@ function groupUsage(lines: {row: UsageRow; record: UsageRecord}[], by: GroupBy):
     requests: number; errors: number; tokens: number; measured: number; starts: number; mediaFailures: number; media: boolean;
   }>();
   for (const {row, record} of lines) {
-    const id = row.credential_id;
-    const name = row.credential_label;
-    const upstream = !id ? "上游未记录或不可见" : !name ? `上游连接 …${id.slice(-8)}`
-      : (names.get(name)?.size ?? 0) > 1 ? `${name} · …${id.slice(-8)}` : name;
+    // A null connection is the member's own subscription; a shared connection always has its label.
+    const id = row.credential_id ?? "";
+    const name = row.credential_label ?? "";
+    const upstream = !id ? "个人订阅" : (names.get(name)?.size ?? 0) > 1 ? `${name} · …${id.slice(-8)}` : name;
     const [key, label] = by === "user" ? [row.user_id, record.owner]
       : by === "model" ? [JSON.stringify([record.plan, record.title]), `${record.service} · ${record.title === "N/A" ? "模型未记录" : record.title}`]
-      : [id ? JSON.stringify([record.authority, id]) : "unknown", id ? `${record.service} · ${upstream}` : upstream];
+      : [JSON.stringify([record.authority, id]), `${record.service} · ${upstream}`];
     let group = groups.get(key);
     if (!group) {
       group = {key, label, totals: "", records: [], requests: 0, errors: 0, tokens: 0, measured: 0, starts: 0, mediaFailures: 0, media: false};
@@ -132,7 +134,7 @@ function groupUsage(lines: {row: UsageRow; record: UsageRecord}[], by: GroupBy):
       group.starts += row.started_jobs;
       group.mediaFailures += row.failed_jobs;
     }
-    group.records.push({...record, upstream: id ? upstream : undefined, note: by === "credential" ? null : upstream,
+    group.records.push({...record, upstream, note: by === "credential" ? null : upstream,
       details: [{label: "上游连接", value: upstream}, {label: "使用者 ID", value: row.user_id}, ...record.details]});
   }
   return [...groups.values()].sort((a,b) => b.requests - a.requests || b.starts - a.starts).map(group => {
@@ -193,6 +195,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
       {period(false)}
     </div>
     <div className="page-grid">
+      {model.personMissing && <p className="sheet sheet-pad span-12" role="alert" data-empty="person">没有这个账号。</p>}
       {filters && <p className="usage-filter-context span-12">{filters}</p>}
       {model.trends && <UsageTrends model={model.trends} sheets/>}
       <section className="sheet span-4 usage-basis" aria-labelledby="usage-basis-title">

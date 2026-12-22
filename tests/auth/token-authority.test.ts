@@ -521,7 +521,7 @@ function makeTokenAuthorityFixture(options: {
     TOKEN_ENCRYPTION_KEY_V1: "secret",
     API_KEY_HASH_PEPPER: "pepper",
     ADMIN_SECRET: "admin-secret",
-    ADMIN_DASHBOARD_HOST: "admin.example.test",
+    CONSOLE_HOST: "admin.example.test",
     CONSOLE_EMAIL_DOMAIN: "example.com",
     RUNTIME_MCP_ORIGIN: "",
     RUNTIME_CREDENTIALS: undefined as unknown as Env["RUNTIME_CREDENTIALS"],

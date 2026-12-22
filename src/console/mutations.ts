@@ -19,7 +19,7 @@ import { commitServiceOwner } from "../auth/service-delegation";
 import { commitCredentialAdmission } from "../auth/credential-admission";
 import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup, type OrganizationSurface } from "../auth/credential-defaults";
 import { sharedCredentialSource } from "../auth/credentials";
-import { adminDashboardResponse, consoleHtmlResponse, dashboardCredentialForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
+import { consoleResponse, consoleHtmlResponse, dashboardCredentialForMutation, dashboardKeyReturnUrl, dashboardPersonReturnUrl, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
 import type { DashboardViewKey } from "./admin-location";
 import { beginCredentialOAuth, completeCredentialOAuth, createCredential, issueApiKey, issueReplacementApiKey, refreshCredential, removeSurfaceCreditPolicy, revokeApiKey, setSurfaceCreditPolicy, setApiKeyCredentialBinding } from "../control/operator-mutations";
@@ -27,7 +27,9 @@ import { PRODUCT_ACCESS } from "./client-setup";
 import { readCodexAccountSnapshot, unavailableCodexAccountSnapshot } from "../codex/account";
 import { assertCurrentAdmin, type Actor } from "../auth/actor";
 import { DailyUsagePlanExceedsAllowance, saveDailyUsageSettings } from "../codex/daily-usage";
-import { getUser, getApiKeyById } from "../auth/access-store";
+import { getApiKeyById } from "../auth/access-store";
+import { readPerson } from "./inventory";
+import { personLabel } from "./format";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
@@ -35,7 +37,7 @@ import { CREDIT_SURFACE_IDS, CREDIT_SURFACE_PATTERN, isCreditSurfaceId, commitOr
 import { adminHref, credentialHref, inventoryUrl, runtimeAdminHref } from "./ui/href";
 import { CATALOG_ACTION, catalogMutation, type CatalogAction } from "./catalog-mutations";
 
-export async function routeDashboardUiMutation(
+export async function routeConsoleUiMutation(
   request: Request,
   env: Env,
   url: URL,
@@ -212,8 +214,8 @@ export async function routeDashboardUiMutation(
       key_id: created.id,
       key_prefix: created.key_prefix,
       user_id: created.user_id,
-      email: (await getUser(env, created.user_id))?.email ?? null,
-      scopes: created.scopes
+      person: await accountLabel(env, created.user_id),
+      grants: created.grants
     });
   }
 
@@ -236,8 +238,8 @@ export async function routeDashboardUiMutation(
       key_id: result.replacement.id,
       key_prefix: result.replacement.key_prefix,
       user_id: result.replacement.user_id,
-      email: (await getUser(env, result.replacement.user_id))?.email ?? null,
-      scopes: result.replacement.scopes,
+      person: await accountLabel(env, result.replacement.user_id),
+      grants: result.replacement.grants,
       previous_key_id: result.previous.id,
       previous_key_prefix: result.previous.key_prefix,
       old_key_remains_active: result.old_key_remains_active
@@ -290,7 +292,7 @@ export async function routeDashboardUiMutation(
       } else {
         const status = userStatus(requiredTrimmedString(body, "status"));
         const changed = await commitUserStatus(env, admin, userId, status, operator.now);
-        flash = { kind: "user_status", user_id: userId, email: changed.email, status };
+        flash = { kind: "user_status", user_id: userId, person: personLabel(changed), status };
       }
     } catch (error) {
       if (error instanceof HttpError && error.status === 403) {
@@ -351,11 +353,9 @@ export async function routeDashboardUiMutation(
   if (userCreditMatch) {
     const userId = decodeURIComponent(userCreditMatch[1]);
     const surface = userCreditMatch[2] as CreditSurfaceId;
-    const email = (await getUser(env, userId))?.email ?? null;
     const creditPolicyPage = (state: Pick<SurfaceCreditState, "mode" | "monthly_allowance" | "source">) => dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {
       kind: "credit_policy",
       user_id: userId,
-      email,
       surface,
       mode: state.mode,
       monthly_allowance: state.monthly_allowance,
@@ -550,7 +550,7 @@ async function dashboardAfterMutation(
     page = adminHref("people", {person: flash.user_id, key: flash.key_id});
   }
   const pageUrl = new URL(page, url.origin);
-  const response = await adminDashboardResponse({
+  const response = await consoleResponse({
     env,
     url: pageUrl,
     identity: admin,
@@ -569,6 +569,13 @@ async function dashboardAfterMutation(
     }
   });
   return status === 200 ? response : new Response(response.body, { status, headers: response.headers });
+}
+
+/** The visible label of an account a key was just issued to; accounts are never deleted. */
+async function accountLabel(env: Env, userId: string): Promise<string> {
+  const person = await readPerson(env, userId);
+  if (!person) throw new Error(`Account ${userId} does not exist`);
+  return personLabel(person);
 }
 
 function formProductScopes(body: JsonObject): string[] {

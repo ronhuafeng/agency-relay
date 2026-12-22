@@ -11,7 +11,7 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
       export { TokenAuthority, CredentialEvents } from './src/index';
       export default { async fetch(request, env, ctx) {
         if (new URL(request.url).pathname === '/fixture-publish') {
-          await env.CREDENTIAL_EVENTS.get(env.CREDENTIAL_EVENTS.idFromName(env.ADMIN_DASHBOARD_HOST)).publish();
+          await env.CREDENTIAL_EVENTS.get(env.CREDENTIAL_EVENTS.idFromName(env.CONSOLE_HOST)).publish();
           return new Response(null, {status:204});
         }
         return worker.fetch(request,env,ctx);
@@ -21,7 +21,7 @@ it("upgrades and publishes through real Workers WebSockets and rejects revoked s
     define: { "process.env.NODE_ENV": '"production"' }, logLevel: "silent"
   });
   const bindings = {
-    ADMIN_DASHBOARD_HOST: "console.example.test", CONSOLE_EMAIL_DOMAIN: "example.test",
+    CONSOLE_HOST: "console.example.test", CONSOLE_EMAIL_DOMAIN: "example.test",
     API_KEY_HASH_PEPPER: "runtime-synthetic-pepper", ADMIN_SECRET: "runtime-synthetic-operator",
     TOKEN_ENCRYPTION_KEY_V1: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     EGRESS_PROXY_SECRET: "runtime-synthetic-egress",

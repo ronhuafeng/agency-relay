@@ -8,7 +8,7 @@ it("adds only production deployment values to the verified local configuration",
     d1_databases:[{binding:"DB",database_id:"local",migrations_dir:"migrations"}],durable_objects:{bindings:[]}};
   const settings = {name:"relay-primary",databaseName:"relay",databaseId:"1b26b984-8450-4220-bae0-330609b7cb9c",
     routes:[{pattern:"api.example.test/*",zone_name:"example.test"}, {pattern:"mcp.example.test",custom_domain:true}, {pattern:"console.example.test",custom_domain:true}],
-    vars:{ADMIN_DASHBOARD_HOST:"console.example.test",CONSOLE_EMAIL_DOMAIN:"example.test",RUNTIME_MCP_ORIGIN:"https://mcp.example.test"},egressProxyServiceId:"6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f"};
+    vars:{CONSOLE_HOST:"console.example.test",CONSOLE_EMAIL_DOMAIN:"example.test",RUNTIME_MCP_ORIGIN:"https://mcp.example.test"},egressProxyServiceId:"6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f"};
   expect(productionConfig(base,settings)).toMatchObject({name:"relay-primary",routes:settings.routes,
     vars:{...settings.vars,REQUEST_AUDIT_RETENTION_DAYS:"30"},compatibility_flags:["global_fetch_strictly_public"],
     d1_databases:[{binding:"DB",database_id:settings.databaseId,migrations_dir:"migrations"}]});
@@ -66,7 +66,7 @@ it("requires the production egress VPC Service from private settings", () => {
     d1_databases:[{binding:"DB",database_id:"local",migrations_dir:"migrations"}],durable_objects:{bindings:[]}};
   const settings = {name:"relay-primary",databaseName:"relay",databaseId:"1b26b984-8450-4220-bae0-330609b7cb9c",
     routes:[{pattern:"mcp.example.test",custom_domain:true}, {pattern:"console.example.test",custom_domain:true}, {pattern:"api.example.test/*",zone_name:"example.test"}],
-    vars:{ADMIN_DASHBOARD_HOST:"console.example.test",CONSOLE_EMAIL_DOMAIN:"example.test",RUNTIME_MCP_ORIGIN:"https://mcp.example.test"}};
+    vars:{CONSOLE_HOST:"console.example.test",CONSOLE_EMAIL_DOMAIN:"example.test",RUNTIME_MCP_ORIGIN:"https://mcp.example.test"}};
   const serviceId = "6d1f8a3e-2b4c-4d5e-8f90-1a2b3c4d5e6f";
 
   // The production VPC Service is mandatory and comes only from private settings.

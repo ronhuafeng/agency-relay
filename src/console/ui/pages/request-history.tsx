@@ -49,7 +49,7 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
         <Fact label="账号"><a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}>{row.account}</a></Fact>
         <Fact label="密钥"><a href={adminHref("people",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.currentKeyName}</a></Fact>
         <Fact label="操作"><span className="two-line"><span>{row.operation}</span><code className="technical">{row.catalogMethod} <PathSegments path={row.path}/></code></span></Fact>
-        <Fact label="连接">{row.credentialKey ? <a href={adminHref("credentials",{credential:row.credentialKey})}>{connection ?? row.credentialId}</a> : row.credentialId ?? "个人连接或未记录"}</Fact>
+        <Fact label="连接">{row.credentialKey ? <a href={adminHref("credentials",{credential:row.credentialKey})}>{connection ?? row.credentialId}</a> : row.credentialId ?? "个人订阅"}</Fact>
         <Fact label="结果"><StateWord {...outcome} /></Fact>
         <Fact label="耗时" fact="latency" state={row.latencyMs === null ? "unrecorded" : String(row.latencyMs)}>{duration(row.latencyMs)}</Fact>
         <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>
@@ -89,7 +89,7 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
         <Fact label="当前账号名称">{row.account}（非历史快照）</Fact>
         <Fact label="密钥标识（记录）">{row.keyId}</Fact>
         <Fact label="当前密钥名称">{row.currentKeyName}（非历史快照）</Fact>
-        <Fact label="上游凭据标识">{row.credentialId ?? "未记录"}</Fact>
+        <Fact label="上游凭据标识">{row.credentialId ?? "个人订阅"}</Fact>
         <Fact label="安全错误码">{row.errorCode ?? "未记录"}</Fact>
         <Fact label="输入／缓存令牌">{row.inputTokens === null ? "未记录" : formatNumber(row.inputTokens)} / {row.cachedTokens === null ? "未记录" : formatNumber(row.cachedTokens)}</Fact>
         <Fact label="输出／推理令牌">{row.outputTokens === null ? "未记录" : formatNumber(row.outputTokens)} / {row.reasoningTokens === null ? "未记录" : formatNumber(row.reasoningTokens)}</Fact>

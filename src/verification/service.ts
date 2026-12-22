@@ -4,7 +4,6 @@ import { findEndUserAuthByKeyId, getUser } from "../auth/access-store";
 import { assertKeyAdmits, verifyConsoleAccess } from "../auth/authenticate";
 import { surfaceSource } from "../auth/credential-policy";
 import { decodeKeyGrants, keyGrantsSql } from "../auth/key-grants";
-import { CODEX_OAUTH } from "../auth/oauth";
 import { assertSlotCredentialMetadata } from "../auth/slots";
 import { XAI_SURFACE, xaiGrantedSql } from "../auth/xai-access";
 import type { ConsolePrincipal } from "../auth/principal";
@@ -39,7 +38,7 @@ const forbidden = () =>
  */
 export async function probeConnections(env: Env, user: ConsolePrincipal, now: Date): Promise<ProbeConnection[]> {
   const [owner, keys, bindings] = await Promise.all([
-    getUser(env, user.id),
+    getUser(env, user.id).then(row => row!),
     env.DB.prepare(`SELECT id,status,expires_at,${keyGrantsSql("api_keys.id")} AS grants FROM api_keys WHERE user_id=?`)
       .bind(user.id)
       .all<{ id: string; status: "active" | "revoked"; expires_at: string; grants: string }>(),
@@ -48,10 +47,10 @@ export async function probeConnections(env: Env, user: ConsolePrincipal, now: Da
       c.admission_state,c.capability_source,c.updated_at,p.credential_generation AS personal,
       ${xaiGrantedSql("k.user_id", "c.id")} AS xai
       FROM api_keys k JOIN api_key_surface_credentials b ON b.api_key_id=k.id JOIN credentials c ON c.id=b.credential_id
-      LEFT JOIN usable_personal_codex_connections p ON p.credential_id=c.id AND p.owner_user_id=k.user_id AND p.client_id=?
+      LEFT JOIN usable_personal_codex_connections p ON p.credential_id=c.id AND p.owner_user_id=k.user_id
       WHERE k.user_id=? ORDER BY k.created_at`,
     )
-      .bind(CODEX_OAUTH.clientId, user.id)
+      .bind(user.id)
       .all<{
         keyId: string; grant: string; connection: string; label: string; kind: string; status: string;
         admission_state: "enabled" | "paused"; capability_source: string; updated_at: string;

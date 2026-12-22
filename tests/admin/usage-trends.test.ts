@@ -7,7 +7,7 @@ import { queryUsageDaily, queryUsageSummary } from "../../src/usage/queries";
 import { UsagePage } from "../../src/console/ui/pages/usage";
 import { UsageTrends } from "../../src/console/ui/usage-trends";
 import { handleRequest } from "../../src/router";
-import { admin, consoleCookie, createUser, makeFixture } from "../router/fixture";
+import { admin, consoleCookie, createUser, makeFixture, type UsageSeed } from "../router/fixture";
 import type { MediaUsageSummaryRow } from "../../src/usage/types";
 import { seedUser } from "../support/rows";
 import { COST_LABELS } from "../../src/console/usage-cost";
@@ -120,13 +120,13 @@ describe("daily SQL and honest projections", () => {
   });
   it("distinguishes coexisting exact plans and uses integral low-count axis ticks", async () => {
     const fixture = makeFixture();
-    for (const plan of ["codex.responses", "codex.responses_compact", "codex.audio_transcriptions"]) fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", plan_id: plan, requests: 1, total_tokens: 1, token_measurements: 1});
+    for (const plan of ["codex.responses", "codex.models", "codex.audio_transcriptions"]) fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", plan_id: plan, requests: 1, total_tokens: 1, token_measurements: 1});
     const daily = await queryUsageDaily(fixture.env, {mode: "range", from: "2026-06-18", to: "2026-06-24", user_id: "mine", limit: 1});
     const document = doc(renderToStaticMarkup(createElement(UsageTrends, {model: {range: parseUsageTrendRange(url(""), now), daily, scopeLabel: "我的用量"}})));
     const series = [...document.querySelectorAll('[data-trend-plan]')];
     expect(new Set(series.map(node => node.querySelector('button')?.textContent)).size).toBe(3);
     expect(new Set(series.map(node => node.querySelector('[data-series-color]')?.getAttribute('data-series-color'))).size).toBe(3);
-    expect(series.map(node => node.getAttribute("data-trend-plan")).sort()).toEqual(["codex.audio_transcriptions", "codex.responses", "codex.responses_compact"]);
+    expect(series.map(node => node.getAttribute("data-trend-plan")).sort()).toEqual(["codex.audio_transcriptions", "codex.models", "codex.responses"]);
     expect([...document.querySelectorAll('.usage-chart-y span')].map(node => node.textContent)).toEqual(["2", "1", "0"]);
     for (const bar of document.querySelectorAll('[data-chart-day="2026-06-24"] .usage-chart-bar')) {
       expect(bar.getAttribute('y')).toBe("75");
@@ -170,7 +170,7 @@ describe("daily SQL and honest projections", () => {
   });
   it("preserves media event days and per-capability measurement denominators", async () => {
     const fixture = makeFixture();
-    const base: MediaUsageSummaryRow = {user_id: "mine", email: null, first_day: "2026-06-23", last_day: "2026-06-23", plan_id: "xai.videos_generations", capability: "video_generation", started_jobs: 0, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, outputs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, provider_cost_usd_ticks: 0, cost_measurements: 0, last_seen_at: "2026-06-23T12:00:00Z"};
+    const base: UsageSeed<MediaUsageSummaryRow> = {user_id: "mine", email: null, first_day: "2026-06-23", last_day: "2026-06-23", plan_id: "xai.videos_generations", capability: "video_generation", started_jobs: 0, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, outputs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, provider_cost_usd_ticks: 0, cost_measurements: 0, last_seen_at: "2026-06-23T12:00:00Z"};
     fixture.db.seedMediaUsageSummary([
       {...base, started_jobs: 3},
       {...base, first_day: "2026-06-24", last_day: "2026-06-24", completed_jobs: 1, failed_jobs: 1, expired_jobs: 1, outputs: 0, output_measurements: 1, video_seconds: 1.5, duration_measurements: 1, cost_measurements: 1},
@@ -251,7 +251,7 @@ describe("usage router scope and failure boundaries", () => {
 });
 
 it('keeps video seconds and independent coverage in one record detail',()=>{
- const media:MediaUsageSummaryRow={user_id:'mine',email:null,first_day:'2026-06-24',last_day:'2026-06-24',plan_id:'xai.videos_generations',capability:'video_generation',started_jobs:3,completed_jobs:2,failed_jobs:1,expired_jobs:0,outputs:2,video_seconds:1.5,output_measurements:3,duration_measurements:1,provider_cost_usd_ticks:0,cost_measurements:0,last_seen_at:'2026-06-24T12:00:00Z'};
+ const media:MediaUsageSummaryRow={user_id:'mine',email:'mine@example.com',account_kind:'human',display_name:null,first_day:'2026-06-24',last_day:'2026-06-24',plan_id:'xai.videos_generations',capability:'video_generation',started_jobs:3,completed_jobs:2,failed_jobs:1,expired_jobs:0,outputs:2,video_seconds:1.5,output_measurements:3,duration_measurements:1,provider_cost_usd_ticks:0,cost_measurements:0,last_seen_at:'2026-06-24T12:00:00Z'};
  const document=doc(renderToStaticMarkup(createElement(UsagePage,{model:{rows:[],mediaRows:[media],rowsTruncated:false,mediaRowsTruncated:false,range:{emptyLabel:'empty',rawUsageUrl:'/admin/usage'}}})));
  const detail=document.querySelector('.usage-record [popover]')!;
  const duration=detail.querySelector<HTMLElement>('[data-metric="duration"]')!;

@@ -74,10 +74,10 @@ async function activeCredentials(): Promise<{ codex: string; grok: string }> {
   return { codex: (chatgpt as { id: string }).id, grok: (grok as { id: string }).id };
 }
 
-async function issue(userId: string, scopes: string[], bindings: Array<{ surface_grant: string; credential_id: string }>, keys: OwnedCreditKey[]): Promise<{ id: string; token: string }> {
+async function issue(userId: string, grants: string[], bindings: Array<{ surface_grant: string; credential_id: string }>, keys: OwnedCreditKey[]): Promise<{ id: string; token: string }> {
   const issued = await admin("POST", `/admin/users/${userId}/keys`, {
     name: "Live key",
-    scopes,
+    grants,
     credential_bindings: bindings,
     expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString()
   });

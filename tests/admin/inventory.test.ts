@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { adminDashboardResponse } from "../../src/console/dashboard";
+import { consoleResponse } from "../../src/console/dashboard";
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
@@ -51,8 +51,8 @@ function inventoryFixture(populated = true) {
     setAllowance(db, 20, { surface_grant: "surface:codex" });
   };
   const render = async (query: string) => {
-    const response = await adminDashboardResponse({
-      env: makeFixture({env: {DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test"}}).env,
+    const response = await consoleResponse({
+      env: makeFixture({env: {DB: db.binding, CONSOLE_HOST: "admin.example.test"}}).env,
       url: new URL(`https://admin.example.test/admin?${query}`),
       identity: { actorKind: "console", email: "operator@example.test", userId: null, role: "admin", requestId: null },
       now: new Date(instant), requestId: "inventory-check",

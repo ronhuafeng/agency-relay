@@ -595,9 +595,11 @@ export function executionPlanById(planId: string): ExecutionPlan | undefined {
   return PLAN_BY_ID.get(planId);
 }
 
-/** The cost basis of a recorded plan id; an id outside the catalog has none. */
+/** The cost basis of a recorded plan id. Every recorded id is a catalog plan. */
 export function planCostBasis(planId: string): CostBasis {
-  return PLAN_BY_ID.get(planId)?.costBasis ?? "none";
+  const plan = PLAN_BY_ID.get(planId);
+  if (!plan) throw new Error(`Plan ${planId} is not in the catalog`);
+  return plan.costBasis;
 }
 
 const BY_HOST = new Map<string, ExecutionPlan[]>();

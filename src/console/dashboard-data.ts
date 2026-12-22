@@ -11,13 +11,12 @@ import type { Actor } from "../auth/actor";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
 import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
-import { getUser } from "../auth/access-store";
 import { listCredentials } from "../auth/credentials";
 import { type CapabilitySource } from "../auth/credential-policy";
 import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
 import { loadConnectionDetail, loadConnectionList, type ConnectionDetailFacts, type ConnectionListFacts } from "./connections-data";
 import { projectCredential, type AuthManagementProjection } from "./auth-management";
-import { dashboardPeoplePage, dashboardCredentialKeys } from "./inventory";
+import { dashboardPeoplePage, dashboardCredentialKeys, readPerson } from "./inventory";
 import { isSafePublicId } from "./public-id";
 import { listCredentialDefaults, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
 
@@ -37,28 +36,29 @@ export type DashboardMutationFlash =
   | {kind:"runtime_error";return_url:string;message:string;error_code?:string}
   | {kind:"catalog_changed";return_url:string;message:string}
   | {kind:"catalog_error";return_url:string;message:string;error_code:string}
-  | { kind: "key_created"; token: string; key_id: string; key_prefix: string; user_id: string; email?: string | null; scopes: string[] }
+  | { kind: "key_created"; token: string; key_id: string; key_prefix: string; user_id: string; person: string; grants: string[] }
   | {
       kind: "key_replacement_created";
       token: string;
       key_id: string;
       key_prefix: string;
       user_id: string;
-      email?: string | null;
-      scopes: string[];
+      /** The owning account's visible label. */
+      person: string;
+      grants: string[];
       previous_key_id: string;
       previous_key_prefix: string;
       old_key_remains_active: boolean;
       return_url?: string;
       previous_key_url?: string;
     }
-  | { kind: "key_revoked"; key_id: string; key_prefix: string | null; already_revoked: boolean }
+  | { kind: "key_revoked"; key_id: string; key_prefix: string; already_revoked: boolean }
   | { kind: "key_replacement_error"; key_id: string; user_id: string; message: string; error_code?: string }
-  | { kind: "user_status"; user_id: string; email?: string | null; status: string }
+  | { kind: "user_status"; user_id: string; person: string; status: string }
   | { kind: "user_role"; user_id: string; role: "admin" | "user" }
-  | { kind: "user_email"; user_id: string; email: string; previous_email: string | null }
+  | { kind: "user_email"; user_id: string; email: string; previous_email: string }
   | { kind: "user_lifecycle_error"; user_id: string; action: string; email: string; message: string; error_code?: string }
-  | { kind: "user_created"; user_id: string; email?: string | null }
+  | { kind: "user_created"; user_id: string; email: string }
   | { kind: "service_owner_changed"; user_id: string }
   | { kind: "service_changed"; user_id: string; action: "create" | "rename"; display_name: string }
   | { kind: "service_error"; user_id?: string; action: string; display_name: string; message: string; error_code?: string }
@@ -67,7 +67,7 @@ export type DashboardMutationFlash =
   | { kind: "xai_access_error"; user_id: string; message: string; error_code?: string }
   | { kind: "credit_default"; defaults: readonly {surface_grant: string; monthly_allowance:number}[] }
   | { kind: "credit_default_error"; message: string; error_code?: string }
-  | { kind: "credit_policy"; user_id: string; email?: string | null; surface: string; mode: "unlimited" | "limited" | "disabled"; monthly_allowance: number | null; source: "personal" | "organization" }
+  | { kind: "credit_policy"; user_id: string; surface: string; mode: "unlimited" | "limited" | "disabled"; monthly_allowance: number | null; source: "personal" | "organization" }
   | { kind: "credential_created" | "credential_imported" | "credential_refreshed"; capability_source: CapabilitySource; credential_id: string }
   | { kind: "credential_admission"; capability_source: "chatgpt"; credential_id: string; admission_state: "enabled" | "paused" }
   | { kind: "credential_daily_usage"; capability_source: "chatgpt"; credential_id: string }
@@ -79,7 +79,7 @@ export type DashboardMutationFlash =
   | { kind: "credential_task_error"; capability_source?: CapabilitySource; credential_id?: string; surface_grant?: string; section?: "daily-usage"; message: string; error_code?: string }
   | { kind: "credential_binding"; key_id: string; surface_grant: string };
 
-export interface AdminDashboardInput {
+export interface ConsoleInput {
   unchangedRevision?: string | null;
   env: Env;
   url: URL;
@@ -90,7 +90,7 @@ export interface AdminDashboardInput {
   mutationFlash?: DashboardMutationFlash | null;
 }
 
-export interface AdminDashboardPageModelBase {
+export interface ConsolePageModelBase {
   appEnabled: boolean;
   canonicalUrl: string;
   documentTitle: string;
@@ -104,32 +104,34 @@ export interface AdminDashboardPageModelBase {
   attentionCount?: number;
 }
 
-type DashboardLoadModel = AdminDashboardPageModelBase & (
+type DashboardLoadModel = ConsolePageModelBase & (
   | { view: RangedDashboardView; range: DashboardRange }
   | { view: Exclude<DashboardViewKey, RangedDashboardView> }
 );
 
-interface AdminDashboardInboxModel extends AdminDashboardPageModelBase {
+interface ConsoleInboxModel extends ConsolePageModelBase {
   view: "inbox";
   range: DashboardRange;
   inbox: InboxModel;
 }
 
-interface AdminDashboardCatalogModel extends AdminDashboardPageModelBase {
+interface ConsoleCatalogModel extends ConsolePageModelBase {
   view: "catalog";
   catalog: CatalogPageModel;
 }
 
-interface AdminDashboardTimelineModel extends AdminDashboardPageModelBase {
+interface ConsoleTimelineModel extends ConsolePageModelBase {
   view: "timeline";
   timeline: TimelinePageModel;
 }
 
-interface AdminDashboardUsageModel extends AdminDashboardPageModelBase {
+interface ConsoleUsageModel extends ConsolePageModelBase {
   view: "usage";
   range: DashboardRange;
   search: string;
   searchUrl: string;
+  /** The address names an account that does not exist. */
+  personMissing: boolean;
   trends: UsageTrendsModel;
   rows: UsageSummaryRow[];
   mediaRows: MediaUsageSummaryRow[];
@@ -137,7 +139,7 @@ interface AdminDashboardUsageModel extends AdminDashboardPageModelBase {
   mediaRowsTruncated: boolean;
 }
 
-export interface AdminDashboardCredentialsModel extends AdminDashboardPageModelBase {
+export interface ConsoleCredentialsModel extends ConsolePageModelBase {
   view: "credentials";
   credentials: Array<{ key: string; id: string; capability_source: CapabilitySource; label: string; defaultEligible: boolean; projection: AuthManagementProjection }>;
   selectedCredentialKey: string | null;
@@ -152,11 +154,11 @@ export interface AdminDashboardCredentialsModel extends AdminDashboardPageModelB
   connection: ConnectionDetailFacts | null;
 }
 
-export interface AdminDashboardPeopleModel extends AdminDashboardPageModelBase, PeopleModel {
+export interface ConsolePeopleModel extends ConsolePageModelBase, PeopleModel {
   view: "people";
 }
 
-interface AdminDashboardRequestsModel extends AdminDashboardPageModelBase {
+interface ConsoleRequestsModel extends ConsolePageModelBase {
   view: "requests";
   history: RequestHistoryModel;
   completion: CompletionTimeModel;
@@ -164,16 +166,16 @@ interface AdminDashboardRequestsModel extends AdminDashboardPageModelBase {
   choices: RequestFilterChoices;
 }
 
-export type AdminDashboardPageModel =
-  | (AdminDashboardPageModelBase & RuntimeAdminModel & {view:"runtime"; tool: ToolObjectModel | null})
-  | (AdminDashboardPageModelBase & {view:"search"; results:Awaited<ReturnType<typeof findObjects>>})
-  | AdminDashboardInboxModel
-  | AdminDashboardCatalogModel
-  | AdminDashboardTimelineModel
-  | AdminDashboardUsageModel
-  | AdminDashboardCredentialsModel
-  | AdminDashboardPeopleModel
-  | AdminDashboardRequestsModel;
+export type ConsolePageModel =
+  | (ConsolePageModelBase & RuntimeAdminModel & {view:"runtime"; tool: ToolObjectModel | null})
+  | (ConsolePageModelBase & {view:"search"; results:Awaited<ReturnType<typeof findObjects>>})
+  | ConsoleInboxModel
+  | ConsoleCatalogModel
+  | ConsoleTimelineModel
+  | ConsoleUsageModel
+  | ConsoleCredentialsModel
+  | ConsolePeopleModel
+  | ConsoleRequestsModel;
 
 
 /** A tool service's impact and its latest changes, beside the service's own state and actions. */
@@ -194,11 +196,11 @@ async function readToolObject(env: Env, id: string, now: Date): Promise<ToolObje
   return { delegated, timeline };
 }
 
-export async function loadDashboard(input: AdminDashboardInput, base: DashboardLoadModel, location: AdminLocation, trace?: ConsoleRead): Promise<AdminDashboardPageModel> {
+export async function loadDashboard(input: ConsoleInput, base: DashboardLoadModel, location: AdminLocation, trace?: ConsoleRead): Promise<ConsolePageModel> {
   const view = base.view;
   const {query} = location;
   const requestedPerson = query.person ?? null, requestedCredential = query.credential ?? null, task = query.task ?? null;
-  let model: AdminDashboardPageModel;
+  let model: ConsolePageModel;
   switch (view) {
     case "search": {
       model = {...base, view, results:await findObjects(input.env, query.q!)};
@@ -238,7 +240,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     const parsed = base.range.query;
     const usageQuery = { mode: parsed.mode, byCredential: parsed.byCredential, ...parsed.filters, limit: LEDGER_QUERY_LIMIT };
     const [account, usage, mediaUsage, daily, baseline] = await Promise.all([
-      requestedPerson ? getUser(input.env, requestedPerson) : null,
+      requestedPerson ? readPerson(input.env, requestedPerson) : null,
       queryUsageSummary(input.env, usageQuery),
       queryMediaUsageSummary(input.env, usageQuery),
       queryUsageDaily(input.env, usageQuery), queryUsageCoverage(input.env,usageQuery).catch(()=>null)
@@ -248,8 +250,9 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
       view,
       searchUrl: base.canonicalUrl,
       search: usageQuery.q ?? "",
+      personMissing: requestedPerson !== null && account === null,
       trends: {range: base.range.trend, initialMetric: "tokens", daily, baseline, search: usageQuery.q ?? "", scopeLabel: requestedPerson ? "所选账号" : "组织用量", navigationUrl: base.canonicalUrl,
-        filterLabel: [requestedPerson ? `账号：${personLabel(account, requestedPerson)}` : "", usageQuery.plan_id ? `执行计划：${usageQuery.plan_id}` : "", usageQuery.response_model ? `模型：${usageQuery.response_model}（仅 Responses）` : ""].filter(Boolean).join(" · ")},
+        filterLabel: [account ? `账号：${personLabel(account)}` : "", usageQuery.plan_id ? `执行计划：${usageQuery.plan_id}` : "", usageQuery.response_model ? `模型：${usageQuery.response_model}（仅 Responses）` : ""].filter(Boolean).join(" · ")},
       rows: usage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
       mediaRows: mediaUsage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
       rowsTruncated: usage.rows.length > LEDGER_DISPLAY_LIMIT,
@@ -260,7 +263,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
     case "credentials": {
     const rows = await listCredentials(input.env);
     const pending = input.mutationFlash?.kind === "credential_oauth_started" ? input.mutationFlash : null;
-    const credentials: AdminDashboardCredentialsModel["credentials"] = rows.map(credential => ({
+    const credentials: ConsoleCredentialsModel["credentials"] = rows.map(credential => ({
       key: `${credential.capability_source}:${credential.id}`, id: credential.id, capability_source: credential.capability_source, label: credential.label,
       defaultEligible: credentialUsableAs(credential.capability_source, credential),
       projection: projectCredential({ credential, nowMs: base.nowMs, oauthPending: pending?.credential_id === credential.id ? pending : null })
@@ -321,7 +324,7 @@ export async function loadDashboard(input: AdminDashboardInput, base: DashboardL
   return model;
 }
 
-async function readIssuanceDefaults(env: Env): Promise<AdminDashboardCredentialsModel["issuanceDefaults"]> {
+async function readIssuanceDefaults(env: Env): Promise<ConsoleCredentialsModel["issuanceDefaults"]> {
   try {
     return await listCredentialDefaults(env);
   } catch {
@@ -329,7 +332,7 @@ async function readIssuanceDefaults(env: Env): Promise<AdminDashboardCredentials
   }
 }
 
-async function readRetirement(env: Env, source: CapabilitySource, credentialId: string): Promise<AdminDashboardCredentialsModel["retirement"]> {
+async function readRetirement(env: Env, source: CapabilitySource, credentialId: string): Promise<ConsoleCredentialsModel["retirement"]> {
   try {
     return await previewCredentialRetirement(env, source, credentialId);
   } catch {
@@ -344,7 +347,7 @@ async function findObjects(env: Env, q: string) {
   requestUrl.searchParams.set("audit_request",q);
   const [people, credentialRows, requests] = await Promise.all([
     dashboardPeoplePage(env,q,1,"everyone",10).then(page=>page.rows.slice(0,5).map(user=>({
-      id:user.id, title:user.email || user.display_name || user.id
+      id:user.id, title:personLabel(user)
     }))).catch(()=>null),
     listCredentials(env).then(rows=>rows.map(row=>({key:`${row.capability_source}:${row.id}`,source:row.capability_source,title:row.label}))).catch(()=>null),
     isSafePublicId(q) ? readRequestHistory(env,requestUrl).then(history=>history.rows.slice(0,5).map(row=>({

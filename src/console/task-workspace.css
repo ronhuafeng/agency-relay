@@ -1,10 +1,8 @@
 /* Contextual task geometry. Tokens and Agency Relay primitives own visual values. */
-.object-workspace-collection { min-width:0; }
 .task-head-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:var(--space-related); min-width:0; }
 .task-head-actions>[data-slot=button] { flex:none; }
 .person-detail .access-choice-grid { display:grid; gap:var(--space-content); grid-template-columns:minmax(0,1fr); }
 [data-action=give-access] .access-choice-grid { display:grid; gap:var(--space-content); grid-template-columns:minmax(0,1fr); }
-.setup-detail>.section-links { margin:0; }
 .runtime-collection,.runtime-detail { display:grid; gap:var(--space-content); min-width:0; overflow-wrap:anywhere; }
 .runtime-collection,.runtime-detail { container:runtime-member / inline-size; }
 .runtime-member-heading { display:grid; justify-items:start; gap:var(--space-compact); }

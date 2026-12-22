@@ -117,7 +117,7 @@ export async function readDailyUsageSettings(
   return {
     ...schedule,
     plan: allowance ? dailyUsagePlan(policy, observation, now, allowance) : null,
-    revision: credential.daily_usage_revision ?? 0,
+    revision: credential.daily_usage_revision,
     dates: Object.entries(dates).filter(([date]) => date >= day).sort(([a], [b]) => a.localeCompare(b)),
     day,
     limit: effectiveLimit(policy, now),
@@ -163,7 +163,7 @@ export async function saveDailyUsageSettings(
   await assertCurrentAdmin(env, actor);
   const credential = await getCredential(env, "chatgpt", credentialId);
   if (!credential) throw credentialNotFound();
-  const currentRevision = credential.daily_usage_revision ?? 0;
+  const currentRevision = credential.daily_usage_revision;
   if (fields.revision !== String(currentRevision)) throw settingsChanged();
   const policy = parsePolicy(credential.daily_usage_policy);
   const today = dailyUsageDate(clock());

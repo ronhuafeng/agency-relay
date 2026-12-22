@@ -51,7 +51,7 @@ export class ConsoleRead {
     console.warn(JSON.stringify({ event: "console_read_degraded", request_id: this.id, view: this.view, read, error_kind: errorKind(error) }));
   }
 
-  failure(event: "console_read_failed" | "admin_dashboard_read_failed", error: unknown): void {
+  failure(event: "console_read_failed" | "organization_read_failed", error: unknown): void {
     const kind = errorKind(error);
     console.error(JSON.stringify({ event, request_id: this.id, view: this.view, stage: this.stage,
       error_category: this.signal?.aborted ? "cancelled" : CATEGORIES[kind], error_kind: kind, retried: this.retried }));

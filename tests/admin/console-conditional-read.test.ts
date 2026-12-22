@@ -16,7 +16,7 @@ async function fixture() {
   }});
   onTestFinished(() => db.close());
   const provider = vi.fn(async () => { throw new Error("Quiet reads cannot probe providers"); });
-  const env = {DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test", CONSOLE_EMAIL_DOMAIN: "example.test", API_KEY_HASH_PEPPER: "synthetic-revision", ADMIN_SECRET: "synthetic-operator"} as unknown as Env;
+  const env = {DB: db.binding, CONSOLE_HOST: "admin.example.test", CONSOLE_EMAIL_DOMAIN: "example.test", API_KEY_HASH_PEPPER: "synthetic-revision", ADMIN_SECRET: "synthetic-operator"} as unknown as Env;
   for (const [id, role] of [["admin-a", "admin"], ["member-a", "user"], ["member-b", "user"]]) {
     seedUser(db, {id: id!, email: `${id}@example.test`, role: role as "admin" | "user", at: now.toISOString()});
   }

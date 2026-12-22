@@ -190,12 +190,12 @@ describe("admin pages, credentials, and audit", () => {
       id: String(createdRow.id),
       token: createdDoc.querySelector("[data-created-token]")?.textContent ?? "",
       key_prefix: String(createdRow.key_prefix),
-      scopes: fixture.db.keyGrants(String(createdRow.id))
+      grants: fixture.db.keyGrants(String(createdRow.id))
     };
     expect(createdBody.token.startsWith("cfwd_")).toBe(true);
     expect(createdBody.token.startsWith(createdBody.key_prefix)).toBe(true);
     expect(fixture.db.apiKeys.size).toBe(1);
-    expect(createdBody.scopes).toEqual(["surface:codex", "surface:grok"]);
+    expect(createdBody.grants).toEqual(["surface:codex", "surface:grok"]);
     expect(createdRow.status).toBe("active");
 
     const auditCreate = fixture.db.controlChanges.find((row) => row.action === "key.create");
@@ -225,11 +225,11 @@ describe("admin pages, credentials, and audit", () => {
     const replacementBody = { replacement: {
       id: String(replacementRow.id),
       token: replacedDoc.querySelector("[data-created-token]")?.textContent ?? "",
-      scopes: fixture.db.keyGrants(String(replacementRow.id))
+      grants: fixture.db.keyGrants(String(replacementRow.id))
     } };
     expect(replacementBody.replacement.token.startsWith(String(replacementRow.key_prefix))).toBe(true);
     expect(replacementRow.user_id).toBe(user.user.id);
-    expect(replacementBody.replacement.scopes).toEqual(createdBody.scopes);
+    expect(replacementBody.replacement.grants).toEqual(createdBody.grants);
     expect(fixture.db.apiKeys.get(createdBody.id)?.status).toBe("active");
     expect(fixture.db.apiKeys.get(replacementBody.replacement.id)?.status).toBe("active");
     await importSharedCredential(fixture);

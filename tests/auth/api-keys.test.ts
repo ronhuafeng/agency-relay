@@ -51,10 +51,15 @@ describe("own API key families", () => {
     await expect(grantSpelling.json()).resolves.toMatchObject({ error: { code: "invalid_surface_grants" } });
     expect(fixture.db.apiKeys.size).toBe(0);
 
+    // A body never names the owner: naming another account is refused before any key exists.
+    const retargeted = await call("owner@example.com", "/me/keys", "POST", { name: "First", surfaces: ["codex"], user_id: other.user.id });
+    expect(retargeted.status).toBe(400);
+    await expect(retargeted.json()).resolves.toMatchObject({ error: { code: "owner_selection_forbidden" } });
+    expect(fixture.db.apiKeys.size).toBe(0);
+
     const created = await call("owner@example.com", "/me/keys", "POST", {
       name: "  First  ",
-      surfaces: ["codex"],
-      user_id: other.user.id
+      surfaces: ["codex"]
     });
     expect(created.status).toBe(201);
     const createdBody = await created.json() as { api_key: string; key: { id: string; name: string; expires_at: string; family_id: string } };
@@ -66,14 +71,17 @@ describe("own API key families", () => {
 
     const duplicate = await call("owner@example.com", "/me/keys", "POST", { name: "First", surfaces: ["codex"] });
     expect(duplicate.status).toBe(201);
-    expect((await admin(fixture, `https://api.trustedtunnel.app/admin/users/${other.user.id}/keys`, {
+    const operatorIssued = await admin(fixture, `https://api.trustedtunnel.app/admin/users/${other.user.id}/keys`, {
       method: "POST",
       body: {
         name: "Other key",
-        scopes: ["surface:codex"],
+        grants: ["surface:codex"],
         credential_bindings: [{ surface_grant: "surface:codex", credential_id: "shared_default" }]
       }
-    })).status).toBe(201);
+    });
+    expect(operatorIssued.status).toBe(201);
+    // The operator seam names a key's surface grants `grants`, in the request and the response.
+    expect(((await operatorIssued.json()) as { key: Record<string, unknown> }).key).toMatchObject({ grants: ["surface:codex"] });
 
     const listed = await call("owner@example.com", "/me/keys");
     const listedBody = await listed.json() as { keys: Array<Record<string, unknown>> };
@@ -150,18 +158,17 @@ describe("own API key families", () => {
     expect(ownerKeys().filter((key) => key.status !== "revoked")).toEqual([]);
   });
 
-  it("keeps a grandfathered family replaceable without opening a sixth family", async () => {
+  it("keeps a family replaceable at the five-family cap without opening a sixth family", async () => {
     const { env, sqlite } = database();
     seedCredential(sqlite, { id: "codex_keys", label: "Codex", at: NOW.toISOString() });
     const actor = { actorKind: "admin_secret" as const, email: null, userId: null, role: null, requestId: "req" };
-    // Grandfathered keys still need a complete usable sticky binding to renew.
-    for (let index = 0; index < 6; index += 1) {
+    // Replacement still needs a complete usable sticky binding.
+    for (let index = 0; index < 5; index += 1) {
       seedKey(sqlite, {
-        id: `legacy_${index}`, user_id: "user_keys", key_prefix: `pfx_${index}`, key_hash: "hash", name: "Legacy",
-        family_id: `legacy:${index}`, expires_at: "2020-01-01T00:00:00.000Z", at: NOW.toISOString(), bindings: { "surface:codex": "codex_keys" }
+        id: `work_${index}`, user_id: "user_keys", key_prefix: `pfx_${index}`, key_hash: "hash", name: "Work",
+        family_id: `family:work_${index}`, expires_at: "2099-01-01T00:00:00.000Z", at: NOW.toISOString(), bindings: { "surface:codex": "codex_keys" }
       });
     }
-    sqlite.prepare("UPDATE api_keys SET expires_at = '2099-01-01T00:00:00.000Z'").run();
     await expect(commitIssuedKey(env, actor, {
       user_id: "user_keys",
       name: "New family",
@@ -170,21 +177,21 @@ describe("own API key families", () => {
       selections: [{ surface_grant: "surface:codex", credential_id: "codex_keys" }],
       action: "key.create"
     }, NOW)).rejects.toMatchObject({ code: "key_family_cap" });
-    const legacy = (await getApiKeyById(env, "legacy_0"))!;
+    const source = (await getApiKeyById(env, "work_0"))!;
     const replaced = await commitReplacement(env, actor, {
-      ...legacy,
-      name: "Legacy",
+      ...source,
+      name: "Work",
       expires_at: "2099-01-01T00:00:00.000Z",
       last_used_at: null,
       revoked_at: null
     } as never, undefined, NOW);
-    expect(replaced.family_id).toBe("legacy:0");
+    expect(replaced.family_id).toBe("family:work_0");
     expect(sqlite.prepare("SELECT family_id FROM api_keys WHERE id = ?").get(replaced.id))
-      .toEqual({ family_id: "legacy:0" });
-    expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys WHERE id = 'legacy_0' AND status = 'active'").get()).toEqual({ count: 1 });
+      .toEqual({ family_id: "family:work_0" });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM api_keys WHERE id = 'work_0' AND status = 'active'").get()).toEqual({ count: 1 });
     await expect(commitReplacement(env, actor, {
-      ...legacy,
-      name: "Legacy",
+      ...source,
+      name: "Work",
       expires_at: "2099-01-01T00:00:00.000Z",
       last_used_at: null,
       revoked_at: null
@@ -193,7 +200,7 @@ describe("own API key families", () => {
     expect(() => normalizeKeyName("a\nb")).toThrow(/control characters/);
     expect(() => resolveKeyExpiry("2020-01-01T00:00:00.000Z", NOW)).toThrow(/future/);
     expect(() => resolveKeyExpiry("2028-01-01T00:00:00.000Z", NOW)).toThrow(/365 days/);
-    expect(await listMemberKeys(env, "user_keys")).toHaveLength(7);
+    expect(await listMemberKeys(env, "user_keys")).toHaveLength(6);
     expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes WHERE action = 'key.create'").get()).toEqual({ count: 0 });
     expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes WHERE action = 'key.replace.create'").get()).toEqual({ count: 1 });
   });

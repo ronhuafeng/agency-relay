@@ -112,7 +112,7 @@ it("keeps a one-off direct request isolated from production traffic and never pr
 });
 it("audits manual selection and restoration with stale confirmation protection and bounded cache", async () => {
   const f = makeFixture();
-  const url = "https://" + f.env.ADMIN_DASHBOARD_HOST + "/me/verification";
+  const url = "https://" + f.env.CONSOLE_HOST + "/me/verification";
   const send = (body: object) => admin(f, url, { method: "POST", body: { ...action, ...body } });
   expect((await send({ transport: "websocket", egress: "proxy" })).status).toBe(403);
   // A setting never introduces an origin: only an upstream in the table can be switched.
@@ -163,7 +163,7 @@ it("runs the authorized free plan and retains only scalar proof", async () => {
   seedDashboardAdmin(f);
   await importSharedCredential(f);
   await createKey(f, DASHBOARD_ADMIN_ID, ["surface:codex"]);
-  const url = "https://" + f.env.ADMIN_DASHBOARD_HOST + "/me/verification";
+  const url = "https://" + f.env.CONSOLE_HOST + "/me/verification";
   const data = (await (await admin(f, url, { method: "GET" })).json()) as {
     choices: { generation: string; connection: string }[];
   };

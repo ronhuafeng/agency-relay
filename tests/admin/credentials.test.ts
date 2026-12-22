@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { adminDashboardResponse } from "../../src/console/dashboard";
+import { consoleResponse } from "../../src/console/dashboard";
 import { type DashboardMutationFlash } from "../../src/console/dashboard-data";
 import { unavailableCodexAccountSnapshot, type CodexAccountSnapshot } from "../../src/codex/account";
 import { seedCredential, seedKey, seedUser, setDefaultCredential } from "../support/rows";
@@ -22,8 +22,8 @@ function fixture() {
   }
   const load = vi.fn(async () => unavailableCodexAccountSnapshot());
   const render = async (query = "", mutationFlash?: DashboardMutationFlash, path = "/admin", view = "credentials") => {
-    const response = await adminDashboardResponse({
-      env: { DB: db.binding, ADMIN_DASHBOARD_HOST: "admin.example.test" } as Env,
+    const response = await consoleResponse({
+      env: { DB: db.binding, CONSOLE_HOST: "admin.example.test" } as Env,
       url: new URL(`https://admin.example.test${path}?view=${view}${query}`),
       identity: { actorKind: "console", email: "operator@example.test", userId: null, role: "admin", requestId: null },
       now: new Date("2026-09-12T12:00:00.000Z"), requestId: "credential-detail", loadCodexAccount: load, mutationFlash

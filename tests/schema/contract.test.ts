@@ -1,4 +1,5 @@
 import { describe, expect, it, onTestFinished } from "vitest";
+import { seedCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 describe("current D1 schema", () => {
@@ -59,8 +60,8 @@ describe("current D1 schema", () => {
     onTestFinished(close);
     db.exec(`INSERT INTO users (id, email, status, account_kind, created_at, updated_at)
       VALUES ('usr', 'user@example.com', 'active', 'human', 't', 't');
-      INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, expires_at, created_at)
-      VALUES ('key', 'usr', 'prefix', 'hash', 'Laptop', '2027-01-01T00:00:00.000Z', 't');`);
+      INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, family_id, expires_at, created_at)
+      VALUES ('key', 'usr', 'prefix', 'hash', 'Laptop', 'family:key', '2027-01-01T00:00:00.000Z', 't');`);
     const status = () => db.prepare("SELECT status FROM api_keys WHERE id = 'key'").get();
     expect(status()).toEqual({ status: "active" });
     db.prepare("UPDATE api_keys SET revoked_at = 'r' WHERE id = 'key'").run();
@@ -73,10 +74,10 @@ describe("current D1 schema", () => {
     onTestFinished(close);
     db.exec(`INSERT INTO users (id, email, status, account_kind, created_at, updated_at)
       VALUES ('usr', 'user@example.com', 'active', 'human', 't', 't');`);
-    expect(() => db.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, expires_at, created_at)
-      VALUES ('key', 'usr', 'prefix', 'hash', '2027-01-01T00:00:00.000Z', 't')`).run()).toThrow(/NOT NULL constraint failed: api_keys.name/);
-    db.exec(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, expires_at, created_at)
-      VALUES ('key', 'usr', 'prefix', 'hash', 'Laptop', '2027-01-01T00:00:00.000Z', 't')`);
+    expect(() => db.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, family_id, expires_at, created_at)
+      VALUES ('key', 'usr', 'prefix', 'hash', 'family:key', '2027-01-01T00:00:00.000Z', 't')`).run()).toThrow(/NOT NULL constraint failed: api_keys.name/);
+    db.exec(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, family_id, expires_at, created_at)
+      VALUES ('key', 'usr', 'prefix', 'hash', 'Laptop', 'family:key', '2027-01-01T00:00:00.000Z', 't')`);
     expect(() => db.prepare("UPDATE api_keys SET name = NULL WHERE id = 'key'").run()).toThrow(/NOT NULL constraint failed: api_keys.name/);
   });
 
@@ -86,8 +87,8 @@ describe("current D1 schema", () => {
       onTestFinished(close);
       db.exec(`INSERT INTO users (id, email, status, account_kind, created_at, updated_at)
         VALUES ('usr', 'user@example.com', 'active', 'human', 't', 't');`);
-      const insert = db.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, expires_at, created_at)
-        VALUES (?, 'usr', ?, 'hash', 'Laptop', ?, 't')`);
+      const insert = db.prepare(`INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, family_id, expires_at, created_at)
+        VALUES (?1, 'usr', ?2, 'hash', 'Laptop', 'family:' || ?1, ?3, 't')`);
       expect(() => insert.run("noncanonical", "prefix-a", expiry)).toThrow(/CHECK constraint failed/);
       insert.run("canonical", "prefix-b", "2027-01-01T00:00:00.000Z");
       expect(() => db.prepare("UPDATE api_keys SET expires_at = ? WHERE id = 'canonical'").run(expiry))
@@ -98,13 +99,14 @@ describe("current D1 schema", () => {
   it("accounts video start and terminal usage exactly once through schema triggers", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);
+    seedCredential(db, { id: "grok", capability_source: "grok" });
     db.exec(`
       INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
       VALUES ('usr', 'user@example.com', 'active', '2026-07-31T00:00:00Z', '2026-07-31T00:00:00Z', 'human');
       INSERT INTO video_jobs
-        (request_id_hash, user_id, plan_id, capability, status, video_seconds, outputs, created_at, updated_at)
+        (request_id_hash, user_id, plan_id, capability, status, video_seconds, outputs, start_credential_id, created_at, updated_at)
       VALUES
-        ('hashed-id', 'usr', 'grok.videos_generations', 'video_generation', 'pending', 0, 0,
+        ('hashed-id', 'usr', 'grok.videos_generations', 'video_generation', 'pending', 0, 0, 'grok',
          '2026-07-31T01:00:00Z', '2026-07-31T01:00:00Z');
       UPDATE video_jobs
       SET status = 'done', video_seconds = 6, outputs = 1,
@@ -143,13 +145,14 @@ describe("current D1 schema", () => {
   it("preserves unknown provider output and duration measurements", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);
+    seedCredential(db, { id: "grok", capability_source: "grok" });
     db.exec(`
       INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
       VALUES ('usr', 'user@example.com', 'active', '2026-07-31T00:00:00Z', '2026-07-31T00:00:00Z', 'human');
       INSERT INTO video_jobs
-        (request_id_hash, user_id, plan_id, capability, status, created_at, updated_at)
+        (request_id_hash, user_id, plan_id, capability, status, start_credential_id, created_at, updated_at)
       VALUES
-        ('hashed-id', 'usr', 'grok.videos_generations', 'video_generation', 'pending',
+        ('hashed-id', 'usr', 'grok.videos_generations', 'video_generation', 'pending', 'grok',
          '2026-07-31T01:00:00Z', '2026-07-31T01:00:00Z');
       UPDATE video_jobs
       SET status = 'done',
@@ -174,15 +177,16 @@ describe("current D1 schema", () => {
   it("accounts video generation, editing, and extension separately", () => {
     const { sqlite: db, close } = createTestD1();
     onTestFinished(close);
+    seedCredential(db, { id: "grok", capability_source: "grok" });
     db.exec(`
       INSERT INTO users (id, email, status, created_at, updated_at, account_kind)
       VALUES ('usr', 'user@example.com', 'active', '2026-08-01T00:00:00Z', '2026-08-01T00:00:00Z', 'human');
       INSERT INTO video_jobs
-        (request_id_hash, user_id, plan_id, capability, status, created_at, updated_at)
+        (request_id_hash, user_id, plan_id, capability, status, start_credential_id, created_at, updated_at)
       VALUES
-        ('edit-id', 'usr', 'grok.videos_edits', 'video_edit', 'pending',
+        ('edit-id', 'usr', 'grok.videos_edits', 'video_edit', 'pending', 'grok',
          '2026-08-01T01:00:00Z', '2026-08-01T01:00:00Z'),
-        ('extension-id', 'usr', 'grok.videos_extensions', 'video_extension', 'pending',
+        ('extension-id', 'usr', 'grok.videos_extensions', 'video_extension', 'pending', 'grok',
          '2026-08-01T01:01:00Z', '2026-08-01T01:01:00Z');
     `);
     expect(db.prepare(`

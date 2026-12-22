@@ -1,4 +1,4 @@
-import type { AdminDashboardPeopleModel } from "../dashboard-data";
+import type { ConsolePeopleModel } from "../dashboard-data";
 import { projectCredential } from "../auth-management";
 import { AccessChoiceIsland } from "./islands";
 import { SelectView } from "./forms";
@@ -9,7 +9,7 @@ export type Client = ProductAccessId;
 export function clientFromGrant(grant: string): Client | null {
   return profileForSurfaceGrant(grant)?.id ?? null;
 }
-export function credentialChoices(model: AdminDashboardPeopleModel, client: Client) {
+export function credentialChoices(model: ConsolePeopleModel, client: Client) {
   const nowMs = Date.parse(model.dataAsOf);
   const source = surfaceSource(PRODUCT_ACCESS[client].grant);
   if (client === "xai" && model.xaiAccess === null) return null;

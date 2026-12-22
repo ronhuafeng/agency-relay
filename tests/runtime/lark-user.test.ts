@@ -336,12 +336,12 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     expect(save.status).toBe(200);
     const html=await save.text();
     expect(html.includes("查看和添加评论")&&html.includes("docs:document.comment:create")).toBe(true);
-    const oldForm=await stale.decide("allow",ISSUER,reviewed,{feishu_tools:"legacy-tool-policy-tag"});
+    const oldForm=await stale.decide("allow",ISSUER,reviewed,{feishu_tools:"unreviewed-tool-selection"});
     expect(oldForm.status).toBe(400);
     expect(oldForm.headers.has("Location")).toBe(false);
     expect(await oldForm.json()).toEqual({error:"invalid_request"});
     expect(await status(await stale.decide("allow",ISSUER,reviewed))).toBe(303);
-    // Keep the original access token and its original stored tool snapshot.
+    // The original access token stays valid and serves the installation's current tool selection.
     expect(await names(await rpc(personal,"tools/list"))).toEqual(["search-doc","add-comments"]);
     expect(await status(await rpc(personal,"tools/call","fetch-doc"))).toBe(400);
     expect(await status(await rpc(personal,"tools/call","add-comments"))).toBe(200);
@@ -350,10 +350,6 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     expect(await names(await rpc(updated,"tools/list"))).toEqual(["search-doc","add-comments"]);
     expect(await status(await rpc(updated,"tools/call","add-comments"))).toBe(200);
     expect(calls.at(-1)).toEqual({actor:"app",method:"tools/call",tool:"add-comments"});
-    await status(await f.expire("legacy-feishu-consent",latest.clientId));
-    expect(await status(await rpc(updated,"tools/list"))).toBe(401);
-    expect(await status(await tokenRequest(f,{grant_type:"refresh_token",client_id:latest.clientId,resource,
-      refresh_token:latest.tokens.refresh_token}))).toBe(400);
 
     const openApiSwitch=await f.runtime.dispatchFetch(`${ISSUER}/admin/ui/runtime-installations/lark-doc`,{
       method:"POST",headers:{...session("admin"),Origin:ISSUER,Accept:"text/html","Content-Type":"application/x-www-form-urlencoded"},

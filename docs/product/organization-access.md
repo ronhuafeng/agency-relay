@@ -206,7 +206,7 @@ Repeated submissions must not create accidental duplicate logical keys or unboun
 
 ### Key names and families
 
-Every key has an expiry. A key may have a null name: show its safe prefix rather than inventing a name. Supported key writers explicitly store a nonempty `family_id`; replacement keeps the source family. A writer that omits it is unsupported.
+Every key has a nonempty name and an expiry. Every key stores a nonempty `family_id`; replacement keeps the source family.
 
 ## 6. Default and sticky credentials
 

@@ -30,7 +30,7 @@ export function runtimeInstallations(env: Env): RuntimeInstallationDeclaration[]
   try {
     const origin = new URL(env.RUNTIME_MCP_ORIGIN);
     if (origin.protocol !== "https:" || origin.origin !== env.RUNTIME_MCP_ORIGIN
-      || !/^[a-z0-9.-]+$/.test(origin.host) || origin.hostname === env.ADMIN_DASHBOARD_HOST
+      || !/^[a-z0-9.-]+$/.test(origin.host) || origin.hostname === env.CONSOLE_HOST
       || plansForHostname(origin.hostname)) throw new Error();
     return [
       {id:"google-stitch",resource:`${origin.origin}/google-stitch`,profile:"google.stitch",label:"Google Stitch"},

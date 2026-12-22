@@ -43,7 +43,7 @@ async function fixture(options: Parameters<typeof createTestD1>[0] = {}) {
 
 it("keeps personal and delegated metadata, keys, quota, usage and setup in explicit exact contexts",async()=>{
   const f=await fixture();try{
-    const personal=await f.call("/me/keys",{method:"POST",body:{name:"Personal-only name",surfaces:["codex"],user_id:f.service.id}});expect(personal.status).toBe(201);
+    const personal=await f.call("/me/keys",{method:"POST",body:{name:"Personal-only name",surfaces:["codex"]}});expect(personal.status).toBe(201);
     expect(f.db.sqlite.prepare("SELECT user_id FROM api_keys WHERE name='Personal-only name'").get()).toEqual({user_id:f.owner.id});
     const serviceKey=await f.create();
     const me=await f.call("/me");expect(await me.json()).toMatchObject({user:{id:f.owner.id}});
@@ -111,6 +111,18 @@ it("non-enumerates missing, foreign and human targets and never lets owners muta
       expect((await f.call(path,{method:"POST",html:true,body:{confirm:"1",owner_user_id:f.owner.id,expected_revision:"1",display_name:"Wrong",status:"active",monthly_allowance:"999"}})).status).toBe(403);
     }
     for(const field of ["credential_bindings","credential_id","user_id","service_id","owner_user_id"]){expect((await f.call(f.prefix+"/keys",{method:"POST",body:{name:"Bad",surfaces:["codex"],[field]:f.other.id}})).status).toBe(400);}
+    // A body never names the owner, in the personal scope either: the address does.
+    for(const [path,field] of [f.prefix,"/me"].flatMap(scope=>["user_id","service_id","owner_user_id"].map(field=>[scope+"/keys",field] as const))){
+      const rejected=await f.call(path,{method:"POST",body:{name:"Bad",surfaces:["codex"],[field]:f.other.id}});
+      expect(rejected.status,`${path} ${field}`).toBe(400);
+      expect((await rejected.json() as {error:{code:string}}).error.code).toBe("owner_selection_forbidden");
+    }
+    for(const surfaces of ["codex",[1],{codex:true}]){
+      const rejected=await f.call("/me/keys",{method:"POST",body:{name:"Bad",surfaces}});
+      expect(rejected.status).toBe(400);
+      expect((await rejected.json() as {error:{code:string}}).error.code).toBe("invalid_surface_grants");
+    }
+    expect(f.db.sqlite.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE name='Bad'").get()).toEqual({n:0});
     const personal=await f.call("/me/keys",{method:"POST",body:{name:"Personal",surfaces:["codex"]}});const own=await personal.json() as {key:{id:string}};
     expect((await f.call(f.prefix+`/keys/${own.key.id}/revoke`,{method:"POST"})).status).toBe(404);
     const key=await f.create();expect((await f.call(`/me/keys/${key.key.id}/revoke`,{method:"POST"})).status).toBe(404);
@@ -301,7 +313,7 @@ it("bounds the administrator impact projection and distinguishes truncation from
       const service=await commitServiceAccount(f.f.env,operator,`Service ${i.toString().padStart(2,'0')}`,f.now);
       await commitServiceOwner(f.f.env,operator,service.id,{owner_user_id:f.owner.id,expected_revision:0},f.now);
     }
-    for(let i=0;i<11;i++)seedKey(f.db,{id:`display-${i}`,user_id:f.service.id,key_prefix:`display_${i}`,key_hash:"display-only-not-a-hash",name:`Build ${i}`,family_id:`family-${i}`,at:f.now.toISOString()});
+    for(let i=0;i<11;i++)seedKey(f.db,{id:`display-${i}`,user_id:f.service.id,key_prefix:`display_${i}`,key_hash:"display-only-not-a-hash",name:`Build ${i}`,family_id:`family:display-${i}`,at:f.now.toISOString()});
     const impact=await readAssignedServiceImpact(f.f.env,f.owner.id);
     expect(impact.known).toBe(true);if(!impact.known)throw new Error('Expected known impact');
     expect(impact.services).toHaveLength(20);expect(impact.moreServices).toBe(true);

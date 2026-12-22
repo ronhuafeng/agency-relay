@@ -5,7 +5,6 @@
  */
 import { XAI_SURFACE, xaiAccessDenied, xaiGrantedSql } from "./xai-access";
 import { credentialServes, sharedCredentialSql, type CapabilitySource } from "./credential-policy";
-import { CODEX_OAUTH } from "./oauth";
 import { HttpError } from "../errors";
 import { CREDENTIAL_COLUMNS, type CredentialRow } from "./credentials";
 import { personalGrantVault, tokenAuthority } from "./token-authority-stub";
@@ -19,8 +18,8 @@ interface SlotCredentialMetadata {
 
 /** The same pre-token metadata boundary is used by admission and member reads. */
 export function assertSlotCredentialMetadata(source: CapabilitySource, credential: SlotCredentialMetadata | null): asserts credential is SlotCredentialMetadata {
-  if (!credential) throw new HttpError(503, "The bound credential does not exist", "server_error", "missing_credential");
-  if (source !== "chatgpt" && credential.capability_source !== source) {
+  // Bindings name an existing credential, so an absent row means it does not serve this source.
+  if (!credential || (source !== "chatgpt" && credential.capability_source !== source)) {
     throw new HttpError(500, "The bound credential is incompatible", "server_error", "invalid_credential_binding");
   }
   if (source === "chatgpt" && credential.admission_state === "paused") throw new HttpError(503, "This ChatGPT credential is paused by an administrator. Ask an administrator to resume it.", "server_error", "credential_paused");
@@ -129,8 +128,8 @@ async function readSlotFacts(env: Env, source: CapabilitySource, apiKeyId: strin
     source === "chatgpt" ? env.DB.prepare(`SELECT c.vault_id, p.credential_generation FROM usable_personal_codex_connections p
         JOIN personal_codex_connections c USING(credential_id) JOIN api_keys k ON k.user_id=p.owner_user_id
         JOIN api_key_surface_credentials b ON b.api_key_id=k.id AND b.credential_id=p.credential_id
-        WHERE k.id=?1 AND b.surface_grant=?2 AND p.client_id=?3`)
-      .bind(apiKeyId, surfaceGrant, CODEX_OAUTH.clientId) : null
+        WHERE k.id=?1 AND b.surface_grant=?2`)
+      .bind(apiKeyId, surfaceGrant) : null
   ];
   const present = statements.filter((statement): statement is D1PreparedStatement => statement !== null);
   const results = await env.DB.batch(present);

@@ -35,7 +35,7 @@ async function fixture() {
   db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('member','old','t'), ('member','new','t')");
   for (const surface of ["grok", "xai"]) setDefaultCredential(db, `surface:${surface}`, "old", NOW.toISOString());
   for (const id of ["move", "keep"]) {
-    seedKey(db, {id, user_id: "member", key_prefix: `display_${id}`, key_hash: "invalid-display-only-hash", name: id, family_id: `family-${id}`,
+    seedKey(db, {id, user_id: "member", key_prefix: `display_${id}`, key_hash: "invalid-display-only-hash", name: id, family_id: `family:${id}`,
       at: NOW.toISOString(), bindings: {"surface:grok": "old", "surface:xai": "old"}});
   }
   const session = await createConsoleSession(runtime.env, {id: "admin", email: "admin@example.com", sessionEpoch: 0}, NOW);
@@ -315,17 +315,18 @@ class MemoryStorage {
 const STORED_TOKENS = [{source: "chatgpt" as const}, {source: "grok" as const}];
 
 describe("disconnect of an id with no credential", () => {
-  it.each(STORED_TOKENS)("refuses DELETE for a deleted $source row and keeps its stored tokens", async ({source}) => {
+  it.each(STORED_TOKENS)("refuses DELETE for an id never created and leaves a live $source connection's tokens", async ({source}) => {
     const f = await storageFixture();
-    await f.connect(source, "orphan");
-    f.db.sqlite.exec("DELETE FROM credentials WHERE id='orphan'");
-    const before = f.stored("orphan");
+    await f.connect(source, "live");
+    const before = f.stored("live");
 
-    const response = await f.api("DELETE", "/admin/credentials/orphan");
+    const response = await f.api("DELETE", "/admin/credentials/never-created");
 
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({error: {code: "credential_not_found"}});
-    expect(f.stored("orphan")).toEqual(before);
+    expect(f.stored("live")).toEqual(before);
+    expect(f.stored("never-created")).toEqual({});
+    expect(f.db.sqlite.prepare("SELECT status FROM credentials WHERE id='live'").get()).toEqual({status: "active"});
     expect(f.audits()).toEqual([]);
   });
 });

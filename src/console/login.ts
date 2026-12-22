@@ -39,7 +39,7 @@ export async function routeConsoleLogin(
   deps: AppDependencies,
   requestContext: RequestContext
 ): Promise<Response | null> {
-  if (url.hostname !== env.ADMIN_DASHBOARD_HOST) return null;
+  if (url.hostname !== env.CONSOLE_HOST) return null;
   if (url.pathname === "/login" && request.method === "GET") return loginPage(request, env, deps.now());
   if (url.pathname === "/login" && request.method === "POST") return startLogin(request, env, url, deps.now());
   if (url.pathname === "/login/callback" && request.method === "GET") {
@@ -53,18 +53,18 @@ export async function routeConsoleLogin(
 async function loginPage(request: Request, env: Env, now: Date): Promise<Response> {
   const target = loginTarget(new URL(request.url));
   if (await readConsoleSessionPrincipal(env, request, now)) {
-    return redirect(`https://${env.ADMIN_DASHBOARD_HOST}${target}`);
+    return redirect(`https://${env.CONSOLE_HOST}${target}`);
   }
   const code = new URL(request.url).searchParams.get("error");
-  const message = code && Object.hasOwn(LOGIN_ERRORS, code) ? LOGIN_ERRORS[code] : null;
+  const failure = code !== null && Object.hasOwn(LOGIN_ERRORS, code) ? { code, message: LOGIN_ERRORS[code]! } : null;
   const requiresAdmin = code === "identity_incomplete" || code === "user_inactive";
   const heading = requiresAdmin ? "需要管理员处理" : "登录未完成";
   const action = consoleLoginHref(target);
   const html = consoleDocument({
-    title: message ? `${heading} · Agency Relay` : "登录 · Agency Relay",
-    layout: message ? undefined : "standalone",
-    main: message
-      ? createElement(LoginRecovery, { heading, message, errorCode: code ?? "unknown", action, buttonLabel: requiresAdmin ? "处理后重新登录" : "使用飞书继续" })
+    title: failure ? `${heading} · Agency Relay` : "登录 · Agency Relay",
+    layout: failure ? undefined : "standalone",
+    main: failure
+      ? createElement(LoginRecovery, { heading, message: failure.message, errorCode: failure.code, action, buttonLabel: requiresAdmin ? "处理后重新登录" : "使用飞书继续" })
       : createElement(LoginEntry, { action }),
     // A fragment inherited through the initial HTTP redirect never reaches the
     // server. Carry only a bounded section ID into the checked return target.
@@ -127,7 +127,7 @@ async function finishLogin(
     stage = "session";
     const principal = await resolveConsolePrincipal(env, email, now, requestContext.requestId);
     const token = await createConsoleSession(env, principal, now);
-    return redirect(`https://${env.ADMIN_DASHBOARD_HOST}${target}`, [
+    return redirect(`https://${env.CONSOLE_HOST}${target}`, [
       consoleSessionCookie(token),
       clearLoginStateCookie()
     ]);
@@ -161,7 +161,7 @@ function logoutPage(): Response {
 async function logout(request: Request, env: Env, url: URL): Promise<Response> {
   assertConsoleBrowserWrite(request, env, url);
   await deleteConsoleSession(env, request);
-  return redirect(`https://${env.ADMIN_DASHBOARD_HOST}/login`, [clearConsoleSessionCookie()]);
+  return redirect(`https://${env.CONSOLE_HOST}/login`, [clearConsoleSessionCookie()]);
 }
 
 async function consumeLoginState(env: Env, state: string, now: Date): Promise<string | null> {
@@ -172,7 +172,7 @@ async function consumeLoginState(env: Env, state: string, now: Date): Promise<st
 }
 
 function redirectUri(env: Env): string {
-  return `https://${env.ADMIN_DASHBOARD_HOST}/login/callback`;
+  return `https://${env.CONSOLE_HOST}/login/callback`;
 }
 
 function loginTarget(url: URL): string {
@@ -198,7 +198,7 @@ function readLoginState(request: Request): string | null {
 }
 
 function loginError(env: Env, code: string, target = "/", clearLogin = false): Response {
-  const destination = new URL(consoleLoginHref(target), `https://${env.ADMIN_DASHBOARD_HOST}`);
+  const destination = new URL(consoleLoginHref(target), `https://${env.CONSOLE_HOST}`);
   destination.searchParams.set("error", code);
   return redirect(destination.href, clearLogin ? [clearLoginStateCookie()] : []);
 }

@@ -53,7 +53,7 @@ export async function readAdminCredentialDefaults(env: Env, probe: UsabilityProb
   const selected = await readDefaultRows(env);
   return Promise.all(SURFACES.map(async (surface) => {
     const row = selected.find((candidate) => candidate.surface_grant === surface);
-    const credentialId = row ? credentialIdOf(row) : null;
+    const credentialId = row?.credential_id ?? null;
     return {
       surface_grant: surface,
       credential_id: credentialId,
@@ -104,7 +104,7 @@ export async function selectIssuanceDefaults(
   for (const surface of surfaces) {
     const row = selected.find((candidate) => candidate.surface_grant === surface);
     if (userId && surface === XAI_SURFACE && row && !await hasXaiAccess(env, userId, row.credential_id)) throw xaiAccessDenied();
-    const credentialId = row && await rowUsable(row, probe) ? credentialIdOf(row) : null;
+    const credentialId = row && await rowUsable(row, probe) ? row.credential_id : null;
     if (!credentialId) {
       throw new HttpError(503, "A service needed for a new key is unavailable.", "server_error", "credential_default_unavailable");
     }
@@ -126,7 +126,7 @@ export async function previewCredentialRetirement(env: Env, source: CapabilitySo
     `).bind(credentialId, source).first<{outcome: string | null}>() : null
   ]);
   const defaults = defaultRows
-    .filter((row) => credentialIdOf(row) === credentialId)
+    .filter((row) => row.credential_id === credentialId)
     .map((row) => row.surface_grant);
   const xai = source === "grok" && (defaults.includes("surface:xai") || liveKeys.some((key) => key.surface_grant === "surface:xai"));
   return {
@@ -300,11 +300,10 @@ type UsabilityProbe = (source: CapabilitySource, credentialId: string) => Promis
 interface DefaultRow {
   surface_grant: OrganizationSurface;
   credential_id: string;
-  /** NULL when the credential is no longer a shared one. */
-  status: string | null;
-  kind: string | null;
-  capability_source: string | null;
-  admission_state: "enabled" | "paused" | null;
+  status: string;
+  kind: string;
+  capability_source: string;
+  admission_state: "enabled" | "paused";
 }
 
 /** The stored default credential of each configured surface, without usability. */
@@ -316,14 +315,14 @@ async function readDefaultRows(env: Env): Promise<DefaultRow[]> {
   const result = await env.DB.prepare(
     `SELECT d.surface_grant, d.credential_id, c.status, c.kind, c.capability_source, c.admission_state
      FROM organization_surface_credential_defaults AS d
-     LEFT JOIN credentials AS c ON c.id = d.credential_id AND c.kind = 'shared'`
+     JOIN credentials AS c ON c.id = d.credential_id`
   ).all<DefaultRow>();
   return result.results ?? [];
 }
 
 async function rowUsable(row: DefaultRow, probe: UsabilityProbe): Promise<boolean> {
   const source = surfaceSource(row.surface_grant);
-  if (row.status === null || !credentialUsableAs(source, row as DefaultRow & { status: string; kind: string; capability_source: string; admission_state: "enabled" | "paused" })) return false;
+  if (!credentialUsableAs(source, row)) return false;
   try {
     await probe(source, row.credential_id);
     return true;
@@ -331,12 +330,6 @@ async function rowUsable(row: DefaultRow, probe: UsabilityProbe): Promise<boolea
     return false;
   }
 }
-
-/** The default's credential, unless it is no longer one an organization can select. */
-function credentialIdOf(row: DefaultRow): string | null {
-  return row.status === null ? null : row.credential_id;
-}
-
 
 /** The provider that serves a surface. */
 function statusSql(source: CapabilitySource, status: "retiring" | "revoked"): string {

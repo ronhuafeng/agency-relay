@@ -1,19 +1,18 @@
 import { expect, it } from "vitest";
 import { admin, makeFixture } from "../router/fixture";
-import { seedUser } from "../support/rows";
 
 const API = "https://api.trustedtunnel.app/admin/request-state";
 
 // The fixture clock is 2026-06-24T00:00Z: 7d covers 06-18..06-24, 30d covers 05-26..06-24.
 function seeded() {
   const f = makeFixture();
-  seedUser(f.db, {id: "usr_state"});
-  const insert = f.db.sqlite.prepare("INSERT INTO request_audit (id, plan_id, user_id, status, created_at) VALUES (?, ?, 'usr_state', ?, ?)");
-  insert.run("in_7d_ok", "codex.responses", "ok", "2026-06-24T01:00:00.000Z");
-  insert.run("in_7d_error", "codex.responses", "error", "2026-06-18T00:00:00.000Z");
-  insert.run("before_7d", "codex.responses", "ok", "2026-06-17T23:59:59.999Z");
-  insert.run("in_30d", "grok.responses", "ok", "2026-05-26T00:00:00.000Z");
-  insert.run("before_30d", "grok.responses", "error", "2026-05-25T23:59:59.999Z");
+  f.db.seedAudits(
+    {id: "in_7d_ok", plan_id: "codex.responses", user_id: "usr_state", status: "ok", created_at: "2026-06-24T01:00:00.000Z"},
+    {id: "in_7d_error", plan_id: "codex.responses", user_id: "usr_state", status: "error", created_at: "2026-06-18T00:00:00.000Z"},
+    {id: "before_7d", plan_id: "codex.responses", user_id: "usr_state", status: "ok", created_at: "2026-06-17T23:59:59.999Z"},
+    {id: "in_30d", plan_id: "grok.responses", user_id: "usr_state", status: "ok", created_at: "2026-05-26T00:00:00.000Z"},
+    {id: "before_30d", plan_id: "grok.responses", user_id: "usr_state", status: "error", created_at: "2026-05-25T23:59:59.999Z"}
+  );
   return f;
 }
 

@@ -257,9 +257,6 @@ export class TokenAuthority extends DurableObject<Env> {
       generation = generationValue(await txn.get<number>(LIFECYCLE_GENERATION_KEY));
     });
     if (!encrypted) throw missingCredentialToken();
-    if (encrypted.kid !== "v1") {
-      throw new HttpError(500, "Unsupported token encryption key version", "server_error", "unsupported_token_kid");
-    }
     const record = await decryptJson<CredentialTokenRecord>(this.env.TOKEN_ENCRYPTION_KEY_V1, encrypted);
     return { record, generation };
   }
@@ -308,7 +305,7 @@ function normalize(record: CredentialTokenRecord, now: Date): CredentialTokenRec
   if (!record.access_token) {
     throw new HttpError(400, "Credential is missing an access token", "invalid_request_error", "missing_access_token");
   }
-  return { ...record, status: record.status || "active", last_refresh_at: record.last_refresh_at ?? nowIso(now) };
+  return { ...record, last_refresh_at: record.last_refresh_at ?? nowIso(now) };
 }
 
 function freshToken(record: CredentialTokenRecord): FreshAccessToken {

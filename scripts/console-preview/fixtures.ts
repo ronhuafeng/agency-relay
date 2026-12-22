@@ -45,7 +45,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
   const now = new Date();
   const stamp = now.toISOString();
   const env: Env = {
-    DB: db.binding, ADMIN_DASHBOARD_HOST: new URL(PREVIEW_ORIGIN).hostname,
+    DB: db.binding, CONSOLE_HOST: new URL(PREVIEW_ORIGIN).hostname,
     CONSOLE_EMAIL_DOMAIN: "example.test", API_KEY_HASH_PEPPER: "local-preview-only",
     RUNTIME_MCP_ORIGIN: "",
     RUNTIME_CREDENTIALS: undefined as unknown as Env["RUNTIME_CREDENTIALS"],
@@ -111,7 +111,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     db.sqlite.prepare(`INSERT INTO organization_surface_credential_defaults (surface_grant,credential_id,created_at,updated_at) VALUES ('surface:codex','preview-codex',?,?)`).run(stamp, stamp);
     db.sqlite.exec("UPDATE organization_surface_credit_defaults SET monthly_allowance=100 WHERE surface_grant='surface:codex'");
     for (const id of ["member", "person-01", "person-02", "service-build"]) {
-      db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,created_at) VALUES (?,?,?,'invalid-preview-hash',?,?,?,?)`).run(`${id}-key`, id, `display_${id}`, "工作电脑", `${id}-family`, new Date(now.getTime()+30*86400000).toISOString(), stamp);
+      db.sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,created_at) VALUES (?,?,?,'invalid-preview-hash',?,?,?,?)`).run(`${id}-key`, id, `display_${id}`, "工作电脑", `family:${id}-key`, new Date(now.getTime()+30*86400000).toISOString(), stamp);
       db.sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES (?,'surface:codex','preview-codex',?,?)`).run(`${id}-key`,stamp,stamp);
     }
     if (scenario === "long") {
@@ -182,7 +182,7 @@ function seedLedgers(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Dat
 function seedCatalog(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Date): void {
   const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
   const updated = (sqlite.prepare("SELECT updated_at FROM credentials WHERE id='preview-codex'").get() as { updated_at: string }).updated_at;
-  sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,created_at) VALUES ('admin-key','admin','display_admin','invalid-preview-hash','测试密钥','admin-family',?,?)`)
+  sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,created_at) VALUES ('admin-key','admin','display_admin','invalid-preview-hash','测试密钥','family:admin-key',?,?)`)
     .run(new Date(now.getTime() + 30 * 86400000).toISOString(), ago(3000));
   sqlite.prepare(`INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('admin-key','surface:codex','preview-codex',?,?)`).run(ago(3000), ago(3000));
   const revision = probeCatalog(new Map()).find(entry => entry.id === "codex.models")?.revision ?? "1";
@@ -192,7 +192,7 @@ function seedCatalog(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Dat
   request.run("preview-catalog-models", "preview-catalog-models", "codex.models", "ok", 200, null, ago(9));
   request.run("preview-catalog-socket", "preview-catalog-socket", "codex.responses_websocket", "ok", 101, null, ago(37));
   request.run("preview-catalog-speech", "preview-catalog-speech", "codex.audio_transcriptions", "error", 502, null, ago(60 * 19));
-  sqlite.prepare("INSERT INTO egress_selections (upstream,origin,selection,seq,updated_at) VALUES ('xai','https://api.x.ai','proxy',1,?) ON CONFLICT(upstream) DO UPDATE SET selection='proxy', seq=1, updated_at=excluded.updated_at").run(ago(60 * 40));
+  sqlite.prepare("INSERT INTO egress_selections (upstream,selection,seq,updated_at) VALUES ('xai','proxy',1,?) ON CONFLICT(upstream) DO UPDATE SET selection='proxy', seq=1, updated_at=excluded.updated_at").run(ago(60 * 40));
   sqlite.prepare(`INSERT INTO control_changes (id,at,actor_kind,actor_email,actor_user_id,actor_role,action,result,meta,subjects) VALUES ('chg_preview_egress',?,'console','admin@example.test','admin','admin','egress.set','ok',?,?)`)
     .run(ago(60 * 40), JSON.stringify({ origin: "https://api.x.ai", previous: "direct", selection: "proxy", effective: "proxy" }), JSON.stringify([["upstream", "xai"]]));
 }
@@ -206,7 +206,7 @@ function seedMemberSpace(sqlite: ReturnType<typeof createTestD1>["sqlite"], now:
   const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
   const day = now.toISOString().slice(0, 10);
   const period = `${day.slice(0, 7)}-01`;
-  sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,last_used_at,created_at) VALUES ('member-ci-key','member','display_member_ci','invalid-preview-hash','CI','member-ci-family',?,?,?)`)
+  sqlite.prepare(`INSERT INTO api_keys (id,user_id,key_prefix,key_hash,name,family_id,expires_at,last_used_at,created_at) VALUES ('member-ci-key','member','display_member_ci','invalid-preview-hash','CI','family:member-ci-key',?,?,?)`)
     .run(new Date(now.getTime() + 12 * 86_400_000).toISOString(), ago(40), ago(78 * 24 * 60));
   // The member also manages the active build service account.
   sqlite.prepare("INSERT INTO service_account_owners (service_user_id,owner_user_id,revision,updated_at) VALUES ('service-build','member',1,?)").run(ago(3000));

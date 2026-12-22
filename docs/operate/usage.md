@@ -23,8 +23,9 @@ Explicit `from`/`to` ranges are limited to 3,660 inclusive UTC days, independent
 
 ## Organization breakdown
 
-The organization report requests `breakdown=credential` on `GET /admin/usage`. This adds
-`account_kind`, `display_name`, `credential_id` and `credential_label` to both sets of detail rows.
+Every detail row names its owner's `account_kind` and `display_name`. The organization report
+requests `breakdown=credential` on `GET /admin/usage`. This adds `credential_id` and
+`credential_label` to both sets of detail rows; a null `credential_id` is the member's own subscription.
 The response granularity is `user_plan_model_credential`. Without this parameter the existing
 aggregate API stays unchanged. Personal and delegated exports reject this parameter.
 
@@ -32,9 +33,8 @@ The additional dimension identifies the shared credential used at execution.
 A current display label can change. It does not establish a provider billing identity.
 Each ledger row carries the credential observed for that request, so the breakdown is a
 grouping of the same rows the totals sum. Record images at observation and videos against
-the start credential (`video_jobs.start_credential_id`), including the first terminal observation on another day. Usage
-recorded without a credential, and personal or unrecognized credentials, have null public
-identifiers. Never infer ownership from a current default or binding.
+the start credential (`video_jobs.start_credential_id`), including the first terminal observation on another day. An empty
+`credential_id` means the member's own subscription and has a null public identifier. Never infer ownership from a current default or binding.
 
 The console defaults to `group=credential`. `group=user` and `group=model` rearrange the
 same split rows. Subtotals cover the listed rows and identify truncation. Full-range
@@ -76,7 +76,7 @@ errors, only on observed Responses plans. They do not count every admitted route
 
 The `plan_id` reporting column identifies the exact Execution Plan. Do not collapse the same model reached through Grok and xAI into one authority bucket. `response_model` is provider-reported and applies to Responses rows, not media rows.
 
-A plan id that is no longer in the catalog is reported as itself, never mapped to a current plan. Missing coverage stays explicit and is never rewritten as a newly observed measurement.
+Missing coverage stays explicit and is never rewritten as a newly observed measurement.
 
 Image requests belong in the media ledger, not synthetic zero-token Responses rows. Video start and first terminal observation retain exactly-once accounting. User email migration retains internal user IDs so historical ledgers stay attached to the account without copying records.
 

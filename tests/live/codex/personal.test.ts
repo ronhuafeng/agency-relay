@@ -57,8 +57,7 @@ for (const [operation, path] of [
   ["file metadata", files + "/file-" + missing],
   ["content", estuary + "content?id=file-" + missing],
   ["decryption proxy", estuary + "decryption_proxy?token=invalid-" + missing],
-  ["encrypted content", estuary + "public_content/enc/" + missing],
-  ["video status", "/v1/videos/video_" + missing.replaceAll("-", "")]
+  ["encrypted content", estuary + "public_content/enc/" + missing]
 ]) {
   it("rejects an unknown resource for " + operation, async () => {
     const response = await call(HOST.codex + path, personalKey(), {

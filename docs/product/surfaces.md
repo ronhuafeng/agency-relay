@@ -6,7 +6,7 @@ This page owns host, grant, provider and resource-authority boundaries. The exec
 
 | Host/interface | Authentication | Authorization |
 | --- | --- | --- |
-| Dedicated console host, named by `ADMIN_DASHBOARD_HOST` | Feishu authorization code, then host-only session cookie | Current D1 active user, then self ownership or admin role |
+| Dedicated console host, named by `CONSOLE_HOST` | Feishu authorization code, then host-only session cookie | Current D1 active user, then self ownership or admin role |
 | Console `/me/*` and the native Runtime client revoke `/me/ui/runtime-clients/{consent}/revoke` | Same verified email principal | Current user only, including for an admin |
 | Console `/admin/*` and native `/admin/ui/*` | Same verified email principal | Current active admin; object/lifecycle safeguards |
 | `api.trustedtunnel.app/admin/*` | `Authorization: Bearer <ADMIN_SECRET>` | Restricted operator bootstrap, break-glass and recovery; not browser login |

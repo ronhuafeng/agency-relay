@@ -1,8 +1,8 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { adminDashboardResponse } from "../../src/console/dashboard";
+import { consoleResponse } from "../../src/console/dashboard";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedUser } from "../support/rows";
+import { seedCredential, seedKey, seedUser } from "../support/rows";
 
 // The inbox's request totals over a range of whole UTC days: the default page and an explicit
 // range read the same days, each total leads to exactly the records it counts, an unreadable
@@ -17,18 +17,20 @@ function setup() {
   const env = { DB: db.binding, EGRESS_PROXY: { fetch: async () => new Response(null) }, EGRESS_PROXY_SECRET: "s" } as unknown as Env;
   seedUser(db, { id: "admin", email: "admin@example.test", role: "admin" });
   seedUser(db, { id: "member", email: "member@example.test" });
-  const request = db.sqlite.prepare("INSERT INTO request_audit (id, plan_id, user_id, status, created_at) VALUES (?, 'codex.responses', 'member', ?, ?)");
+  seedCredential(db, { id: "team" });
+  seedKey(db, { id: "member-key", user_id: "member", bindings: { "surface:codex": "team" } });
+  const request = db.sqlite.prepare("INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, status, created_at) VALUES (?, 'codex.responses', 'member', 'member-key', 'team', ?, ?)");
   // The seven UTC days ending today are 06-18..06-24; both edges are inside, their neighbours outside.
   for (const [id, status, at] of [
     ["before", "error", "2026-06-17T23:59:59.999Z"], ["first-day", "ok", "2026-06-18T00:00:00.000Z"],
-    ["uncertain", "historical", "2026-06-24T00:00:00.000Z"], ["final", "error", "2026-06-24T23:59:59.999Z"],
+    ["today", "ok", "2026-06-24T00:00:00.000Z"], ["final", "error", "2026-06-24T23:59:59.999Z"],
     ["next-day", "error", "2026-06-25T00:00:00.000Z"]
   ]) request.run(id, status, at);
   return { db, env };
 }
 
 async function read(env: Env, search: string, now = NOW) {
-  const response = await adminDashboardResponse({ env, url: new URL(`https://admin.example.test/admin${search}`), identity: IDENTITY, now,
+  const response = await consoleResponse({ env, url: new URL(`https://admin.example.test/admin${search}`), identity: IDENTITY, now,
     requestId: "req_inbox_requests", loadCodexAccount: async () => { throw new Error("The inbox never reads a Codex account"); } });
   return { status: response.status, document: new JSDOM(await response.text()).window.document };
 }
@@ -48,7 +50,7 @@ describe("inbox request totals", () => {
     const { env } = setup();
     const implicit = await open(env, "");
     const explicit = await open(env, "?view=inbox&range=7d");
-    // first-day, uncertain and final are inside; final alone is an explicit failure.
+    // first-day, today and final are inside; final alone is a failure.
     expect(totals(implicit)).toEqual(["3", "1", "0"]);
     expect(totals(explicit)).toEqual(totals(implicit));
     expect(requests(implicit).querySelector('.segmented a[aria-current="true"]')?.getAttribute("href")).toBe("/admin?view=inbox&range=7d");
@@ -62,7 +64,7 @@ describe("inbox request totals", () => {
     const all = links.find(link => !link.href.includes("audit_result"))!.getAttribute("href")!;
     const failed = links.find(link => link.href.includes("audit_result=error"))!.getAttribute("href")!;
     expect(Object.fromEntries(new URL(failed, "https://console.invalid").searchParams)).toEqual({ view: "requests", audit_from: "2026-06-18", audit_to: "2026-06-24", audit_result: "error" });
-    expect(await listed(all)).toEqual(["final", "first-day", "uncertain"]);
+    expect(await listed(all)).toEqual(["final", "first-day", "today"]);
     expect(await listed(failed)).toEqual(["final"]);
   });
 
@@ -81,7 +83,7 @@ describe("inbox request totals", () => {
     const first = revision(await open(env, "?view=inbox&range=7d"));
     expect(first).toMatch(/^[a-f0-9]{64}$/);
     expect(revision(await open(env, "?view=inbox&range=7d", new Date("2026-06-24T12:02:00.000Z")))).toBe(first);
-    db.sqlite.prepare("INSERT INTO request_audit (id, plan_id, user_id, status, created_at) VALUES ('later', 'codex.responses', 'member', 'ok', '2026-06-24T12:03:00.000Z')").run();
+    db.sqlite.prepare("INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, status, created_at) VALUES ('later', 'codex.responses', 'member', 'member-key', 'team', 'ok', '2026-06-24T12:03:00.000Z')").run();
     const changed = await open(env, "?view=inbox&range=7d", new Date("2026-06-24T12:04:00.000Z"));
     expect(revision(changed)).not.toBe(first);
     expect(totals(changed)).toEqual(["4", "1", "0"]);

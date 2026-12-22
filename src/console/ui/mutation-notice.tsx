@@ -3,17 +3,16 @@ import { buildClientSetupFiles, productAccessLabels, productLabel } from "../cli
 import { Button } from "./components/button";
 import { DisclosureIsland } from "./islands";
 import { memberHref } from "../member-href";
-import { personLabel } from "../format";
 import { Icon } from "./icon";
 import { capabilitySourceLabel as sourceLabel, surfaceSource } from "../../auth/credential-policy";
 import { adminHref } from "./href";
 
 type SetupResult = Extract<DashboardMutationFlash, {kind: "key_created" | "key_replacement_created"}>;
 function SetupPackage({result}: {readonly result: SetupResult}) {
-  const files = buildClientSetupFiles({token: result.token, scopes: result.scopes});
+  const files = buildClientSetupFiles({token: result.token, scopes: result.grants});
   return <section className="setup-package mutation-flash" data-mutation-flash={result.kind} data-one-time-key="true">
     <div className="panel-head"><h2>安装包已准备好</h2></div>
-    <p className="panel-caption"><a className="action-link" data-dashboard-link="" href={result.kind === "key_replacement_created" && result.return_url ? result.return_url : adminHref("people", {person: result.user_id, key: result.key_id})}>{personLabel({ id: result.user_id, email: result.email })} <Icon name="arrow" /></a></p>
+    <p className="panel-caption"><a className="action-link" data-dashboard-link="" href={result.kind === "key_replacement_created" && result.return_url ? result.return_url : adminHref("people", {person: result.user_id, key: result.key_id})}>{result.person} <Icon name="arrow" /></a></p>
     <p className="panel-caption">新密钥前缀：<code>{result.key_prefix}</code></p>
     <p className="panel-caption">这些文件包含新密钥。离开这个页面后不会再提供。</p>
     {result.kind === "key_replacement_created" ? <p className="panel-caption" data-replacement-overlap={result.old_key_remains_active ? "true" : "false"}>上一个密钥 {result.previous_key_url ? <a data-dashboard-link="" href={result.previous_key_url}><code>{result.previous_key_prefix}</code></a> : <code>{result.previous_key_prefix}</code>} {result.old_key_remains_active ? "在到期或撤销前仍然有效。确认新的安装可用后，再撤销旧密钥。" : "不会因为这次更换恢复有效。请单独验证新密钥的安装。"}</p> : null}
@@ -38,7 +37,7 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
   if (!flash || flash.kind === "user_create_error" || flash.kind === "credential_oauth_started") return null;
   if (flash.kind === "key_created" || flash.kind === "key_replacement_created") return <SetupPackage result={flash} />;
   if (flash.kind === "credential_binding") return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind} data-surface-grant={flash.surface_grant}><div className="panel-head"><h2>{`${productAccessLabels([flash.surface_grant])[0] ?? "客户端"} 上游绑定已更新`}</h2></div><p className="panel-caption">仅密钥 <code>{flash.key_id}</code> 的这个服务改用新的上游连接。其他密钥、服务权限和额度不变；服务商资源与历史没有迁移。</p></section>;
-  if (flash.kind === "user_created") return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}><div className="panel-head"><h2>{`已添加 ${personLabel({ id: flash.user_id, email: flash.email })}。`}</h2></div><p className="panel-caption">已建立普通成员身份，尚未生成密钥。成员可使用这个组织邮箱登录，再按当前额度与服务条件管理自己的密钥。</p></section>;
+  if (flash.kind === "user_created") return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}><div className="panel-head"><h2>{`已添加 ${flash.email}。`}</h2></div><p className="panel-caption">已建立普通成员身份，尚未生成密钥。成员可使用这个组织邮箱登录，再按当前额度与服务条件管理自己的密钥。</p></section>;
   if (flash.kind === "credit_default") return (
     <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}>
       <div className="panel-head"><h2>组织额度已更新</h2></div>
@@ -59,10 +58,10 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
       <a className="action-link" href={memberHref("keys",undefined,flash.user_id)}>核对并轮换服务密钥</a>
     </section>;
     case "service_changed": title = flash.action === "create" ? "服务账号已创建" : "服务名称已更新"; detail = `${flash.display_name}。${flash.action === "create" ? "三个服务额度均为停用，请明确配置额度后再创建密钥。" : "原有密钥、绑定、额度、消耗和历史保留。"}服务账号不能登录或成为管理员。`; break;
-    case "key_revoked": title = flash.already_revoked ? "已经撤销" : "密钥已撤销"; detail = `密钥 ${flash.key_prefix ?? "未记录前缀"}${flash.already_revoked ? "之前已经撤销。" : "已撤销。正在使用它的客户端会立刻失败。"}`; break;
+    case "key_revoked": title = flash.already_revoked ? "已经撤销" : "密钥已撤销"; detail = `密钥 ${flash.key_prefix}${flash.already_revoked ? "之前已经撤销。" : "已撤销。正在使用它的客户端会立刻失败。"}`; break;
     case "user_role": title = "角色已更新"; detail = `当前角色为${flash.role === "admin" ? "管理员" : "普通成员"}。密钥的权限和额度未改变。`; break;
-    case "user_email": title = "邮箱已迁移"; detail = `${flash.previous_email ?? "未确认邮箱"} → ${flash.email}。旧控制台会话已失效，需使用新邮箱重新登录。密钥与历史不变；如有泄漏风险，请另外撤销或替换密钥。`; break;
-    case "user_status": title = "成员已更新"; detail = `${personLabel({ id: flash.user_id, email: flash.email })} 的访问${flash.status === "active" ? "已启用" : "已停用"}。`; break;
+    case "user_email": title = "邮箱已迁移"; detail = `${flash.previous_email} → ${flash.email}。旧控制台会话已失效，需使用新邮箱重新登录。密钥与历史不变；如有泄漏风险，请另外撤销或替换密钥。`; break;
+    case "user_status": title = "成员已更新"; detail = `${flash.person} 的访问${flash.status === "active" ? "已启用" : "已停用"}。`; break;
     case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access">
       {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.credential_id}</code> 的 xAI 访问权限。 <a href={adminHref("people", {person: flash.user_id}, "xai-access")}>查看当前权限</a>
     </p>;

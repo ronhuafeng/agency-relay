@@ -123,11 +123,6 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .people-table tr[data-user-id] { position:relative; }
 .people-table tr[data-state=selected],.people-table tr[data-state=selected]:hover { background:var(--color-accent); box-shadow:inset 3px 0 var(--color-primary); }
 /* The row owns the selected surface and leading edge; its link must not paint a second one. */
-.people-table .person-identity small { display:block; max-width:100%; font:var(--typography-caption-font-size)/var(--typography-label-line-height) var(--font-mono); }
-.person-identity { display:grid; min-width:0; overflow-wrap:anywhere; }
-.person-identity { gap:var(--space-micro); }
-.person-identity strong { font-size:var(--typography-body-font-size); }
-.person-access { padding:var(--control-divider) calc(var(--space-inset) - var(--control-divider)); background:var(--color-secondary); border-radius:var(--rounded-control); font-size:var(--typography-caption-font-size); }
 .person-detail[data-slot=card] { display:grid; gap:0; align-content:start; max-width:none; }
 .person-detail>.workspace-section { border:0; border-bottom:1px solid var(--color-line-soft); padding:var(--space-content); border-radius:0; }
 .person-detail .workspace-section>h2 { font-size:var(--typography-body-font-size); line-height:var(--typography-section-title-line-height); }
@@ -138,14 +133,9 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .key-detail { background:var(--color-card); border:1px solid var(--color-border); padding:var(--space-content); border-radius:var(--rounded-control); }
 .credit-editor { display:grid; gap:var(--space-related); justify-items:start; }
 .credit-editor>[data-state=open] { width:100%; }
-.person-identity { gap:var(--space-micro); }
-.person-identity strong { font-size:var(--typography-body-font-size); }
-.setup-detail { min-width:0; display:grid; align-content:start; }
-.setup-detail .workspace-section { display:grid; }
-.setup-detail,.setup-detail .workspace-section { gap:var(--space-section); }
 .setup-file-title { display:flex; align-items:center; gap:var(--space-compact); }
 .setup-file-title>.ui-icon { width:28px; height:28px; color:var(--color-ring); }
-.setup-file-title h3,.setup-detail .setup-file-title h3 { margin:0; font:var(--typography-label-font-weight) var(--typography-body-font-size)/var(--typography-section-title-line-height) var(--font-mono); overflow-wrap:anywhere; }
+.setup-file-title h3 { margin:0; font:var(--typography-label-font-weight) var(--typography-body-font-size)/var(--typography-section-title-line-height) var(--font-mono); overflow-wrap:anywhere; }
 .setup-file-title span { display:block; font-size:var(--typography-caption-font-size); color:var(--color-muted-foreground); margin-top:calc(var(--space-micro) - var(--control-divider)); }
 .setup-file-target { min-width:0; display:grid; gap:var(--space-compact); }
 .setup-template { display:grid; gap:var(--space-inset); min-width:0; margin:0; }
@@ -345,8 +335,6 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 /* The selected-person pane is narrower than the viewport: compare services as cards
    when the pane cannot hold six columns. Table semantics and header cells remain. */
 
-.credit-used { min-width:100px; }
-.credit-used [data-slot=progress] { height:6px; margin-top:var(--space-related); }
 .credit-editor-row[hidden] { display:none; }
 .credit-editor-row>td { padding:var(--space-content); background:var(--color-secondary); }
 .credit-editor-row .inline-form { display:flex; flex-wrap:wrap; align-items:end; gap:var(--space-compact); }

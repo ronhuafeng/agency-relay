@@ -178,25 +178,25 @@ describe("Codex forwarding", () => {
         expect(rendered).not.toContain(bobKey.api_key);
       }
 
-      const statusBeforeDelete = fixture.db.credentials.get("shared_default")?.status;
-      expect(statusBeforeDelete).toBeDefined();
-      const blockedDelete = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default", { method: "DELETE" });
-      expect(blockedDelete.status).toBe(409);
-      expect(fixture.db.credentials.get("shared_default")?.status).toBe(statusBeforeDelete);
-      const deleteShared = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/force-disconnect", { method: "POST" });
-      expect(deleteShared.status).toBe(200);
+      const statusBeforeDisconnect = fixture.db.credentials.get("shared_default")?.status;
+      expect(statusBeforeDisconnect).toBeDefined();
+      const blockedDisconnect = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default", { method: "DELETE" });
+      expect(blockedDisconnect.status).toBe(409);
+      expect(fixture.db.credentials.get("shared_default")?.status).toBe(statusBeforeDisconnect);
+      const forcedDisconnect = await admin(fixture, "https://api.trustedtunnel.app/admin/credentials/shared_default/force-disconnect", { method: "POST" });
+      expect(forcedDisconnect.status).toBe(200);
 
-      const afterDelete = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
+      const afterDisconnect = await handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${aliceKey.api_key}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ model: "gpt-5.4", input: "after delete" })
+        body: JSON.stringify({ model: "gpt-5.4", input: "after disconnect" })
       }), fixture.env, fixture.ctx, fixture.deps);
-      // #63: Slot authority rejects deleted/revoked ChatGPT credentials (no parallel D1 gate).
-      expect(afterDelete.status).toBe(401);
-      await expect(afterDelete.json()).resolves.toMatchObject({
+      // #63: Slot authority rejects a disconnected ChatGPT credential (no parallel D1 gate).
+      expect(afterDisconnect.status).toBe(401);
+      await expect(afterDisconnect.json()).resolves.toMatchObject({
         error: { code: expect.stringMatching(/credential_inactive|missing_credential_token|reauth_required/) }
       });
     } finally {

@@ -20,7 +20,7 @@ function setup(options:Parameters<typeof createTestD1>[0]={}) {
 }
 
 it("declares the two fixed installations under an https origin that is neither a plan host nor the console",()=>{
-  const env={ADMIN_DASHBOARD_HOST:"console.example.test",RUNTIME_MCP_ORIGIN:origin} as Env;
+  const env={CONSOLE_HOST:"console.example.test",RUNTIME_MCP_ORIGIN:origin} as Env;
   expect(runtimeInstallations(env)).toEqual([
     {id:"google-stitch",profile:"google.stitch",resource:"https://mcp.example.test/google-stitch",label:"Google Stitch"},
     {id:"lark-doc",profile:"lark.doc",resource:"https://mcp.example.test/feishu-docs",label:"飞书文档"}

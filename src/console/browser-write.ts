@@ -10,7 +10,7 @@ export function assertConsoleBrowserWrite(request: Request, env: Env, url: URL):
   if (SAFE_READS.has(request.method)) {
     return;
   }
-  const host = env.ADMIN_DASHBOARD_HOST;
+  const host = env.CONSOLE_HOST;
   const origin = request.headers.get("Origin");
   if (
     url.hostname !== host

@@ -14,7 +14,7 @@ This map starts at the browser. It covers calls made by the website, including n
 
 ## Browser reads
 
-`GET /admin` also supports `/` and `/admin/` on the console host. The selected `view` is a document address. Native page loads, links, GET filters and [enhanced navigation](../../src/console/client/navigation.ts) use the same address. [Background refresh](../../src/console/client/background-refresh.ts) sends the last revision to the read URL. An unchanged read leaves the UI intact. Preserve form drafts, selection, history and recovery URLs when composing views.
+`GET /admin` also supports `/` on the console host. The selected `view` is a document address. Native page loads, links, GET filters and [enhanced navigation](../../src/console/client/navigation.ts) use the same address. [Background refresh](../../src/console/client/background-refresh.ts) sends the last revision to the read URL. An unchanged read leaves the UI intact. Preserve form drafts, selection, history and recovery URLs when composing views.
 
 **Personal and delegated scope.** Use `/admin?area=me&view=…` for personal space. Let `P` be `/me` for the current member or `/me/service-accounts/{service}` for a delegated service. A delegated view uses `GET P?view=…`. Service accounts have no personal tools or subscriptions. Each view accepts exactly the fields its row in [`MEMBER_VIEWS`](../../src/console/member-href.ts) lists. See [member reads](../../src/console/member-console.ts), [access](../../src/console/member-access.ts) and [scope](../../src/console/member-scope.ts).
 
@@ -60,7 +60,7 @@ In the following tables braces denote variable segments or a choice of suffix. E
 | Address | Behavior |
 | --- | --- |
 | GET and POST `/login`, GET `/login/callback`, GET and POST `/logout` | [Feishu sign-in](../../src/console/login.ts), return to a permitted read, exit browser session. |
-| `P/keys`, `P/keys/revoke-all`, `P/keys/{key}/{rename,revoke,replace}` | Issue, revoke all in scope or change an exact key. New material is a one-time result. A console form receives a document; any other caller receives JSON. The [member key route table](../../src/console/member-routes.ts) owns these addresses. |
+| `P/keys`, `P/keys/revoke-all`, `P/keys/{key}/{rename,revoke,replace}` | Issue, revoke all in scope or change an exact key. New material is a one-time result. A console form receives a document; any other caller receives JSON. `surfaces` is an array of surface ids. The scope names the owner, so a body naming `user_id`, `owner_user_id` or `service_id` is refused (400 `owner_selection_forbidden`). The [member key route table](../../src/console/member-routes.ts) owns these addresses. |
 | `/me/credentials/{connect,complete,cancel}`, `/me/credentials/{credential}/{reconnect,disconnect}` | Personal credential handoff and affected-key review. |
 | GET `/runtime/authorize`, GET and POST `/runtime/consent/{decision}` | [Client consent](../../src/runtime/authorization.ts) initiated externally. Review and allow or deny the exact client and service. |
 | `/me/ui/runtime-clients/{consent}/revoke` | Revoke the member's exact client authorization. [Runtime locations](../../src/console/runtime-location.ts) own this address and its matcher. |

@@ -14,7 +14,6 @@ const REASONS: Readonly<Record<string, string>> = {
   reauth_required: "连接需要重新连接",
   credential_inactive: "连接不可用",
   credential_paused: "连接已暂停接收请求",
-  missing_credential: "绑定的连接已删除",
   codex_binding_unavailable: "密钥没有可用的 Codex 连接",
   personal_connection_required: "需要个人连接",
   personal_connection_unavailable: "个人连接不可用",

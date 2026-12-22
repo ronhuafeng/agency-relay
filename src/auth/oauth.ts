@@ -260,7 +260,7 @@ async function requirePendingSession(
     id: string;
     code_verifier: string;
     redirect_uri: string;
-    credential_id: string | null;
+    credential_id: string;
     expires_at: string;
   }>();
   if (!pending) {

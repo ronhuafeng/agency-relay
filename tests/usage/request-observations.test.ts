@@ -2,18 +2,18 @@ import { expect, it, onTestFinished } from "vitest";
 import { readRequestSummary } from "../../src/console/request-summary";
 import { parseRequestHistoryQuery } from "../../src/console/request-history-query";
 import { cleanupRequestAudit, queryRequestAttemptState } from "../../src/usage/queries";
-import { seedUser } from "../support/rows";
+import { seedCredential, seedKey, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 // The overview's figures over a finite UTC day range, stated directly over the retained
-// request_audit rows: every real request of the range counts, whatever its observer, status or
+// request_audit rows: every real request of the range counts, whatever its observer, outcome or
 // upstream status; a connection-test probe counts nowhere, and a row retention deleted counts nowhere.
 const RANGE = { from: "2026-06-18", to: "2026-06-24" };
 
 interface AuditRow {
   id: string;
   plan_id: string;
-  status: string;
+  status: "ok" | "error";
   upstream_status: number | null;
   latency_ms: number | null;
   usage_observer: "responses" | "image" | "video" | "none";
@@ -22,7 +22,7 @@ interface AuditRow {
 }
 
 function rowsOf(add: (row: Omit<AuditRow, "id">) => void) {
-  const row = (plan_id: string, status: string, upstream_status: number | null, latency_ms: number | null, created_at: string,
+  const row = (plan_id: string, status: AuditRow["status"], upstream_status: number | null, latency_ms: number | null, created_at: string,
     usage_observer: AuditRow["usage_observer"] = "responses", is_probe: AuditRow["is_probe"] = 0) =>
     add({ plan_id, status, upstream_status, latency_ms, usage_observer, created_at, is_probe });
   // Bounds: the last instant before the range and the first instant after it count nowhere.
@@ -35,9 +35,7 @@ function rowsOf(add: (row: Omit<AuditRow, "id">) => void) {
   row("codex.responses", "error", null, null, "2026-06-23T11:00:00.000Z");
   // Rows outside the Responses ledger (usage_daily never counts them) are retained requests.
   row("codex.models", "ok", 200, 20, "2026-06-22T00:00:00.000Z", "none");
-  row("xai.images", "error", 429, 40, "2026-06-18T06:00:00.000Z", "image");
-  // A status neither ok nor error is a request, not a success or a failure.
-  row("grok.responses", "historical", 200, null, "2026-06-24T00:00:00.000Z");
+  row("xai.images_generations", "error", 429, 40, "2026-06-18T06:00:00.000Z", "image");
   row("grok.responses", "ok", 201, 7, "2026-06-24T00:00:01.000Z");
   // Connection-test probes inside the range: a route only a probe reached, and one that also has real requests.
   row("xai.models", "ok", 200, 900, "2026-06-20T00:00:00.000Z", "none", 1);
@@ -47,7 +45,7 @@ function rowsOf(add: (row: Omit<AuditRow, "id">) => void) {
   const next = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
   for (let index = 0; index < 400; index++) {
     const error = next(4) === 0;
-    row(["codex.responses", "grok.responses", "xai.videos"][next(3)]!, error ? "error" : "ok",
+    row(["codex.responses", "grok.responses", "xai.videos_generations"][next(3)]!, error ? "error" : "ok",
       error ? [429, 500, null][next(3)]! : 200, next(10) === 0 ? null : next(5000),
       new Date(Date.UTC(2026, 5, 15) + next(12 * 86_400) * 1000).toISOString(), error ? "video" : "responses");
   }
@@ -58,12 +56,14 @@ function database() {
   const db = createTestD1({ onBind(sql, values) { explained.push({ sql, values }); } });
   onTestFinished(() => db.close());
   seedUser(db, { id: "usr_observed" });
+  seedCredential(db, { id: "shared" });
+  seedKey(db, { id: "key_observed", user_id: "usr_observed", bindings: { "surface:codex": "shared" } });
   const rows: AuditRow[] = [];
   rowsOf(row => {
     const stored = { id: `audit_${rows.length}`, ...row };
     rows.push(stored);
-    db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, status, upstream_status, latency_ms, usage_observer, created_at, is_probe)
-      VALUES (?, ?, 'usr_observed', ?, ?, ?, ?, ?, ?)`)
+    db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, status, upstream_status, latency_ms, usage_observer, created_at, is_probe)
+      VALUES (?, ?, 'usr_observed', 'key_observed', 'shared', ?, ?, ?, ?, ?, ?)`)
       .run(stored.id, stored.plan_id, stored.status, stored.upstream_status, stored.latency_ms, stored.usage_observer, stored.created_at, stored.is_probe);
   });
   return { db, env: { DB: db.binding, REQUEST_AUDIT_RETENTION_DAYS: "30" } as Env, rows, explained };
@@ -74,7 +74,7 @@ const inRange = (row: AuditRow) => !row.is_probe && row.created_at.slice(0, 10) 
 function expectedRoutes(rows: readonly AuditRow[]) {
   const routes = new Map<string, AuditRow[]>();
   for (const row of rows.filter(inRange)) routes.set(row.plan_id, [...routes.get(row.plan_id) ?? [], row]);
-  const latest = (rows: AuditRow[], status: string) => rows.filter(row => row.status === status)
+  const latest = (rows: AuditRow[], status: AuditRow["status"]) => rows.filter(row => row.status === status)
     .map(row => row.created_at).sort().at(-1) ?? null;
   return [...routes.keys()].sort().map(plan_id => {
     const route = routes.get(plan_id)!;
@@ -125,15 +125,13 @@ function expectedWithLatency(rows: readonly AuditRow[]) {
   }));
 }
 
-it("counts every real request of the range, whatever its observer, status or upstream status, and never a probe", async () => {
+it("counts every real request of the range, whatever its observer, outcome or upstream status, and never a probe", async () => {
   const { env, rows } = database();
   const expected = expectedRoutes(rows);
   // The planted counterexamples are part of the oracle, not lost in it.
-  expect(expected.map(route => route.plan_id)).toEqual(expect.arrayContaining(["codex.models", "xai.images", "xai.videos"]));
+  expect(expected.map(route => route.plan_id)).toEqual(expect.arrayContaining(["codex.models", "xai.images_generations", "xai.videos_generations"]));
   expect(expected.map(route => route.plan_id)).not.toContain("xai.models");
   expect(expected.find(route => route.plan_id === "codex.responses")!.upstream_statuses).not.toContain("418");
-  const grok = expected.find(route => route.plan_id === "grok.responses")!;
-  expect(grok.request_count).toBeGreaterThan(grok.ok_count + grok.error_count);
   expect(await routes(env)).toEqual(expectedWithLatency(rows));
   expect(await days(env)).toEqual(expectedDays(rows));
 });
@@ -146,7 +144,7 @@ it("drops what retention deleted from every figure, including a route or upstrea
   const retained = rows.filter(row => row.created_at >= cutoff);
   expect(db.sqlite.prepare("SELECT COUNT(*) AS n FROM request_audit").get()).toEqual({ n: retained.length });
   const expected = expectedRoutes(retained);
-  expect(expected.map(route => route.plan_id)).not.toContain("xai.images");
+  expect(expected.map(route => route.plan_id)).not.toContain("xai.images_generations");
   expect(expected.find(route => route.plan_id === "codex.responses")!.upstream_statuses).not.toContain("502");
   expect(await routes(env)).toEqual(expectedWithLatency(retained));
   expect(await days(env)).toEqual(expectedDays(retained));

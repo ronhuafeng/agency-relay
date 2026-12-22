@@ -5,13 +5,15 @@ import { HttpError } from "../errors";
 import { outcomeDayHours } from "../catalog/records";
 import { REAL_TASK_EXECUTION_PLAN_IDS } from "../plans/execution-plans";
 
-/** Each ledger carries the credential as a dimension. The plain report sums
- * over it; the credential report groups by the shared credential it names. An
- * empty or personal id has no public identity. */
+/** A detail row with the identity of the account it belongs to: every row names an existing account. */
+
+/** Each ledger carries the connection as a dimension. The plain report sums
+ * over it; the connection report groups by the shared connection it names. A
+ * member's own subscription ('') has no public identity: it reads as null. */
 function detailSource(alias: "ud" | "mu", byCredential?: boolean) {
   if (!byCredential) return { fields: "", joins: "", grouping: "" };
   return {
-    fields: `users.account_kind, users.display_name, c.id AS credential_id, c.label AS credential_label,`,
+    fields: `c.id AS credential_id, c.label AS credential_label,`,
     joins: `LEFT JOIN credentials c ON c.id = ${alias}.credential_id AND c.kind = 'shared'`,
     grouping: ", c.id"
   };
@@ -95,11 +97,11 @@ const MEDIA_MEASURES = {
 
 /** The fields of one `/admin/usage` row of each ledger. */
 export const USAGE_ROW_FIELDS: readonly string[] = [
-  "first_day", "last_day", "user_id", "email", "plan_id", "response_model",
+  "first_day", "last_day", "user_id", "email", "account_kind", "display_name", "plan_id", "response_model",
   ...Object.keys(RESPONSE_MEASURES), "last_seen_at"
 ];
 export const MEDIA_USAGE_ROW_FIELDS: readonly string[] = [
-  "first_day", "last_day", "user_id", "email", "plan_id", "capability",
+  "first_day", "last_day", "user_id", "email", "account_kind", "display_name", "plan_id", "capability",
   ...Object.keys(MEDIA_MEASURES), "last_seen_at"
 ];
 
@@ -133,7 +135,7 @@ function totals<M extends Record<string, MeasureKind>>(
 export async function queryUsageSummary(
   env: Env,
   input: UsageSummaryQuery
-): Promise<UsageSummaryResult> {
+): Promise<Omit<UsageSummaryResult, "rows"> & { rows: UsageSummaryRow[] }> {
   const { where, bindings } = usageSummaryWhere(input);
   // Totals and rows are independent aggregates over the same scope: one D1 round trip.
   const [totalsResult, rowsResult] = await env.DB.batch<unknown>([env.DB.prepare(
@@ -158,7 +160,7 @@ export async function queryUsageSummary(
 export async function queryMediaUsageSummary(
   env: Env,
   input: MediaUsageSummaryQuery
-): Promise<MediaUsageSummaryResult> {
+): Promise<Omit<MediaUsageSummaryResult, "rows"> & { rows: MediaUsageSummaryRow[] }> {
   const { where, bindings } = mediaUsageSummaryWhere(input);
   const detail = detailSource("mu", input.byCredential);
   // One D1 round trip for both aggregates over the same scope.
@@ -171,13 +173,13 @@ export async function queryMediaUsageSummary(
        MIN(mu.day) AS first_day,
        MAX(mu.day) AS last_day,
        mu.user_id AS user_id,
-       users.email AS email, ${detail.fields}
+       users.email AS email, users.account_kind AS account_kind, users.display_name AS display_name, ${detail.fields}
        mu.plan_id AS plan_id,
        mu.capability AS capability,
        ${sums("mu", MEDIA_MEASURES)},
        MAX(mu.last_seen_at) AS last_seen_at
      FROM media_usage_daily AS mu
-     LEFT JOIN users ON users.id = mu.user_id
+     JOIN users ON users.id = mu.user_id
      ${detail.joins}
      ${where}
      GROUP BY mu.user_id, users.email, mu.plan_id, mu.capability${detail.grouping}
@@ -319,13 +321,13 @@ function usageSummaryRowsStatement(
        MIN(ud.day) AS first_day,
        MAX(ud.day) AS last_day,
        ud.user_id AS user_id,
-       users.email AS email, ${detail.fields}
+       users.email AS email, users.account_kind AS account_kind, users.display_name AS display_name, ${detail.fields}
        ud.plan_id AS plan_id,
        ud.response_model AS response_model,
        ${sums("ud", RESPONSE_MEASURES)},
        MAX(ud.last_seen_at) AS last_seen_at
      FROM usage_daily AS ud
-     LEFT JOIN users ON users.id = ud.user_id
+     JOIN users ON users.id = ud.user_id
      ${detail.joins}
      ${where}
      GROUP BY ud.user_id, users.email, ud.plan_id, ud.response_model${detail.grouping}

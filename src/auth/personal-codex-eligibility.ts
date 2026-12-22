@@ -3,10 +3,10 @@ import { HttpError } from "../errors";
 /** A personal authorization follows the stable member and upstream identity, not the
  * email address or a key's former ability to use this account. Inputs are SQL
  * expressions owned by the caller, never interpolated request values. */
-export function personalCodexUsableSql(accountId: string, ownerId: string, clientId: string, generation?: string): string {
+export function personalCodexUsableSql(accountId: string, ownerId: string, generation?: string): string {
   return `EXISTS (
     SELECT 1 FROM usable_personal_codex_connections pc
-    WHERE pc.credential_id = ${accountId} AND pc.owner_user_id = ${ownerId} AND pc.client_id = ${clientId}
+    WHERE pc.credential_id = ${accountId} AND pc.owner_user_id = ${ownerId}
       ${generation ? `AND pc.credential_generation = ${generation}` : ""}
   )`;
 }

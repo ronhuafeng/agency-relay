@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { CODEX_OAUTH } from "../../src/auth/oauth";
 import { issueMemberKey } from "../../src/auth/api-keys";
 import { listExecutionPlans, type ExecutionPlan } from "../../src/plans/execution-plans";
 import { handleRequest } from "../../src/router";
@@ -75,7 +74,7 @@ async function personalKey(f: Fixture) {
   seedUser(f.db, { id: owner, email: owner + "@example.com" });
   const at = f.deps.now().toISOString();
   seedCredential(f.db, { id: connection, kind: "personal", label: owner, at });
-  seedPersonalConnection(f.db, { credential_id: connection, owner_user_id: owner, client_id: CODEX_OAUTH.clientId, subject: "subject_" + owner });
+  seedPersonalConnection(f.db, { credential_id: connection, owner_user_id: owner, subject: "subject_" + owner });
   const key = await issueMemberKey(f.env, {
     actorKind: "console", userId: owner, role: "user", email: owner + "@example.com", sessionEpoch: 0, requestId: null
   }, owner, { name: "dispatch key", personal_codex_id: connection, surfaces: ["codex"] }, f.deps.now());
