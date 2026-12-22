@@ -18,8 +18,8 @@ const TABLE_DEFAULT: ReadonlyMap<string, UpstreamEgress> = new Map(
 );
 
 /**
- * Which egress a request to `origin` leaves through: the one rule the outbound fetch, the routes
- * page and the verification catalog read. A WebSocket and an origin outside the upstream table leave
+ * Which egress a request to `origin` leaves through: the one rule every reader of egress applies.
+ * A WebSocket and an origin outside the upstream table leave
  * directly (the proxy carries HTTP only, and a setting never introduces an origin); otherwise the
  * administrator's latest selection for the origin, else the table default.
  */
