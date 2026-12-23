@@ -411,7 +411,7 @@ function BoundKeys({ model, connection }: { readonly model: CredentialsPageModel
       </div> : null}
     </div>
     {retirement === null ? <p className="sheet-pad" data-read-state="unavailable">迁移与断开的影响暂时无法读取。<a href={model.canonicalUrl} data-dashboard-link="">重新读取</a></p> : null}
-    {retirement?.status === "retiring" ? <p className="sheet-pad" role="status">已停止接受新绑定。保留的旧绑定可继续使用原连接，直到迁移、撤销或断开。</p> : null}
+    {retirement?.status === "retiring" ? <p className="sheet-pad" role="status">已停止接受新绑定。{retirement.live_keys.length ? "保留的旧绑定可继续使用原连接，直到迁移、撤销或断开。" : null}</p> : null}
     {retirement?.status === "revoked" && retirement.token_cleanup === "cleared" ? <p className="sheet-pad" role="status" data-token-cleanup="cleared">连接已断开，旧凭据已清理。</p> : null}
     {retirement?.status === "revoked" && retirement.token_cleanup !== "cleared" ? <form className="board-form connection-cleanup" method="post" action={`/admin/ui/credentials/${encodeURIComponent(connection.id)}/cleanup`} data-action="credential-cleanup" {...confirmationAttributes(cleanupWarning)}>
       <ReturnField href={returnHref} /><input type="hidden" name="confirm" value="1" />

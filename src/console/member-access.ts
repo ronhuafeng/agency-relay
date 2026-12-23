@@ -181,7 +181,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     const states = active.flatMap(item => item.bindings.filter(binding => binding.surface === fact.id).map(binding => binding.state));
     const ready = states.filter(state => state === "ready").length, unobserved = states.filter(state => state === "unknown").length;
     fact.existing = inventory.known ? { known: true, value: { total: relevant.length, live: active.length, metadataReady: ready, metadataUnknown: unobserved } } : unknown;
-    const missingKeyReason = capacity === "key_family_cap" ? "capacity" : relevant.length ? "expired" : "no-key";
+    const missingKeyReason = capacity === "key_family_cap" ? "capacity" : relevant.some(item => item.key.lifecycle.state === "expired") ? "expired" : "no-key";
     // Live keys reach the service and none of them can be served: what blocks them comes before any
     // allowance, which would not let them through. One ready key keeps the service usable.
     const blocked: ServiceReason | null = !states.length || ready || unobserved ? null

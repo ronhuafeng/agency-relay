@@ -115,6 +115,42 @@ describe("member console pages", () => {
     expect(attention.fired).toBeGreaterThan(0);
   });
 
+  it("sends an expired key to its replacement, and offers a new key only when none can be replaced", async () => {
+    const { db, open } = fixture();
+    const next = async () => (await open("/admin?area=me&view=home")).doc.querySelector('[data-surface="codex"] a')?.getAttribute("href");
+    db.sqlite.exec("UPDATE api_keys SET expires_at='2026-06-24T00:00:00.000Z' WHERE id='mine'");
+    expect(await next()).toBe("/admin?area=me&view=keys&key=mine");
+    expect((await open("/admin?area=me&view=keys&key=mine")).doc.querySelector('[data-key-detail="mine"] form[action="/me/keys/mine/replace"]')).not.toBeNull();
+    db.sqlite.exec("UPDATE api_keys SET revoked_at='2026-06-24T01:00:00.000Z' WHERE id='mine'");
+    expect(await next()).toBe("/admin?area=me&view=keys&client=codex#member-key-form");
+  });
+
+  it("names replacing an expiring key only while its services' allowances permit it, and says which one does not", async () => {
+    const { db, open } = fixture();
+    db.sqlite.exec("UPDATE api_keys SET expires_at='2026-06-30T00:00:00.000Z', last_used_at='2026-06-24T00:00:00.000Z' WHERE id='mine'");
+    const read = async () => {
+      const link = (await open("/admin?area=me&view=home")).doc.querySelector('[data-attention="api_keys:expiring_in_use"] a')!;
+      expect(link.getAttribute("href")).toBe("/admin?area=me&view=keys&key=mine");
+      return [link.textContent, (await open(link.getAttribute("href")!)).doc.querySelector('[data-key-detail="mine"] [data-replacement-state]')?.textContent];
+    };
+    expect(await read()).toEqual(["更换密钥", undefined]);
+    setAllowance(db, 0, { user_id: "member", surface_grant: "surface:codex" });
+    const [label, hint] = await read();
+    expect(label).toBe("查看密钥");
+    expect(hint).toContain("Codex 额度为 0");
+  });
+
+  it("gives each service's reason in place of the setup task when a key has no usable service", async () => {
+    const { db, open } = fixture();
+    const setup = async () => {
+      const section = (await open("/admin?area=me&view=keys&key=mine")).doc.querySelector("#member-client-setup")!;
+      return [section.querySelectorAll("[data-setup-client-unavailable]").length, section.querySelectorAll('input[name="existing_key"]').length];
+    };
+    expect(await setup()).toEqual([0, 1]);
+    db.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE id='team-codex'");
+    expect(await setup()).toEqual([1, 0]);
+  });
+
   it("says a key's connection could not be read instead of claiming there is no key", async () => {
     const { db, open } = fixture();
     const connections = db.failReads("api_key_surface_credentials AS b");

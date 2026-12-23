@@ -619,7 +619,7 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
       id: operation.id, name: operation.name, path: operationPath(operation),
       protocol: PROTOCOL[operation.protocol!], credit: operation.chargesCredit ? 1 : 0, personalOnly: operation.personalOnly === true,
       now: pick(accessOf(operation, service!, links)), record: recordOf(operation, merged, now),
-      note: !operation.chargesCredit ? "不计额度" : merged ? `近 ${REQUEST_RETENTION_DAYS} 天 ${formatNumber(merged.total)} 次` : null,
+      note: merged ? `近 ${REQUEST_RETENTION_DAYS} 天 ${formatNumber(merged.total)} 次` : null,
       href: `${here({ op: operation.id })}#${SECTION.operationDetail}`, selected: operation.id === query.op
     });
   }

@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { readAttention } from "../../src/console/attention";
 import { attentionCopy } from "../../src/console/attention-copy";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedCredential, seedCreditUsage, seedKey, seedPersonalConnection, seedUser, setAllowance } from "../support/rows";
+import { seedCredential, seedCreditUsage, seedKey, seedPersonalConnection, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 
 // Each condition is seeded on its own and the expected item written out; when the state that
 // makes it true is repaired, the item is gone on the next read.
@@ -115,6 +115,26 @@ describe("attention", () => {
       .toEqual({ "credential:leaving:retiring": undefined, "credential:leaving:paused": undefined, "credential:broken:reauth_required": ["grok", "xai"] });
   });
 
+  it("asks to disconnect a retiring connection only when no unrevoked key and no default is left on it", async () => {
+    const { db, env } = setup();
+    seedUser(db, { id: "wang" });
+    seedCredential(db, { id: "leaving" });
+    setDefaultCredential(db, "surface:codex", "leaving", NOW.toISOString());
+    seedKey(db, { id: "k_expired", user_id: "wang", expires_at: "2026-12-20T00:00:00.000Z", bindings: { "surface:codex": "leaving" } });
+    seedKey(db, { id: "k_revoked", user_id: "wang", status: "revoked", bindings: { "surface:codex": "leaving" } });
+    db.sqlite.exec("UPDATE credentials SET status = 'retiring' WHERE id = 'leaving'");
+    const read = async () => {
+      const item = (await readAttention(env, { role: "admin" }, NOW)).items.find(entry => entry.id === "credential:leaving:retiring")!;
+      return [item.impact.keys, item.impact.defaults, attentionCopy(item, NOW).action?.label];
+    };
+    // Disconnecting waits for an expired key too: it can still be replaced on this connection.
+    expect(await read()).toEqual([1, 1, "继续迁移"]);
+    db.sqlite.exec("UPDATE api_keys SET revoked_at = '2026-12-21T00:00:00.000Z' WHERE id = 'k_expired'");
+    expect(await read()).toEqual([0, 1, "继续迁移"]);
+    db.sqlite.exec("DELETE FROM organization_surface_credential_defaults");
+    expect(await read()).toEqual([0, 0, "断开"]);
+  });
+
   it("reports an origin whose latest test through the egress in force failed, and not an older failure", async () => {
     const { db, env } = setup();
     const probe = db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, outcome)
@@ -160,6 +180,10 @@ describe("attention", () => {
     const refused = async () => (await readAttention(env, { role: "admin" }, NOW)).items
       .flatMap(item => item.condition === "denied_today" && item.object.type === "users" ? item.object.ids : []).sort();
     expect(await refused()).toEqual(["closed", "gone", "spent"]);
+    // No allowance or service would bring back a disabled account's requests.
+    db.sqlite.exec("UPDATE users SET status = 'disabled' WHERE id IN ('spent', 'closed')");
+    expect(await refused()).toEqual(["gone"]);
+    db.sqlite.exec("UPDATE users SET status = 'active' WHERE id IN ('spent', 'closed')");
     setAllowance(db, 51, { user_id: "spent", surface_grant: "surface:codex" });
     expect(await refused()).toEqual(["closed", "gone"]);
     setAllowance(db, "unlimited", { user_id: "closed", surface_grant: "surface:codex" });
@@ -238,6 +262,18 @@ describe("attention", () => {
     expect(await cause()).toEqual(["paused"]);
     db.sqlite.prepare("UPDATE credentials SET status = 'reauth_required' WHERE id = 'broken'").run();
     expect(await cause()).toEqual([undefined]);
+  });
+
+  it("asks a member to authorize an active personal connection again once their sign-in changed", async () => {
+    const { db, env } = setup();
+    seedUser(db, { id: "wang" });
+    seedCredential(db, { id: "mine", kind: "personal" });
+    seedPersonalConnection(db, { credential_id: "mine", owner_user_id: "wang" });
+    const read = async () => (await readAttention(env, { role: "member", userIds: ["wang"] }, NOW)).items;
+    expect(await read()).toEqual([]);
+    db.sqlite.exec("UPDATE users SET console_session_epoch = console_session_epoch + 1 WHERE id = 'wang'");
+    // The connection's own row did not change, so when it stopped is not known.
+    expect(await read()).toMatchObject([{ id: "credential:mine:reauth_required", since: null }]);
   });
 
   it("shows a member their own personal connection, keys and denials, and a shared connection only as the service it stopped", async () => {

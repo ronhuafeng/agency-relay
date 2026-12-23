@@ -3,7 +3,7 @@ import type { ConnectionTestFact } from "./connections-data";
 import { capabilitySourceLabel } from "../auth/credential-policy";
 import { KEY_EXPIRY_HORIZON_DAYS } from "../auth/key-state";
 import { UPSTREAMS } from "../plans/upstreams";
-import { humanStatusLabel } from "./auth-management";
+import { actionButtonLabel, humanStatusLabel } from "./auth-management";
 import { serviceLabel } from "./client-setup";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant, presentText } from "./format";
@@ -59,22 +59,26 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
   const object = item.object;
   switch (object.type) {
     case "credential": {
-      const name = `上游连接 · ${presentText(object.label)}（${capabilitySourceLabel(object.source)}）`;
+      const name = object.personal ? `个人订阅 · ${presentText(object.label)}` : `上游连接 · ${presentText(object.label)}（${capabilitySourceLabel(object.source)}）`;
       const href = member ? null : credentialHref(object.source, object.id);
       const reconnect = href ? { label: "重新连接", href } : null;
       const open = href ? { label: "查看连接", href } : null;
       const systemCause = item.cause?.actorKind === "system";
       switch (item.condition) {
-        case "reauth_required": return { tone: "bad", object: name, title: humanStatusLabel("reauth_required"), impact: impactLine(item.impact), action: reconnect,
-          detail: since ? systemCause ? `${since} 自动刷新被上游拒绝，连接转为需要重新连接。` : `${since} 起需要重新连接。` : null };
+        case "reauth_required": return { tone: "bad", object: name, title: object.personal ? "需要重新授权" : humanStatusLabel("reauth_required"), impact: impactLine(item.impact), action: reconnect,
+          detail: since ? systemCause ? `${since} 自动刷新被上游拒绝，连接转为需要${object.personal ? "重新授权" : "重新连接"}。` : `${since} 起需要${object.personal ? "重新授权" : "重新连接"}。` : null };
         case "expired": return { tone: "bad", object: name, title: humanStatusLabel("expired"), impact: impactLine(item.impact), action: reconnect,
           detail: since ? `${since} 到期，自动刷新没有续上。` : null };
         case "refresh_failing": return { tone: "warn", object: name, title: "自动刷新持续失败", impact: impactLine(item.impact), action: open,
           detail: since ? `${since} 起自动刷新失败；当前授权到期前仍可服务。` : null };
         case "paused": return { tone: "bad", object: name, title: "已暂停接收请求", impact: impactLine(item.impact), action: open,
           detail: since ? `${since} 起暂停，绑定它的密钥的请求被拒。` : null };
-        case "retiring": return { tone: "warn", object: name, title: humanStatusLabel("retiring"), impact: impactLine(item.impact), action: href ? { label: "继续迁移", href } : null,
-          detail: since ? `${since} 开始退役。${item.impact.keys === 0 ? "没有密钥再绑定它。" : "仍服务已绑定的密钥。"}` : null };
+        case "retiring": {
+          const { keys, defaults } = item.impact;
+          return { tone: "warn", object: name, title: humanStatusLabel("retiring"), impact: impactLine(item.impact),
+            action: href ? { label: keys || defaults ? "继续迁移" : actionButtonLabel("logout"), href } : null,
+            detail: since ? `${since} 开始退役。${keys ? "仍有密钥绑定它。" : defaults ? "没有密钥再绑定它，但它仍是新密钥的默认连接。" : "没有密钥再绑定它。"}` : null };
+        }
         default: return { tone: "bad", object: name, title: humanStatusLabel("absent"), impact: impactLine(item.impact), action: href ? { label: "继续授权", href } : null,
           detail: "添加后还没有完成授权，这条连接不服务任何请求。" };
       }
@@ -132,7 +136,7 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
         const first = item.impact.earliest!;
         return { tone: "warn", object: name, title: `${KEY_EXPIRY_HORIZON_DAYS} 天内到期，近 7 天仍在使用`,
           detail: `最早：${member ? "" : `${presentText(first.owner)} 的 `}${presentText(first.name)}，${first.expiresAt.slice(0, 10)} 到期。`,
-          impact: "到期后请求会被拒。由持有人或管理员更换密钥。",
+          impact: member ? "到期后请求会被拒。" : "到期后请求会被拒。由持有人或管理员更换密钥。",
           action: member ? null : { label: "查看密钥", href: adminHref("people", { person: first.userId, key: first.id }) } };
       }
       return deniedCopy(item, name, now, member, { label: "查看账号", href: DENIED_TODAY });

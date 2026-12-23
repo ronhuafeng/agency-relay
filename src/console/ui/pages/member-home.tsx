@@ -47,7 +47,7 @@ export function MemberHomePage({ model, tools }: { readonly model: MemberHomeMod
       <section className="sheet span-12" aria-labelledby="member-services">
         <div className="sheet-head"><h2 id="member-services">{scope.service ? "服务" : "我的服务"}</h2>{model.resetAt ? <span className="caption">本月 · UTC · {model.resetAt.slice(0, 10)} 重置</span> : null}</div>
         <ul className="member-services">
-          <li className="member-services-head" aria-hidden="true"><span>服务</span><span>现在</span><span>本月额度</span><span>下一步</span></li>
+          <li className="member-services-head" aria-hidden="true"><span>服务</span><span>现在</span><span>本月额度</span><span>{model.services.some(row => row.next) ? "下一步" : null}</span></li>
           {model.services.map(row => <li key={row.id} data-surface={row.id} data-service-reason={row.reason} data-latest-result={row.latest}>
             <span className="two-line"><strong>{serviceLabel(row.id)}</strong><span className="caption">{row.via}</span></span>
             <span className="two-line"><StateWord {...row.state} />{row.caption ? <span className="caption">{row.caption}</span> : null}</span>
@@ -67,7 +67,7 @@ export function MemberHomePage({ model, tools }: { readonly model: MemberHomeMod
       <section className="sheet span-7" aria-labelledby="member-keys">
         <div className="sheet-head"><h2 id="member-keys">{scope.service ? "密钥" : "我的密钥"}</h2>{model.liveFamilies !== null ? <span className="caption">{formatNumber(model.liveFamilies)} / {formatNumber(model.familyCap)}</span> : null}</div>
         {!model.keys.known ? <p className="sheet-pad" role="alert" data-read-state="unknown">密钥暂时无法读取。<a href={scope.href("home")}>重新读取</a></p>
-          : !model.keys.value.length ? <p className="sheet-pad">还没有有效的密钥。{model.canCreate ? "创建一把密钥后，把它配置到客户端即可使用。" : null}</p>
+          : !model.keys.value.length ? <p className="sheet-pad">还没有有效的密钥。{model.canCreate && !model.services.some(row => row.reason === "expired") ? "创建一把密钥后，把它配置到客户端即可使用。" : null}</p>
           : <ul className="value-rows">{model.keys.value.map(key => <li key={key.id}>
             <span className="two-line"><a href={scope.href("keys", key.id)}>{key.name}</a><span className="caption">{key.caption}</span></span>
             <span data-key-state={key.state.hook}><StateWord tone={key.state.tone} label={key.state.label} /></span>

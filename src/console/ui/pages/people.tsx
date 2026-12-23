@@ -8,6 +8,7 @@ import { humanStatusLabel, projectStoredState } from "../../auth-management";
 import { KEY_CAP_RULE, KEY_OVERLAP, keyStateWord } from "../../key-label";
 import { keyLifecycle } from "../../../auth/key-state";
 import { denialReason } from "../../denial-reasons";
+import { allowanceStop } from "../../member-data";
 import { formatNumber, formatRecentInstant, personLabel } from "../../format";
 import { DASHBOARD_PEOPLE_PAGE_SIZE } from "../../admin-location";
 import { SECTION } from "../../sections";
@@ -148,10 +149,16 @@ function AccountHead({ model, personUrl }: { readonly model: ConsolePeopleModel;
   const warning = statusConfirmation(user);
   const refused = (model.today ?? []).filter(row => row.denied);
   const denied = refused.reduce((sum, row) => sum + row.denied, 0);
+  // A raised allowance or an opened service leaves today's refusals as a plain fact, as 待处理 drops them.
+  const holding = refused.filter(row => {
+    const state = model.creditStates?.find(state => state.user_id === user.id && surfaceOf(state.surface_grant) === row.surface);
+    return !state || (row.topReason === "surface_credit_exhausted" ? allowanceStop(state) !== null : row.topReason === "surface_disabled" ? !creditStateEntitlesIssuance(state) : true);
+  });
   const unmanaged = user.account_kind === "service" && model.serviceOwner !== undefined && model.serviceOwner !== null && (!model.serviceOwner.owner_user_id || model.serviceOwner.owner_status !== "active");
-  const tone = user.status !== "active" ? undefined : denied || unmanaged ? "warn" : undefined;
-  // When requests are refused for want of allowance, raising it is the next step; otherwise giving access is.
-  const exhausted = user.status === "active" ? refused.find(row => row.topReason === "surface_credit_exhausted") : undefined;
+  const active = user.status === "active";
+  const refusedTone = active && holding.length ? "warn" : undefined, unmanagedTone = active ? "warn" : undefined;
+  // While requests are refused for want of allowance, raising it is the next step; otherwise giving access is.
+  const exhausted = active ? holding.find(row => row.topReason === "surface_credit_exhausted") : undefined;
   const kind = user.account_kind === "service" ? "服务账号" : `${accountRole(user)}账号`;
   return <ObjectHead name={personLabel(user)}
     state={user.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}
@@ -164,8 +171,8 @@ function AccountHead({ model, personUrl }: { readonly model: ConsolePeopleModel;
         <Button type="submit" variant={next === "disabled" ? "danger" : "outline"}>{next === "disabled" ? "停用账号" : "启用账号"}</Button>
       </form>
     </>}>
-    {denied ? <p className="object-note" data-tone={tone} data-denied-today={denied}><Icon name="attention" />{tone ? <span className="sr-only">需要留意：</span> : null}今天至少 {formatNumber(denied)} 次请求被拒：{refused.map(row => `${PRODUCT_ACCESS[row.surface].label} ${denialReason(row.topReason ?? "")}`).join("；")}。</p> : null}
-    {unmanaged ? <p className="object-note" data-tone={tone} data-owner-state="missing"><Icon name="attention" />{tone ? <span className="sr-only">需要留意：</span> : null}没有可用的管理人，成员端无人能管理它的密钥。</p> : null}
+    {denied ? <p className="object-note" data-tone={refusedTone} data-denied-today={denied}><Icon name="attention" />{refusedTone ? <span className="sr-only">需要留意：</span> : null}今天至少 {formatNumber(denied)} 次请求被拒：{refused.map(row => `${PRODUCT_ACCESS[row.surface].label} ${denialReason(row.topReason ?? "")}`).join("；")}。</p> : null}
+    {unmanaged ? <p className="object-note" data-tone={unmanagedTone} data-owner-state="missing"><Icon name="attention" />{unmanagedTone ? <span className="sr-only">需要留意：</span> : null}没有可用的管理人，成员端无人能管理它的密钥。</p> : null}
   </ObjectHead>;
 }
 

@@ -61,6 +61,8 @@ export interface AttentionItem {
     /** For a connection: the services new keys cannot use until it, or another of its provider, serves again.
      * For a spent or closed allowance: the services it refused. */
     services?: SurfaceId[];
+    /** For a retiring connection: how many services still use it for new keys. */
+    defaults?: number;
     /** For expiring keys: the first to expire. */
     earliest?: { id: string; userId: string; owner: string; name: string; expiresAt: string };
   };
@@ -97,12 +99,13 @@ export async function readAttention(env: Env, viewer: AttentionViewer, now: Date
     member ? null : upstreamItems(env),
     denialItems(env, member, now),
     expiringKeyItems(env, member, now),
-    member ? null : serviceAccountItems(env)
+    member ? null : serviceAccountItems(env),
+    member ? null : env.DB.prepare("SELECT credential_id FROM organization_surface_credential_defaults").all<{ credential_id: string }>()
   ]);
-  const [connections, services, tools, upstreams, denials, keys, serviceAccounts] = parts;
+  const [connections, services, tools, upstreams, denials, keys, serviceAccounts, defaults] = parts;
   return {
     items: [
-      ...(member ? [...connections.items, ...services.items] : missingDefaults(connections, services.items)), ...(tools?.items ?? []), ...(upstreams?.items ?? []),
+      ...(member ? [...connections.items, ...services.items] : missingDefaults(connections, services.items, defaults!.results.map(row => row.credential_id))), ...(tools?.items ?? []), ...(upstreams?.items ?? []),
       ...denials, ...keys.items, ...(serviceAccounts?.items ?? [])
     ],
     checked: {
@@ -127,9 +130,10 @@ export async function readServiceAttention(env: Env): Promise<AttentionItem[]> {
  * A service without a usable default is an item of its own only when its default is what to change:
  * a usable connection to choose, or none that could become one, so one must be added (a retiring
  * connection never serves new keys again). While connections that can be restored exist but none is
- * usable, each already has an item, which then says what new keys cannot use.
+ * usable, each already has an item, which then says what new keys cannot use. A retiring connection
+ * that is still a default (`defaults`: each service's connection) says so: it cannot be disconnected yet.
  */
-function missingDefaults(connections: { items: AttentionItem[]; rows: CredentialRow[] }, services: AttentionItem[]): AttentionItem[] {
+function missingDefaults(connections: { items: AttentionItem[]; rows: CredentialRow[] }, services: AttentionItem[], defaults: readonly string[]): AttentionItem[] {
   const own: AttentionItem[] = [], blocked = new Map<CapabilitySource, SurfaceId[]>();
   for (const item of services) {
     if (item.object.type !== "service") continue;
@@ -141,6 +145,10 @@ function missingDefaults(connections: { items: AttentionItem[]; rows: Credential
   }
   const retiring = new Set(connections.rows.filter(row => row.status === "retiring").map(row => row.id));
   return [...connections.items.map(item => {
+    if (item.object.type === "credential" && item.condition === "retiring") {
+      const { id } = item.object;
+      return { ...item, impact: { ...item.impact, defaults: defaults.filter(value => value === id).length } };
+    }
     // A failing refresh alone does not stop a connection from being chosen.
     const without = item.object.type === "credential" && item.condition !== "refresh_failing" && !retiring.has(item.object.id) ? blocked.get(item.object.source) : undefined;
     return without ? { ...item, impact: { ...item.impact, services: without } } : item;
@@ -150,6 +158,8 @@ function missingDefaults(connections: { items: AttentionItem[]; rows: Credential
 interface CredentialRow {
   id: string; label: string; kind: "shared" | "personal"; capability_source: CapabilitySource; status: CredentialStatus; admission_state: "enabled" | "paused";
   expires_at: string | null; updated_at: string; refresh_event: string | null;
+  /** A personal connection stored as active that its owner must authorize again, because their sign-in changed since. */
+  signed_out: number;
 }
 
 /**
@@ -161,6 +171,7 @@ async function connectionItems(env: Env, member: readonly string[] | null, now: 
     ? { sql: "c.kind = 'personal' AND c.id IN (SELECT credential_id FROM personal_codex_connections WHERE owner_user_id IN (SELECT value FROM json_each(?)))", values: [JSON.stringify(member)] }
     : { sql: "c.kind = 'shared'", values: [] };
   const rows = (await env.DB.prepare(`SELECT c.id, c.label, c.kind, c.capability_source, c.status, c.admission_state, c.expires_at, c.updated_at,
+      c.kind = 'personal' AND c.status = 'active' AND NOT EXISTS (SELECT 1 FROM usable_personal_codex_connections p WHERE p.credential_id = c.id) AS signed_out,
       (SELECT x.action FROM control_change_subjects s JOIN control_changes x ON x.id = s.change_id
         WHERE s.subject_type = 'credential' AND s.subject_id = c.id
           AND x.action IN ('credential.refresh_failed', 'credential.refresh_recovered')
@@ -176,6 +187,7 @@ async function connectionItems(env: Env, member: readonly string[] | null, now: 
 }
 
 function connectionConditions(row: CredentialRow, now: Date): AttentionCondition[] {
+  if (row.signed_out) return ["reauth_required"];
   const conditions: AttentionCondition[] = [];
   const state = projectStoredState(row.status, row.expires_at, now.getTime());
   if (state === "absent") conditions.push("authorization_incomplete");
@@ -196,17 +208,21 @@ export function boundKeyImpactSql(credential: string, now: string): string {
 }
 
 async function connectionItem(env: Env, row: CredentialRow, condition: AttentionCondition, member: boolean, now: Date): Promise<AttentionItem> {
-  const actions = CAUSES[condition];
+  // No change of the connection itself records when a sign-in change stopped it.
+  const actions = row.signed_out ? undefined : CAUSES[condition];
   const cause = actions
     ? await env.DB.prepare(`SELECT x.id, x.action, x.actor_kind, x.at FROM control_change_subjects s JOIN control_changes x ON x.id = s.change_id
         WHERE s.subject_type = 'credential' AND s.subject_id = ? AND x.action IN (SELECT value FROM json_each(?))
         ORDER BY s.at DESC, x.rowid DESC LIMIT 1`).bind(row.id, JSON.stringify(actions))
       .first<{ id: string; action: string; actor_kind: string; at: string }>()
     : null;
-  const since = cause?.at ?? (condition === "expired" ? row.expires_at : row.updated_at);
+  const since = cause?.at ?? (row.signed_out ? null : condition === "expired" ? row.expires_at : row.updated_at);
+  // An expired key still has to be migrated or revoked before a retiring connection can be disconnected,
+  // so there every unrevoked key counts: no expiry is before the empty instant.
+  const liveAt = condition === "retiring" ? "" : now.toISOString();
   const impact = member ? null : await env.DB.prepare(`SELECT ${boundKeyImpactSql("?1", "?3")},
       (SELECT COALESCE(SUM(denials), 0) FROM admission_denials WHERE credential_id = ?1 AND last_at >= ?2) AS denials`)
-    .bind(row.id, since ?? "", now.toISOString()).first<{ keys: number; users: number; denials: number }>();
+    .bind(row.id, since ?? "", liveAt).first<{ keys: number; users: number; denials: number }>();
   return {
     id: `credential:${row.id}:${condition}`,
     object: { type: "credential", id: row.id, label: row.label, personal: row.kind === "personal", source: row.capability_source },
@@ -313,17 +329,18 @@ async function upstreamItems(env: Env) {
 /**
  * Today's denials, one item per reason: accounts for account reasons, keys for key reasons. An
  * account stays only while what refused it still holds: a raised allowance, an opened service or a
- * reactivated account leaves its past refusals to the timeline.
+ * reactivated account leaves its past refusals to the timeline, and so does disabling the account,
+ * which no allowance or service would bring back.
  */
 async function denialItems(env: Env, member: readonly string[] | null, now: Date): Promise<AttentionItem[]> {
   const scope = member ? { sql: " AND d.user_id IN (SELECT value FROM json_each(?4))", values: [JSON.stringify(member)] } : { sql: "", values: [] };
   const rows = (await env.DB.prepare(`SELECT d.reason, json_group_array(DISTINCT d.user_id) AS users, json_group_array(DISTINCT d.key_id) AS keys,
       json_group_array(DISTINCT d.surface_grant) AS surfaces, SUM(d.denials) AS denials, MIN(d.first_at) AS since
-    FROM admission_denials d WHERE d.day = ?1 AND d.reason IN (SELECT value FROM json_each(?2))${scope.sql}
+    FROM admission_denials d LEFT JOIN users u ON u.id = d.user_id WHERE d.day = ?1 AND d.reason IN (SELECT value FROM json_each(?2))${scope.sql}
       AND CASE d.reason
-        WHEN 'surface_credit_exhausted' THEN ${sqlSurfaceExhausted("d.user_id", "d.surface_grant", "?3")}
-        WHEN 'surface_disabled' THEN NOT ${sqlSurfaceEntitled("d.surface_grant", "d.user_id")}
-        WHEN 'user_inactive' THEN (SELECT status FROM users WHERE id = d.user_id) <> 'active'
+        WHEN 'surface_credit_exhausted' THEN u.status = 'active' AND ${sqlSurfaceExhausted("d.user_id", "d.surface_grant", "?3")}
+        WHEN 'surface_disabled' THEN u.status = 'active' AND NOT ${sqlSurfaceEntitled("d.surface_grant", "d.user_id")}
+        WHEN 'user_inactive' THEN u.status <> 'active'
         ELSE 1 END
     GROUP BY d.reason ORDER BY d.reason`)
     .bind(now.toISOString().slice(0, 10), JSON.stringify([...ACCOUNT_REASONS, ...KEY_REASONS]), monthlyPeriodStart(now), ...scope.values)

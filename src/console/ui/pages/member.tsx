@@ -48,18 +48,33 @@ function RevokeForm({action,message,details,submitLabel,scopeLabel,keyId,ownerEm
   return <form className="member-form" method="post" action={action} data-confirmation={message} data-confirmation-details={details}><ReturnField keyId={keyId}/><ConfirmationFallback message={message} details={details}/><Button type="submit" variant="danger" aria-label={scopeLabel} data-confirm-label={scopeLabel}><Icon name="revoke"/>{submitLabel}</Button></form>;
 }
 function TaskEvidence({item,requestsHref}: {item:MemberKeyFact;requestsHref:string}) {
-  return <section className="key-task-evidence" aria-label="这个密钥的任务记录"><h3>最近任务请求结果</h3>
+  return <section className="key-task-evidence" aria-label="这个密钥的任务记录"><h3>最近任务结果</h3>
     {!item.tasks.known?<p>任务记录暂时无法读取。</p>:scopeNames(item.key.grants).map(surface=>{
       const rows=item.tasks.known?item.tasks.value.filter(row=>verificationSurface(row.plan_id)===surface):[];
       const success=rows.map(row=>row.last_success_at).filter((value):value is string=>value!==null).sort().at(-1);
       const accepted=rows.some(row=>row.last_success_at===success && planOkEvidence(row.plan_id)==="http_acceptance");
       const failure=rows.map(row=>row.last_failure_at).filter((value):value is string=>value!==null).sort().at(-1);
-      return <div className="key-task-row" key={surface} data-key-task={surface}><strong>{label(surface)}</strong><div className="key-task-times">{success ? <time dateTime={success} data-tone={accepted?undefined:"ok"}>{accepted?"HTTP 已接受 ":"请求记录成功 "}{instant(success)}</time> : <span data-task-success="none">未记录成功请求</span>}{failure ? <time dateTime={failure} data-tone="bad">请求记录失败 {instant(failure)}</time> : null}</div></div>;
+      return <div className="key-task-row" key={surface} data-key-task={surface}><strong>{label(surface)}</strong><div className="key-task-times">{success ? <time dateTime={success} data-tone={accepted?undefined:"ok"}>{accepted?"HTTP 已接受 ":"最近成功 "}{instant(success)}</time> : null}{failure ? <time dateTime={failure} data-tone="bad">最近失败 {instant(failure)}</time> : null}{success || failure ? null : <span data-task-success="none">尚无记录</span>}</div></div>;
     })}
     <a className="action-link" href={requestsHref}>查看这把密钥的请求<Icon name="arrow"/></a>
   </section>;
 }
-function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmail:string}) {
+type BindingState = MemberKeyFact["bindings"][number]["state"];
+/** Why a key's binding does not serve now, in the one wording of its row, its detail and its client configuration. */
+const BINDING_NOTE: Record<Exclude<BindingState, "ready">, string> = {"not-granted":"连接未获授权，请联系管理员",paused:CONNECTION_CAUSE.paused,missing:"未绑定连接，请联系管理员",unavailable:CONNECTION_CAUSE.unavailable,"personal-reauth":"个人订阅需重新授权",unknown:"绑定状态未知"};
+const bindingNote = (state: BindingState) => state === "ready" ? null : BINDING_NOTE[state];
+/** What the member can do about it themselves. */
+function bindingStep(scope: ReturnType<typeof useMemberScope>, keyId: string, state: BindingState) {
+  return state === "personal-reauth" ? <a href={scope.href("credentials")}>重新授权</a> : state === "unknown" ? <a href={scope.href("keys", keyId)}>重新读取</a> : null;
+}
+/** Which services' allowances refuse a replacement, and the key that can be created instead. */
+function policyHint(item: MemberKeyFact, creatable: readonly SurfaceId[]): string {
+  const refused = item.preflight.filter(({entitlement}) => entitlement === "zero" || entitlement === "disabled").map(({surface, entitlement}) => `${label(surface)} ${entitlement === "zero" ? "额度为 0" : "未开放"}`);
+  const others = scopeNames(item.key.grants).filter(surface => creatable.includes(surface)).map(label);
+  return `${refused.join("、")}，请管理员开通后再更换${others.length ? `，或创建只含 ${others.join("、")} 的密钥` : ""}。`;
+}
+/** `creatable`: the services a new key can include now. */
+function KeyDetail({item,now,ownerEmail,creatable}: {item:MemberKeyFact;now:Date;ownerEmail:string;creatable:readonly SurfaceId[]}) {
   const scope = useMemberScope(); const memberHref = scope.href; const key = item.key;
   const hidden = {return: memberHref("keys",key.id)};
   const serviceDisabled = scope.service?.status === "disabled";
@@ -70,9 +85,8 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     : item.replacement.reason === "capacity" ? consoleErrorMessage("key_family_cap")
     : item.replacement.reason === "family" ? consoleErrorMessage("key_family_overlap")
     : item.replacement.reason === "permission" ? "此密钥的 xAI 连接未获授权。请联系管理员。"
-    : item.replacement.reason === "binding" ? reconnectBinding ? "重新授权个人连接后可更换密钥" : "绑定连接需管理员处理"
-    : "当前额度政策不允许更换";
-  const bindingProblem = {"not-granted":"此密钥的连接未获授权，请联系管理员",paused:CONNECTION_CAUSE.paused,missing:"未绑定连接，请联系管理员",unavailable:CONNECTION_CAUSE.unavailable,"personal-reauth":<a href={memberHref("credentials")}>在个人订阅重新授权</a>,unknown:<a href={memberHref("keys",key.id)}>重新读取绑定状态</a>,ready:null};
+    : item.replacement.reason === "binding" ? reconnectBinding ? "重新授权个人订阅后可更换密钥" : "绑定连接需管理员处理"
+    : policyHint(item, creatable);
   // A service that works needs no line here: the key's row already names it.
   const limited = key.lifecycle.state !== "active" ? [] : item.bindings.map(binding => {
     const entitlement = item.preflight.find(test => test.surface === binding.surface)?.entitlement ?? "unknown";
@@ -96,7 +110,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     </section>}
     {limited.length > 0 && <section className="key-diagnosis" aria-label="连接和权限"><h3>现在不能使用的服务</h3>
       {limited.map(({binding, permission}) => <div key={binding.surface} role={binding.state === "unknown" ? "alert" : undefined} data-binding-surface={binding.surface} data-binding-state={binding.state}>
-        <strong>{label(binding.surface)}</strong> · {[permission, bindingProblem[binding.state]].filter(Boolean).map((part, index) => <Fragment key={index}>{index > 0 && " · "}{part}</Fragment>)}
+        <strong>{label(binding.surface)}</strong> · {[permission, bindingNote(binding.state), bindingStep(scope, key.id, binding.state)].filter(Boolean).map((part, index) => <Fragment key={index}>{index > 0 && " · "}{part}</Fragment>)}
       </div>)}
     </section>}
     <div className="key-edit-actions">
@@ -138,8 +152,8 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
   // A requested client this key cannot serve leaves the choice open: another is never picked in its place.
   const refusedClient = client && available && !available.includes(client as ProductAccessId) ? client as ProductAccessId : undefined;
   const setupClient = (refusedClient ? undefined : client ?? (available?.length === 1 ? available[0] : undefined)) as ProductAccessId | undefined;
-  const bindingNote: Record<string, string> = {"not-granted":"连接未获授权",paused:CONNECTION_CAUSE.paused,missing:"未绑定连接",unavailable:CONNECTION_CAUSE.unavailable,"personal-reauth":"个人订阅需重新授权",unknown:"绑定状态未知"};
-  const refusedState = refusedClient && selected?.bindings.find(binding => binding.surface === refusedClient)?.state;
+  // With no usable service there is nothing to configure, so each one's reason takes the task's place.
+  const unusable = selected && available ? selected.bindings.filter(binding => available.length === 0 || binding.surface === refusedClient) : [];
   return <>
     <MemberPageHead section="settings" view="keys" />
     <div className="page-grid">
@@ -155,7 +169,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
         {!selectedId && createRow}
         {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。创建第一把密钥。" : `还没有密钥，现在也不能创建。${blocked}`}</p></TableCell></TableRow> : model.keys.value.map(item=>{
           const days = Math.ceil((Date.parse(item.key.expires_at) - now.getTime()) / 86_400_000);
-          const notes = item.key.lifecycle.state === "active" ? item.bindings.filter(binding => binding.state !== "ready").map(binding => `${label(binding.surface)} ${bindingNote[binding.state]}`) : [];
+          const notes = item.key.lifecycle.state === "active" ? item.bindings.filter(binding => binding.state !== "ready").map(binding => `${label(binding.surface)} ${bindingNote(binding.state)}`) : [];
           // Services under the connection they use, so a key on the member's own subscription is told from one on the team's.
           const connections = new Map<string, SurfaceId[]>();
           for (const {surface, via} of item.bindings) {
@@ -171,7 +185,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
           <TableCell>{item.key.last_used_at ? <time dateTime={item.key.last_used_at} title={instant(item.key.last_used_at)}>{formatRecentInstant(item.key.last_used_at, now)}</time> : "尚未使用"}</TableCell>
           <TableCell><span data-key-state={hook}><StateWord {...state}/></span></TableCell>
           <TableCell className="row-actions">{item.key.lifecycle.state === "active" && item.bindings.some(binding => binding.state === "ready") ? <Button asChild variant="ghost" size="icon"><a href={keySetupHref(scope,item.key)} aria-label={`配置客户端：${item.key.name ?? item.key.key_prefix}`} title="配置客户端"><Icon name="configure"/></a></Button> : null}<Button asChild variant="ghost" size="icon"><a href={toggleHref(item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-label={`管理密钥：${item.key.name ?? item.key.key_prefix}`} title="管理密钥"><Icon name="expand"/></a></Button></TableCell>
-        </TableRow><TableRow className="member-key-expanded-row" id={`member-key-detail-${item.key.id}`} data-member-key-row={item.key.id} data-member-key-open={selectedId === item.key.id ? "true" : undefined} hidden={selectedId !== item.key.id}><TableCell colSpan={6}><KeyDetail item={item} now={now} ownerEmail={ownerEmail}/></TableCell></TableRow></Fragment>;})}
+        </TableRow><TableRow className="member-key-expanded-row" id={`member-key-detail-${item.key.id}`} data-member-key-row={item.key.id} data-member-key-open={selectedId === item.key.id ? "true" : undefined} hidden={selectedId !== item.key.id}><TableCell colSpan={6}><KeyDetail item={item} now={now} ownerEmail={ownerEmail} creatable={canCreate ? model.surfaces.filter(fact => fact.selectable).map(fact => fact.id) : []}/></TableCell></TableRow></Fragment>;})}
         {selectedId && model.keys.known && !model.keys.value.some(item=>item.key.id===selectedId) ? <TableRow data-member-key-missing><TableCell colSpan={6}><p data-key-state="missing">{selectedId.startsWith("key_ui_") ? "没有找到这次提交的新密钥。刷新后仍没有，就可以重新操作。" : "没有这个密钥。"}<a href={memberHref("keys")}>查看密钥列表</a></p></TableCell></TableRow> : null}
         {selectedId && createRow}
       </TableBody></Table>
@@ -182,8 +196,9 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
       <div className="sheet-head"><h2 id="member-client-title">配置客户端</h2></div>
       <div className="sheet-pad">
         {selected ? <p>为 <strong>{selected.key.name}</strong> · <code>{selected.key.key_prefix}</code> 生成本机配置。<a href={memberHref("keys")}>改为通用配置</a></p> : null}
-        {refusedClient ? <p role="alert" data-setup-client-unavailable={refusedClient}>{refusedState ? `不能用这把密钥配置 ${label(refusedClient)}：${bindingNote[refusedState]}。` : `这把密钥不包含 ${label(refusedClient)}。`}</p> : null}
-        <SyncTask recoveryHref={view => scope.href(view)} newKeyHref={client => scope.location("keys", {client})} client={setupClient} available={available}/>
+        {refusedClient && !selected?.bindings.some(binding => binding.surface === refusedClient) ? <p role="alert" data-setup-client-unavailable={refusedClient}>这把密钥不包含 {label(refusedClient)}。</p> : null}
+        {unusable.map(({surface, state}) => <p key={surface} role={surface === refusedClient ? "alert" : undefined} data-setup-client-unavailable={surface}>不能用这把密钥配置 {label(surface)}：{bindingNote(state)}。{bindingStep(scope, selected!.key.id, state)}</p>)}
+        {available?.length === 0 ? null : <SyncTask recoveryHref={view => scope.href(view)} newKeyHref={client => scope.location("keys", {client})} client={setupClient} available={available}/>}
       </div>
       <div className="sheet-foot"><span className="caption">配置后发一次请求，结果会出现在请求记录里；没有出现，说明请求没有到达 Relay。</span><a className="text-link" href={scope.href("requests")}>{scope.service ? "查看请求" : "查看我的请求"}<Icon name="arrow"/></a></div>
     </section>

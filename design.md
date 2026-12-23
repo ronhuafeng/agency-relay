@@ -404,7 +404,7 @@ full timeline page names every object.
 | 首页 (member) | Can I work now, and what needs me? | The member's own attention items with their start, absent when there are none, then one row per service: state, cause, allowance and one next step, which is absent when the member has none, then the member's tools as the tools page lists them. A service is unavailable only when none of the member's live keys can use it; while another key still works, its attention item counts the blocked keys. A shared connection is never named. |
 | 接口 (member) | What can my keys call now? | The 接口目录 in member scope: a tab per service the member's live keys reach, operations only a personal subscription serves hidden until asked for or named by the filter and left out for a service account, the member's own latest record per operation and a call example. |
 | 记录 (member) | Why did my request fail, and what did I use? | Tabs 时间线, 我的请求 (list and detail, including whether a request was charged) and 用量与额度 (usage beside this month's remaining credits). |
-| 设置 (member) | Which keys, subscriptions and tools do I hold? | Tabs 密钥与客户端 (creation above the inventory; the row toggle is the only open/close control; an open key explains only the services it cannot use now; configuring a client writes its files locally), 个人订阅 and 工具. A delegated service account has only 密钥与客户端. |
+| 设置 (member) | Which keys, subscriptions and tools do I hold? | Tabs 密钥与客户端 (creation above the inventory; the row toggle is the only open/close control; an open key explains only the services it cannot use now; configuring a client writes its files locally, or gives each service's reason when the key can use none), 个人订阅 and 工具. A delegated service account has only 密钥与客户端. |
 
 On narrow containers, stack the retained collection and task in reading order.
 Selection focuses the task; close returns focus to the row that opened it, opening
@@ -525,7 +525,7 @@ not ordinary onboarding copy.
 | Setup selection | `选择成员与密钥` | `使用已有密钥` when the action actually opens a selection list. |
 | Local file generation | `生成配置文件` | Wording that suggests it creates a key or verifies a task. |
 | New secret and package | `更换密钥并下载配置包` | `创建安装包` when issuance is the consequential effect. |
-| Task evidence | `尚无任务请求记录`, or the dated recorded outcome | `就绪` based only on a download or model-list response. |
+| Task evidence | `尚无记录`, or the dated recorded outcome | `就绪` based only on a download or model-list response. |
 | Routine data reads | Quiet background reads; show only an actionable failure or deferred update | A global refresh button, `刚刚更新` row or permanent freshness warning. |
 | Request identifiers | `请求 ID`, with secondary diagnostic help | Backend field names as the main label. |
 | Unknown mutation | `结果尚未确认`, with a read-only recovery action | A success claim or a retry that may repeat the mutation. |

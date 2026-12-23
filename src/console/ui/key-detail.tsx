@@ -67,12 +67,12 @@ function verificationText(client: ProductAccessId, verifications: readonly KeyCl
   const rows = verifications.filter(row => row.user_id === userId && row.key_id === keyId && planLabels(row.plan_id).profile === client);
   const latestSuccess = rows.map(row => row.last_success_at).filter((value): value is string => Boolean(value)).sort().at(-1) ?? null;
   const latestFailure = rows.map(row => row.last_failure_at).filter((value): value is string => Boolean(value)).sort().at(-1) ?? null;
-  if (latestFailure && (!latestSuccess || latestFailure > latestSuccess)) return {result: "failed" as const, text: "请求记录失败 " + formatOperatorInstant(latestFailure), at: latestFailure, readState: null};
+  if (latestFailure && (!latestSuccess || latestFailure > latestSuccess)) return {result: "failed" as const, text: "最近失败 " + formatOperatorInstant(latestFailure), at: latestFailure, readState: null};
   if (latestSuccess) {
     const accepted = rows.some(row => row.last_success_at === latestSuccess && planOkEvidence(row.plan_id) === "http_acceptance");
-    return {result: accepted ? "not-verified" as const : "works" as const, text: (accepted ? "HTTP 已接受 " : "请求记录成功 ") + formatOperatorInstant(latestSuccess), at: latestSuccess, readState: null};
+    return {result: accepted ? "not-verified" as const : "works" as const, text: (accepted ? "HTTP 已接受 " : "最近成功 ") + formatOperatorInstant(latestSuccess), at: latestSuccess, readState: null};
   }
-  return {result: "not-verified" as const, text: "尚无任务请求记录", at: null, readState: null};
+  return {result: "not-verified" as const, text: "尚无记录", at: null, readState: null};
 }
 
 /** The client configuration task: replace the key and download its package, or build files from a held key. */
@@ -92,13 +92,13 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
     unknown: ["暂时无法确认能否更换。", "重新读取", model.canonicalUrl]
   } as const;
   const blocked = reason ? blockers[reason] : null;
-  const quotaLabel = {eligible: "允许更换", zero: "限额为零", disabled: "已停用", unknown: "未知"};
+  const quotaLabel = {eligible: "允许更换", zero: "额度为 0", disabled: "已停用", unknown: "未知"};
   const checks = setup?.preflight;
   const scoped = checks?.find(item => item.surface === "xai");
   const xaiIncluded = key.grants.includes("surface:xai");
   const bindingState = (replaceable: boolean | null) => replaceable === null ? "unknown" : replaceable ? "replaceable" : "blocked";
   const preflight = [
-    {fact: "account", state: person.status === "active" ? "active" : "disabled", label: "所属账号", value: person.status === "active" ? "正常" : "已停用"},
+    {fact: "account", state: person.status === "active" ? "active" : "disabled", label: "所属账号", value: person.status === "active" ? "已启用" : "已停用"},
     {fact: "quota", state: checks?.map(item => `${item.surface}:${item.entitlement}`).join(" ") || "unknown", label: "服务额度", value: checks?.map(item => `${PRODUCT_ACCESS[item.surface].label}：${quotaLabel[item.entitlement]}`).join("；") || "未知"},
     {fact: "binding", state: checks?.map(item => `${item.surface}:${bindingState(item.replaceable)}`).join(" ") || "unknown", label: "原绑定连接", value: checks?.map(item => `${PRODUCT_ACCESS[item.surface].label}：${item.replaceable === null ? "未知" : item.replaceable ? "可更换" : "不可更换"}`).join("；") || "未知"},
     {fact: "xai-access", state: !xaiIncluded ? "not-included" : scoped?.xaiAllowed === true ? "granted" : scoped?.xaiAllowed === false ? "denied" : "unknown", label: "xAI 连接权限", value: !xaiIncluded ? "此密钥不含 xAI API" : scoped?.xaiAllowed === true ? "已获原绑定连接授权" : scoped?.xaiAllowed === false ? "未获原绑定连接授权" : "未知"}
