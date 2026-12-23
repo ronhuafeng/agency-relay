@@ -8,7 +8,7 @@ import { type JsonObject, ownerInput, stringField, nullableStringField, creditPo
 import { tokenAuthority } from "../auth/token-authority-stub";
 import { invalidRuntimeOperation } from "../runtime/installations";
 import { readRuntimeForm, runtimeFormChange } from "./runtime-data";
-import { commitRuntimeChange } from "../runtime/control";
+import { commitRuntimeChange, type RuntimeChange } from "../runtime/control";
 import {runtimeInstallations} from "../runtime/profiles";
 import { readTokenResult, tokenResultFromThrown } from "../auth/token-result";
 import { clearConsoleSessionCookie } from "../auth/console-session";
@@ -59,6 +59,12 @@ export async function readFormObject(request: Request, lists: readonly string[])
   return body;
 }
 
+function runtimeResult(change:RuntimeChange):string {
+  if(change.action==="access")return change.state==="granted"?"已授予成员资格。":"已撤回成员资格。";
+  return {configure:"服务配置已建立。",supply:"上游凭据已更新。",path:"服务路径已更新。",rename:"服务名称已更新。",tools:"工具设置已保存。",
+    enable:"服务已启用。",disable:"服务已停用。",retire:"服务已退役。",recover:"已放弃未确认的凭据，服务已停用。"}[change.action];
+}
+
 export async function routeConsoleUiMutation(
   request: Request,
   env: Env,
@@ -102,7 +108,7 @@ export async function routeConsoleUiMutation(
         return consoleHtmlResponse(consoleDocument({title:"确认工具变更 · Agency Relay",nonce,main}),200,nonce);
       }
       await commitRuntimeChange(env,admin,installationId,change,operator.now);
-      flash={kind:"runtime_changed",return_url,message:"工具服务已更新。"};
+      flash={kind:"runtime_changed",return_url,message:runtimeResult(change)};
     } catch(error) {
       if(body.action==="tools"&&error instanceof HttpError&&error.code==="runtime_changed") {
         // A browser can repeat a POST after losing the socket before the response headers.

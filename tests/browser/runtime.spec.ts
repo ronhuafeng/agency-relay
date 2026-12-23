@@ -64,7 +64,7 @@ test.describe("Feishu tool selection",()=>{
     await expect(section.getByRole("listitem")).toHaveCount(0);
     await expect(section.getByRole("status").filter({hasText:"没有匹配的工具"})).toBeVisible();
     await confirm(page,section.locator("form"),"保存工具设置");
-    await expect(page.getByRole("status").filter({hasText:"工具服务已更新"})).toBeVisible();
+    await expect(page.locator('[data-mutation-flash="runtime_changed"]')).toBeVisible();
     await page.reload();
     await search.fill("calendar.v4.calendar.get");
     await expect(calendar).toBeChecked();
@@ -109,7 +109,7 @@ test.describe("Feishu tool selection",()=>{
     expect(await read()).toEqual([...initial].sort());
     await save.click();
     await dialog.getByRole("button",{name:"保存工具设置",exact:true}).click();
-    await expect(page.getByRole("status").filter({hasText:"工具服务已更新"})).toBeVisible();
+    await expect(page.locator('[data-mutation-flash="runtime_changed"]')).toBeVisible();
     expect(await read()).toEqual(calendar.map(tool=>tool.name).sort());
   });
   test("reconciles a lost tool save response by reading the installation once",async({page,worker})=>{
@@ -155,7 +155,7 @@ test.describe("Feishu tool selection",()=>{
     await domain.selectOption("sheets");
     await bulk.check();
     await confirm(page,section.locator("form"),"保存工具设置");
-    await expect(page.getByRole("status").filter({hasText:"工具服务已更新"})).toBeVisible();
+    await expect(page.locator('[data-mutation-flash="runtime_changed"]')).toBeVisible();
     const row=await fixture.db.prepare("SELECT feishu_tools FROM runtime_installations WHERE id='lark-doc'").first<{feishu_tools:string}>();
     const saved=JSON.parse(row!.feishu_tools) as string[];
     expect(saved).toEqual(expect.arrayContaining(["bitable.v1.appTable.list","sheets.v3.spreadsheet.get","search-doc"]));
@@ -542,7 +542,7 @@ test("uncertain credential write clears input and recovers without repeating sup
   expect(state).toEqual({phase:"writing",state:"enabled"});
   const recover=page.locator('form:has(input[name="action"][value="recover"])');
   await confirm(page,recover,"放弃未确认凭据并停用");
-  await expect(page.getByText("工具服务已更新。",{exact:true})).toBeVisible();
+  await expect(page.locator('[data-mutation-flash="runtime_changed"]')).toBeVisible();
   const final=await f.db.prepare("SELECT phase,state,credential_ref IS NULL AS empty FROM runtime_installations WHERE id='google-stitch'").first();
   expect(final).toEqual({phase:"ready",state:"disabled",empty:1});
   expect(worker.requests.filter(r=>r.method==="POST"&&r.path==="/admin/ui/runtime-installations/google-stitch").length).toBe(2);
