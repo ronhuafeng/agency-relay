@@ -328,8 +328,8 @@ with their collection and object context retained. A named close control ends th
 local task; it is not a page Back button. Native close links read the same scoped
 collection, retaining search and pagination. Keep submit and cancel in one action
 group; closing and explicitly discarding a safe draft have different meanings.
-OAuth callback tasks have a separate departure rule: the retained inventory is
-read-only while authorization is pending, and cancel/close requires a fresh start.
+OAuth callback tasks have a separate departure rule: while authorization is pending
+the connection's page holds only that task, and leaving or cancelling it requires a fresh start.
 Callbacks and pending sessions never enter the draft mechanism.
 
 Link exceptions directly to

@@ -59,8 +59,6 @@ export interface CreditPolicyControl {
   readonly monthlyAllowance: string;
 }
 
-/** Adding a connection needs no server props; creation opens the new connection. */
-
 export interface AccessChoiceControl {
   readonly id: "codex" | "grok" | "xai";
   readonly accessLevel: "everyday" | "selected";
