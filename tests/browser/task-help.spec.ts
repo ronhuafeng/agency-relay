@@ -25,7 +25,7 @@ for (const script of [true, false]) test.describe(`contextual help with script=$
       const example = configuration.locator(`[data-setup-client="${file.client}"]`);
       await expect(example).toBeVisible();
       expect(await example.locator('h3').textContent()).toBe(file.filename);
-      expect(await example.locator('code').textContent()).toBe(file.installTarget);
+      expect(await example.locator('code').allTextContents()).toEqual(file.installTarget === null ? [] : [file.installTarget]);
       const separateTemplate = script || await example.locator('figure').count() === 0;
       const templateScope = separateTemplate ? configuration.getByRole('region',{name:'配置文件预览',exact:true}) : example;
       await expect(templateScope.locator('figure figcaption')).toHaveText('配置模板 · 密钥为占位符');
@@ -93,7 +93,7 @@ for (const owner of ['personal','delegated','administrator'] as const) test(`loc
     await heldKey.fill(incomplete);
     await form.getByRole('button',{name:'生成配置文件',exact:true}).click();
     await expect(heldKey).toBeFocused();
-    expect(await heldKey.evaluate(input=>(input as HTMLInputElement).validity.patternMismatch)).toBe(true);
+    await expect(form.locator('[data-setup-feedback]')).toHaveAttribute('data-setup-feedback','error');
   }
   await heldKey.fill(heldValue);
   const expected = buildClientSetupFiles({token:heldValue,scopes:Object.values(PRODUCT_ACCESS).map(item=>item.grant)});
@@ -103,7 +103,7 @@ for (const owner of ['personal','delegated','administrator'] as const) test(`loc
     const displayed = page.locator(`[data-task-help="configuration"] [data-setup-client="${file.client}"]`);
     await expect(displayed).toBeVisible();
     await expect(displayed.getByRole('heading',{level:3})).toHaveText(file.filename);
-    await expect(displayed.locator('code')).toHaveText(file.installTarget);
+    await expect(displayed.locator('code')).toHaveText(file.installTarget === null ? [] : [file.installTarget]);
     const template=page.getByRole('region',{name:'配置文件预览',exact:true});
     await expect(template.locator('pre')).toBeVisible();
     await expect(template.locator('figure figcaption')).toHaveText('配置模板 · 密钥为占位符');

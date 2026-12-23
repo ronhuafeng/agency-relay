@@ -261,7 +261,7 @@ test.describe('service owner review regressions', () => {
     const impact=page.locator('[data-assigned-service-impact]');
     await expect(impact).toContainText('Nightly build');await expect(impact).toContainText('Automation key');
     await expectNoPageOverflow(page);
-    await expect(impact.getByRole('link',{name:'Automation key',exact:true})).toHaveAttribute('href',prefix+'?view=keys&key='+keyId);
+    await expect(impact.getByRole('link',{name:'Automation key',exact:true})).toHaveAttribute('href',`/admin?view=people&person=${id}&key=${keyId}`);
     const form=page.locator('[data-action="user-status"]');
     await form.locator('button[type=submit]').click();
     // The dialog presents exactly the human-disable confirmation the form carries.
@@ -277,10 +277,9 @@ test.describe('service owner review regressions', () => {
     // A change of account status opens the account's default tab; its managed services stay on 权限.
     await page.locator('[data-page-tab="access"]').click();
     await impact.getByRole('link',{name:'Automation key',exact:true}).click();
-    await expect(page).toHaveURL(prefix+'?view=keys&key='+keyId);
     await page.locator(`[data-key-detail="${keyId}"]`).getByRole('button',{name:'撤销密钥',exact:true}).click();
     await page.getByRole('alertdialog').getByRole('button',{name:'撤销密钥',exact:true}).click();
-    await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-refresh', 'current');
+    await expect(page.locator(`[data-key-detail="${keyId}"] .key-state`)).toHaveAttribute('data-key-state', 'revoked');
     expect(worker.keyMetadata(id)[0]?.status).toBe('revoked');
   });
 });

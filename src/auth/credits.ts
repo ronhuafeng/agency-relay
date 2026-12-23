@@ -60,6 +60,13 @@ function resolvedPolicySql(user: string, surface: string): string {
 const RESOLVED_MODE = `(SELECT mode FROM ${resolvedPolicySql("?1", "?2")})`;
 const RESOLVED_ALLOWANCE = `(SELECT monthly_allowance FROM ${resolvedPolicySql("?1", "?2")})`;
 
+/** The effective policy a form was opened with. */
+export type ExpectedCreditPolicy = Pick<SurfaceCreditState, "mode" | "monthly_allowance" | "source">;
+/** User ?1 still has the expected policy ?3-?5 on surface ?2; without one (a null mode) any policy may change. */
+const EXPECTED_POLICY = `(?3 IS NULL OR EXISTS (SELECT 1 FROM ${resolvedPolicySql("?1", "?2")}
+  WHERE mode = ?3 AND monthly_allowance IS ?4 AND source = ?5))`;
+const expectedBindings = (expected?: ExpectedCreditPolicy) => [expected?.mode ?? null, expected?.monthly_allowance ?? null, expected?.source ?? null];
+
 /** Positive issuance is allowed for explicit Unlimited or a positive finite cap. By default binds the user once. */
 export function sqlSurfaceEntitled(surfaceExpression: string, user = "?"): string {
   return `(COALESCE((SELECT mode = 'unlimited' OR (mode = 'limited' AND monthly_allowance > 0)
@@ -183,6 +190,7 @@ export async function commitPersonalCreditPolicy(
     monthly_allowance: number | null;
     previous_mode?: CreditMode | null;
     previous_monthly_allowance: number | null;
+    expected?: ExpectedCreditPolicy;
   },
   now = new Date()
 ): Promise<SurfaceCreditState> {
@@ -210,13 +218,14 @@ export async function commitPersonalCreditPolicy(
   await commitCreditMutation(env, actor, {
     statement: (authority) => `INSERT INTO user_surface_credit_policies
          (user_id, surface_grant, mode, monthly_allowance, created_at, updated_at)
-       SELECT ?, ?, ?, ?, ?, ? WHERE ${authority}
+       SELECT ?1, ?2, ?6, ?7, ?8, ?8 WHERE ${EXPECTED_POLICY} AND ${authority}
        ON CONFLICT(user_id, surface_grant) DO UPDATE SET
          mode = excluded.mode,
          monthly_allowance = excluded.monthly_allowance,
          updated_at = excluded.updated_at`,
-    bindings: [input.user_id, input.surface_grant, mode, input.monthly_allowance, at, at],
+    bindings: [input.user_id, input.surface_grant, ...expectedBindings(input.expected), mode, input.monthly_allowance, at],
     action: "credit_policy.set",
+    mustChange: true,
     subjects: [["user", input.user_id]],
     meta
   }, at);
@@ -226,7 +235,7 @@ export async function commitPersonalCreditPolicy(
 export async function clearPersonalCreditPolicy(
   env: Env,
   actor: Actor,
-  input: { user_id: string; surface_grant: SurfaceGrant; previous_mode: CreditMode | null; previous_monthly_allowance: number | null },
+  input: { user_id: string; surface_grant: SurfaceGrant; previous_mode: CreditMode | null; previous_monthly_allowance: number | null; expected?: ExpectedCreditPolicy },
   now = new Date()
 ): Promise<{ deleted: boolean; state: SurfaceCreditState }> {
   if (!await getUser(env, input.user_id)) {
@@ -234,9 +243,10 @@ export async function clearPersonalCreditPolicy(
   }
   const at = nowIso(now);
   const deleted = await commitCreditMutation(env, actor, {
-    statement: (authority) => `DELETE FROM user_surface_credit_policies WHERE user_id = ? AND surface_grant = ? AND ${authority}`,
-    bindings: [input.user_id, input.surface_grant],
+    statement: (authority) => `DELETE FROM user_surface_credit_policies WHERE user_id = ?1 AND surface_grant = ?2 AND ${EXPECTED_POLICY} AND ${authority}`,
+    bindings: [input.user_id, input.surface_grant, ...expectedBindings(input.expected)],
     action: "credit_policy.delete",
+    mustChange: input.expected !== undefined,
     subjects: [["user", input.user_id]],
     meta: {
       user_id: input.user_id,
@@ -289,8 +299,8 @@ export async function commitOrganizationCreditDefaults(
         WHERE policy.surface_grant IN (SELECT surface_grant FROM requested) AND EXISTS (SELECT 1 FROM eligible)`,
       bindings:[requested,at]
     }),
-    // One audit row per default. The first exists only if every default changed, each later one only if the row before it does.
-    ...input.map((row, index) => changeStatement(env, actor, {
+    // One audit row per default whose cap differs. The first exists only if every default was written, each later one only if the row before it does.
+    ...input.filter(row => row.monthly_allowance !== row.expected_monthly_allowance).map((row, index) => changeStatement(env, actor, {
       action: "credit_default.set",
       subjects: [["policy", creditDefaultPolicy(row.surface_grant)]],
       meta: {surface_grant: row.surface_grant, previous_monthly_allowance: row.expected_monthly_allowance, monthly_allowance: row.monthly_allowance}
@@ -461,6 +471,8 @@ async function commitCreditMutation(
     statement: (authority: string) => string;
     bindings: unknown[];
     action: string;
+    /** A write that changes nothing is refused instead of reported as unchanged. */
+    mustChange: boolean;
     subjects: readonly Subject[];
     meta: Record<string, string | number | null>;
   },
@@ -474,7 +486,7 @@ async function commitCreditMutation(
   ]);
   const changed = changeRecorded(results[results.length - 1]);
   if (!changed) await assertCurrentAdmin(env, actor);
-  if (!changed && input.action === "credit_policy.set") throw new HttpError(409, "The policy change was rejected. Review current authority and try again.", "invalid_request_error", "credit_policy_rejected");
+  if (!changed && input.mustChange) throw new HttpError(409, "The policy change was rejected. Review current authority and try again.", "invalid_request_error", "credit_policy_rejected");
   return changed;
 }
 /** The statement's authority fragment follows its own parameters. */

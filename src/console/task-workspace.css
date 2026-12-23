@@ -49,13 +49,6 @@
   .runtime-service-icon { inline-size:calc(2 * var(--space-content)); }
   .runtime-client-management dl>div { grid-template-columns:minmax(0,1fr); gap:var(--space-micro); }
 }
-/* An account row needs a full email and its state; the account task needs room for its ledgers. */
-
-@container people-index (max-width:540px) {
-  .people-create-task>[data-slot=button] { white-space:normal; padding:var(--space-related); }
-  .people-create-form { grid-template-columns:minmax(0,1fr); }
-}
-
 /* A tool service's tabs: member access, settings and the Feishu tool workspace. */
 .runtime-admin-workspace { min-width:0; container:runtime-admin / inline-size; }
 .tool-members { display:grid; gap:var(--space-content); min-width:0; }

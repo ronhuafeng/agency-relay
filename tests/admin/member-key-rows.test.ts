@@ -38,7 +38,8 @@ it("locally opens the exact authorized row, retains collapsed drafts and makes n
   expect(row("second").hidden).toBe(false);expect(row("first").hidden).toBe(true);
   expect(toggle("second").getAttribute("aria-expanded")).toBe("true");
   expect(main.dataset.consoleReadUrl).toBe("/admin?area=me&view=keys&key=second");
-  expect(location.search).toBe("?area=me&view=keys");
+  // Reloading or sharing the address shows the same key.
+  expect(location.search).toBe("?area=me&view=keys&key=second");
   // The open row's toggle is its native close; the others still open their own key.
   expect(toggle("second").getAttribute("href")).toBe("/admin?area=me&view=keys");
   expect(toggle("first").getAttribute("href")).toBe("/admin?area=me&view=keys&key=first");
@@ -57,7 +58,7 @@ it("closes a native exact selection through its own toggle and returns focus to 
   toggle("second").click();
   expect(row("second").hidden).toBe(true);
   expect(get<HTMLElement>("main").dataset.consoleReadUrl).toBe("/admin?area=me&view=keys");
-  expect(location.search).toBe("?area=me&view=keys&key=second");
+  expect(location.search).toBe("?area=me&view=keys");
   expect(document.activeElement).toBe(toggle("second"));
   expect(toggle("second").getAttribute("aria-expanded")).toBe("false");
   expect(toggle("second").getAttribute("href")).toBe("/admin?area=me&view=keys&key=second");

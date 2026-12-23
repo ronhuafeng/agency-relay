@@ -2,7 +2,7 @@ import { changeRecorded, changeStatement } from "./changes";
 import type { Actor } from "./actor";
 import { nowIso } from "../crypto";
 import { HttpError, userNotFound } from "../errors";
-import { usableCredentialSql } from "./credential-policy";
+import { ADMINISTRATIVE_TERMINAL_SQL, credentialUsableAs, sharedCredentialSql, usableCredentialSql, type CredentialStatus } from "./credential-policy";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql } from "./actor";
 
 export const XAI_SURFACE = "surface:xai";
@@ -29,13 +29,23 @@ export async function hasXaiAccess(env: Env, userId: string, credentialId: strin
   return !!await env.DB.prepare(`SELECT 1 WHERE ${xaiGrantedSql("?", "?")}`).bind(userId, credentialId).first();
 }
 
-export async function listXaiAccess(env: Env, userId: string): Promise<Array<{credential_id: string; label: string; granted: boolean; revision: number}>> {
+export interface XaiConnectionAccess {
+  credential_id: string; label: string; status: CredentialStatus;
+  /** A new grant needs a usable connection; an existing one can always be revoked. */
+  usable: boolean;
+  granted: boolean; revision: number;
+}
+
+/** Every shared xAI connection that is not being retired, and any other this user still has a grant on. */
+export async function listXaiAccess(env: Env, userId: string): Promise<XaiConnectionAccess[]> {
   if (!await env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first()) throw userNotFound();
-  const result = await env.DB.prepare(`SELECT a.id AS credential_id, a.label, COALESCE(g.granted, 0) AS granted, COALESCE(g.revision, 0) AS revision
+  const result = await env.DB.prepare(`SELECT a.id AS credential_id, a.label, a.status, a.kind, a.capability_source, a.admission_state, COALESCE(g.granted, 0) AS granted, COALESCE(g.revision, 0) AS revision
     FROM credentials a LEFT JOIN xai_connection_access g ON g.credential_id = a.id AND g.user_id = ?
-    WHERE (${usableCredentialSql("grok", "a")})
-      OR g.granted = 1 ORDER BY a.label, a.id`).bind(userId).all<{credential_id: string; label: string; granted: number; revision: number}>();
-  return result.results.map(row => ({...row, granted: row.granted === 1}));
+    WHERE (${sharedCredentialSql("grok", "a")} AND a.${ADMINISTRATIVE_TERMINAL_SQL})
+      OR g.granted = 1 ORDER BY a.label, a.id`).bind(userId).all<{credential_id: string; label: string; status: CredentialStatus; kind: string;
+      capability_source: string; admission_state: "enabled" | "paused"; granted: number; revision: number}>();
+  return result.results.map(({credential_id, label, status, granted, revision, ...connection}) =>
+    ({credential_id, label, status, usable: credentialUsableAs("grok", {status, ...connection}), granted: granted === 1, revision}));
 }
 
 export async function setXaiAccess(env: Env, actor: Actor, input: {

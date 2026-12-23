@@ -114,8 +114,7 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .key-facts dd { margin:0; text-align:left; overflow-wrap:anywhere; font-size:var(--typography-technical-font-size); }
 .section-links { display:flex; flex-wrap:wrap; gap:var(--space-micro); padding:0 0 var(--space-micro); border-bottom:1px solid var(--color-border); }
 .people-create-content { grid-column:1/-1; order:1; padding:var(--space-content); border:1px solid var(--color-line-soft); background:var(--color-secondary); }
-.people-create-form { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:var(--space-compact); }
-.people-create-form :is(.form-error,.people-create-hint) { grid-column:1/-1; }
+.people-create-form { padding:0; }
 .people-create-hint { margin:0; color:var(--color-muted-foreground); font-size:var(--typography-caption-font-size); }
 /* Keep the access decision in the same row before and after native confirmation
    is enhanced. A separate action row leaves long connection names readable on mobile. */

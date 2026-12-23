@@ -113,9 +113,7 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
   } catch (error) {
     trace.failure("organization_read_failed", error);
     const requestId = trace.id;
-    const notice = input.mutationFlash?.kind === "user_create_error"
-      ? createElement("p", {role: "alert", "data-mutation-input-error": "", "data-error-code": input.mutationFlash.error_code}, input.mutationFlash.message)
-      : createElement(MutationNotice, {flash: input.mutationFlash, unread: true});
+    const notice = createElement(MutationNotice, {flash: input.mutationFlash, unread: true});
     const recovery = createElement(ReadError, {...READ_UNAVAILABLE, retryUrl: base.canonicalUrl, requestId, heading: "h2"});
     const response = htmlResponse(renderDashboardDocument(page, nonce, createElement(Fragment, null, notice, recovery)), 503, nonce, true, input.url.origin);
     response.headers.set("x-request-id", requestId);

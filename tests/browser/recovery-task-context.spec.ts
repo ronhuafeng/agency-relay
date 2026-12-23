@@ -109,7 +109,7 @@ test.describe('member local selection recovery',()=>{
     await page.goto(original); await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
     await page.locator(`[data-key-id="${selected}"] a[data-member-key-toggle]`).last().click();
     await expect(page.locator(`[data-member-key-row="${selected}"]`)).toBeVisible();
-    await expect(page).toHaveURL(new URL(original,page.url()).href);
+    await expect(page).toHaveURL(new URL(target,page.url()).href);
     worker.expireSessions(); worker.loginAs('member');
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     const recovery=page.locator('[data-console-recovery]');

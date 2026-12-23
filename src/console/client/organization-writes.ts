@@ -75,16 +75,17 @@ export function organizationWrites(navigation: TaskController): WriteScope {
           if (inputError) {
             const recovery = inputError.querySelector<HTMLAnchorElement>("a[data-rejected-read]");
             const recoveryUrl = recovery ? new URL(recovery.getAttribute("href") ?? "", location.href) : null;
-            navigation.notice(inputError.querySelector("p")?.textContent ?? inputError.textContent ?? "请检查填写的内容。", "error", recoveryUrl?.origin === location.origin ? recoveryUrl : null, recovery?.textContent?.trim() || "查看当前状态", (inputError.matches("[data-error-code]") ? inputError : inputError.querySelector<HTMLElement>("[data-error-code]"))?.dataset.errorCode);
+            navigation.notice(inputError.querySelector("p")?.textContent ?? inputError.textContent ?? "请检查填写的内容。", "error", recoveryUrl?.origin === location.origin ? recoveryUrl : null, recovery?.textContent?.trim() || "查看当前状态", inputError.querySelector<HTMLElement>("[data-error-code]")?.dataset.errorCode);
             focusNotice(); return "known";
           }
           navigation.showMutationResult(doc, form); recordConsoleOutcome(outcome); return "known";
         },
         rejected(message, status, code) {
-          if ([401, 403].includes(status)) {
-            context.block(form); navigation.discardDraft(form);
-            navigation.notice(message, "error", readUrl(), "查看当前状态", code);
-          } else navigation.notice(message, "error", null, undefined, code);
+          const denied = [401, 403].includes(status);
+          if (denied) { context.block(form); navigation.discardDraft(form); }
+          // Lost authority and a changed object are answered by the current page; a refused value by the form still on screen.
+          const read = denied || status === 409;
+          navigation.notice(message, "error", read ? readUrl() : null, read ? "查看当前状态" : undefined, code);
           focusNotice();
         },
         finish(unknown) {

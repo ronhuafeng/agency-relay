@@ -4,10 +4,11 @@ import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./admin-location";
 import type { ConsoleRead } from "./read-recovery";
 import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
 import { listServiceOwnerCandidates, readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
-import { listXaiAccess } from "../auth/xai-access";
+import { listXaiAccess, type XaiConnectionAccess } from "../auth/xai-access";
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { isOrganizationLoginUser } from "../auth/principal";
 import { listCredentials, type CredentialRow } from "../auth/credentials";
+import type { CapabilitySource } from "../auth/credential-policy";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
 import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { listExecutionPlans, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
@@ -16,7 +17,7 @@ import { runtimeAccessState } from "../runtime/installations";
 import { liveKeySql } from "../auth/key-state";
 import { readMemberAccess, type MemberKeyFact } from "./member-access";
 import type { KeyClientVerificationRow } from "../usage/queries";
-import { dashboardAccessKeys, dashboardCreditImpact, dashboardKeyBindings, dashboardKeyPage, dashboardPersonKey, readPerson, type ConsolePerson, type DashboardAccessKey, type DashboardKey, type DashboardPage } from "./inventory";
+import { dashboardAccessKeys, dashboardCreditImpact, dashboardKeyBindings, dashboardKeyPage, dashboardPersonKey, readPerson, type ConsolePerson, type DashboardAccessKey, type DashboardKey, type DashboardListedKey, type DashboardPage } from "./inventory";
 import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, type TimelinePageModel } from "./timeline-data";
 
 /**
@@ -38,11 +39,14 @@ export interface PeopleRow {
 
 interface PeopleCounts { everyone: number; human: number; admin: number; service: number; denied: number; keyless: number; disabled: number }
 
+/** The stored facts that decide whether a connection serves. */
+export type CredentialCondition = Pick<CredentialRow, "status" | "admission_state" | "expires_at">;
+
 /** What one account or one key did today through one service, and the connections it uses there. */
 export interface SurfaceToday {
   surface: SurfaceId;
   requests: number; failed: number; denied: number; topReason: string | null;
-  connections: Array<{ id: string; label: string; source: string; personal: boolean }>;
+  connections: Array<CredentialCondition & { id: string; label: string; source: CapabilitySource; personal: boolean }>;
 }
 
 export interface ToolEligibility { id: string; label: string; configured: boolean; service: string | null; access: "granted" | "revoked" | "expired" | "none"; expires_at: string | null }
@@ -69,12 +73,12 @@ export interface PeopleModel {
   /** The key's client configuration task is open. */
   configuring: boolean;
   /** The selected account's key page; read on its 密钥 tab only. */
-  keyPage: DashboardPage<DashboardKey> | null;
-  keys: DashboardKey[];
+  keyPage: DashboardPage<DashboardListedKey> | null;
+  keys: DashboardListedKey[];
   /** How many of the selected account's keys are live; null when unread. */
   liveKeys: number | null;
   creditStates: SurfaceCreditState[] | null;
-  xaiAccess: Awaited<ReturnType<typeof listXaiAccess>> | null;
+  xaiAccess: XaiConnectionAccess[] | null;
   credentials: CredentialRow[] | null;
   credentialBindings: ApiKeySurfaceCredentialRow[];
   serviceOwner?: ServiceOwner | null;
@@ -93,7 +97,6 @@ export interface PeopleModel {
     verifications: KeyClientVerificationRow[] | null;
     replacement: MemberKeyFact["replacement"] | null;
     preflight: MemberKeyFact["preflight"] | null;
-    canCreate: boolean;
   } | null;
   /** The selected key's latest records, or the account's on its 时间线 tab. */
   timeline: TimelinePageModel | null;
@@ -174,11 +177,12 @@ async function readToday(env: Env, scope: { userId: string; keyId?: string }, no
     env.DB.prepare(`SELECT surface_grant, reason, SUM(denials) AS denials FROM admission_denials
       WHERE ${column} = ? AND user_id = ? AND day = ? GROUP BY surface_grant, reason ORDER BY denials DESC, reason`).bind(id, scope.userId, day(now))
       .all<{ surface_grant: string; reason: string; denials: number }>(),
-    env.DB.prepare(`SELECT DISTINCT b.surface_grant, c.id, c.label, c.capability_source AS source, c.kind = 'personal' AS personal
+    env.DB.prepare(`SELECT DISTINCT b.surface_grant, c.id, c.label, c.capability_source AS source, c.kind = 'personal' AS personal,
+        c.status, c.admission_state, c.expires_at
       FROM api_key_surface_credentials AS b JOIN api_keys AS k ON k.id = b.api_key_id JOIN credentials AS c ON c.id = b.credential_id
       WHERE k.${scope.keyId === undefined ? "user_id" : "id"} = ? AND k.user_id = ? AND (? IS NOT NULL OR ${liveKeySql("k")})
       ORDER BY b.surface_grant, c.label, c.id`).bind(id, scope.userId, scope.keyId ?? null, now.toISOString())
-      .all<{ surface_grant: string; id: string; label: string; source: string; personal: number }>()
+      .all<CredentialCondition & { surface_grant: string; id: string; label: string; source: CapabilitySource; personal: number }>()
   ]);
   return SURFACE_IDS.map(surface => {
     const grant = surfaceGrant(surface);
@@ -191,7 +195,7 @@ async function readToday(env: Env, scope: { userId: string; keyId?: string }, no
       denied: refused.reduce((sum, row) => sum + row.denials, 0),
       topReason: refused[0]?.reason ?? null,
       connections: connections.results.filter(row => row.surface_grant === grant)
-        .map(row => ({ id: row.id, label: row.label, source: row.source, personal: row.personal === 1 }))
+        .map(({ surface_grant: _, personal, ...row }) => ({ ...row, personal: personal === 1 }))
     };
   });
 }
@@ -247,7 +251,7 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
   // the timeline only for the tab that shows them.
   const [accessKeys, keyPage, liveKeys, creditStates, selectedKey, serviceIdentity, assignedServiceImpact, xaiAccess, today, tools, last, timeline] = await Promise.all([
     dashboardAccessKeys(env, ids),
-    onAccount && section === "keys" ? dashboardKeyPage(env, { person: user!.id, search: query.key_q ?? "", page: Number(query.key_page ?? 1) }).catch(() => null) : emptyPage,
+    onAccount && section === "keys" ? dashboardKeyPage(env, { person: user!.id, search: query.key_q ?? "", page: Number(query.key_page ?? 1) }, now).catch(() => null) : emptyPage,
     onAccount ? liveKeyCount(env, user!.id, now).catch(() => null) : null,
     user ? listSurfaceCreditStates(env, now, user.id).catch(() => null) : [],
     onKey ? dashboardPersonKey(env, user!.id, keyId!) : null,
@@ -286,8 +290,7 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
     setup: configuring && access ? {
       verifications: fact?.tasks.known ? fact.tasks.value : null,
       replacement: ownerManaged ? { allowed: false, reason: "binding" } : fact?.replacement ?? null,
-      preflight: ownerManaged ? fact?.preflight.filter(check => check.surface !== "codex") ?? null : fact?.preflight ?? null,
-      canCreate: access.canCreate
+      preflight: ownerManaged ? fact?.preflight.filter(check => check.surface !== "codex") ?? null : fact?.preflight ?? null
     } : null,
     timeline
   };

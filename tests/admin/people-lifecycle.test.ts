@@ -37,7 +37,7 @@ it("returns native role/email outcomes to the exact member and bounded list cont
   expect(invalid.status).toBe(400);
   const invalidDoc = new JSDOM(await invalid.text()).window.document;
   expect(invalidDoc.querySelector('form[action="/admin/ui/users/target/email"] input[name="email"]')?.getAttribute("value")).toBe("new@other.test");
-  expect(invalidDoc.querySelector('[data-mutation-input-error] [data-error-code]')?.getAttribute("data-error-code")).toBe("invalid_email_domain");
+  expect(invalidDoc.querySelector('form[action="/admin/ui/users/target/email"] [role=alert][data-error-code]')?.getAttribute("data-error-code")).toBe("invalid_email_domain");
   expect(fixture.db.users.get("target")?.email).toBe("next+work@example.com");
   const outside = await form(fixture, token, "target", "role", { role: "user", return: "https://evil.test/admin?view=people&person=target" });
   const outsideDoc = new JSDOM(await outside.text()).window.document;

@@ -454,6 +454,13 @@ describe("admin pages, credentials, and audit", () => {
       expect([...fixture.db.users.values()].filter(user => user.id !== "usr_dashboard_admin")).toHaveLength(0);
     }
     await adminForm(fixture, url, new URLSearchParams({ email: "alex@example.com" }));
+    // A refused creation keeps the list it was opened from, on either tab.
+    for (const list of ["kind=service&q=build", "tab=defaults"]) {
+      const kept = await adminForm(fixture, url, new URLSearchParams({ email: "alex@example.com", return: `/admin?view=people&${list}` }));
+      const page = new URL(new JSDOM(await kept.text()).window.document.querySelector("main")!.getAttribute("data-dashboard-url")!, url);
+      expect(page.searchParams.get("task")).toBe("add-person");
+      for (const [field, value] of new URLSearchParams(list)) expect(page.searchParams.get(field)).toBe(value);
+    }
     const duplicate = await adminForm(fixture, url, new URLSearchParams({ email: " ALEX@Example.com " }));
     expect(duplicate.status).toBe(409);
     const html = await duplicate.text();
@@ -629,10 +636,14 @@ describe("admin pages, credentials, and audit", () => {
     const keyPage = `${canonical}&amp;key=${key.key.id}`;
     const mutations = [
       [`users/${encoded}/status`, { status: "disabled", confirm: "1" }, canonical, 'data-person-detail="Alex &amp; Morgan / 团队"'],
-      [`users/${encoded}/credits/codex`, { monthly_allowance: "10", confirm: "1" }, canonical, 'data-person-detail="Alex &amp; Morgan / 团队"'],
+      [`users/${encoded}/credits/codex`, { monthly_allowance: "10", expected_source: "organization", expected_mode: "limited", expected_monthly_allowance: "1000000", confirm: "1" }, canonical, 'data-person-detail="Alex &amp; Morgan / 团队"'],
       [`keys/${key.key.id}/credential-bindings/codex`, { credential_id: SHARED_CREDENTIAL_ID }, keyPage, `data-key-detail="${key.key.id}"`],
       [`keys/${key.key.id}/revoke`, { confirm: "1" }, keyPage, `data-key-detail="${key.key.id}"`]
     ] as const;
+    // The console refuses an allowance change that does not say which policy it was opened with, or names an outdated one.
+    const allowance = (expected: Record<string, string>) => adminForm(fixture, `https://admin.example.test/admin/ui/users/${encoded}/credits/codex`, new URLSearchParams({ monthly_allowance: "10", confirm: "1", ...expected }));
+    expect((await allowance({})).status).toBe(400);
+    expect((await allowance({ expected_source: "organization", expected_mode: "limited", expected_monthly_allowance: "7" })).status).toBe(409);
     for (const [path, values, page, detail] of mutations) {
       const result = await adminForm(fixture, `https://admin.example.test/admin/ui/${path}`, new URLSearchParams(values));
       expect(result.status, path).toBe(200);

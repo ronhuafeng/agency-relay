@@ -46,7 +46,9 @@
 /* The account's 权限 tab: its xAI connection permissions beside its tool eligibility or manager. */
 .account-access { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-page); align-items:start; }
 .service-keys { margin:0; padding:0; list-style:none; display:grid; gap:var(--space-tight); }
-.person-identity-actions { display:flex; flex-wrap:wrap; gap:var(--space-related); }
+.person-identity-actions { display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--space-related); }
+.person-identity-actions>div:has(>.task-editor[open]) { flex-basis:100%; }
+.key-binding-connection { display:flex; flex-wrap:wrap; align-items:center; column-gap:var(--space-related); }
 .people-object .value-rows>li { min-height:64px; }
 .people-object .value-rows .inline-form [data-slot=button] { white-space:nowrap; }
 

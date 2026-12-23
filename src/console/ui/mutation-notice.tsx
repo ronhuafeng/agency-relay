@@ -1,8 +1,7 @@
 import type { DashboardMutationFlash } from "../dashboard-data";
-import { buildClientSetupFiles, PRODUCT_ACCESS, productAccessLabels } from "../client-setup";
+import { buildClientSetupFiles, ENVIRONMENT_INSTALL, PRODUCT_ACCESS, productAccessLabels } from "../client-setup";
 import { Button } from "./components/button";
 import { DisclosureIsland } from "./islands";
-import { memberHref } from "../member-href";
 import { Icon } from "./icon";
 import { capabilitySourceLabel as sourceLabel, surfaceSource } from "../../auth/credential-policy";
 import { accountHref, adminHref, credentialHref } from "./href";
@@ -17,7 +16,7 @@ function SetupPackage({result}: {readonly result: SetupResult}) {
     <p className="panel-caption">新密钥前缀：<code>{result.key_prefix}</code></p>
     <p className="panel-caption">这些文件包含新密钥。离开这个页面后不会再提供。</p>
     {result.kind === "key_replacement_created" ? <p className="panel-caption" data-replacement-overlap={result.old_key_remains_active ? "true" : "false"}>上一个密钥 {result.previous_key_url ? <a data-dashboard-link="" href={result.previous_key_url}><code>{result.previous_key_prefix}</code></a> : <code>{result.previous_key_prefix}</code>} {result.old_key_remains_active ? "在到期或撤销前仍然有效。确认新的安装可用后，再撤销旧密钥。" : "不会因为这次更换恢复有效。请单独验证新密钥的安装。"}</p> : null}
-    {files.length ? <ul className="setup-downloads">{files.map((file) => <li key={file.client} data-client-setup={file.client}><div><strong>{file.clientLabel}</strong><p className="caption">安装到 <code data-install-target>{file.installTarget}</code></p></div>
+    {files.length ? <ul className="setup-downloads">{files.map((file) => <li key={file.client} data-client-setup={file.client}><div><strong>{file.clientLabel}</strong><p className="caption">{file.installTarget === null ? ENVIRONMENT_INSTALL : <>安装到 <code data-install-target>{file.installTarget}</code></>}</p></div>
       <Button asChild variant="outline"><a href={`data:text/plain;charset=utf-8,${encodeURIComponent(file.content)}`} download={file.filename}>下载 {file.filename}</a></Button></li>)}</ul> : <p className="empty">没有选择客户端。</p>}
     <DisclosureIsland control={{id: "one-time-secret", title: "手动复制密钥", token: result.token}} />
   </section>;
@@ -32,6 +31,10 @@ function shownByPage(flash: DashboardMutationFlash): boolean {
     case "credential_disconnected": case "credential_cleanup": return flash.token_cleanup === "cleared";
     default: return false;
   }
+}
+/** A refused value that its own field explains. */
+function shownAtField(flash: DashboardMutationFlash): boolean {
+  return flash.kind === "user_create_error" || flash.kind === "service_error" && flash.action !== "owner" || flash.kind === "user_lifecycle_error" && flash.action === "email";
 }
 /** `unread`: the page after the write could not be read, so this notice is the only evidence of the result. */
 export function MutationNotice({flash, unread = false}: {readonly flash: DashboardMutationFlash | null | undefined; readonly unread?: boolean}) {
@@ -51,9 +54,8 @@ export function MutationNotice({flash, unread = false}: {readonly flash: Dashboa
   if (flash?.kind === "credential_refresh_error") return <section className="panel mutation-flash" role="alert" data-mutation-flash={flash.kind}><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (flash?.kind === "xai_access_error") return <p className="mutation-flash" role="alert" data-mutation-flash={flash.kind} data-error-code={flash.error_code}>{flash.message} <a href={accountHref(flash.user_id, "access")}>查看连接权限</a></p>;
   if (flash?.kind === "credit_default_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href={adminHref("people", {tab: "defaults"})}>查看当前组织额度</a></section>;
-  if (flash?.kind === "service_error") return flash.action === "create" || flash.error_code === "service_name_conflict" ? null : <section className="panel mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p></section>;
-  if (flash?.kind === "user_lifecycle_error") return <section className="panel mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p></section>;
-  if (!flash || flash.kind === "user_create_error" || flash.kind === "credential_oauth_started") return null;
+  if (!flash || flash.kind === "credential_oauth_started" || !unread && shownAtField(flash)) return null;
+  if (flash.kind === "user_create_error" || flash.kind === "service_error" || flash.kind === "user_lifecycle_error") return <section className="panel mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (flash.kind === "key_created" || flash.kind === "key_replacement_created") return <SetupPackage result={flash} />;
   if (flash.kind === "credential_binding") return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind} data-brief-success={brief} data-surface-grant={flash.surface_grant}><div className="panel-head"><h2>{`${productAccessLabels([flash.surface_grant])[0] ?? "客户端"} 上游绑定已更新`}</h2></div></section>;
   if (flash.kind === "user_created") return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}><div className="panel-head"><h2>{`已添加 ${flash.email}。`}</h2></div><p className="panel-caption">已建立普通成员身份，尚未生成密钥。成员可使用这个组织邮箱登录，再按当前额度与服务条件管理自己的密钥。</p></section>;
@@ -74,7 +76,7 @@ export function MutationNotice({flash, unread = false}: {readonly flash: Dashboa
     case "service_owner_changed": return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}>
       <div className="panel-head"><h2>服务管理人已更新</h2></div>
       <p className="panel-caption">密钥没有更改，之前保存的密钥仍可调用 API。需要更换时，先确认新密钥可用，再撤销旧密钥。</p>
-      <a className="action-link" href={memberHref("keys",undefined,flash.user_id)}>管理服务密钥</a>
+      <a className="action-link" data-dashboard-link="" href={accountHref(flash.user_id, "keys")}>管理服务密钥</a>
     </section>;
     case "service_changed": title = flash.action === "create" ? "服务账号已创建" : `服务名称已更新为 ${flash.display_name}`; detail = flash.action === "create" ? `${flash.display_name}。三个服务的额度都是停用，先设置额度再创建密钥。` : null; break;
     case "key_revoked": title = `密钥 ${flash.key_prefix} ${flash.already_revoked ? "之前已经撤销" : "已撤销"}`; break;

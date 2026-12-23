@@ -5,6 +5,8 @@ const DAY_MS = 86_400_000;
 
 /** How many live keys an account may hold, and how a replacement counts. */
 export const KEY_CAP_RULE = `最多 ${KEY_FAMILY_CAP} 个有效密钥（更换期间的新旧密钥算一个）`;
+/** Marks a live key whose other version, old or new, is live too. */
+export const KEY_OVERLAP = "更换中（新旧密钥都有效）";
 
 export interface KeyStateWord {
   readonly tone: "ok" | "warn" | "bad" | "no";

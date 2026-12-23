@@ -55,6 +55,8 @@ function address(root: HTMLElement, href: string): void {
   target.hash = "";
   const main = root.closest<HTMLElement>("main");
   if (main) main.dataset.consoleReadUrl = target.pathname + target.search;
+  // Reloading, sharing or coming Back shows the same key; the entry keeps its Back context.
+  history.replaceState(history.state,"",target.pathname + target.search + location.hash);
 }
 
 /** Enhance only the current server-authorized rows. No reads, hidden key material,

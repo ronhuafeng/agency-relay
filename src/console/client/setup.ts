@@ -37,6 +37,7 @@ export function initializeSetup(): void {
     if (!completeKey.test(token) || !config || !template) {
       feedback.dataset.setupFeedback = "error";
       feedback.textContent = "请粘贴创建时保存的完整密钥，并选择客户端。";
+      form.querySelector<HTMLInputElement>("[name=existing_key]")?.focus();
       return;
     }
     const content = template.content.split(config.placeholder).join(token); const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));

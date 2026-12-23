@@ -67,6 +67,27 @@ describe("inherited surface allowances", () => {
     });
   });
 
+  it("refuses a personal change once the policy its form was opened with has changed", async () => {
+    const { env, sqlite } = fixture();
+    const state = async () => (await listSurfaceCreditStates(env, NOW, "sop-plus")).find(row => row.surface_grant === GRANT)!;
+    const change = { user_id: "sop-plus", surface_grant: GRANT, previous_mode: null, previous_monthly_allowance: null };
+    const audits = () => sqlite.prepare("SELECT count(*) AS count FROM control_changes WHERE action LIKE 'credit_policy.%'").get();
+    const refused = { status: 409, code: "credit_policy_rejected" };
+    setAllowance(sqlite, 5, { surface_grant: GRANT });
+    const inherited = await state();
+    setAllowance(sqlite, 6, { surface_grant: GRANT });
+    await expect(commitPersonalCreditPolicy(env, ACTOR, { ...change, monthly_allowance: 9, expected: inherited }, NOW)).rejects.toMatchObject(refused);
+    expect(await state()).toMatchObject({ source: "organization", monthly_allowance: 6 });
+    expect(audits()).toEqual({ count: 0 });
+    await commitPersonalCreditPolicy(env, ACTOR, { ...change, monthly_allowance: 9, expected: await state() }, NOW);
+    const personal = await state();
+    await commitPersonalCreditPolicy(env, ACTOR, { ...change, mode: "unlimited", monthly_allowance: null, expected: personal }, NOW);
+    await expect(commitPersonalCreditPolicy(env, ACTOR, { ...change, monthly_allowance: 3, expected: personal }, NOW)).rejects.toMatchObject(refused);
+    await expect(clearPersonalCreditPolicy(env, ACTOR, { ...change, expected: personal }, NOW)).rejects.toMatchObject(refused);
+    expect(await state()).toMatchObject({ source: "personal", mode: "unlimited" });
+    expect(await clearPersonalCreditPolicy(env, ACTOR, { ...change, expected: await state() }, NOW)).toMatchObject({ deleted: true });
+  });
+
   it("keeps recorded use when the override is removed or the cap changes", async () => {
     const { env, sqlite } = fixture();
     setAllowance(sqlite, 4, { surface_grant: GRANT });

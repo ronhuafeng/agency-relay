@@ -38,5 +38,6 @@ it("retains a native quota commit acknowledgement through a following read failu
   const page = new JSDOM(await fresh.text()).window.document;
   expect(page.querySelector<HTMLInputElement>('[data-quota-default="codex"] input[name="codex"]')?.value).toBe("129");
   const audits = await fixture.env.DB.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action = 'credit_default.set' AND result = 'ok'").first<{ count: number }>();
-  expect(audits?.count).toBe(3);
+  // Only the service whose cap changed is recorded.
+  expect(audits?.count).toBe(1);
 });

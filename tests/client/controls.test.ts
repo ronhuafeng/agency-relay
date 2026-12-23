@@ -47,7 +47,7 @@ describe("typed console controls", () => {
   });
   it("restores a credit mode with its allowance visibility and form semantics", async () => {
     document.body.innerHTML = '<div id="root"></div>'; root = createRoot(element("#root", HTMLElement));
-    await act(() => {root?.render(createElement(CreditPolicyForm, {control: {id: "credit-preview", action: "/admin/ui/credits/test/codex", mode: "limited", monthlyAllowance: "25", clientLabel: "Codex", personId: "preview", personLabel: "preview@example.test"}}));});
+    await act(() => {root?.render(createElement(CreditPolicyForm, {control: {id: "credit-preview", action: "/admin/ui/credits/test/codex", source: "personal", mode: "limited", monthlyAllowance: "25", clientLabel: "Codex", personId: "preview", personLabel: "preview@example.test"}}));});
     const form = element("form:has(select[name=mode])", HTMLFormElement); const mode = element('select[name=mode]', HTMLSelectElement); const amount = element('input[name=monthly_allowance]', HTMLInputElement);
     mode.value = "unlimited"; await act(() => form.dispatchEvent(new Event("console:restore")));
     expect(amount.disabled).toBe(true); expect(new FormData(form).get("monthly_allowance")).toBe(null);
@@ -56,7 +56,7 @@ describe("typed console controls", () => {
   });
   it("confirms the allowance being saved against the current one, with only that choice's effect", async () => {
     document.body.innerHTML = '<div id="root"></div>'; root = createRoot(element("#root", HTMLElement));
-    await act(() => {root?.render(createElement(CreditPolicyForm, {control: {id: "credit-preview", action: "/admin/ui/credits/test/codex", mode: "limited", monthlyAllowance: "25", clientLabel: "Codex", personId: "preview", personLabel: "preview@example.test"}}));});
+    await act(() => {root?.render(createElement(CreditPolicyForm, {control: {id: "credit-preview", action: "/admin/ui/credits/test/codex", source: "personal", mode: "limited", monthlyAllowance: "25", clientLabel: "Codex", personId: "preview", personLabel: "preview@example.test"}}));});
     const form = element("form:has(select[name=mode])", HTMLFormElement); const mode = element('select[name=mode]', HTMLSelectElement); const amount = element('input[name=monthly_allowance]', HTMLInputElement);
     const choose = async (value: string, allowance: string) => {
       mode.value = value; amount.value = allowance; await act(() => form.dispatchEvent(new Event("console:restore")));

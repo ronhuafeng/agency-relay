@@ -289,15 +289,10 @@ describe("complete dashboard inventories", () => {
     // A paused key here is paused because its owner was disabled above.
     expect(keyState?.dataset.ownerActive).toBe(String(state !== "paused"));
     const detail = doc.querySelector('[data-key-detail="key-000"]')!;
-    expect(Boolean(detail.querySelector('a[href*="task=configure-client"]'))).toBe(state === "active");
+    expect(Boolean(detail.querySelector('a[href*="task=configure-client"]'))).toBe(state === "active" || state === "expired");
     expect(Boolean(detail.querySelector('[data-issuance-blocker="account-disabled"]'))).toBe(state === "paused");
     expect(html.includes('data-action="credential-binding-set"')).toBe(state === "active" || state === "paused");
     expect(html.includes('data-action="revoke-key"')).toBe(state !== "revoked");
-    if (state === "expired") {
-      const next = hrefs(html).find(url => url.searchParams.get("task") === "give-access");
-      expect(next?.searchParams.get("person")).toBe("person-000");
-      expect(next?.searchParams.has("key")).toBe(false);
-    }
   });
 
   // Every key read projects its bindings; only the exact key read also joins their connections.
@@ -422,18 +417,11 @@ describe("complete dashboard inventories", () => {
     const doc = new JSDOM(html).window.document;
     const selected = doc.querySelector('[data-setup-selected-key="key-000"]')!;
     expect(doc.querySelector('.object-head .key-state')?.getAttribute('data-key-state')).toBe(state);
-    expect(Boolean(selected.querySelector('form[action="/admin/ui/keys/key-000/replace"]'))).toBe(state === "active");
+    expect(Boolean(selected.querySelector('form[action="/admin/ui/keys/key-000/replace"]'))).toBe(state === "active" || state === "expired");
     expect(Boolean(selected.querySelector('[data-issuance-blocker="account-disabled"]'))).toBe(state === "paused");
     // The selected key is the initial mode; a held key's files need scripts, so without them its choice is disabled.
     const modes = [...selected.querySelectorAll('[aria-label="配置方式"] button')];
     expect(modes.map(mode => [mode.getAttribute("aria-pressed"), mode.hasAttribute("disabled")])).toEqual([["true", true], ["false", true]]);
-    // Only an expired key of an active account is answered with a fresh key for the same account.
-    const next = [...selected.querySelectorAll("a[href]")].map(link => new URL(link.getAttribute("href")!, "https://admin.example.test")).find(url => url.searchParams.get("task") === "give-access");
-    expect(Boolean(next)).toBe(state === "expired");
-    if (next) {
-      expect(next.searchParams.get("person")).toBe("person-000");
-      expect(next.searchParams.has("key")).toBe(false);
-    }
   });
 
   it("keeps the held-key configuration local, with only a non-secret client draft", async () => {

@@ -346,7 +346,7 @@ test('key identity, status and dates stay intact across the navigation and inven
   for(const width of [320,390,751,752,753,832,833,834,999,1000,1016,1024,1440]){
     await page.setViewportSize({width,height:820});
     const issues=await rows.evaluateAll(items=>items.flatMap(row=>{
-      const fields=row.querySelectorAll('code,[data-key-state],td:nth-child(2)>span,td:nth-child(4),td:nth-child(5)');
+      const fields=row.querySelectorAll('code,[data-key-state],td:nth-child(2)>span>span,td:nth-child(4),td:nth-child(5)');
       const broken=[...fields].filter(field=>{
         // Measure the text itself: WebKit also reports a block child's own box for a
         // contents range, which is not a rendered line.
