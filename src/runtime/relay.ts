@@ -53,9 +53,6 @@ export async function relayRuntimeRequest(request:Request,env:Env,ctx:Pick<Execu
   request.signal.addEventListener("abort",clientAbort,{once:true});
   if(request.signal.aborted)clientAbort();
   const leaseTimer=setTimeout(()=>stop("lease_expired"),Math.max(0,admission.lease_expires_at-deps.now().getTime()));
-  let idleTimer:ReturnType<typeof setTimeout>|undefined;
-  let awaitingHeaders=false;
-  const resetIdle=()=>{if(idleTimer!==undefined)clearTimeout(idleTimer);idleTimer=setTimeout(()=>stop("stream_idle_timeout"),IDLE_MS);};
   const aborted=new Promise<never>((_,reject)=>{
     const rejectAbort=()=>reject(new RelayFailure(failure??"client_request_aborted"));
     abortController.signal.addEventListener("abort",rejectAbort,{once:true});
@@ -66,8 +63,7 @@ export async function relayRuntimeRequest(request:Request,env:Env,ctx:Pick<Execu
   void aborted.catch(()=>undefined);
   const finish=(kind:ByteStreamEnd,error:RuntimeTransportError|null=null)=>{
     if(finished)return;finished=true;
-    awaitingHeaders=false;
-    clearTimeout(leaseTimer);if(idleTimer!==undefined)clearTimeout(idleTimer);
+    clearTimeout(leaseTimer);
     request.signal.removeEventListener("abort",clientAbort);
     abortController.abort();
     const duration=Math.max(0,deps.now().getTime()-started);
@@ -166,12 +162,11 @@ export async function relayRuntimeRequest(request:Request,env:Env,ctx:Pick<Execu
     const app=readApp?await readCredential(secrets.read(installation.id,admission.credential_ref,admission.credential_revision)):null;
     const upload=message?message.bytes:request.body?clientDrivenStream(request.body,abortController.signal,{
       maxBytes:MAX_UPLOAD_BYTES,idleMs:IDLE_MS,
-      onChunk:chunk=>{requestBytes+=chunk.byteLength;if(awaitingHeaders)resetIdle();},
+      onChunk:chunk=>{requestBytes+=chunk.byteLength;},
       onEnd:(kind,error)=>{if(kind==="error")stop(error instanceof ByteStreamError&&error.code==="byte_limit_exceeded"?"request_too_large":error instanceof ByteStreamError?"stream_idle_timeout":"upstream_transport_failed");}
     }):null;
     if(abortController.signal.aborted)throw new RelayFailure(failure??"client_request_aborted");
     const dispatch=async(input:string|Request,outgoing?:Headers,identity?:"uat"|"tat")=>{
-      if(!attempted){awaitingHeaders=true;resetIdle();}
       attempted=true;
       const response=await (typeof input==="string"
         ?deps.fetch(input,{method:"POST",headers:outgoing,body:upload,redirect:"manual",signal:abortController.signal})
@@ -232,8 +227,6 @@ export async function relayRuntimeRequest(request:Request,env:Env,ctx:Pick<Execu
       const headers=tools.uat.length?headersFor(LARK_UAT_HEADER,member?.accessToken,tools.uat):headersFor(appHeader,app,tools.tat);
       upstream=await Promise.race([dispatch(profile.upstream,headers,feishu?(tools.uat.length?"uat":"tat"):undefined),aborted]);
     }
-    awaitingHeaders=false;
-    if(idleTimer!==undefined){clearTimeout(idleTimer);idleTimer=undefined;}
     if(method==="initialize")version=upstream.headers.get("Mcp-Protocol-Version");
     const error=upstream.status>=300&&upstream.status<400?"upstream_redirect_rejected":upstream.status===401||upstream.status===403?"upstream_credential_unavailable":upstream.headers.has("Mcp-Session-Id")?"runtime_transport_unsupported":null;
     httpStatus=error?502:upstream.status;
