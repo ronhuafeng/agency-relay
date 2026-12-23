@@ -344,7 +344,7 @@ test('key identity, status and dates stay intact across the navigation and inven
     cells[4]!.textContent=i?'2026-12-13':'2026-12-09';
   }));
   await page.evaluate(()=>document.fonts.ready);
-  for(const width of [320,390,751,752,753,999,1000,1016,1024,1440]){
+  for(const width of [320,390,751,752,753,832,833,834,999,1000,1016,1024,1440]){
     await page.setViewportSize({width,height:820});
     const issues=await rows.evaluateAll(items=>items.flatMap(row=>{
       const fields=row.querySelectorAll('code,[data-key-state],td:nth-child(2)>span,td:nth-child(4),td:nth-child(5)');
