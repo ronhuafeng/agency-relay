@@ -97,6 +97,9 @@ describe("member catalog", () => {
     const all = (await open(show.getAttribute("href")!)).doc;
     expect(access(all, personalOnly)).toBe("personal-required");
     expect(operations(all).length).toBeGreaterThan(operations(reachable).length);
+    // A filter that names one lists it with that state, instead of answering that nothing matches.
+    const searched = (await open(`/admin?area=me&view=catalog&q=${encodeURIComponent(personalOnly)}`)).doc;
+    expect(access(searched, personalOnly)).toBe("personal-required");
     const selected = (await open(`/admin?area=me&view=catalog&show=all&op=${personalOnly}`)).doc;
     expect(selected.querySelector('[data-link="operation-action"]')?.getAttribute("href")).toBe("/admin?area=me&view=credentials");
   });
@@ -133,16 +136,21 @@ describe("member catalog", () => {
     const service = await commitServiceAccount(f.env, operator, "Nightly automation", new Date(at));
     await commitServiceOwner(f.env, operator, service.id, { owner_user_id: "member", expected_revision: 0 }, new Date(at));
     seedKey(db, { id: "service-key", user_id: service.id, name: "Build", family_id: "family:service-key", expires_at: "2026-09-01T00:00:00.000Z", at,
-      bindings: { "surface:grok": "team-grok" } });
+      bindings: { "surface:grok": "team-grok", "surface:codex": "team-codex" } });
     request.run("service-ok", "grok.responses", service.id, "service-key", "team-grok", "ok", hour(10));
     // The owner's own request on a Grok operation is not the service account's.
     request.run("owner-models", "grok.models", "member", "mine", "team-grok", "ok", hour(10));
     const prefix = `/me/service-accounts/${service.id}`;
-    const { doc } = await open(`${prefix}?view=catalog&show=all`);
-    expect(tabs(doc)).toEqual(["grok"]);
+    const { doc } = await open(`${prefix}?view=catalog&show=all&surface=grok`);
+    expect(tabs(doc).sort()).toEqual(["codex", "grok"]);
     expect(record(doc, "grok.responses")).toBe("ok");
     expect(record(doc, "grok.models")).toBe("none");
     expect(doc.querySelector('[data-service-tab="grok"]')?.getAttribute("href")).toBe(`${prefix}?view=catalog&surface=grok`);
+    // It can never connect a personal subscription, so what only one serves is neither listed nor selectable.
+    const codex = (await open(`${prefix}?view=catalog&show=all&surface=codex&op=${personalOnly}`)).doc;
+    expect(operations(codex)).toContain("codex.responses");
+    expect(operations(codex)).not.toContain(personalOnly);
+    expect(codex.querySelector("[data-selected-operation]")).toBeNull();
     // Another person cannot open it.
     await open(`${prefix}?view=catalog`, "other", 404);
   });

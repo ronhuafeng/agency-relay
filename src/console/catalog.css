@@ -1,14 +1,13 @@
-/* The operation catalog: the connection scope, the filter bar, operations in aligned rows that
+/* The operation catalog: the filter bar, the chosen connection, operations in aligned rows that
    fold by capability or upstream source, the upstream source table and the selected operation. */
 
 .catalog-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:var(--space-compact) var(--space-content); max-width:1128px; margin-bottom:var(--space-compact); }
 
-.catalog-scope { flex-direction:row; flex-wrap:wrap; align-items:flex-end; gap:var(--space-content); }
-.catalog-scope-form,.catalog-search { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-compact); min-width:0; }
-.catalog-scope-form { flex:0 1 420px; }
+.catalog-scope { flex-direction:row; flex-wrap:wrap; align-items:center; gap:var(--space-content); }
+.catalog-connection { flex:0 1 auto; min-width:0; margin:0; overflow-wrap:anywhere; }
+.catalog-search { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-compact); min-width:0; }
 .catalog-field { display:flex; flex-direction:column; gap:var(--space-tight); min-width:0; }
 .catalog-field [data-slot=native-select-wrapper],.catalog-field select { width:100%; }
-.catalog-scope-form .catalog-field { flex:1 1 240px; }
 .catalog-test { display:flex; flex-direction:column; gap:var(--space-tight); flex:1 1 240px; min-width:0; margin:0; }
 .catalog-test-result { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-control) var(--space-compact); }
 .catalog-retest-blocked { margin:0; flex:0 1 280px; }
@@ -17,8 +16,8 @@
 
 .catalog-filters { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-content); }
 .catalog-search { flex:1 1 420px; }
-.catalog-query { flex:1 1 240px; }
-.catalog-search .catalog-field:not(.catalog-query) { flex:0 1 260px; }
+.catalog-query { flex:1 1 200px; }
+.catalog-search .catalog-field:not(.catalog-query) { flex:0 1 240px; }
 .catalog-filters .chip-group { flex:0 1 auto; }
 
 /* Rows share one column template: the operation, then its facts, then its latest record. */
@@ -32,7 +31,9 @@
 .catalog-list .two-line,.catalog-table .two-line { display:flex; flex-direction:column; min-width:0; }
 /* Cell labels repeat the column headers for assistive technology; narrow rows show them. */
 .catalog-label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
-.catalog-list .technical { overflow-wrap:anywhere; }
+.catalog-list,.catalog-selection { overflow-wrap:anywhere; }
+/* A group title may be the first thing in the sheet, so the sheet clips it to its corners. */
+.catalog-list { overflow:clip; }
 
 .catalog-group-title { margin:0; padding:var(--space-related) var(--space-section); background:var(--color-secondary); border-top:1px solid var(--color-line-soft); font:var(--typography-caption); color:var(--color-muted-foreground); }
 .catalog-operations { list-style:none; margin:0; padding:0; }
@@ -48,19 +49,21 @@ details.catalog-capability>summary.catalog-group-title { display:flex; min-heigh
 
 .catalog-scroll { overflow-x:auto; }
 .catalog-scroll:focus-visible { outline:2px solid var(--color-ring); outline-offset:-2px; }
-.catalog-table { width:100%; border-collapse:collapse; }
+/* The source and its egress with the actions come first, so they stay in view where the frame scrolls. */
+.catalog-table { width:100%; min-width:960px; border-collapse:collapse; }
 .catalog-table :is(th,td) { padding:var(--space-related) var(--space-compact); border-top:1px solid var(--color-line-soft); border-bottom:0; text-align:left; vertical-align:middle; font-size:inherit; }
 .catalog-table thead th { border-top:0; font:var(--typography-caption); color:var(--color-muted-foreground); white-space:nowrap; }
 .catalog-table :is(th,td):first-child { padding-left:var(--space-section); }
 .catalog-table :is(th,td):last-child { padding-right:var(--space-section); }
 .catalog-table tbody th { font-weight:var(--typography-label-font-weight); }
 .catalog-table tbody th a { color:inherit; text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
-/* The source table keeps one line per cell and scrolls inside its frame, so its rows keep their
- * height whether the native confirmation beside a switch is present or not. */
-.catalog-table :is(th,td) { white-space:nowrap; }
-.catalog-table td:last-child { width:1%; }
-.catalog-table .numeric { text-align:right; font-variant-numeric:tabular-nums; }
-.catalog-actions { width:max-content; display:flex; flex-wrap:nowrap; gap:var(--space-compact); align-items:center; }
+.catalog-table td { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.catalog-table .state-word { white-space:normal; }
+.catalog-table .technical { overflow-wrap:normal; }
+.catalog-egress-test { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:var(--space-related); }
+/* The actions keep one line, so a row keeps its height whether the native confirmation beside a
+ * switch is present or not. */
+.catalog-actions { width:max-content; white-space:nowrap; display:flex; flex-wrap:nowrap; gap:var(--space-compact); align-items:center; }
 .catalog-actions form { flex:none; display:flex; flex-wrap:nowrap; align-items:center; gap:var(--space-related); }
 
 .catalog-selection .sheet-pad>p { margin:0; }
@@ -79,17 +82,18 @@ details.catalog-capability>summary.catalog-group-title { display:flex; min-heigh
   .catalog-row,:is([data-catalog-by=source] .catalog-row) { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-tight) var(--space-content); padding:var(--space-related) var(--space-content); }
   .catalog-row>.catalog-name { flex:1 0 100%; }
   .catalog-cell { gap:0; }
-  .catalog-columns { display:none; }
+  .catalog-list .catalog-columns { display:none; }
   .catalog-row>.catalog-cell:empty { display:none; }
   .catalog-cell.numeric { justify-content:flex-start; text-align:left; }
   .catalog-label { position:static; width:auto; height:auto; overflow:visible; clip:auto; color:var(--color-muted-foreground); }
-  .catalog-operations>.catalog-row>.catalog-name { padding-left:var(--space-content); }
-  .catalog-operations>.catalog-row>.catalog-cell:nth-child(2) { padding-left:var(--space-content); }
+  .catalog-operations>.catalog-row { padding-left:calc(var(--space-content) * 2); }
   .catalog-capability>summary>.catalog-cell:nth-child(4) { padding-left:var(--space-wide); }
   .catalog-group-title,.catalog-denials { padding-inline:var(--space-content); }
   .catalog-table :is(th,td):first-child { padding-left:var(--space-content); }
-  .page-grid>.catalog-selection { grid-row:3; }
-  /* The member's selection follows the filters, above the list it was chosen from. */
-  .page-grid[data-catalog-scope=member]>.catalog-selection { grid-row:2; }
-  [data-catalog-scope=member] .catalog-operations>.catalog-row>:is(.catalog-name,.catalog-cell:nth-child(2)) { padding-left:0; }
+  /* The whole name block opens the operation. */
+  .catalog-operations>.catalog-row>.catalog-name { position:relative; justify-content:center; padding-left:0; min-height:var(--control-target); }
+  .catalog-name>a::after { content:""; position:absolute; inset:0; }
+  /* The selection stands above the list it was chosen from. */
+  .page-grid>.catalog-list { order:1; }
+  [data-catalog-scope=member] .catalog-operations>.catalog-row { padding-left:var(--space-content); }
 }

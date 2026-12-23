@@ -77,11 +77,11 @@ function stateCaption(connection: Connection, summary: ConnectionSummary | undef
   return connection.projection.lastRefreshAt ? `上次刷新 ${formatRecentInstant(connection.projection.lastRefreshAt, now)}` : null;
 }
 
-function TestResult({ test, now }: { readonly test: ConnectionTestFact | null; readonly now: Date }) {
-  if (!test) return <span className="two-line"><StateWord tone="no" label="尚未测试" /></span>;
+function TestResult({ id, test, now }: { readonly id?: string; readonly test: ConnectionTestFact | null; readonly now: Date }) {
+  if (!test) return <span id={id} className="two-line"><StateWord tone="no" label="尚未测试" /></span>;
   const word = connectionTestWord(test);
   const reason = test.outcome !== "success" && test.outcome !== "running" && word.label !== "需要条件" ? PROBE_OUTCOME[test.outcome] ?? test.outcome : null;
-  return <span className="two-line" data-connection-test-outcome={test.outcome} data-connection-test-current={test.current ? "true" : "false"}>
+  return <span id={id} className="two-line" data-connection-test-outcome={test.outcome} data-connection-test-current={test.current ? "true" : "false"}>
     <StateWord {...word} />
     <span className="caption">{formatRecentInstant(test.at, now)}{reason ? ` · ${reason}` : ""}</span>
   </span>;
@@ -277,8 +277,8 @@ function ConnectionTest({ connection, facts, now }: { readonly connection: Conne
   return <div data-connection-test-row="">
     <dt>连接测试</dt>
     <dd className="connection-test">
-      <TestResult test={test} now={now} />
-      {target && !facts.testBlocked ? <Button type="button" variant="outline" hidden data-connection-test="" data-connection={connection.id} data-capability-source={connection.capability_source}>测试<span className="sr-only">连接</span></Button> : null}
+      <TestResult id="connection-test-result" test={test} now={now} />
+      {target && !facts.testBlocked ? <Button type="button" variant="outline" hidden id="connection-test" aria-describedby="connection-test-result" data-connection-test="" data-connection={connection.id} data-capability-source={connection.capability_source}>测试<span className="sr-only">连接</span></Button> : null}
       {note ? <span className="caption connection-test-note">{note}</span> : null}
       <span className="caption connection-test-note" role="status" data-connection-test-status="" hidden />
     </dd>

@@ -240,6 +240,7 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
         page: fields => adminHref("catalog", fields),
         timeline: subject => adminHref("timeline", {subject}),
         requests: plan => adminHref("requests", {audit_plan: plan}),
+        connection: credential => adminHref("credentials", {credential}),
         actions: {test: "/admin/ui/catalog/connection-test", egress: "/admin/ui/catalog/egress", egressTest: "/admin/ui/catalog/egress-test"}
       })};
       break;

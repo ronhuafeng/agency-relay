@@ -1,6 +1,6 @@
 import { Fragment } from "react";
-import type {
-  CatalogCapabilityRow, CatalogOperationRow, CatalogPageModel, CatalogSourceRow, MemberCatalogPageModel, MemberCatalogRow, RecordState, RecordView
+import {
+  EGRESS, type CatalogCapabilityRow, type CatalogOperationRow, type CatalogPageModel, type CatalogSourceRow, type MemberCatalogPageModel, type MemberCatalogRow, type RecordState, type RecordView
 } from "../../catalog-data";
 import { POLICY_BOUND_MS } from "../../../egress/settings";
 import { formatNumber } from "../../format";
@@ -11,6 +11,7 @@ import { NativeSelect, NativeSelectOption } from "../components/native-select";
 import { ConfirmationFallback, confirmationAttributes } from "../fields";
 import { Icon } from "../icon";
 import { StateWord } from "../state-word";
+import { SECTION } from "../../sections";
 import { MemberPageHead } from "./member-home";
 import { useMemberScope } from "../../member-scope";
 
@@ -21,37 +22,19 @@ function Record({ record }: { readonly record: RecordView }) {
   return <span data-record-state={record.state}><StateWord tone={record.tone} label={record.label} /></span>;
 }
 
-/** The hidden fields that keep the page's other choices when one form changes its own. */
-function Keep({ fields, omit }: { readonly fields: Record<string, string | null>; readonly omit: readonly string[] }) {
-  return <>{Object.entries(fields).map(([name, value]) => value === null || omit.includes(name) ? null : <input key={name} type="hidden" name={name} value={value} />)}</>;
-}
-
-function ConnectionSelect({ catalog, id }: { readonly catalog: CatalogPageModel; readonly id: string }) {
-  return <div className="catalog-field">
-    <Label htmlFor={id}>{catalog.by === "source" ? "最近记录取自" : "连接"}</Label>
-    <NativeSelect id={id} name="credential" defaultValue={catalog.connection?.value ?? ""}>
-      <NativeSelectOption value="">全部连接</NativeSelectOption>
-      {catalog.connections.map(choice => <NativeSelectOption key={choice.value} value={choice.value}>{choice.label}</NativeSelectOption>)}
-    </NativeSelect>
-  </div>;
-}
-
+/** The chosen connection with its latest test, and the refusals in the page's scope. */
 function Scope({ catalog }: { readonly catalog: CatalogPageModel }) {
   const { connection, actions } = catalog;
-  return <section className="sheet span-12" aria-label="范围">
-    <div className="sheet-pad catalog-scope">
-      <form method="get" action="/admin" data-dashboard-search="" className="catalog-scope-form" aria-label="选择连接">
-        <input type="hidden" name="view" value="catalog" />
-        <Keep fields={{ ...catalog.fields, q: catalog.q || null }} omit={["credential", "op"]} />
-        <ConnectionSelect catalog={catalog} id="catalog-connection" />
-        <Button type="submit" variant="outline">查看</Button>
-      </form>
-      {connection ? <div className="catalog-test" data-connection-test-outcome={connection.test.outcome ?? "none"} data-connection-test-current={connection.test.current ? "true" : "false"}>
+  if (!connection && !catalog.denials.length) return null;
+  return <section className="sheet span-12" aria-label={connection ? "所选连接" : "被拒"}>
+    {connection ? <div className="sheet-pad catalog-scope">
+      <p className="two-line catalog-connection"><a href={connection.href} data-dashboard-link="" data-link="connection">{connection.label}</a>
+        {connection.status ? <span className="caption" data-connection-status="">连接{connection.status}</span> : null}</p>
+      <div className="catalog-test" data-connection-test-outcome={connection.test.outcome ?? "none"} data-connection-test-current={connection.test.current ? "true" : "false"}>
         <span className="caption">连接测试（不计额度）</span>
         <span className="catalog-test-result"><StateWord tone={connection.test.tone} label={connection.test.label} /><span className="caption">{connection.test.detail}</span></span>
-        {connection.status ? <span className="caption" data-connection-status="">连接{connection.status}</span> : null}
-      </div> : null}
-      {connection && actions ? "surface" in connection.retest
+      </div>
+      {actions ? "surface" in connection.retest
         ? <form method="post" action={actions.test} data-action="connection-test">
           <input type="hidden" name="credential" value={connection.value} />
           <input type="hidden" name="surface" value={connection.retest.surface} />
@@ -59,7 +42,7 @@ function Scope({ catalog }: { readonly catalog: CatalogPageModel }) {
           <Button type="submit" variant="outline">重新测试</Button>
         </form>
         : <p className="caption catalog-retest-blocked" data-retest="blocked">{connection.retest.blocked}</p> : null}
-    </div>
+    </div> : null}
     {catalog.denials.length ? <ul className="catalog-denials" aria-label="被拒">{catalog.denials.map(line => <li key={line}><StateWord tone="warn" label={line} /></li>)}</ul> : null}
   </section>;
 }
@@ -93,15 +76,14 @@ function Sources({ catalog, sources }: { readonly catalog: CatalogPageModel; rea
     {/* Wide at every width: the scroller is a named, focusable region so the keyboard can reach its columns. */}
     <div className="catalog-scroll" role="region" aria-label="上游来源" tabIndex={0}>
       <table className="catalog-table">
-        <thead><tr><th scope="col">来源</th><th scope="col" className="numeric">操作</th><th scope="col">当前出口</th><th scope="col">出口测试 · 代理</th><th scope="col">出口测试 · 直连</th><th scope="col">近 24 小时请求</th><th scope="col">出口操作</th></tr></thead>
+        <thead><tr><th scope="col">来源</th><th scope="col">当前出口</th><th scope="col">出口操作</th><th scope="col">出口测试</th><th scope="col">操作与近 24 小时请求</th></tr></thead>
         <tbody>{sources.map(source => <tr key={source.id} data-source={source.id}>
           <th scope="row"><span className="two-line"><a href={source.timelineHref} data-dashboard-link="">{source.label}</a><span className="technical caption">{source.origin}</span></span></th>
-          <td className="numeric">{formatNumber(source.operations)}</td>
           <td data-egress={source.egress}><span className="two-line"><span>{source.egress}</span><span className="caption">{source.selection}</span></span></td>
-          <td data-egress-test="proxy"><StateWord {...source.tests.proxy} /></td>
-          <td data-egress-test="direct"><StateWord {...source.tests.direct} /></td>
-          <td data-requests="">{source.requests ?? <span className="caption">尚无记录</span>}</td>
           <td><EgressActions source={source} catalog={catalog} /></td>
+          <td>{(["proxy", "direct"] as const).map(egress => <span key={egress} className="catalog-egress-test">
+            <span className="caption">{EGRESS[egress]}</span><span data-egress-test={egress}><StateWord {...source.tests[egress]} /></span></span>)}</td>
+          <td><span className="two-line"><span>{formatNumber(source.operations)} 个操作</span><span className="caption" data-requests="">{source.requests ?? "尚无记录"}</span></span></td>
         </tr>)}</tbody>
       </table>
     </div>
@@ -110,18 +92,26 @@ function Sources({ catalog, sources }: { readonly catalog: CatalogPageModel; rea
 }
 
 function Filters({ catalog }: { readonly catalog: CatalogPageModel }) {
-  const source = catalog.by === "source";
+  // The form sets the connection and the text; the page's other choices stay, except the operation, which the new list may not hold.
+  const { by, state, coverage } = catalog.fields;
   return <div className="catalog-filters span-12">
     <form method="get" action="/admin" data-dashboard-search="" role="search" aria-label="筛选操作" className="catalog-search">
       <input type="hidden" name="view" value="catalog" />
-      <Keep fields={catalog.fields} omit={source ? ["credential", "op"] : ["op"]} />
+      {Object.entries({ by, state, coverage }).map(([name, value]) => value === null ? null : <input key={name} type="hidden" name={name} value={value} />)}
       <div className="catalog-field catalog-query">
         <Label htmlFor="catalog-q">筛选操作</Label>
         {/* No form-state restore: after Back the box must show the filter the page applies, not text typed before leaving. */}
         <Input id="catalog-q" type="search" name="q" defaultValue={catalog.q} maxLength={256} placeholder="操作名、路径或别名" autoComplete="off" />
       </div>
-      {source ? <ConnectionSelect catalog={catalog} id="catalog-connection" /> : null}
+      <div className="catalog-field">
+        <Label htmlFor="catalog-connection">连接</Label>
+        <NativeSelect id="catalog-connection" name="credential" defaultValue={catalog.connection?.value ?? ""}>
+          <NativeSelectOption value="">全部连接</NativeSelectOption>
+          {catalog.connections.map(choice => <NativeSelectOption key={choice.value} value={choice.value}>{choice.label}</NativeSelectOption>)}
+        </NativeSelect>
+      </div>
       <Button type="submit" variant="outline">筛选</Button>
+      <Clear href={catalog.clearHref} />
     </form>
     <nav className="chip-group" aria-label="最近记录">
       {(["all", "ok", "failed", "none"] as const).map(state => <a key={state} href={catalog.stateHrefs[state]} data-dashboard-link="" data-state-filter={state}
@@ -130,10 +120,15 @@ function Filters({ catalog }: { readonly catalog: CatalogPageModel }) {
   </div>;
 }
 
+/** Drops the filters, where any is applied. */
+function Clear({ href }: { readonly href: string | null }) {
+  return href === null ? null : <a className="text-link" href={href} data-dashboard-link="" data-filter-clear="">清除</a>;
+}
+
 function OperationRow({ row, source }: { readonly row: CatalogOperationRow; readonly source: boolean }) {
   return <li className="catalog-row" data-operation={row.id} data-row="operation" aria-current={row.selected ? "true" : undefined}>
     <span className="catalog-name two-line">
-      {row.href ? <a href={row.href} data-dashboard-link="">{row.name}</a> : <span>{row.name}</span>}
+      {row.href ? <a href={row.href} data-dashboard-link="" data-task-link="">{row.name}</a> : <span>{row.name}</span>}
       <span className="technical caption">{row.service ? `${row.service} · ` : ""}{row.path}</span>
     </span>
     {source ? <span className="catalog-cell"><span className="catalog-label">能力：</span>{row.capability}</span> : null}
@@ -158,7 +153,7 @@ function Capability({ capability }: { readonly capability: CatalogCapabilityRow 
 }
 
 function Columns({ catalog, source }: { readonly catalog: CatalogPageModel; readonly source: boolean }) {
-  return <div className="catalog-row catalog-columns" data-source-columns={source ? "true" : undefined} aria-hidden="true">
+  return <div className="catalog-row catalog-columns" aria-hidden="true">
     <span>操作</span>{source ? <span>能力</span> : null}<span>协议</span><span className="numeric">计额度</span><span>能力实测</span><span>最近记录 · {catalog.recordScope}</span>
   </div>;
 }
@@ -172,7 +167,7 @@ function Operations({ catalog }: { readonly catalog: CatalogPageModel }) {
       <Columns catalog={catalog} source={source} />
       {source ? catalog.sourceGroups.map(group => <details key={group.id} className="catalog-capability" data-source={group.id} open={group.open}>
         <summary className="catalog-group-title catalog-toggle"><Icon name="expand" /><span>{group.label} · {formatNumber(group.operations.length)} 个操作{group.egress ? ` · ${group.egress}` : ""}</span></summary>
-        <ul className="catalog-operations" data-columns="source">{group.operations.map(row => <OperationRow key={row.id} row={row} source />)}</ul>
+        <ul className="catalog-operations">{group.operations.map(row => <OperationRow key={row.id} row={row} source />)}</ul>
       </details>)
         : catalog.groups.map(group => <section key={group.id} aria-labelledby={`catalog-group-${group.id}`} data-group={group.id}>
           <h3 className="catalog-group-title" id={`catalog-group-${group.id}`}>{group.name} · {formatNumber(group.capabilities.length)} 项能力</h3>
@@ -188,8 +183,8 @@ function Operations({ catalog }: { readonly catalog: CatalogPageModel }) {
 
 function Selection({ catalog }: { readonly catalog: CatalogPageModel }) {
   const selection = catalog.selection!;
-  return <aside className="sheet span-4 catalog-selection" aria-labelledby="catalog-operation" data-selected-operation={selection.id}>
-    <div className="sheet-head"><h2 id="catalog-operation">{selection.name}</h2><a className="text-link" href={selection.closeHref} data-dashboard-link="">关闭</a></div>
+  return <aside className="sheet span-4 catalog-selection" id={SECTION.operationDetail} tabIndex={-1} aria-labelledby="catalog-operation" data-selected-operation={selection.id}>
+    <div className="sheet-head"><h2 id="catalog-operation">{selection.name}</h2><a className="text-link" href={selection.closeHref} data-dashboard-link="" data-task-link="" data-task-close="">关闭</a></div>
     <div className="sheet-pad">
       {selection.routes.map(route => <p key={route} className="technical">{route}</p>)}
       <dl className="fact-list">{selection.facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd className={label === "也接受" ? "technical" : undefined}>{value}</dd></Fragment>)}
@@ -218,8 +213,9 @@ export function CatalogPage({ catalog }: { readonly catalog: CatalogPageModel })
     <div className="page-grid">
       {catalog.connectionMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="connection">没有这条连接，或它已断开。下面是全部连接的记录。</p> : null}
       {catalog.selectionMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="operation">没有这个已接入的操作。</p> : null}
-      {source ? catalog.sources ? <Sources catalog={catalog} sources={catalog.sources} /> : null : <Scope catalog={catalog} />}
+      {catalog.sources ? <Sources catalog={catalog} sources={catalog.sources} /> : null}
       <Filters catalog={catalog} />
+      {source ? null : <Scope catalog={catalog} />}
       <Operations catalog={catalog} />
       {catalog.selection ? <Selection catalog={catalog} /> : null}
     </div>
@@ -229,7 +225,7 @@ export function CatalogPage({ catalog }: { readonly catalog: CatalogPageModel })
 function MemberRow({ row }: { readonly row: MemberCatalogRow }) {
   return <li className="catalog-row" data-operation={row.id} data-row="operation" aria-current={row.selected ? "true" : undefined}>
     <span className="catalog-name two-line">
-      <a href={row.href} data-dashboard-link="">{row.name}</a>
+      <a href={row.href} data-dashboard-link="" data-task-link="">{row.name}</a>
       <span className="technical caption">{row.path}</span>
     </span>
     <span className="catalog-cell"><span className="catalog-label">协议：</span>{row.protocol}</span>
@@ -241,8 +237,8 @@ function MemberRow({ row }: { readonly row: MemberCatalogRow }) {
 
 function MemberSelection({ catalog }: { readonly catalog: MemberCatalogPageModel }) {
   const selection = catalog.selection!;
-  return <aside className="sheet span-4 catalog-selection" aria-labelledby="catalog-operation" data-selected-operation={selection.id}>
-    <div className="sheet-head"><h2 id="catalog-operation">{selection.name}</h2><a className="text-link" href={selection.closeHref} data-dashboard-link="">关闭</a></div>
+  return <aside className="sheet span-4 catalog-selection" id={SECTION.operationDetail} tabIndex={-1} aria-labelledby="catalog-operation" data-selected-operation={selection.id}>
+    <div className="sheet-head"><h2 id="catalog-operation">{selection.name}</h2><a className="text-link" href={selection.closeHref} data-dashboard-link="" data-task-link="" data-task-close="">关闭</a></div>
     <div className="sheet-pad">
       {selection.routes.map(route => <p key={route} className="technical">{route}</p>)}
       <dl className="fact-list">
@@ -257,7 +253,7 @@ function MemberSelection({ catalog }: { readonly catalog: MemberCatalogPageModel
       <p className="caption">{selection.example.note}</p>
     </div>
     <div className="sheet-foot">
-      <a className="text-link" href={selection.requestsHref} data-dashboard-link="" data-link="operation-requests">我对这个操作的请求<Icon name="arrow" /></a>
+      <a className="text-link" href={selection.requestsHref} data-dashboard-link="" data-link="operation-requests">请求记录<Icon name="arrow" /></a>
     </div>
   </aside>;
 }
@@ -278,7 +274,7 @@ export function MemberCatalogPage({ catalog }: { readonly catalog: MemberCatalog
       </section> : <>
         <div className="catalog-filters span-12">
           <nav className="chip-group" aria-label="服务">
-            {catalog.services.map(entry => <a key={entry.id} href={entry.href} data-dashboard-link="" data-service-tab={entry.id} aria-current={entry.current ? "true" : undefined}>{entry.label} <b>{formatNumber(entry.operations)}</b></a>)}
+            {catalog.services.map(entry => <a key={entry.id} href={entry.href} data-dashboard-link="" data-service-tab={entry.id} aria-current={entry.current ? "true" : undefined}>{entry.label}</a>)}
           </nav>
           <form method="get" action={catalog.search.action} data-dashboard-search="" role="search" aria-label="筛选操作" className="catalog-search">
             {Object.entries(catalog.search.fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
@@ -287,6 +283,7 @@ export function MemberCatalogPage({ catalog }: { readonly catalog: MemberCatalog
               <Input id="catalog-q" type="search" name="q" defaultValue={catalog.q} maxLength={256} placeholder="操作名或路径" autoComplete="off" />
             </div>
             <Button type="submit" variant="outline">筛选</Button>
+            <Clear href={catalog.search.clearHref} />
           </form>
         </div>
         <section className={`sheet ${catalog.selection ? "span-8" : "span-12"} catalog-list`} aria-label="操作" data-catalog-surface={catalog.surface}>

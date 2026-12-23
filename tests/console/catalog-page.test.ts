@@ -112,6 +112,13 @@ describe("catalog by capability", () => {
     expect(chip(failed, "failed")?.getAttribute("aria-current")).toBe("true");
     expect(text(chip(failed, "failed")?.querySelector("b"))).toBe("1");
     expect(Number(text(chip(failed, "all")?.querySelector("b")))).toBeGreaterThan(1);
+    // A service is found by the name its rows show; the filters can be dropped together, without the connection.
+    const named = operations(await open(env, "&q=xAI API"));
+    expect(named).toContain("xai.responses");
+    expect(named.filter(id => !id?.startsWith("xai."))).toEqual([]);
+    expect(failed.querySelector("[data-filter-clear]")?.getAttribute("href")).toBe("/admin?view=catalog&credential=chatgpt%3Aspare");
+    // The form's 全部连接 choice arrives as an empty connection: no filter, not a malformed address.
+    expect(operations(await open(env, "&credential=&q=xAI API"))).toEqual(named);
     // The state chips keep the connection.
     expect(chip(failed, "ok")?.getAttribute("href")).toContain("credential=chatgpt%3Aspare");
   });
@@ -185,6 +192,11 @@ describe("selected operation", () => {
     expect([timeline.searchParams.get("view"), timeline.searchParams.get("subject")]).toEqual(["timeline", "operation:codex.responses"]);
     const requests = new URL(panel!.querySelector('[data-link="operation-requests"]')!.getAttribute("href")!, "https://x.test");
     expect(requests.searchParams.get("audit_plan")).toBe("codex.responses");
+    // The request list reads one plan at a time, so an operation with several plans links to none of them alone.
+    const several = CATALOG_OPERATIONS.find(operation => operation.connected && operation.planIds.length > 1)!;
+    const merged = await open(env, `&op=${several.id}`);
+    expect(merged.querySelector('[data-link="operation-timeline"]')).not.toBeNull();
+    expect(merged.querySelector('[data-link="operation-requests"]')).toBeNull();
     // Closing keeps the connection.
     expect(panel?.querySelector(".sheet-head a")?.getAttribute("href")).toBe("/admin?view=catalog&credential=chatgpt%3Aspare");
 
