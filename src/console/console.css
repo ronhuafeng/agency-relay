@@ -197,6 +197,7 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .setup-package>.panel-head{padding:0;border:0}
 .setup-package>.panel-head h2{margin:0;font-size:var(--size-metric);line-height:var(--typography-page-title-line-height)}
 .setup-package>.panel-caption{padding:0}
+.setup-package>.panel-caption>.text-link{white-space:normal;overflow-wrap:anywhere}
 .setup-package>.account-details{border:0;padding:0;margin:0}
 .setup-package .radix-collapsible{display:grid;justify-items:start;gap:var(--space-compact)}
 .setup-package [aria-expanded=true]>.ui-icon{transform:rotate(180deg)}
