@@ -19,15 +19,21 @@ export function SelectView({ control, onValueChange }: { readonly control: Selec
   </div>;
 }
 
+/** The policy this form was opened with; the server refuses a change made from any other. */
+export function ExpectedPolicy({control}: {readonly control: CreditPolicyControl}) {
+  return <><input type="hidden" name="expected_source" value={control.source}/><input type="hidden" name="expected_mode" value={control.mode}/><input type="hidden" name="expected_monthly_allowance" value={control.monthlyAllowance}/></>;
+}
+
 export function CreditPolicyForm({control, initialMode = control.mode, onCancel, onDraft}: {readonly control: CreditPolicyControl; readonly initialMode?: CreditPolicyMode; readonly onCancel?: () => void; readonly onDraft?: (dirty: boolean) => void}) {
   const enhanced = useEnhanced(); const [mode,setMode] = useState<CreditPolicyMode>(initialMode); const [allowance,setAllowance] = useState(control.monthlyAllowance); const form = useRef<HTMLFormElement | null>(null);
   // Enhanced, the confirmation names the change being saved; without scripts it explains every choice.
+  const detached = control.source === "organization" ? "改为个人额度，不再随组织默认额度变化。" : "";
   const warning: Confirmation = enhanced ? {
     primary: `${control.personLabel} 的 ${control.clientLabel} 额度：${creditPolicyText(control.mode, control.monthlyAllowance)} → ${creditPolicyText(mode, allowance)}？`,
-    details: mode === "disabled" ? "所有新请求会被拒绝。" : mode === "limited" && Number(allowance) === 0 ? "只允许不计额度的操作。" : ""
+    details: detached + (mode === "disabled" ? "所有新请求会被拒绝。" : mode === "limited" && Number(allowance) === 0 ? "只允许不计额度的操作。" : "")
   } : {
     primary: `更改 ${control.personLabel} 的 ${control.clientLabel} 额度？`,
-    details: "停用：拒绝所有新请求。0：只允许不计额度的操作。不限：取消每月上限。"
+    details: detached + "停用：拒绝所有新请求。0：只允许不计额度的操作。不限：取消每月上限。"
   };
   useEffect(() => {
     const current = form.current; if (!current) return;
@@ -71,6 +77,7 @@ export function CreditPolicyForm({control, initialMode = control.mode, onCancel,
           />
         </Label>
       </div>
+      <ExpectedPolicy control={control} />
       <input type="hidden" name="return" value={control.returnHref} />
       <input type="hidden" name="confirm" value="1" />
       <ConfirmationFallback message={warning.primary} details={warning.details} />
@@ -148,7 +155,7 @@ export function MemberKeyForm({ model }: { readonly model: MemberKeyFormModel })
         <SelectView control={{...model.codexConnection, required: enhanced && model.codexConnection.required}} /> : null}
       <p id="member-xai-impact" className="caption member-xai-impact">xAI API 可访问上游团队共享资源，并可签发短期凭据。撤销此 Relay 密钥后，已签发的上游凭据仍可能有效。</p>
       <SelectView control={model.expiry} />
-      <p className="caption">密钥只在创建时显示一次，并绑定到创建时的默认连接。</p>
+      <p className="caption">密钥只在创建时显示一次。</p>
       <div className="person-form-actions"><Button type="submit" disabled={!model.canCreate || enhanced && selection.size===0}>创建密钥</Button><Button asChild variant="ghost" hidden data-member-enhanced-only><a href={model.returnHref} data-member-create-close>取消</a></Button></div>
     </form>
 }

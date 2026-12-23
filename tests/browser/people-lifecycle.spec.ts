@@ -10,7 +10,7 @@ test('email-only creation rejects foreign/colliding identities and preserves a g
   for (const rejected of ['outsider@foreign.test', 'member@example.test']) {
     await email.fill(rejected);
     await form.getByRole('button', { name: '添加成员', exact: true }).click();
-    await expect(page.locator('#add-person-error')).toBeVisible();
+    await expect(form.getByRole('alert')).toBeVisible();
     await expect(email).toHaveValue(rejected);
     await expect(email).toBeFocused();
   }
@@ -30,7 +30,6 @@ test.describe('native role/email results', () => {
   test.use({ script: false });
   test('both native writes render their exact outcome and preserve the selected person', async ({ page, worker }) => {
     await page.goto('/admin?view=people&person=other&section=identity');
-    await page.getByRole('button',{name:'更改角色',exact:true}).click();
     const role = page.locator('form[action="/admin/ui/users/other/role"]');
     await openNativeConfirmation(role);
     await role.getByRole('checkbox').check();
@@ -55,7 +54,6 @@ test.describe('native role/email results', () => {
 test('self-demotion keeps the confirmed result and hands off to the personal entry', async ({ page, worker }) => {
   await page.goto('/admin?view=people&person=admin&section=identity');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
-  await page.getByRole('button',{name:'更改角色',exact:true}).click();
   await page.getByRole('button', { name: '设为普通成员' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '设为普通成员' }).click();
   await expect(page.locator('[data-console-terminal-result]')).toHaveAttribute('data-console-terminal-result', 'confirmed');

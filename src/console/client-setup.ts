@@ -33,9 +33,13 @@ export interface ClientSetupFile {
   client: ProductAccessId;
   clientLabel: string;
   filename: string;
-  installTarget: string;
+  /** The file on the client's machine; null for a fragment that belongs in a project's own environment. */
+  installTarget: string | null;
   content: string;
 }
+
+/** Where a file without an install path goes. */
+export const ENVIRONMENT_INSTALL = "放入项目环境，并在客户端中填写接口地址。";
 
 export const CLIENT_SETUP_TOKEN_PLACEHOLDER = "__AGENCY_RELAY_KEY__";
 
@@ -145,7 +149,7 @@ api_key = ${token}
       client: "xai",
       clientLabel: "xAI API",
       filename: "xai-api.env",
-      installTarget: "项目环境。在客户端中填写接口地址。",
+      installTarget: null,
       content: `${XAI_HEADER}
 XAI_BASE_URL=${tomlString(XAI_BASE_URL)}
 XAI_API_KEY=${token}

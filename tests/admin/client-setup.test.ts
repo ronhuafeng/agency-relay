@@ -81,8 +81,8 @@ describe("client setup projection", () => {
     expect(xaiEnv).toContain("Grok 连接");
     expect(xaiEnv).not.toContain("重新连接");
     expect(xaiEnv).toContain('XAI_BASE_URL="https://xai.trustedtunnel.app/v1"');
-    // xAI API reads its environment from the project, not from a home-directory file.
-    expect(files.find((file) => file.client === "xai")?.installTarget).not.toMatch(/[~/]/);
+    // xAI API reads its environment from the project, so its file has no install path to offer for copying.
+    expect(files.map((file) => [file.client, file.installTarget])).toEqual([["codex", "~/.codex/config.toml"], ["grok", "~/.grok/config.toml"], ["xai", null]]);
     for (const file of files) {
       expect(file.content).toContain("cfwd_example");
       expect(file.content).not.toContain("surface:");

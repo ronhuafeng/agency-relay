@@ -14,7 +14,8 @@ export interface FieldControl {
   readonly max?: string;
   readonly step?: string;
   readonly autoFocus?: boolean;
-  readonly invalid?: boolean;
+  /** Why the submitted value was refused, shown at the field. */
+  readonly error?: { readonly message: string; readonly code?: string } | null;
   readonly describedBy?: string;
   /** How wide the value is, not the column: a name or date is short, a count narrow; an address, path or secret fills its column. */
   readonly width?: "short" | "number" | "fill";
@@ -57,6 +58,8 @@ export interface CreditPolicyControl {
   readonly returnHref?: string;
   readonly mode: CreditPolicyMode;
   readonly monthlyAllowance: string;
+  /** Saving makes an inherited policy personal. */
+  readonly source: "personal" | "organization";
 }
 
 export interface AccessChoiceControl {

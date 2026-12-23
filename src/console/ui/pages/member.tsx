@@ -4,8 +4,8 @@ import { generateId } from "../../../crypto";
 import { memberKeyAction } from "../../member-routes";
 import { formatNumber, formatOperatorInstant, formatRecentInstant, personalConnectionLabel } from "../../format";
 import type { PersonalAccount } from "../../../codex/personal-subscriptions";
-import { keyStateWord } from "../../key-label";
-import { PRODUCT_ACCESS, type ClientSetupFile, type ProductAccessId } from "../../client-setup";
+import { KEY_CAP_RULE, KEY_OVERLAP, keyStateWord } from "../../key-label";
+import { ENVIRONMENT_INSTALL, PRODUCT_ACCESS, type ClientSetupFile, type ProductAccessId } from "../../client-setup";
 import { surfaceOf, type SurfaceId } from "../../../plans/execution-plans";
 import { activeKeyFamilies, type MemberAccessModel, type MemberKeyFact, verificationSurface } from "../../member-access";
 import { CONNECTION_CAUSE } from "../../attention-copy";
@@ -74,7 +74,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     : "当前额度政策不允许更换";
   const bindingProblem = {"not-granted":"此密钥的连接未获授权，请联系管理员",paused:CONNECTION_CAUSE.paused,missing:"未绑定连接，请联系管理员",unavailable:CONNECTION_CAUSE.unavailable,"personal-reauth":<a href={memberHref("credentials")}>在个人订阅重新授权</a>,unknown:<a href={memberHref("keys",key.id)}>重新读取绑定状态</a>,ready:null};
   // A service that works needs no line here: the key's row already names it.
-  const limited = item.bindings.map(binding => {
+  const limited = key.lifecycle.state !== "active" ? [] : item.bindings.map(binding => {
     const entitlement = item.preflight.find(test => test.surface === binding.surface)?.entitlement ?? "unknown";
     return {binding, permission: entitlement === "eligible" ? null : entitlement === "zero" ? "额度为 0，只能使用不计额度的操作" : entitlement === "unknown" ? "服务权限暂时无法读取" : "服务未开放"};
   }).filter(({binding, permission}) => permission !== null || binding.state !== "ready");
@@ -118,7 +118,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
   const codexConnection: SelectControl | undefined = eligiblePersonal && !staleConnection ? {
     id: "member-key-codex-connection", name: "personal_codex_id", label: "Codex 使用的连接", value: connection || automatic, required: !sharedCodex,
     options: [
-      {value: "", label: sharedCodex ? "组织共享连接（默认）" : "请选择个人连接", disabled: false},
+      {value: "", label: sharedCodex ? "团队连接（默认）" : "请选择个人连接", disabled: false},
       ...personalCodex.map(account => ({value: account.id, label: personalConnectionLabel(account), disabled: false}))
     ]
   } : undefined;
@@ -135,8 +135,11 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
   const live = activeKeyFamilies(model.keys);
   const selected = model.keys.known ? model.keys.value.find(item => item.key.id === selectedId && item.key.lifecycle.state === "active") : undefined;
   const available = selected?.bindings.filter(binding => binding.state === "ready").map(binding => binding.surface);
-  const setupClient = (client && (!available || available.includes(client as never)) ? client : available?.length === 1 ? available[0] : undefined) as ProductAccessId | undefined;
+  // A requested client this key cannot serve leaves the choice open: another is never picked in its place.
+  const refusedClient = client && available && !available.includes(client as ProductAccessId) ? client as ProductAccessId : undefined;
+  const setupClient = (refusedClient ? undefined : client ?? (available?.length === 1 ? available[0] : undefined)) as ProductAccessId | undefined;
   const bindingNote: Record<string, string> = {"not-granted":"连接未获授权",paused:CONNECTION_CAUSE.paused,missing:"未绑定连接",unavailable:CONNECTION_CAUSE.unavailable,"personal-reauth":"个人订阅需重新授权",unknown:"绑定状态未知"};
+  const refusedState = refusedClient && selected?.bindings.find(binding => binding.surface === refusedClient)?.state;
   return <>
     <MemberPageHead section="settings" view="keys" />
     <div className="page-grid">
@@ -153,25 +156,33 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
         {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。创建第一把密钥。" : `还没有密钥，现在也不能创建。${blocked}`}</p></TableCell></TableRow> : model.keys.value.map(item=>{
           const days = Math.ceil((Date.parse(item.key.expires_at) - now.getTime()) / 86_400_000);
           const notes = item.key.lifecycle.state === "active" ? item.bindings.filter(binding => binding.state !== "ready").map(binding => `${label(binding.surface)} ${bindingNote[binding.state]}`) : [];
+          // Services under the connection they use, so a key on the member's own subscription is told from one on the team's.
+          const connections = new Map<string, SurfaceId[]>();
+          for (const {surface, via} of item.bindings) {
+            const name = via === null ? "" : via === "team" ? "团队连接" : `个人订阅 · ${via.personal}`;
+            connections.set(name, [...connections.get(name) ?? [], surface]);
+          }
           const {hook, ...state} = keyStateWord(item.key.lifecycle, item.key.expires_at, now.getTime());
           return <Fragment key={item.key.id}><TableRow data-key-id={item.key.id} data-state={selectedId === item.key.id ? "selected" : undefined}>
-          <TableCell><a className="key-manage-link" href={toggleHref(item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-current={selectedId === item.key.id ? "true" : undefined}><strong>{item.key.name}</strong><code className="record-subline">{item.key.key_prefix}</code></a></TableCell>
-          <TableCell><span className="two-line"><span>{scopeNames(item.key.grants).map((id,index)=><Fragment key={id}>{index>0 && "、"}<span className="key-scope">{label(id)}</span></Fragment>)}{!item.key.grants.length && "没有服务"}</span>{notes.length ? <span className="caption">{notes.join("；")}</span> : null}</span></TableCell>
+          <TableCell><a className="key-manage-link" href={toggleHref(item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-current={selectedId === item.key.id ? "true" : undefined}><strong>{item.key.name}</strong><code className="record-subline">{item.key.key_prefix}</code></a>
+            {item.key.lifecycle.state === "active" && item.family.liveSecrets > 1 ? <span className="caption" data-key-overlap="">{KEY_OVERLAP}</span> : null}</TableCell>
+          <TableCell><span className="two-line">{[...connections].map(([via, surfaces]) => <Fragment key={via}><span>{surfaces.map((id,index)=><Fragment key={id}>{index>0 && "、"}<span className="key-scope">{label(id)}</span></Fragment>)}</span>{via && <span className="caption" data-key-connection="">{via}</span>}</Fragment>)}{!connections.size && "没有服务"}{notes.length ? <span className="caption">{notes.join("；")}</span> : null}</span></TableCell>
           <TableCell><span className="two-line"><time dateTime={item.key.expires_at} title={instant(item.key.expires_at)}>{shortDate(item.key.expires_at)}</time>{item.key.lifecycle.state === "active" ? <span className="caption">{formatNumber(Math.max(days, 0))} 天后</span> : null}</span></TableCell>
           <TableCell>{item.key.last_used_at ? <time dateTime={item.key.last_used_at} title={instant(item.key.last_used_at)}>{formatRecentInstant(item.key.last_used_at, now)}</time> : "尚未使用"}</TableCell>
           <TableCell><span data-key-state={hook}><StateWord {...state}/></span></TableCell>
           <TableCell className="row-actions">{item.key.lifecycle.state === "active" && item.bindings.some(binding => binding.state === "ready") ? <Button asChild variant="ghost" size="icon"><a href={keySetupHref(scope,item.key)} aria-label={`配置客户端：${item.key.name ?? item.key.key_prefix}`} title="配置客户端"><Icon name="configure"/></a></Button> : null}<Button asChild variant="ghost" size="icon"><a href={toggleHref(item.key.id)} data-member-key-toggle={item.key.id} aria-controls={`member-key-detail-${item.key.id}`} aria-expanded={selectedId === item.key.id} aria-label={`管理密钥：${item.key.name ?? item.key.key_prefix}`} title="管理密钥"><Icon name="expand"/></a></Button></TableCell>
         </TableRow><TableRow className="member-key-expanded-row" id={`member-key-detail-${item.key.id}`} data-member-key-row={item.key.id} data-member-key-open={selectedId === item.key.id ? "true" : undefined} hidden={selectedId !== item.key.id}><TableCell colSpan={6}><KeyDetail item={item} now={now} ownerEmail={ownerEmail}/></TableCell></TableRow></Fragment>;})}
-        {selectedId && model.keys.known && !model.keys.value.some(item=>item.key.id===selectedId) ? <TableRow data-member-key-missing><TableCell colSpan={6}><p data-key-state="missing">没有这个密钥。<a href={memberHref("keys")}>查看密钥列表</a></p></TableCell></TableRow> : null}
+        {selectedId && model.keys.known && !model.keys.value.some(item=>item.key.id===selectedId) ? <TableRow data-member-key-missing><TableCell colSpan={6}><p data-key-state="missing">{selectedId.startsWith("key_ui_") ? "没有找到这次提交的新密钥。刷新后仍没有，就可以重新操作。" : "没有这个密钥。"}<a href={memberHref("keys")}>查看密钥列表</a></p></TableCell></TableRow> : null}
         {selectedId && createRow}
       </TableBody></Table>
-      {model.keys.known && model.keys.value.some(item => item.key.status !== "revoked") ? <div className="sheet-foot"><span/><div className="member-bulk-actions"><RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke-all",scope.prefix)} message={`撤销${scope.label("全部密钥")}？`} details={`${live ? `${formatNumber(live)} 把有效密钥会立即失效，` : ""}撤销后不能恢复。其他账号的密钥不受影响。已开始的请求和外部任务可能继续。`} submitLabel="撤销全部" scopeLabel={`撤销${scope.label("全部密钥")}`}/></div></div> : null}
+      {model.keys.known ? <div className="sheet-foot"><span className="caption">{KEY_CAP_RULE}。</span>{model.keys.value.some(item => item.key.status !== "revoked") ? <div className="member-bulk-actions"><RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke-all",scope.prefix)} message={`撤销${scope.label("全部密钥")}？`} details={`${live ? `${formatNumber(live)} 把有效密钥会立即失效，` : ""}撤销后不能恢复。其他账号的密钥不受影响。已开始的请求和外部任务可能继续。`} submitLabel="撤销全部" scopeLabel={`撤销${scope.label("全部密钥")}`}/></div> : null}</div> : null}
     </section>
     </div>
     <section className="sheet span-12" id="member-client-setup" tabIndex={-1} aria-labelledby="member-client-title">
       <div className="sheet-head"><h2 id="member-client-title">配置客户端</h2></div>
       <div className="sheet-pad">
         {selected ? <p>为 <strong>{selected.key.name}</strong> · <code>{selected.key.key_prefix}</code> 生成本机配置。<a href={memberHref("keys")}>改为通用配置</a></p> : null}
+        {refusedClient ? <p role="alert" data-setup-client-unavailable={refusedClient}>{refusedState ? `不能用这把密钥配置 ${label(refusedClient)}：${bindingNote[refusedState]}。` : `这把密钥不包含 ${label(refusedClient)}。`}</p> : null}
         <SyncTask recoveryHref={view => scope.href(view)} newKeyHref={client => scope.location("keys", {client})} client={setupClient} available={available}/>
       </div>
       <div className="sheet-foot"><span className="caption">配置后发一次请求，结果会出现在请求记录里；没有出现，说明请求没有到达 Relay。</span><a className="text-link" href={scope.href("requests")}>{scope.service ? "查看请求" : "查看我的请求"}<Icon name="arrow"/></a></div>
@@ -191,7 +202,7 @@ export function MemberSecretPage(props:{token:string;files:readonly ClientSetupF
       <p className="note">新密钥前缀：<code data-new-key-prefix="">{props.keyPrefix}</code></p>
     </section>
     {props.previousPrefix && <p className="note" data-previous-key-active={String(Boolean(props.oldKeyRemainsActive))}>上一个密钥 <code data-old-key-prefix="">{props.previousPrefix}</code> {props.oldKeyRemainsActive ? "仍可认证，直到到期或另行撤销。请验证新密钥后再单独撤销旧密钥。" : "不会因为这次更换恢复有效。"}</p>}
-    {props.files.map(file=><section key={file.client} data-client-setup={file.client}><h2>{file.clientLabel}</h2><p>将 <code>{file.filename}</code> 中的选项合并到 <code>{file.installTarget}</code>。先备份原配置。</p><div className="credential-actions"><Button asChild variant="outline"><a href={`data:text/plain;charset=utf-8,${encodeURIComponent(file.content)}`} download={file.filename}>下载 {file.filename}</a></Button><InfoPopover id={`created-file-${file.client}`} label="查看配置内容"><pre>{file.content}</pre></InfoPopover></div></section>)}
+    {props.files.map(file=><section key={file.client} data-client-setup={file.client}><h2>{file.clientLabel}</h2><p>将 <code>{file.filename}</code> 中的选项{file.installTarget === null ? ENVIRONMENT_INSTALL : <>合并到 <code>{file.installTarget}</code>。先备份原配置。</>}</p><div className="credential-actions"><Button asChild variant="outline"><a href={`data:text/plain;charset=utf-8,${encodeURIComponent(file.content)}`} download={file.filename}>下载 {file.filename}</a></Button><InfoPopover id={`created-file-${file.client}`} label="查看配置内容"><pre>{file.content}</pre></InfoPopover></div></section>)}
     <p className="note">安装配置后，可在密钥详情核对第一次请求。</p><p><Button asChild variant="link"><a href={memberHref("keys",props.keyId)}>管理新密钥</a></Button></p>
   </article>;
 }

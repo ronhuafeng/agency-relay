@@ -170,13 +170,13 @@ it("admin transfer explicitly warns about unchanged bearers, shows safe affected
     await f.create();const page=await f.call(`/admin?view=people&person=${f.service.id}&section=access`,{person:f.admin.id,html:true});expect(page.status).toBe(200);
     const doc=new JSDOM(await page.text()).window.document;const form=doc.querySelector(`form[action$="/${f.service.id}/owner"]`)!;
     expect(form.getAttribute("data-confirmation-details")).toContain("仍可调用 API");expect(form.querySelector('input[name=expected_revision]')?.getAttribute('value')).toBe("1");
-    expect(doc.querySelector('a[href="'+f.prefix+'?view=keys"]')).not.toBeNull();expect(doc.querySelector(`#service-owner-keys-${f.service.id}`)?.textContent).toContain("Build");
+    expect(doc.querySelector(`[data-service-manager] a[href="/admin?view=people&person=${f.service.id}&section=keys"]`)).not.toBeNull();expect(doc.querySelector(`#service-owner-keys-${f.service.id}`)?.textContent).toContain("Build");
     const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",return:`/admin?view=people&person=${f.service.id}&section=access`},html:true});expect(transfer.status).toBe(200);
     const result=await transfer.text();expect(result.includes('data-mutation-flash="service_owner_changed"')).toBe(true);
     const transferDoc = new JSDOM(result).window.document;
     const rotate = transferDoc.querySelector<HTMLAnchorElement>('[data-mutation-flash="service_owner_changed"] a')!;
     expect(rotate.textContent).toBe("管理服务密钥");
-    expect(rotate.getAttribute("href")).toBe("/me/service-accounts/" + encodeURIComponent(f.service.id) + "?view=keys");
+    expect(rotate.getAttribute("href")).toBe(`/admin?view=people&person=${f.service.id}&section=keys`);
     expect((await f.call(f.prefix+"/keys")).status).toBe(404);expect((await f.call(f.prefix+"/keys",{person:f.other.id})).status).toBe(200);
     const stale=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.owner.id,expected_revision:"1",confirm:"1"},html:true});expect(stale.status).toBe(409);
     expect(f.db.sqlite.prepare("SELECT owner_user_id FROM service_account_owners WHERE service_user_id=?").get(f.service.id)).toEqual({owner_user_id:f.other.id});
@@ -249,7 +249,7 @@ it("human offboarding shows assigned service key impact and warns that copied se
     expect(form.getAttribute('data-confirmation-details')).toBeTruthy();
     const impact = doc.querySelector('[data-assigned-service-impact]');
     expect(impact?.textContent).toContain('Nightly automation'); expect(impact?.textContent).toContain('Build');
-    expect(impact?.querySelector(`a[href='${f.prefix}?view=keys&key=${key.key.id}']`)).not.toBeNull();
+    expect(impact?.querySelector(`a[href='/admin?view=people&person=${f.service.id}&key=${key.key.id}']`)).not.toBeNull();
     for (const privateValue of [key.api_key, 'private-upstream-id', 'Private upstream label']) expect(impact?.textContent?.includes(privateValue)).toBe(false);
   } finally {f.db.close();}
 });
@@ -304,7 +304,7 @@ for(const failure of ['services','keys'] as const) it(`human detail preserves ${
     expect(impact.querySelector('[data-service-impact-state="unknown"]')).not.toBeNull();
     expect(impact.textContent?.includes('暂时无法读取')).toBe(true);
     expect(doc.querySelector(`[data-action='user-status']`)).not.toBeNull();
-    if(failure==='keys')expect(impact.querySelector(`a[href='${f.prefix}?view=keys']`)).not.toBeNull();
+    if(failure==='keys')expect(impact.querySelector(`a[href='/admin?view=people&person=${f.service.id}&section=keys']`)).not.toBeNull();
     expect(read.fired).toBeGreaterThan(0);
   }finally{f.db.close();}
 });

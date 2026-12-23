@@ -33,7 +33,7 @@ export interface TaskEditorControl {
 }
 /** A task stays mounted while collapsed, so drafts and native forms keep their meaning. */
 export function TaskEditorView({control}: {readonly control: TaskEditorControl}) {
-  const enhanced = useEnhanced(); const [open, setOpen] = useState(control.fields.some(field=>field.invalid));
+  const enhanced = useEnhanced(); const [open, setOpen] = useState(control.fields.some(field=>field.error));
   const [hasDraft, setHasDraft] = useState(false);
   const disclosure = useRef<HTMLDetailsElement | null>(null);
   useLayoutEffect(() => {if (disclosure.current) setOpen(disclosure.current.open);}, []);

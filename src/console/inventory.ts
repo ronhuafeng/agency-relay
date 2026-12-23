@@ -3,9 +3,12 @@ import { API_KEY_SURFACE_CREDENTIAL_COLUMNS, type ApiKeySurfaceCredentialRow } f
 import { keyGrantsSql, withKeyGrants } from "../auth/key-grants";
 import { DASHBOARD_PAGE_SIZE } from "./dashboard-page";
 import { sharedCredentialSql } from "../auth/credential-policy";
+import { liveKeySql } from "../auth/key-state";
 import type { CapabilitySource } from "../auth/credential-policy";
 import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./admin-location";
 export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "grants" | "expires_at" | "last_used_at" | "created_at"> & { readonly name: string; readonly personal_codex_bound?: 0 | 1 };
+/** `other_version_live`: the key it replaced, or its replacement, still authenticates. */
+export type DashboardListedKey = DashboardKey & { readonly other_version_live: 0 | 1 };
 export type DashboardAccessKey = Pick<ApiKeyRow, "user_id" | "grants" | "expires_at">;
 export interface DashboardPage<T> { rows: T[]; page: number; hasNext: boolean }
 /** The owner of a key a connection serves: keys always belong to an existing account. */
@@ -65,20 +68,21 @@ export async function dashboardPeoplePage(env: Env, search: string, page: number
 }
 
 /** One account's keys, most recently used first; the search matches a key's name, prefix or services. */
-export async function dashboardKeyPage(env: Env, input: { person: string; search: string; page: number }): Promise<DashboardPage<DashboardKey>> {
+export async function dashboardKeyPage(env: Env, input: { person: string; search: string; page: number }, now: Date): Promise<DashboardPage<DashboardListedKey>> {
   const filters = ["k.user_id = ?"];
-  const bindings: (string | number)[] = [input.person];
+  const bindings: (string | number)[] = [now.toISOString(), input.person];
   if (input.search) {
     filters.push(`(instr(lower(k.key_prefix), lower(?)) > 0 OR instr(lower(k.name), lower(?)) > 0
       OR instr(lower(${keyGrantsSql("k.id")}), lower(?)) > 0)`);
     bindings.push(input.search, input.search, input.search);
   }
   const result = await env.DB.prepare(
-    `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS grants, k.expires_at, k.last_used_at, k.created_at
+    `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS grants, k.expires_at, k.last_used_at, k.created_at,
+       EXISTS (SELECT 1 FROM api_keys AS other WHERE other.user_id = k.user_id AND other.family_id = k.family_id AND other.id <> k.id AND ${liveKeySql("other")}) AS other_version_live
      FROM api_keys AS k
      WHERE ${filters.join(" AND ")}
      ORDER BY COALESCE(julianday(k.last_used_at), 0) DESC, k.created_at DESC, k.id ASC LIMIT ? OFFSET ?`
-  ).bind(...bindings, DASHBOARD_PAGE_SIZE + 1, (input.page - 1) * DASHBOARD_PAGE_SIZE).all<Projected<DashboardKey>>();
+  ).bind(...bindings, DASHBOARD_PAGE_SIZE + 1, (input.page - 1) * DASHBOARD_PAGE_SIZE).all<Projected<DashboardListedKey>>();
   return pageResult(result.results.map(withKeyGrants), input.page);
 }
 

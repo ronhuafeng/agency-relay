@@ -48,7 +48,7 @@ export function Field({ control }: { readonly control: FieldControl }) {
   const id = useId();
   const width = control.width ?? WIDTH_BY_TYPE[control.type ?? "text"] ?? "fill";
   return (
-    <FieldPrimitive className="radix-field" data-width={width === "fill" ? undefined : width} data-invalid={control.invalid || undefined}>
+    <FieldPrimitive className="radix-field" data-width={width === "fill" ? undefined : width} data-invalid={Boolean(control.error) || undefined}>
       <FieldLabel htmlFor={id}>{control.label}</FieldLabel>
       <Input
         id={id}
@@ -64,10 +64,11 @@ export function Field({ control }: { readonly control: FieldControl }) {
         min={control.min}
         max={control.max}
         step={control.step}
-        autoFocus={control.autoFocus}
-        aria-invalid={control.invalid ? "true" : undefined}
-        aria-describedby={control.describedBy}
+        autoFocus={control.autoFocus || Boolean(control.error)}
+        aria-invalid={control.error ? "true" : undefined}
+        aria-describedby={[control.error ? `${id}-error` : null, control.describedBy].filter(Boolean).join(" ") || undefined}
       />
+      {control.error ? <p className="form-error" id={`${id}-error`} role="alert" data-error-code={control.error.code}>{control.error.message}</p> : null}
     </FieldPrimitive>
   );
 }

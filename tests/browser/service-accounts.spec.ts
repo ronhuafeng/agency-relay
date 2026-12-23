@@ -111,7 +111,7 @@ test.describe('native service creation', () => {
     const field = page.getByRole('textbox', { name: '服务名称' });
     await field.fill('Invalid\u202ename');
     await page.locator('#add-service').getByRole('button', { name: '创建服务账号',exact:true }).click();
-    await expect(page.locator('[data-mutation-input-error]')).toHaveAttribute('data-error-code', 'invalid_service_name');
+    await expect(page.locator('#add-service [role=alert]')).toHaveAttribute('data-error-code', 'invalid_service_name');
     await expect(field).toHaveValue('Invalid\u202ename');
     expect(worker.serviceCount()).toBe(0);
     await field.fill('Native build');

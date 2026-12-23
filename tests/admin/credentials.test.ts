@@ -399,13 +399,15 @@ describe("ChatGPT admission presentation", () => {
   });
 });
 
-it("retains a paused key binding as the disabled selected choice instead of substituting another credential", async () => {
+it("names the pause of a key's connection and asks for another instead of offering it or picking one", async () => {
   const f = fixture();
   seedLinkedKey(f, "pause-binding", {person:"pause-person",source:"chatgpt",grants:["surface:codex"]});
   f.db.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE id='collision'");
   const {html} = await f.render("&person=pause-person&key=pause-binding", undefined, "/admin", "people");
   const document = new JSDOM(html).window.document;
+  expect(document.querySelector('[data-key-binding="codex"] [data-connection-state]')?.getAttribute("data-connection-state")).toBe("paused");
   const option = document.querySelector<HTMLOptionElement>('[data-action="credential-binding-set"] option[value="collision"]')!;
-  expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.dataset.optionState).toBe("paused");
+  expect(option.disabled).toBe(true); expect(option.dataset.optionState).toBe("paused");
+  expect(document.querySelector('[data-action="credential-binding-set"] option[selected]')?.getAttribute("value")).toBe("");
   expect(document.querySelector<HTMLOptionElement>('[data-action="credential-binding-set"] option[value="chatgpt-only"]')?.disabled).toBe(false);
 });

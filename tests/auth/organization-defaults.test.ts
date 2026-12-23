@@ -70,6 +70,13 @@ describe("one organization-default commit", () => {
     expect(db.audits()).toEqual([]);
   });
 
+  it("records only the services whose cap changed", async () => {
+    const db = fixture();
+    const [codex, grok, xai] = CHANGES;
+    await commitOrganizationCreditDefaults(db.env, ACTOR, [{...codex!,monthly_allowance:0}, grok!, {...xai!,monthly_allowance:0}], NOW);
+    expect(db.audits()).toEqual([{subject:"policy:credit_default:surface:grok",meta:JSON.stringify({surface_grant:"surface:grok",previous_monthly_allowance:0,monthly_allowance:grok!.monthly_allowance})}]);
+  });
+
   it("rolls back every default if the audit insert fails", async () => {
     const db = fixture();
     db.sqlite.exec("CREATE TRIGGER reject_quota_audit BEFORE INSERT ON control_changes BEGIN SELECT RAISE(ABORT, 'synthetic audit failure'); END");

@@ -27,6 +27,7 @@ import {
   getSurfaceCreditPolicy,
   listOrganizationCreditDefaults,
   listSurfaceCreditStates,
+  type ExpectedCreditPolicy,
   type SurfaceCreditState
 } from "../auth/credits";
 
@@ -49,6 +50,7 @@ export async function setSurfaceCreditPolicy(
     surface: SurfaceId;
     mode?: "limited" | "unlimited" | "disabled";
     monthly_allowance?: number | null;
+    expected?: ExpectedCreditPolicy;
   }
 ): Promise<SurfaceCreditState> {
   const grant = surfaceGrant(input.surface);
@@ -61,13 +63,14 @@ export async function setSurfaceCreditPolicy(
     mode,
     monthly_allowance: mode === "limited" ? input.monthly_allowance ?? null : null,
     previous_mode: previous?.source === "personal" ? previous.mode : null,
-    previous_monthly_allowance: previous?.source === "personal" ? previous.monthly_allowance : null
+    previous_monthly_allowance: previous?.source === "personal" ? previous.monthly_allowance : null,
+    expected: input.expected
   }, ctx.now);
 }
 
 export async function removeSurfaceCreditPolicy(
   ctx: OperatorMutationContext,
-  input: { user_id: string; surface: SurfaceId }
+  input: { user_id: string; surface: SurfaceId; expected?: ExpectedCreditPolicy }
 ): Promise<{ deleted: boolean; state: SurfaceCreditState }> {
   const grant = surfaceGrant(input.surface);
   const previous = await getSurfaceCreditPolicy(ctx.env, input.user_id, grant);
@@ -75,7 +78,8 @@ export async function removeSurfaceCreditPolicy(
     user_id: input.user_id,
     surface_grant: grant,
     previous_mode: previous?.mode ?? null,
-    previous_monthly_allowance: previous?.monthly_allowance ?? null
+    previous_monthly_allowance: previous?.monthly_allowance ?? null,
+    expected: input.expected
   }, ctx.now);
 }
 

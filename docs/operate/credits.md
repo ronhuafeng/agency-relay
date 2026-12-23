@@ -149,9 +149,11 @@ Operator paths:
 
 Here `:surface` is `codex`, `grok` or `xai`. Organization default management is admin-only. The operator paths use the [operator API](../product/surfaces.md#human-console-and-operator-api), which a console session never authorizes.
 
+The console's personal form also sends the effective policy it was opened with (source, mode and cap). The server refuses the change with `409 credit_policy_rejected`, and writes nothing, when that policy is no longer current, including a changed organization default under an inheriting account. The operator paths carry no such condition.
+
 Every default/override mutation records actor, scope, previous/new mode and finite value, and result in canonical audit. Removing a policy must preserve usage. UI says Unlimited only for an explicit Unlimited policy and does not invent a remaining balance. It names whether a finite value is personal or inherited.
 
-The organization settings form saves all three defaults in one database transaction with per-service audit records. Current administrator authority and all displayed prior caps must match before any default changes. A stale cap, missing service or audit failure leaves the complete settings unchanged. This does not reset recorded use or modify personal overrides. Per-service operator calls use the same commit boundary for their one requested default.
+The organization settings form saves all three defaults in one database transaction with an audit record per changed service. Current administrator authority and all displayed prior caps must match before any default changes. A stale cap, missing service or audit failure leaves the complete settings unchanged. This does not reset recorded use or modify personal overrides. Per-service operator calls use the same commit boundary for their one requested default.
 
 ## Verification
 

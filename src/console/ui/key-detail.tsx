@@ -1,7 +1,7 @@
 import type { ConsolePeopleModel } from "../dashboard-data";
 import type { KeyClientVerificationRow } from "../../usage/queries";
 import { KEY_CAP_RULE, keyStateWord } from "../key-label";
-import { keyIsExpired, keyIsLive, keyLifecycle } from "../../auth/key-state";
+import { keyIsLive, keyLifecycle } from "../../auth/key-state";
 import { PRODUCT_ACCESS, type ProductAccessId } from "../client-setup";
 import { denialReason } from "../denial-reasons";
 import { formatNumber, formatOperatorInstant, personLabel, presentText } from "../format";
@@ -18,6 +18,7 @@ import { configurationTargets } from "./task-help";
 import type { ConfigurationHelpProps } from "./configuration-instructions";
 import { accountHref, adminHref, credentialHref } from "./href";
 import { StateWord } from "./state-word";
+import { consoleErrorMessage } from "./messages";
 import { ObjectTimeline } from "./people-parts";
 import { ObjectCrumb, ObjectHead } from "./object-head";
 
@@ -35,12 +36,13 @@ function KeyBinding({model, keyId, grant, client, editable}: {readonly model: Co
   const current = credentials?.find(credential => credential.id === credentialId);
   const source = PRODUCT_ACCESS[client].grant === "surface:codex" ? "chatgpt" : "grok";
   const connection = client === "codex" && model.selectedKey?.personal_codex_bound === 1 ? <span>个人连接 · 成员自行管理</span>
-    : current ? <a href={credentialHref(source, current.id)} data-dashboard-link="">{current.label}</a>
+    : current ? <><a href={credentialHref(source, current.id)} data-dashboard-link="">{current.label}</a>{current.serving ? null : <StateWord tone="bad" label={current.status} data-connection-state={current.state}/>}</>
     : <span className="muted">{credentialId ? "连接不可用" : "未选择连接"}</span>;
   let change = null;
   if (credentials === null) change = <p role="alert">连接列表暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p>;
   else if (editable && !(client === "codex" && model.selectedKey?.personal_codex_bound === 1)) {
-    const selected = credentials.some(credential => credential.id === credentialId) ? credentialId : "";
+    // A connection that cannot be chosen again is not offered as the answer.
+    const selected = current && !current.disabled ? credentialId : "";
     const prefix = model.selectedKey?.key_prefix ?? keyId;
     const warning: Confirmation = {
       primary: `更改 ${prefix} 的 ${label} 上游连接？之后的请求立即改用所选连接。${client === "xai" ? "将使用所选连接的团队共享资源。" : ""}`,
@@ -78,7 +80,6 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
   const setup = model.setup;
   const keysUrl = accountHref(person.id, "keys");
   const files = configurationTargets(key.grants);
-  const expired = keyIsExpired(key, model.nowMs);
   const reason = person.status !== "active" ? "account-disabled" : key.status !== "active" ? "revoked" : setup?.replacement?.reason ?? (!setup?.replacement ? "unknown" : null);
   const blockers = {
     "account-disabled": ["账号已停用，无法创建或更换密钥。", "核对账号状态", accountHref(person.id, "identity")],
@@ -86,7 +87,7 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
     permission: ["此账号缺少原绑定 xAI 连接的访问权限。", "核对 xAI 连接权限", accountHref(person.id, "access")],
     policy: ["当前服务额度政策不允许更换这个密钥。", "核对额度", accountHref(person.id)],
     binding: ["原绑定连接当前无法用于更换。", "核对密钥绑定", `${keyUrl}#key-detail`],
-    family: ["此密钥组已有两个有效密钥。", "核对同组密钥", keysUrl],
+    family: [consoleErrorMessage("key_family_overlap"), "核对账号密钥", keysUrl],
     capacity: [`此账号已达上限：${KEY_CAP_RULE}。`, "核对账号密钥", keysUrl],
     unknown: ["暂时无法确认能否更换。", "重新读取", model.canonicalUrl]
   } as const;
@@ -102,7 +103,7 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
     {fact: "binding", state: checks?.map(item => `${item.surface}:${bindingState(item.replaceable)}`).join(" ") || "unknown", label: "原绑定连接", value: checks?.map(item => `${PRODUCT_ACCESS[item.surface].label}：${item.replaceable === null ? "未知" : item.replaceable ? "可更换" : "不可更换"}`).join("；") || "未知"},
     {fact: "xai-access", state: !xaiIncluded ? "not-included" : scoped?.xaiAllowed === true ? "granted" : scoped?.xaiAllowed === false ? "denied" : "unknown", label: "xAI 连接权限", value: !xaiIncluded ? "此密钥不含 xAI API" : scoped?.xaiAllowed === true ? "已获原绑定连接授权" : scoped?.xaiAllowed === false ? "未获原绑定连接授权" : "未知"}
   ];
-  const canReplace = !expired && !reason && setup?.replacement?.allowed === true;
+  const canReplace = !reason && setup?.replacement?.allowed === true;
   const taskUrl = adminHref("people", {person: person.id, key: key.id, task: "configure-client"}, "sync-configuration");
   const service = person.account_kind === "service";
   return <section className="span-12 key-configure" aria-label="配置客户端"><SetupWorkbenchIsland control={{id: "setup-workbench", localFiles: configurationTargets(Object.values(PRODUCT_ACCESS).map(access => access.grant)), selected: {
@@ -111,7 +112,6 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
     files,
     verifications: files.map(file => ({client: file.client, ...verificationText(file.client, setup?.verifications ?? null, person.id, key.id)})),
     closeHref: keyUrl, manageHref: keysUrl,
-    newKeyHref: person.status === "active" && key.status === "active" && expired && setup?.canCreate ? adminHref("people", {person: person.id, section: "keys", task: "give-access"}, "give-access") : undefined,
     replacement: canReplace ? {action: `/admin/ui/keys/${encodeURIComponent(key.id)}/replace`, returnHref: taskUrl.split("#")[0]!,
       confirmation: `${service ? `服务账号 ${presentText(personLabel(person))}（${person.id}） · ` : ""}为 ${key.key_prefix} 更换密钥并下载配置包？这会创建一个新密钥。`,
       confirmationDetails: "原密钥不会自动撤销。请先保存文件，再验证客户端。"} : undefined
@@ -137,8 +137,7 @@ export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
         state={<span className="key-state" data-key-state={lifecycle.state} data-owner-active={String(lifecycle.owner_active)}><StateWord tone={word.tone} label={word.label}/></span>}
         meta={<>密钥 · <code className="technical">{key.key_prefix}</code></>}
         actions={<>
-          {lifecycle.state === "expired" && person.status === "active" ? <Button asChild><TaskLink href={adminHref("people", {person: person.id, section: "keys", task: "give-access"}, "give-access")}><Icon name="plus"/>创建新密钥</TaskLink></Button> : null}
-          {lifecycle.state === "active" && !model.configuring && key.personal_codex_bound !== 1 ? <Button asChild><TaskLink href={adminHref("people", {person: person.id, key: key.id, task: "configure-client"}, "sync-configuration")}><Icon name="configure"/>更换或配置客户端</TaskLink></Button> : null}
+          {key.status === "active" && person.status === "active" && !model.configuring && key.personal_codex_bound !== 1 ? <Button asChild><TaskLink href={adminHref("people", {person: person.id, key: key.id, task: "configure-client"}, "sync-configuration")}><Icon name="configure"/>更换或配置客户端</TaskLink></Button> : null}
           {key.status === "active" ? <form className="inline-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(key.id)}/revoke`} data-action="revoke-key" {...confirmationAttributes(revoke)}>
             <ConfirmationFallback message={revoke.primary} details={revoke.details}/><input type="hidden" name="return" value={model.canonicalUrl}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="danger">撤销密钥</Button></form> : null}
         </>}>

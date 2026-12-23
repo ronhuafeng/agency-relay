@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Braces, Orbit, Terminal } from "lucide-react";
-import { ISSUED_API_KEY_PATTERN } from "../../crypto";
 import { Badge } from "./components/badge";
 import { Button } from "./components/button";
 import { Card } from "./components/card";
@@ -30,7 +29,6 @@ interface SetupWorkbenchKey {
   readonly verifications: readonly SetupVerification[];
   readonly manageHref: string;
   readonly closeHref: string;
-  readonly newKeyHref?: string;
   readonly hideTemplates?: boolean;
   readonly replacementBlocker?: {reason: string; message: string; action: string; href: string};
   /** `fact` and `state` are the stable `data-preflight` / `data-preflight-state` hooks; label and value are copy. */
@@ -60,6 +58,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
   const clientTabs = useRef<HTMLDivElement | null>(null);
   const files = mode === "selected" && key ? key.files : control.localFiles;
   const activeFile = files.find(file => file.client === client);
+  const otherFiles = files.filter(file => file !== activeFile);
   useLayoutEffect(() => {
     if (discardFocus === null || client !== discardFocus) return;
     if (clientTabs.current?.isConnected) clientTabs.current.querySelector<HTMLButtonElement>(discardFocus ? '[data-slot="tabs-trigger"][data-state="active"]' : '[data-slot="tabs-trigger"]')?.focus();
@@ -122,13 +121,13 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
       {key.replacement ? <><p className="caption">更换会创建新密钥，不会自动撤销原密钥。配置包只包含此密钥获准使用的客户端。</p><form className="board-form" method="post" action={key.replacement.action} data-action="create-setup-package" autoComplete="off" data-dashboard-draft="replacement" data-draft-scope="setup" data-confirmation={key.replacement.confirmation} data-confirmation-details={key.replacement.confirmationDetails}>
         <ConfirmationFallback message={key.replacement.confirmation} details={key.replacement.confirmationDetails}/><input type="hidden" name="confirm" value="1"/><input type="hidden" name="return" value={key.replacement.returnHref}/><KeyExpiryField/>
         <div className="form-footer"><Button type="submit">更换密钥并下载配置包</Button><TaskLink className="action-link" href={key.manageHref}>管理密钥</TaskLink></div>
-      </form></> : key.newKeyHref ? <TaskLink className="action-link" href={key.newKeyHref}>创建新密钥</TaskLink> : <p className="caption">旧密钥无法重新显示明文。持有完整密钥时，可切换到“已有密钥”生成配置文件。</p>}
+      </form></> : <p className="caption">旧密钥无法重新显示明文。持有完整密钥时，可切换到“已有密钥”生成配置文件。</p>}
       {!key.replacement ? <TaskLink className="action-link" href={key.manageHref}>管理密钥</TaskLink> : null}
     </div> : null}
     <form ref={localForm} className="board-form setup-held-form" data-local-config-sync="true" autoComplete="off" data-dashboard-draft="sync" data-draft-scope={`sync-${control.initialClient ?? "choice"}`} hidden={mode !== "held"}>
       <fieldset disabled={!enhanced} className="setup-local-fields">
       <div hidden><SelectView control={{id:"select-sync-client",name:"client",label:"客户端",required:true,value:control.initialClient ?? "",options:[{value:"",label:"请选择客户端",disabled:true},...control.localFiles.map(file=>({value:file.client,label:file.clientLabel,disabled:false}))]}} onValueChange={setHeldClient}/></div>
-      <Field control={{label:"已有密钥",name:"existing_key",type:"password",autoComplete:"off",pattern:ISSUED_API_KEY_PATTERN,required:true}}/>
+      <Field control={{label:"已有密钥",name:"existing_key",type:"password",autoComplete:"off",required:true}}/>
       <p className="caption">请粘贴创建时保存的完整密钥。密钥仅在本机生成配置文件，不会上传。</p>
       </fieldset>
       <div className="form-footer"><Button type="submit" disabled={!enhanced || !activeFile}>生成配置文件</Button>{mode === "held" ? <ConfigurationInstructions recoveryHref={control.recovery ? view=>control.recovery![view] : undefined}/> : null}</div>
@@ -154,7 +153,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
       </div>
       {activeFile?.template && !(mode === "selected" && key?.hideTemplates) ? <section className="setup-workbench-preview" aria-label="配置文件预览"><h2>配置文件预览</h2><SetupTemplate file={activeFile}/></section> : null}
     </Tabs>
-    <noscript><span className="setup-native-fallback"/><p className="caption">要在这台设备上生成文件或切换客户端，请启用 JavaScript。其他客户端的安装位置和模板：</p>{files.filter(file=>file.client!==activeFile?.client).map(file=><SetupFileTargetView key={file.client} file={file} enhanced={false} showTemplate={!key?.hideTemplates}/>)}</noscript>
+    <noscript><span className="setup-native-fallback"/><p className="caption">要在这台设备上生成文件或切换客户端，请启用 JavaScript。{otherFiles.length ? "其他客户端的安装位置和模板：" : ""}</p>{otherFiles.map(file=><SetupFileTargetView key={file.client} file={file} enhanced={false} showTemplate={!key?.hideTemplates}/>)}</noscript>
     {key && mode === "selected" ? <footer className="setup-workbench-footer">
       <section className="setup-verification" aria-label="所选密钥的任务记录"><h3>任务记录</h3>{key.verifications.map(row=><p hidden={row.client!==activeFile?.client} key={row.client} data-client-verification={row.client} data-result={row.result} data-recorded-at={row.at ?? undefined} data-read-state={row.readState ?? undefined}><strong>{files.find(file=>file.client===row.client)?.clientLabel}</strong><Badge data-tone={row.result==="works"?"ok":row.result==="failed"?"bad":undefined}>{row.text}</Badge></p>)}</section>
       <ConfigurationInstructions recoveryHref={control.recovery ? view=>control.recovery![view] : undefined}/>

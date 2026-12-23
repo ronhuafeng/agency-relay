@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { CreditPolicyControl } from "./models";
-import { CreditPolicyForm } from "./forms";
+import { CreditPolicyForm, ExpectedPolicy } from "./forms";
 import { useEnhanced } from "./use-enhanced";
 import { Button } from "./components/button";
 import { Progress } from "./components/progress";
@@ -22,7 +22,7 @@ export interface CreditTableRow {
   readonly state: CreditTableState | null;
   readonly keyAccess: "granted" | "paused" | "expired" | "none";
   /** The connections this account's keys use for the service; a personal one has no page here. */
-  readonly connections: ReadonlyArray<{ readonly label: string; readonly href: string | null }>;
+  readonly connections: ReadonlyArray<{ readonly label: string; readonly href: string | null; /** Its state while it does not serve. */ readonly issue: string | null }>;
   /** Today through this service: requests, failures or refusals. */
   readonly word: { readonly tone: "ok" | "bad" | "warn" | "no"; readonly label: string };
 }
@@ -46,8 +46,9 @@ function PolicyRow({row}: {readonly row: CreditTableRow}) {
         {state?.source === "personal" ? <span className="caption">个人额度</span> : null}</span></TableCell>
       <TableCell data-label="本月已用"><span className="two-line"><span data-credit-used="">{!state ? "无法读取" : limited ? `${formatNumber(state.consumed_credits)} / ${formatNumber(state.monthly_allowance!)}` : formatNumber(state.consumed_credits)}</span>
         {share !== null ? <Progress aria-label={`${control.clientLabel} 本月已用额度占比`} value={share} data-full={share >= 100 ? "true" : undefined}/> : null}</span></TableCell>
-      <TableCell data-label="连接" data-access-client={surface} data-access-state={row.keyAccess}>{row.connections.length ? <span className="two-line">{row.connections.map(connection => connection.href
-        ? <a key={connection.label} href={connection.href} data-dashboard-link="">{connection.label}</a> : <span key={connection.label}>{connection.label}</span>)}</span>
+      <TableCell data-label="连接" data-access-client={surface} data-access-state={row.keyAccess}>{row.connections.length ? <span className="two-line">{row.connections.map((connection, index) => <Fragment key={index}>{connection.href
+        ? <a href={connection.href} data-dashboard-link="">{connection.label}</a> : <span>{connection.label}</span>}
+        {connection.issue ? <StateWord tone="bad" label={connection.issue} data-connection-issue=""/> : null}</Fragment>)}</span>
         : <span className="muted">{row.keyAccess === "none" ? "没有有效密钥" : row.keyAccess === "expired" ? "密钥已过期" : "没有绑定"}</span>}</TableCell>
       <TableCell data-label="今天"><StateWord tone={row.word.tone} label={row.word.label}/></TableCell>
       <TableCell data-label="操作">{state ? <><details ref={disclosure} id={`credit-${surface}`} className="credit-policy-disclosure" open={editing} onToggle={event => setEditing(event.currentTarget.open)}>
@@ -57,7 +58,7 @@ function PolicyRow({row}: {readonly row: CreditTableRow}) {
     {state ? <TableRow className="credit-editor-row"><TableCell colSpan={6}><div ref={editor} id={`${control.id}-editor`} className="credit-editor" data-credit-editor-state={editing ? "open" : "closed"}>
       <CreditPolicyForm control={control} initialMode={control.mode === "disabled" ? "limited" : control.mode} onDraft={setHasDraft}
         onCancel={() => {setEditing(false); trigger.current?.focus({preventScroll: true});}}/>
-      {state.source === "personal" ? <form className="inline-form" method="post" action={control.action} data-action="credit-inherit" {...confirmationAttributes(inherit)}><ConfirmationFallback message={inherit.primary} details={inherit.details}/><input type="hidden" name="action" value="inherit"/><input type="hidden" name="return" value={control.returnHref}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="outline">使用组织默认</Button></form> : null}
+      {state.source === "personal" ? <form className="inline-form" method="post" action={control.action} data-action="credit-inherit" {...confirmationAttributes(inherit)}><ConfirmationFallback message={inherit.primary} details={inherit.details}/><ExpectedPolicy control={control}/><input type="hidden" name="action" value="inherit"/><input type="hidden" name="return" value={control.returnHref}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="outline">使用组织默认</Button></form> : null}
     </div></TableCell></TableRow> : null}
   </>;
 }

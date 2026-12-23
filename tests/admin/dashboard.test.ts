@@ -348,14 +348,13 @@ describe("Dashboard", () => {
     setDefaultCredential(db, "surface:codex", "fresh-default", "t");
     seedUser(db, { id: person, at: SEEDED });
     seedUser(db, { id: "Alex", email:"alex@example.com", at: SEEDED });
-    seedKey(db, { id: "expired-target", user_id: person, key_prefix: "preview_target", bindings: grantBindings(db, ["surface:codex"]), expires_at: "2026-07-01T00:00:00.000Z", created_at: "2026-07-01T00:00:00.000Z" });
     const render = async (url: string) => (await consoleResponse({
       env, url: new URL(url), identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "key-target",
       loadCodexAccount: async () => softFailAccount
     })).text();
-    const setup = await render(`https://admin.example.test/admin?view=people&person=${encodeURIComponent(person)}&task=configure-client&key=expired-target`);
-    expect(setup).toContain(`href="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;section=keys&amp;task=give-access#give-access"`);
+    const account = await render(`https://admin.example.test/admin?view=people&person=${encodeURIComponent(person)}`);
+    expect(account).toContain(`href="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;section=keys&amp;task=give-access#give-access"`);
     const selected = await render(`https://admin.example.test/admin?view=people&person=${encodeURIComponent(person)}&section=keys&task=give-access`);
     expect(selected).toContain(`<input type="hidden" name="user_id" value="${person.replaceAll("&", "&amp;")}"/>`);
     expect(selected).toContain(`data-dashboard-url="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;section=keys&amp;task=give-access"`);
@@ -472,7 +471,7 @@ describe("Dashboard", () => {
     expect(failure.fired).toBeGreaterThan(0);
     expect(response.status).toBe(503);
     expect(html).toContain('data-dashboard-mutation="user_create_error"');
-    expect(new JSDOM(html).window.document.querySelector("[data-mutation-input-error]")?.getAttribute("data-error-code")).toBe("invalid_email");
+    expect(new JSDOM(html).window.document.querySelector("[data-mutation-input-error] [data-error-code]")?.getAttribute("data-error-code")).toBe("invalid_email");
     expect(html).not.toContain('data-mutation-flash="user_created"');
   });
 

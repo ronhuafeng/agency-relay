@@ -179,7 +179,7 @@ function serviceRows(space: MemberSpace, model: MemberAccessModel, now: Date): M
       : reason === "no-key" || reason === "expired" ? { label: "创建密钥", href: `${href(space, "keys", { client: fact.id })}#member-key-form`, primary: true }
       : reach === "unknown" || reason === "unknown" || reason === "default-unknown" || reason === "binding-unknown" ? { label: "重新读取", href: href(space, "home"), primary: false }
       : usable ? { label: `${formatNumber(operationCount(fact.id))} 个操作`, href: href(space, "catalog", { surface: fact.id }), primary: false } : null;
-    return { id: fact.id, reason, via: viaText(reach), state, caption: [why, usable ? latest.text : null].filter(Boolean).join(" · "), latest: latest.state, quota, next };
+    return { id: fact.id, reason, via: viaText(reason === "owner-disabled" ? null : reach), state, caption: [why, usable ? latest.text : null].filter(Boolean).join(" · "), latest: latest.state, quota, next };
   });
 }
 

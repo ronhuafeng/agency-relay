@@ -63,7 +63,7 @@ Recent successful work is dated and attributed to the exact key and service. Mod
 
 The inventory exposes safe key metadata and replacement relationships. An exact-key URL presents that key with an explicit return to its scoped collection; missing selection never substitutes another key. Name validation, expiry and family capacity are defined once in [API-key lifecycle](organization-access.md#5-api-key-lifecycle).
 
-The empty inventory has a visible **Create key** action. Other inventories keep creation in the header and bulk revocation below the table, where it appears while any key is not revoked. Enhanced management expands the selected row and retains its edit draft when collapsed. Open details defer background replacement. Native exact-key links and forms use the same scope and server authorization. Home and the key list open the same local configuration task. A single-service key preselects its client. A multi-service key leaves that choice open.
+The empty inventory has a visible **Create key** action. Other inventories keep creation in the header and bulk revocation below the table, where it appears while any key is not revoked. Each row groups its services under the connection they use: the team's, or the member's own subscription by name. A key whose other version is also live says so. Enhanced management expands the selected row, writes the key into the address and retains its edit draft when collapsed. Open details defer background replacement. Native exact-key links and forms use the same scope and server authorization. Home and the key list open the same local configuration task. A single-service key preselects its client. A multi-service key leaves that choice open.
 
 Creation asks for a name, eligible services and expiry. The server resolves current defaults for the selected services. Selecting xAI discloses access to shared team resources and provider-issued credentials that may outlive the Relay key.
 
@@ -103,7 +103,7 @@ Admins can promote/demote members, disable/enable accounts, change email and man
 
 The 组织默认额度 tab of 成员与服务 shows the affected scope before submission: default changes affect inheriting members, while personal overrides remain independent. **Use organization default** removes an override; it does not grant Unlimited. Keep finite zero, Disabled and exhausted states distinct under [Credit operations](../operate/credits.md#entitlement-remaining-credit-and-changes).
 
-People shows xAI permission for each Grok credential of the selected member or service account. A grant permits access to shared team resources and derived provider credentials through that credential. Before revocation, show that new Relay requests through it will be refused while previously issued provider credentials and established connections can remain usable. Approval, cancellation and recovery keep the same actor, subject and credential. A failed permission read offers a fresh read and preserves independent key controls.
+People shows xAI permission for each Grok credential of the selected member or service account. A grant permits access to shared team resources and derived provider credentials through that credential. Before revocation, show that new Relay requests through it will be refused while previously issued provider credentials and established connections can remain usable. Approval, cancellation and recovery keep the same actor, subject and credential. A failed permission read offers a fresh read and preserves independent key controls. A connection that cannot take a new grant stays listed with its state, and only revocation is available on it.
 
 Member Home and My keys evaluate each existing xAI key against its stored connection. The current default controls new key creation. A member can keep using an authorized existing key when the new default is unavailable or unauthorized. Show the affected key and the next action without displaying internal connection names. Dated task evidence stays visible after access changes.
 
@@ -119,9 +119,9 @@ for services, and the server rejects those operations independently.
 **Add service account** asks for a label, explains the non-login identity and
 Disabled initial policies, then opens the created target. Administrators name,
 disable/enable, configure allowance and manage keys through that detail.
-Creating or renaming a service with a name already held by another
+Creating or renaming a service with an invalid name, or one already held by another
 service, including a disabled one, keeps the entered name editable and shows the
-conflict beside the field in both native and enhanced forms. No plaintext key
+reason beside the field in both native and enhanced forms, on the list it was opened from. No plaintext key
 or upstream secret belongs in service metadata, identity audit or screenshots.
 
 ### Assigned service management
@@ -145,7 +145,7 @@ expiry remain reviewable beside a separate link to deliberate revoke/replace.
 Cancelling changes nothing; transfer does not automatically disable or rotate.
 
 Human detail also shows a bounded administrator-only offboarding impact view,
-with explicit truncation and separate exact-service/key management links. Failed
+with explicit truncation and links to each service account and each of its keys in People. Failed
 assignment or key reads are unknown, never an empty inventory. Current assignments
 do not establish which other service credentials the person may have copied.
 The human-disable confirmation distinguishes personal console/API authentication
@@ -374,7 +374,7 @@ Configuring a client from an exact key's page refers to that key only; a missing
 
 Members and delegated services generate local configuration under 密钥与客户端 from a key they already hold. An exact link can include a public key ID and client. Verify the active key and its current bindings in the selected account. Show its name and prefix, limit the choices to ready bindings, and offer recovery through that key. If the selection is stale or unavailable, explain this and keep generic local generation available. Never select a substitute. A client choice survives a return from key creation. The creation form rechecks the account’s eligibility and leaves the selection editable. Recent task observations belong to the exact key's detail. Generating a file grants no authority and does not establish successful client work.
 
-The key page shows the account status, policy for each selected service, eligibility of each original connection for replacement and the account's xAI permission on that connection. These checks apply when the administrator considers issuing a replacement. A held key can produce local files separately.
+The key page shows the account status, policy for each selected service, eligibility of each original connection for replacement, whether that connection serves now, and the account's xAI permission on that connection. These checks apply when the administrator considers issuing a replacement. A held key can produce local files separately.
 
 The credit policy impact summary counts enabled accounts for each service. It separates accounts that inherit the monthly default from accounts that have a personal amount, unlimited access under the credit policy, or a disabled credit policy. These counts describe the source of the allowance. Connection permission is a separate check.
 

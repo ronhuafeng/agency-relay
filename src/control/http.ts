@@ -148,7 +148,10 @@ export async function operatorApiResponse(request: Request, env: Env, url: URL, 
   if (xaiAccess) {
     const userId = decodeURIComponent(xaiAccess[1]!);
     if (!xaiAccess[2] && request.method === "GET") {
-      return jsonResponse({connections: await listXaiAccess(env, userId)}, {headers: {"Cache-Control": "no-store"}});
+      // The connections an operator can grant now or revoke.
+      const connections = (await listXaiAccess(env, userId)).filter(row => row.usable || row.granted)
+        .map(({credential_id, label, granted, revision}) => ({credential_id, label, granted, revision}));
+      return jsonResponse({connections}, {headers: {"Cache-Control": "no-store"}});
     }
     if (xaiAccess[2] && request.method === "PUT") {
       const body = await readJsonObject(request);

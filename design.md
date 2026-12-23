@@ -463,7 +463,7 @@ Styling ownership and runtime-geometry exceptions follow the
 | Switch local views of the same selected object | Tabs; only show tabs when there is a real choice. Arrow-key behavior and focus follow the primitive. |
 | Submit a task | Text button beside the input or affected object. Use primary emphasis for that task's main action. |
 | Confirm a consequential change | Alert dialog with target, effect, explicit cancel and action label; retain the native form confirmation path. |
-| Edit an account's existing credit policy | Compare policy facts in a table, with a confirmed request-admission switch and edit icon. Keep the per-row editor and drafts mounted while collapsed; native rendering exposes the complete form. Enabling opens a policy choice rather than inventing a cap. |
+| Edit an account's existing credit policy | Compare policy facts in a table, with one editor per row that changes the mode (`限额` / `不限` / `停用`) and the amount under one confirmation. Keep the per-row editor and drafts mounted while collapsed; native rendering exposes the complete form. The server refuses a change made from a policy that is no longer the current one. |
 | Compare a chart with daily ledger values | Label the metric and UTC dates. The days share one Tab stop: arrow keys, Home and End move between them, and each day is labelled with its date and the value of every shown series. Place the scoped account/model detail table after the chart. The default chart and its measurements are available without script. |
 | Read secondary help or diagnostic facts | Labeled popover with title, close control, bounded size and keyboard access. Main task facts remain visible. |
 | Access account identity and sign-out | Compact avatar/menu trigger with a dropdown; use the current server-projected identity. |
@@ -579,7 +579,6 @@ Allowance:
 | Organization default | `组织默认额度` | all | |
 | Personal override | `个人额度` | all | `账号额度`, `自定义额度` |
 | Daily limit of a ChatGPT connection | `每日上限`; reached: `今日已达上限` | admin | `用量控制`, `每日限额` |
-| Allowance admission switch | `请求准入` | admin | On member pages: `可用` / `已停用` |
 | Operations allowed at 0 | `不计额度的操作` | admin; member pages say `额度为 0` | `零消耗操作` |
 | xAI shared-team effect | `团队共享资源` | all | `派生凭据权限` outside diagnostics |
 

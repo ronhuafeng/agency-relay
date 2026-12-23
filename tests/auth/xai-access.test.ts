@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { setXaiAccess, XAI_SURFACE } from "../../src/auth/xai-access";
+import { listXaiAccess, setXaiAccess, XAI_SURFACE } from "../../src/auth/xai-access";
 import { replaceApiKey } from "../../src/auth/api-keys";
 import { migrateCredentialBindings } from "../../src/auth/credential-defaults";
 import { handleRequest } from "../../src/router";
@@ -57,6 +57,14 @@ describe("connection-specific xAI access", () => {
     expect((await readAccount()).status).toBe(403);
     expect(await f.call(token, "/v1/batches", "GET")).toBe(204);
     expect(f.calls).toEqual(["/v1/batches", "/v1/batches"]);
+  });
+
+  it("keeps a connection that needs reconnecting in the console's list, and out of what an operator can grant", async () => {
+    const f = await setup();
+    f.db.updateCredentialStatus("destination", "reauth_required", "2099-01-01T00:00:00Z");
+    expect((await listXaiAccess(f.env, f.owner)).map(row => [row.credential_id, row.usable, row.granted])).toEqual([[source, true, false], ["destination", false, false]]);
+    const read = await admin(f, api + "/users/" + f.owner + "/xai-access", {method: "GET"});
+    expect(await read.json()).toEqual({connections: [{credential_id: source, label: "Grok test", granted: false, revision: 0}]});
   });
 
   it("separates the quota, the owner grant, each key binding, and actual forwarding", async () => {

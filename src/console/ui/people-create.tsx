@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/collapsible";
-import { Field } from "./fields";
+import { Field, ReturnField } from "./fields";
 import { Icon } from "./icon";
 import { useEnhanced } from "./use-enhanced";
 import { SECTION } from "../sections";
 
 type CreationKind = "human" | "service";
 export interface PeopleCreateControl {
+  /** The list the forms are opened from, on either tab and with its filters. */
   readonly returnHref: string;
   readonly initialKind: CreationKind | null;
   readonly error: { readonly kind: CreationKind; readonly value: string; readonly message: string; readonly code?: string } | null;
@@ -38,11 +39,11 @@ function Creation({ kind, control, enhanced, open, onOpenChange }: {
       : <Button asChild variant={service ? "outline" : "default"}><a href={`${control.returnHref}&task=${id}#people-list`}><Icon name="plus"/>{label}</a></Button>}
     <CollapsibleContent forceMount hidden={!open} className="people-create-content" id={id} tabIndex={-1} aria-label={label}>
       <form ref={form} className="board-form people-create-form" method="post" action={service ? "/admin/ui/services" : "/admin/ui/users"} autoComplete="off" data-dashboard-draft={service ? "service" : "person"}>
-        {error ? <p className="form-error" id={`${id}-error`} role="alert" data-mutation-input-error={service && error.code !== "service_name_conflict" ? "" : undefined} data-error-code={error.code}>{error.message}</p> : null}
         {service ? <p className="people-create-hint" id={`${id}-hint`}>服务名称在组织内唯一。服务账号不能登录，初始额度均为停用。创建账号不会生成密钥。</p>
           : <p className="people-create-hint" id={`${id}-hint`}>成员首次单点登录时会自动加入，也可以在这里预先添加。</p>}
         <Field control={{label:service ? "服务名称" : "组织邮箱",name:service ? "display_name" : "email",type:service ? "text" : "email",placeholder:service ? "例如：构建机器人" : undefined,
-          required:true,maxLength:service ? 64 : 254,autoComplete:"off",width:"short",value:error?.value ?? "",autoFocus:!enhanced && open,invalid:Boolean(error),describedBy:[error ? `${id}-error` : null,`${id}-hint`].filter(Boolean).join(" ") || undefined}}/>
+          required:true,maxLength:service ? 64 : 254,autoComplete:"off",width:"short",value:error?.value ?? "",autoFocus:!enhanced && open,error,describedBy:`${id}-hint`}}/>
+        <ReturnField href={control.returnHref}/>
         <div className="person-form-actions"><Button type="submit">{label}</Button>{enhanced ? <Button type="button" variant="ghost" onClick={() => {onOpenChange(false);trigger.current?.focus({preventScroll:true});}}>取消</Button>
           : <a className="action-link" href={`${control.returnHref}#people-list`}>取消</a>}</div>
       </form>

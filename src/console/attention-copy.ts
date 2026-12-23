@@ -122,7 +122,8 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
       if (item.condition === "no_manager") return { tone: "warn", object: `服务账号 · ${formatNumber(object.ids.length)} 个`, title: "没有可用的管理人", impact: null,
         detail: "管理人未设置或已停用，没有人能在成员端管理它们的密钥。", action: { label: "指定管理人", href: adminHref("people", { kind: "service" }) } };
       const [only, ...others] = object.ids;
-      return deniedCopy(item, `${formatNumber(object.ids.length)} 个账号`, now, member,
+      // A member's own space has one account, so the refused services are what the item is about.
+      return deniedCopy(item, !member ? `${formatNumber(object.ids.length)} 个账号` : item.impact.services ? `服务 · ${item.impact.services.map(serviceLabel).join("、")}` : "账号", now, member,
         only && !others.length ? { label: "查看账号", href: accountHref(only) } : { label: `查看 ${formatNumber(object.ids.length)} 个账号`, href: DENIED_TODAY });
     }
     case "api_keys": {
@@ -146,7 +147,7 @@ function deniedCopy(item: AttentionItem, object: string, now: Date, member: bool
   const reason = denialReason(item.reason ?? "");
   const credit = item.reason === "surface_credit_exhausted";
   return {
-    tone: "warn", object, title: `今天因${item.impact.services ? ` ${item.impact.services.map(serviceLabel).join("、")} ` : ""}${reason}被拒`,
+    tone: "warn", object, title: `今天因${item.impact.services && !member ? ` ${item.impact.services.map(serviceLabel).join("、")} ` : ""}${reason}被拒`,
     detail: `最早 ${item.since ? formatRecentInstant(item.since, now) : "今天"}，至少 ${formatNumber(item.impact.denials ?? 0)} 次。`,
     impact: credit ? `额度在 ${nextMonth(now)} 00:00 UTC 重置；${member ? "需要更多额度请联系管理员。" : "提高个人额度后立即生效。"}` : null,
     action: member ? null : action

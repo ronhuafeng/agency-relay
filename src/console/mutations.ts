@@ -24,7 +24,7 @@ import { memberHref } from "./member-href";
 import { consoleResponse, consoleHtmlResponse, dashboardCredentialForMutation, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
 import type { AdminQuery, DashboardViewKey } from "./admin-location";
-import { consoleResultPage } from "./return-target";
+import { consoleResultPage, consoleReturnTarget } from "./return-target";
 import { runtimeInstallationCommand } from "./runtime-location";
 import { beginCredentialOAuth, completeCredentialOAuth, createCredential, refreshCredential, removeSurfaceCreditPolicy, setSurfaceCreditPolicy } from "../control/operator-mutations";
 import { issueApiKey, replaceApiKey, revokeApiKey } from "../auth/api-keys";
@@ -40,7 +40,7 @@ import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { headerMediaType } from "../records";
 import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, requiredTrimmedString } from "../errors";
 import { type AppDependencies, type RequestContext } from "../types";
-import { commitOrganizationCreditDefaults, type SurfaceCreditState } from "../auth/credits";
+import { commitOrganizationCreditDefaults, type ExpectedCreditPolicy, type SurfaceCreditState } from "../auth/credits";
 import { isSurfaceId, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceGrant, type SurfaceId } from "../plans/execution-plans";
 import { accountHref, adminHref, credentialHref, inventoryUrl } from "./ui/href";
 import { CATALOG_ACTION, catalogMutation, type CatalogAction } from "./catalog-mutations";
@@ -385,14 +385,15 @@ export async function routeConsoleUiMutation(
     const action = stringField(body, "action") ?? "set";
     if (action === "inherit") {
       requireConfirmation(body, "Credit removal");
-      const removed = await removeSurfaceCreditPolicy(operator, { user_id: userId, surface });
+      const removed = await removeSurfaceCreditPolicy(operator, { user_id: userId, surface, expected: expectedCreditPolicy(body) });
       return creditPolicyPage(removed.state);
     }
     requireConfirmation(body, "Credit change");
     const state = await setSurfaceCreditPolicy(operator, {
       user_id: userId,
       surface,
-      ...creditPolicyField(body)
+      ...creditPolicyField(body),
+      expected: expectedCreditPolicy(body)
     });
     return creditPolicyPage(state);
   }
@@ -526,8 +527,7 @@ const MUTATION_RESULT_VIEW: Record<DashboardMutationFlash["kind"], DashboardView
 function mutationObject(flash: DashboardMutationFlash): AdminQuery {
   switch (flash.kind) {
     case "credit_default": case "credit_default_error": return {tab: "defaults"};
-    case "user_create_error": return {task: "add-person"};
-    case "service_error": return flash.action === "create" ? {task: "add-service"} : {person: flash.user_id, section: flash.action === "owner" ? "access" : "identity"};
+    case "service_error": return {person: flash.user_id, section: flash.action === "owner" ? "access" : "identity"};
     case "key_replacement_error": return {person: flash.user_id, key: flash.key_id, task: "configure-client"};
     case "key_revoked": case "credential_binding": return {person: flash.user_id, key: flash.key_id};
     case "xai_access": case "xai_access_error": case "service_owner_changed": return {person: flash.user_id, section: "access"};
@@ -538,6 +538,13 @@ function mutationObject(flash: DashboardMutationFlash): AdminQuery {
     case "credential_task_error": return {credential: dashboardCredentialForMutation(flash) ?? undefined, section: flash.section};
     default: return "user_id" in flash ? {person: flash.user_id} : {credential: dashboardCredentialForMutation(flash) ?? undefined};
   }
+}
+
+/** A refused creation keeps the list it was opened from, on either tab and with its filters, and opens its form again. */
+function creationPage(returnTo: string | undefined, task: "add-person" | "add-service", now: Date): string {
+  const list = returnTo && consoleReturnTarget(returnTo);
+  const tab = list && new URL(list, "https://console.invalid").searchParams.get("tab") === "defaults" ? "defaults" : undefined;
+  return inventoryUrl(consoleResultPage(returnTo, "people", {tab}, now), {task});
 }
 
 async function dashboardAfterMutation(
@@ -563,7 +570,9 @@ async function dashboardAfterMutation(
     }
     // A new key opens on its own page, where its one-time package is shown.
     page = adminHref("people", {person: flash.user_id, key: flash.key_id});
-  } else page = consoleResultPage(returnTo, MUTATION_RESULT_VIEW[flash.kind], mutationObject(flash), now);
+  } else if (flash.kind === "user_create_error") page = creationPage(returnTo, "add-person", now);
+  else if (flash.kind === "service_error" && flash.action === "create") page = creationPage(returnTo, "add-service", now);
+  else page = consoleResultPage(returnTo, MUTATION_RESULT_VIEW[flash.kind], mutationObject(flash), now);
   const pageUrl = new URL(page, url.origin);
   const response = await consoleResponse({
     env,
@@ -608,6 +617,13 @@ async function accountLabel(env: Env, userId: string): Promise<string> {
   const person = await readPerson(env, userId);
   if (!person) throw new Error(`Account ${userId} does not exist`);
   return personLabel(person);
+}
+
+/** The effective policy the allowance form was opened with. */
+function expectedCreditPolicy(body: JsonObject): ExpectedCreditPolicy {
+  const source = body.expected_source;
+  if (source !== "personal" && source !== "organization") throw new HttpError(400, "Send the policy the form was opened with.", "invalid_request_error", "invalid_credit_policy");
+  return { source, ...creditPolicyField({ mode: body.expected_mode, monthly_allowance: body.expected_monthly_allowance }) };
 }
 
 function formProductScopes(body: JsonObject): SurfaceGrant[] {
