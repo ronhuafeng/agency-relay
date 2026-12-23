@@ -153,7 +153,8 @@ export function errorKind(error: unknown): ErrorKind {
   return "unknown";
 }
 
-function normalizeError(error: unknown): HttpError {
+/** The public form of any failure. An unexpected one is logged here once, under the error ID it then carries. */
+export function normalizeError(error: unknown): HttpError {
   if (error instanceof HttpError) {
     return error;
   }

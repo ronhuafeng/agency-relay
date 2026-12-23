@@ -103,6 +103,20 @@ describe("personal ChatGPT sign-in boundaries", () => {
     expect(await j.audits()).toEqual([{ action: "personal_codex.connect", actor_user_id: "ada" }]);
   });
 
+  it("tells a native sign-in that ChatGPT refused that nothing was connected, and returns to the subscriptions", async () => {
+    const j = await journey();
+    const callback = new URL(loopback); callback.searchParams.set("state", await j.begin("ada")); callback.searchParams.set("code", "synthetic-refused");
+    j.duringExchange(async () => { throw new Error("synthetic provider outage"); });
+    const response = await handleRequest(new Request(origin + "/me/credentials/complete", { method: "POST", body: new URLSearchParams({ callback_url: callback.href }),
+      headers: { Origin: origin, Referer: origin + "/me/credentials/connect", Cookie: "__Host-agency-console=" + j.cookies.ada, Accept: "text/html", "Sec-Fetch-Dest": "document", "Content-Type": "application/x-www-form-urlencoded" } }), j.f.env, j.f.ctx, j.f.deps);
+    expect(response.status).toBe(502);
+    const html = await response.text();
+    expect(html).toContain('data-console-terminal-result="rejected" data-console-next="/admin?area=me&amp;view=credentials"');
+    expect(html).toContain('data-error-code="chatgpt_oauth_exchange_failed"');
+    expect(html).not.toContain("synthetic-refused");
+    expect(await j.connections("ada")).toEqual([]);
+  });
+
   it("lets an administrator connect, use and disconnect their own subscription through /me like any member", async () => {
     const j = await journey();
     expect((await j.complete("admin", await j.begin("admin"), "plan-admin")).status).toBe(303);

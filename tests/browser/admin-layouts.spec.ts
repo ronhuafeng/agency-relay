@@ -273,7 +273,7 @@ test('quota confirmed write survives a failed page read and recovers without rep
   await expect(page.locator('[data-dashboard-notice]')).not.toContainText('尚未确认');
   expect(worker.readFailures('organization-quota')).toBeGreaterThan(0);
   worker.restoreRead('organization-quota');
-  await page.getByRole('link',{name:'重试',exact:true}).click();
+  await page.getByRole('link',{name:'重新读取',exact:true}).click();
   await expect(page.locator('[data-quota-default="codex"]').getByRole('spinbutton')).toHaveValue('126');
   expect(worker.requests.filter(request=>request.method==='POST').length).toBe(1);
 });

@@ -1,6 +1,6 @@
 import { consoleWritesBlocked } from "./mutations";
-import { consoleDenialReason, consoleActorId, discardUnverifiedRead, retainConsoleActor } from "./authority";
-import { consoleErrorCode } from "../ui/messages";
+import { consoleActorId, discardUnverifiedRead, endConsoleAuthority, retainConsoleActor } from "./authority";
+import { consoleDenialReason, consoleErrorCode } from "../ui/messages";
 
 export function setConsoleStatus(message: string, state: "pending" | "stale" | "error" = "pending"): void {
   const status = document.querySelector<HTMLElement>("[data-console-status]");
@@ -83,14 +83,16 @@ export function initializeBackgroundRefresh(apply: (doc: Document) => void): () 
     const request = new AbortController(); controller = request;
     const timeout = window.setTimeout(() => request.abort(), 20000);
     try {
-      const response = await fetch(url.href, {headers: {Accept: "text/html", "X-Console-Revision": revision}, credentials: "same-origin", cache: "no-store", redirect: "error", signal: request.signal});
+      const response = await fetch(url.href, {headers: {Accept: "text/html", "X-Console-Revision": revision}, credentials: "same-origin", cache: "no-store", redirect: "manual", signal: request.signal});
       if (!current()) return;
+      // Only an ended login redirects a console document.
+      if (response.type === "opaqueredirect") { endConsoleAuthority("login"); return; }
       if (discardUnverifiedRead(response, url)) return;
       if (response.status === 204) {
         // This is an authorized fresh read, not an HTTP cache validation. Never
         // accept an empty response for a different actor or retained model.
         if (!actor || response.headers.get("X-Console-Actor-Id") !== actor) {
-          document.dispatchEvent(new CustomEvent("console:actor-changed", {detail: {outcome: "read", changed: true, reason: "authority"}}));
+          endConsoleAuthority("authority");
           return;
         }
         if (response.headers.get("X-Console-Revision") !== revision) throw new Error("read unavailable");
@@ -102,7 +104,7 @@ export function initializeBackgroundRefresh(apply: (doc: Document) => void): () 
         if (!current()) return;
         const code = consoleErrorCode(value);
         if ([401, 403, 404].includes(response.status) && ["admin_required", "admin_auth_required", "user_inactive", "console_identity_changed", "service_not_found"].includes(String(code))) {
-          document.dispatchEvent(new CustomEvent("console:actor-changed", {detail: {outcome: "read", changed: false, reason: consoleDenialReason(response.status, code)}}));
+          endConsoleAuthority(consoleDenialReason(response.status, code));
           return;
         }
         throw new Error("read unavailable");
@@ -116,7 +118,7 @@ export function initializeBackgroundRefresh(apply: (doc: Document) => void): () 
       if (!response.ok && !consoleActorId(doc) && !doc.querySelector("[data-console-terminal-result],[data-console-recovery]")) throw new Error("read unavailable");
       if (!retainConsoleActor(doc)) return;
       if (!document.querySelector("[data-member-nav]") && doc.querySelector("[data-member-nav]")) {
-        document.dispatchEvent(new CustomEvent("console:actor-changed", {detail: {outcome: "read", changed: false, reason: "authority"}}));
+        endConsoleAuthority("authority");
         return;
       }
       const incoming = doc.querySelector<HTMLElement>("main#content");

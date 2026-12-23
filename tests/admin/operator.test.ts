@@ -907,6 +907,27 @@ describe("admin pages, credentials, and audit", () => {
     }
   });
 
+  it.each(["chatgpt", "grok"])("shows a refused %s sign-in on its connection as not connected", async source => {
+    const fixture = makeFixture();
+    const base = "https://admin.example.test/admin/ui/credentials";
+    const created = await (await adminForm(fixture, base, new URLSearchParams({ label: "Refused", capability_source: source }))).text();
+    const selected = created.match(/data-credential-detail="([^"]+)"/)![1]!;
+    const id = selected.slice(source.length + 1);
+    const pending = new JSDOM(await (await adminForm(fixture, `${base}/${id}/oauth/start`, new URLSearchParams())).text()).window.document;
+    const session = pending.querySelector('input[name="session_id"]')!.getAttribute("value")!;
+    const state = new URL(pending.querySelector('[data-oauth-open="true"]')!.getAttribute("href")!).searchParams.get("state")!;
+    fixture.deps.fetch = (async () => new Response("synthetic provider detail", { status: 400 })) as typeof fetch;
+    const refused = await adminForm(fixture, `${base}/${id}/oauth/complete`, new URLSearchParams({ confirm: "1", session_id: session, state, code: "synthetic-code" }));
+    expect(refused.status).toBe(502);
+    const html = await refused.text();
+    const page = new JSDOM(html).window.document;
+    expect(page.querySelector('[data-dashboard-mutation="credential_task_error"]')).not.toBeNull();
+    expect(page.querySelector("[data-error-code]")?.getAttribute("data-error-code")).toBe(`${source}_oauth_exchange_failed`);
+    expect(page.querySelector(`[data-credential-detail="${selected}"]`)).not.toBeNull();
+    expect(html).not.toMatch(/synthetic-code|synthetic provider detail/);
+    expect(fixture.db.controlChanges.some(row => String(row.action).endsWith("oauth_complete"))).toBe(false);
+  });
+
   it("keeps a completed credential creation visible when subsequent credential-list reads fail", async () => {
     // The creation's own audit write is its last step; every credentials read after it fails.
     let failure: ReadFailure | undefined;

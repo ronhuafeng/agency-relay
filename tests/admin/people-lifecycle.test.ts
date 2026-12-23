@@ -10,7 +10,7 @@ import { seedUser } from "../support/rows";
 const host = "https://admin.example.test";
 function form(fixture: Fixture, token: string, id: string, action: string, values: Record<string, string>): Promise<Response> {
   return handleRequest(new Request(`${host}/admin/ui/users/${encodeURIComponent(id)}/${action}`, {
-    method: "POST", headers: { Cookie: `__Host-agency-console=${token}`, Origin: host, Accept: "text/html", "Content-Type": "application/x-www-form-urlencoded" },
+    method: "POST", headers: { Cookie: `__Host-agency-console=${token}`, Origin: host, Accept: "text/html", "Sec-Fetch-Dest": "document", "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ confirm: "1", ...values })
   }), fixture.env, fixture.ctx, fixture.deps);
 }
@@ -123,14 +123,15 @@ it("gives native human creation a known rejection when authority changes before 
     const token = await createConsoleSession(fixture.env, principal, fixture.deps.now());
     revoke = true;
     const response = await handleRequest(new Request(`${host}/admin/ui/users`, {
-      method: "POST", headers: { Cookie: `__Host-agency-console=${token}`, Origin: host, Accept: "text/html", "Content-Type": "application/x-www-form-urlencoded" },
+      method: "POST", headers: { Cookie: `__Host-agency-console=${token}`, Origin: host, Accept: "text/html", "Sec-Fetch-Dest": "document", "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ email: "new@example.com" })
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(403);
     expect(response.headers.get("Content-Type")).toContain("text/html");
     const doc = new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-console-terminal-result]')?.getAttribute("data-console-terminal-result")).toBe("rejected");
-    expect(doc.querySelector('a[href="/login"]')).not.toBeNull();
+    expect(doc.querySelector("[data-error-code]")?.getAttribute("data-error-code")).toBe("admin_required");
+    expect(doc.querySelector('[data-console-terminal-result]')?.getAttribute("data-console-next")).toBe("/");
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM users WHERE email = 'new@example.com'").get()).toEqual({ count: 0 });
     expect(db.sqlite.prepare("SELECT COUNT(*) AS count FROM control_changes WHERE action = 'user.create'").get()).toEqual({ count: 0 });
   } finally { db.close(); }

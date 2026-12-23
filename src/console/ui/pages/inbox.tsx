@@ -41,12 +41,18 @@ function CheckedScope({ checked }: { readonly checked: Attention["checked"] }) {
     <Fragment key={label}>{index ? " · " : null}<a href={href} data-dashboard-link="">{label} {formatNumber(count)}</a></Fragment>)}</p></div>;
 }
 
+/** One section whose read failed; the others still show what is known. */
+function Unreadable({ what, range }: { readonly what: string; readonly range: DashboardRange }) {
+  return <p className="sheet-pad" role="alert" data-read-state="unavailable">{what}暂时无法读取。<a className="text-link" href={adminHref("inbox", { range: range.trend.key })}>重新读取</a></p>;
+}
+
 export function InboxPage({ inbox, range, now }: { readonly inbox: InboxModel; readonly range: DashboardRange; readonly now: Date }) {
   const { from, to } = range.trend;
   const requests = inbox.requests;
   return <>
     <div className="page-stack inbox-page">
-        <section className="sheet" aria-label="待处理"><AttentionList attention={inbox.attention} now={now} /><CheckedScope checked={inbox.attention.checked} /></section>
+        <section className="sheet" aria-label="待处理">{inbox.attention ? <><AttentionList attention={inbox.attention} now={now} /><CheckedScope checked={inbox.attention.checked} /></>
+          : <Unreadable what="需要处理的事" range={range} />}</section>
         <section className="sheet" aria-labelledby="inbox-requests">
           <div className="sheet-head">
             <h2 id="inbox-requests">请求</h2>
@@ -59,14 +65,15 @@ export function InboxPage({ inbox, range, now }: { readonly inbox: InboxModel; r
               <a className="text-link" href={adminHref("requests", { audit_from: from, audit_to: to, audit_result: "error" })} data-dashboard-link="">{requests.failed ? `这 ${formatNumber(requests.failed)} 次失败` : "失败记录"}<Icon name="arrow" /></a></div>
             <div><span className="caption">被拒（未放行）</span><strong>{requests.denied ? `至少 ${formatNumber(requests.denied)}` : "0"}</strong>
               <a className="text-link" href={adminHref("timeline", { kind_filter: "denials", window: range.trend.key })} data-dashboard-link="">按原因查看<Icon name="arrow" /></a></div>
-          </div> : <p className="sheet-pad" role="alert" data-read-state="unavailable">请求统计暂时无法读取。<a href={adminHref("inbox", { range: range.trend.key })}>重试</a></p>}
+          </div> : <Unreadable what="请求统计" range={range} />}
         </section>
         <section className="sheet" aria-labelledby="inbox-changes">
           <div className="sheet-head">
             <h2 id="inbox-changes">最近的变更</h2>
             <a className="text-link" href={adminHref("timeline", { kind_filter: "change" })} data-dashboard-link="">完整时间线<Icon name="arrow" /></a>
           </div>
-          <TimelineList days={inbox.changes} flat empty="还没有记录到变更。" />
+          {inbox.changes ? <TimelineList days={inbox.changes} flat empty="还没有记录到变更。" />
+            : <Unreadable what="最近的变更" range={range} />}
         </section>
     </div>
   </>;

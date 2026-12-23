@@ -1,5 +1,5 @@
 import { memberHref } from "../../member-href";
-import { ConsoleBrand } from "../console-chrome";
+import { ConsoleBrand } from "../console-brand";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
 import { SECTION } from "../../sections";
@@ -34,7 +34,8 @@ function ServiceMap() {
   </div>;
 }
 
-export function LoginEntry({ action = "/login" }: { readonly action?: string }) {
+/** `returning`: signing in continues to a requested page rather than the home page. */
+export function LoginEntry({ action = "/login", returning = false }: { readonly action?: string; readonly returning?: boolean }) {
   return <div className="login-landing">
     <header className="site-header login-header">
       <ConsoleBrand />
@@ -47,7 +48,7 @@ export function LoginEntry({ action = "/login" }: { readonly action?: string }) 
           <p className="login-lead">选择组织已开通的服务，配置客户端或连接团队工具。</p>
           <form method="post" action={action} className="login-action">
             <Button type="submit" size="lg">使用飞书继续<Icon name="arrow" /></Button>
-            <p className="login-handoff" data-login-handoff="">请使用所在组织的飞书账号。</p>
+            <p className="login-handoff" data-login-handoff="">请使用所在组织的飞书账号{returning ? "，登录后将打开原页面" : null}。</p>
           </form>
         </div>
         <ServiceMap />

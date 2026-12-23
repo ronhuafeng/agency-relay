@@ -3,18 +3,24 @@ import { RequestHistoryDateRangeError } from "./request-history-query";
 import { readAttention } from "./attention";
 import { adminLocationSearch, DashboardInputError, dashboardDocumentTitle, dashboardReadView, isRangedView, parseAdminLocation, type AdminLocation } from "./admin-location";
 import { memberHref } from "./member-href";
-import { createElement, Fragment } from "react";
-import { DashboardContent, ReadUnavailable, renderDashboardDocument } from "./ui/dashboard-document";
+import { createElement, Fragment, type ComponentProps } from "react";
+import { DashboardContent, renderDashboardDocument } from "./ui/dashboard-document";
 import { MutationNotice } from "./ui/mutation-notice";
 import { loadDashboard, type DashboardMutationFlash, type ConsoleInput } from "./dashboard-data";
 import { base64UrlEncode } from "../crypto";
 import { consoleDocument } from "./console-shell";
-import { ReadError } from "./ui/read-error";
+import { PAGE_NOT_FOUND, READ_UNAVAILABLE, ReadError } from "./ui/read-error";
 import { Button } from "./ui/components/button";
 import { RecoveryPage } from "./ui/recovery-page";
-import { consoleLoginHref, consoleReturnTarget } from "./return-target";
+import { consoleLoginHref, consoleLoginTarget, consoleReturnTarget } from "./return-target";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import { RequestFiltersIsland } from "./ui/islands";
+import { consoleDenialReason, consoleError } from "./ui/messages";
+import { adminHref, inventoryUrl } from "./ui/href";
+import { personalCredentialCommand } from "./request";
+import { clearConsoleSessionCookie } from "../auth/console-session";
+import { isCodeExchangeFailure } from "../auth/oauth";
+import type { HttpError } from "../errors";
 import { ConsoleRead } from "./read-recovery";
 
 /** The `chatgpt:<id>` or `grok:<id>` key of the credential a mutation changed. */
@@ -54,14 +60,12 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
     }
     if (error instanceof DashboardInputError || error instanceof RequestHistoryDateRangeError) {
       const requested = dashboardReadView(input.url);
-      return renderErrorResponse({
-        status: 400,
+      return errorPage(400, {
         errorCode: "invalid_query",
-        title: "打不开这个页面",
-        message: requested !== "unknown" && requested !== "personal" && isRangedView(requested) ? "概览和用量页面请选择最近 1 天、7 天或 30 天，并检查筛选参数。其他日期可通过用量 API 查询。" : "地址里的页面或筛选条件无效。",
-        retryUrl: input.url.pathname,
-        retryLabel: "打开默认页面",
-        nonce
+        title: PAGE_NOT_FOUND.title,
+        message: "地址里的页面或筛选条件无效。",
+        retryUrl: requested === "unknown" || requested === "personal" ? "/admin" : adminHref(requested),
+        retryLabel: "打开默认页面"
       });
     }
     throw error;
@@ -92,7 +96,7 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
       trace.readOnly("view", load, retryable),
       view === "inbox" ? undefined : readAttention(input.env, {role: "admin"}, input.now).then(attention => attention.items.length, () => undefined)
     ]);
-    model.attentionCount = model.view === "inbox" ? model.inbox.attention.items.length : attentionCount;
+    model.attentionCount = model.view === "inbox" ? model.inbox.attention?.items.length : attentionCount;
     trace.stage = "render";
     // Selected upstream snapshots can read providers; only local inventories and
     // ledgers participate in periodic console updates. Write results stay put.
@@ -112,67 +116,92 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
     const notice = input.mutationFlash?.kind === "user_create_error"
       ? createElement("p", {role: "alert", "data-mutation-input-error": "", "data-error-code": input.mutationFlash.error_code}, input.mutationFlash.message)
       : createElement(MutationNotice, {flash: input.mutationFlash, unread: true});
-    const recovery = createElement(ReadUnavailable, {url: base.canonicalUrl, requestId});
+    const recovery = createElement(ReadError, {...READ_UNAVAILABLE, retryUrl: base.canonicalUrl, requestId, heading: "h2"});
     const response = htmlResponse(renderDashboardDocument(page, nonce, createElement(Fragment, null, notice, recovery)), 503, nonce, true, input.url.origin);
     response.headers.set("x-request-id", requestId);
     return response;
   }
 }
 
-/** A committed self-change must not reread a page the actor can no longer access. */
-export function consoleLifecycleOutcome(input: { message: string; next: "login" | "member-keys"; returnTarget?: string; label: string; cookie?: string; rejected?: boolean; title?:string }): Response {
+/** A finished command whose page the actor may no longer read, or a refused one: its result and the one way on. */
+export function consoleLifecycleOutcome(input: { title: string; message: string; href: string; label: string; cookie?: string; rejected?: { status: number; code?: string } }): Response {
   const nonce = randomNonce();
-  const title = input.rejected ? "操作未执行" : input.title??"账号已更新";
-  const href = input.next === "member-keys" ? memberHref("keys") : input.returnTarget ? consoleLoginHref(input.returnTarget) : "/login";
-  const response = htmlResponse(consoleDocument({ title: `${title} · Agency Relay`, nonce,
-    main: createElement("section", { className: "gate", "data-console-terminal-result": input.rejected ? "rejected" : "confirmed", "data-console-next": href, role: "status" },
-      createElement("h1", { tabIndex: -1 }, title),
-      createElement("p", { className: "lede" }, input.message),
-      createElement(Button, { asChild: true }, createElement("a", { href }, input.label)))
-  }), input.rejected ? 403 : 200, nonce);
+  const response = htmlResponse(consoleDocument({ title: `${input.title} · Agency Relay`, nonce,
+    main: createElement("section", { className: "gate", "data-console-terminal-result": input.rejected ? "rejected" : "confirmed", "data-console-next": input.href, role: "status" },
+      createElement("h1", { tabIndex: -1 }, input.title),
+      createElement("p", { className: "lede", "data-error-code": input.rejected?.code }, input.message),
+      createElement(Button, { asChild: true }, createElement("a", { href: input.href }, input.label)))
+  }), input.rejected?.status ?? 200, nonce);
   if (input.cookie) response.headers.set("Set-Cookie", input.cookie);
   return response;
 }
 
 /** Loss of authority after a staged write does not establish that it rolled back. */
-export function consoleUnknownOutcome(href: string,description="当前访问条件已改变。请重新打开页面，检查当前权限和操作状态。",actionLabel?:string): Response {
+export function consoleUnknownOutcome(href: string,description="当前访问条件已改变。请重新打开页面，检查当前权限和操作状态。",actionLabel?:string,status=403): Response {
   const target = consoleReturnTarget(href);
   const next = target ?? "/";
   const nonce = randomNonce();
   return htmlResponse(consoleDocument({title:"请重新打开页面 · Agency Relay",nonce,
     main:createElement("section",{"data-console-terminal-result":"unknown","data-console-next":next},
       createElement(RecoveryPage,{state:"reopen",description,href:next,actionLabel,outcome:"unknown",brand:false}))
-  }),403,nonce);
+  }),status,nonce);
 }
 
 export function consoleReadFailure(url:URL,requestId:string):Response {
-  const response=renderErrorResponse({status:503, errorCode:"read_unavailable", title:"页面暂时打不开",message:"本次读取没有完成。请重试，或向管理员提供请求编号。",
-    requestId, retryUrl:consoleReturnTarget(url.pathname+url.search) ?? "/admin",retryLabel:"重新读取",nonce:randomNonce()});
+  const address=url.pathname+url.search;
+  const response=errorPage(503,{...READ_UNAVAILABLE,retryUrl:consoleReturnTarget(address) ?? consoleLoginTarget(address) ?? "/",requestId});
   response.headers.set("x-request-id",requestId);
   response.headers.set("X-Console-Authority", "unverified");
   return response;
 }
 
-/** An address with nothing to show. It does not say whether the object exists for someone else. */
-export function consoleNotFound(requestId:string,status:400|404):Response {
-  const response=renderErrorResponse({status, errorCode:"not_found", title:"打不开这个页面",message:"地址可能有误，内容可能已移除，或者你没有查看权限。",
-    retryUrl:"/",retryLabel:"返回控制台",nonce:randomNonce()});
-  response.headers.set("x-request-id",requestId);
-  return response;
+/** A signed-out reader signs in and returns to the address they opened. */
+export function consoleLoginRedirect(url: URL): Response {
+  return new Response(null, {status: 302, headers: {
+    Location: `https://${url.host}${consoleLoginHref(url.pathname + url.search)}`,
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer"
+  }});
 }
 
-function renderErrorResponse(input: {
-  status: 400 | 404 | 503;
-  errorCode: string;
-  title: string;
-  message: string;
-  requestId?: string;
-  retryUrl: string;
-  retryLabel: string;
-  nonce: string;
-}): Response {
-  const html = consoleDocument({title: `${input.title} · Agency Relay`, nonce: input.nonce, main: createElement(ReadError, input)});
-  return htmlResponse(html, input.status, input.nonce);
+/** The page for every failed console document request: an opened address or a native form that no
+ * page of its own answered. Scripts and API clients keep the JSON error. */
+export function consoleFailure(request: Request, error: HttpError, requestId: string): Response {
+  const url = new URL(request.url);
+  // An unexpected failure is logged under its own ID.
+  const reference = error.headers?.get("x-relay-error-id") ?? requestId;
+  const loginLost = consoleDenialReason(error.status, error.code) === "login";
+  if (request.method === "GET") {
+    if (error.status >= 500) return consoleReadFailure(url, reference);
+    if (loginLost) return consoleLoginRedirect(url);
+    const response = errorPage(error.status, {...PAGE_NOT_FOUND, retryUrl: "/"});
+    response.headers.set("x-request-id", reference);
+    return response;
+  }
+  const from = submittedFrom(request, url);
+  if (error.status >= 500 && !isCodeExchangeFailure(error)) {
+    // The form's own task is not the current state of what it changed.
+    const current = new URL(from, url).searchParams.has("task") ? inventoryUrl(from, {task: null}) : from;
+    return consoleUnknownOutcome(current, `服务器没有确认这次操作的结果。请求 ID：${reference}`, "查看当前状态", error.status);
+  }
+  const rejected = {title: "操作未执行", rejected: {status: error.status, code: error.code}};
+  if (loginLost) return consoleLifecycleOutcome({...rejected, href: consoleLoginHref(from), label: "重新登录", cookie: clearConsoleSessionCookie(), message: "登录已失效。重新登录后查看当前状态。"});
+  const next = error.code === "admin_required" ? "/" : from;
+  return consoleLifecycleOutcome({...rejected, href: next, label: next === "/" ? "打开首页" : "返回原页面", message: consoleError(error.code).message});
+}
+
+/** The console page a native form was sent from, by its same-origin Referer. The authorization step
+ * of a personal subscription is itself the answer to a form, so it returns to the subscriptions. */
+function submittedFrom(request: Request, url: URL): string {
+  const referrer = request.headers.get("Referer") ?? "";
+  const source = URL.canParse(referrer) ? new URL(referrer) : null;
+  const page = source?.origin === url.origin ? consoleReturnTarget(source.pathname + source.search) : null;
+  return page ?? (personalCredentialCommand(url.pathname) ? memberHref("credentials") : "/");
+}
+
+function errorPage(status: number, error: ComponentProps<typeof ReadError>): Response {
+  const nonce = randomNonce();
+  return htmlResponse(consoleDocument({title: `${error.title} · Agency Relay`, nonce, main: createElement(ReadError, error)}), status, nonce);
 }
 
 /** One document policy for every console HTML response, organization and personal alike. */

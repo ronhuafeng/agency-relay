@@ -78,6 +78,29 @@ describe("inbox request totals", () => {
     expect(document.querySelector('section[aria-label="待处理"]')).not.toBeNull();
   });
 
+  it("keeps the pending items and totals when only the latest changes cannot be read", async () => {
+    const { db, env } = setup();
+    const failure = db.failReads(/FROM control_changes c WHERE/);
+    const document = await open(env, "?view=inbox&range=7d");
+    expect(failure.fired).toBeGreaterThan(0);
+    const retry = document.querySelector('[role=alert][data-read-state=unavailable] a');
+    expect(retry?.getAttribute("href")).toBe("/admin?view=inbox&range=7d");
+    expect(totals(document)).toEqual(["3", "1", "0"]);
+    expect(document.querySelector('section[aria-label="待处理"]')).not.toBeNull();
+  });
+
+  it("states the checks as unreadable, never all clear, while the totals and changes stay readable", async () => {
+    const { db, env } = setup();
+    const failure = db.failReads("probes");
+    const document = await open(env, "?view=inbox&range=7d");
+    expect(failure.fired).toBeGreaterThan(0);
+    const pending = document.querySelector('section[aria-label="待处理"]')!;
+    expect(pending.querySelector("[role=alert][data-read-state=unavailable] a")?.getAttribute("href")).toBe("/admin?view=inbox&range=7d");
+    expect(pending.querySelector(".attention-none,.attention-list,[data-checked-scope]")).toBeNull();
+    expect(document.querySelectorAll("[data-read-state=unavailable]")).toHaveLength(1);
+    expect(totals(document)).toEqual(["3", "1", "0"]);
+  });
+
   it("changes the quiet-read revision for a new request, not for a later read clock on the same UTC day", async () => {
     const { db, env } = setup();
     const first = revision(await open(env, "?view=inbox&range=7d"));
@@ -97,6 +120,6 @@ describe("inbox request totals", () => {
       expect(page.status).toBe(400);
       expect(failure.fired).toBe(0);
       expect(page.document.querySelector("[data-error-code]")?.getAttribute("data-error-code")).toBe("invalid_query");
-      expect(page.document.querySelector('a[href="/admin"]')).not.toBeNull();
+      expect(page.document.querySelector('a[href="/admin?view=inbox"]')).not.toBeNull();
     });
 });

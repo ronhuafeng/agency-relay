@@ -227,12 +227,19 @@ function readCodeExchange(provider: OAuthProvider, answer: TokenEndpointAnswer):
   return { ...fields, access_token: fields.access_token };
 }
 
+const exchangeFailure = (provider: OAuthProvider) => `${provider.id}_oauth_exchange_failed`;
+
+/** The provider refused or never answered the code exchange. It runs before any token is stored, so nothing changed. */
+export function isCodeExchangeFailure(error: HttpError): boolean {
+  return error.code === exchangeFailure(CODEX_OAUTH) || error.code === exchangeFailure(GROK_OAUTH);
+}
+
 function codeExchangeFailed(provider: OAuthProvider, outcome: string): HttpError {
   return new HttpError(
     502,
     `${provider.name} OAuth code exchange failed with ${outcome}`,
     "upstream_error",
-    `${provider.id}_oauth_exchange_failed`
+    exchangeFailure(provider)
   );
 }
 

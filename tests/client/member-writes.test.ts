@@ -95,14 +95,6 @@ describe("member mutation outcomes", () => {
     await vi.waitFor(()=>expect(document.querySelector('[data-member-feedback][data-state="success"][data-refresh="stale"]')).not.toBeNull());
     expect(location.search).toBe("?area=me&view=keys&key=preview");expect(fetch).toHaveBeenCalledTimes(2);
   });
-  it("recognizes an expired-session terminal rejection and removes private member content",async()=>{
-    document.querySelector("nav")?.insertAdjacentHTML("beforebegin",'<div class="identity"><strong>private@example.test</strong></div>');
-    vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(html('<section data-console-terminal-result data-console-next="/login"><h1>操作未执行</h1><p>登录已失效。</p><a href="/login">重新登录</a></section>'),{status:403,headers:{"Content-Type":"text/html"}})));
-    dispose=initializeMutations(memberWrites());submit(element("form",HTMLFormElement));
-    await vi.waitFor(()=>expect(document.querySelector('[data-console-terminal-result]')).not.toBeNull());
-    expect(document.querySelector('form,[data-member-nav],.identity')).toBeNull();
-    expect(document.body.textContent).not.toContain('操作结果尚未确认');expect(location.pathname).toBe('/login');
-  });
   it.each([
     [400,"missing_surface_grants"],
     [404,"key_not_found"],
@@ -122,7 +114,7 @@ describe("member mutation outcomes", () => {
     dispose=()=>{stopMember();stopRecovery();};
     const form=element("form",HTMLFormElement);submit(form);submit(form);
     await vi.waitFor(()=>expect(document.querySelector("[data-console-recovery]")?.getAttribute("data-recovery-state")).toBe(state));
-    const action=new URL(element("main a",HTMLAnchorElement).href);
+    const action=new URL(element("[data-console-recovery] a",HTMLAnchorElement).href);
     if(state==="login"){
       expect(action.pathname).toBe("/login");
       expect(action.searchParams.get("return")).toBe("/admin?area=me&view=keys");

@@ -1,4 +1,5 @@
 const callbackMismatch = "回调地址与这次登录不匹配。请重新打开登录，完成后粘贴新的回调地址。";
+const exchangeFailed = "授权没有完成，请重新打开登录。";
 const errors: Readonly<Record<string, string>> = {
   xai_access_denied: "账号尚未获准使用所选 xAI 连接。管理员可在「成员与服务」检查连接权限。",
   xai_access_changed: "连接或授权已变化。请查看当前状态，再决定是否更改。",
@@ -75,6 +76,10 @@ const errors: Readonly<Record<string, string>> = {
   oauth_session_expired: "这次登录已过期。请重新打开登录，完成后粘贴新的回调地址。",
   oauth_session_mismatch: callbackMismatch,
   oauth_credential_mismatch: callbackMismatch,
+  chatgpt_oauth_exchange_failed: exchangeFailed,
+  grok_oauth_exchange_failed: exchangeFailed,
+  personal_connection_changed: "回调地址不匹配，或登录、连接已变化。请返回个人订阅重新操作。",
+  personal_codex_identity_required: "授权没有完成：ChatGPT 没有返回可核对的账号。请重新授权。",
   confirm_required: "请先确认这次操作。"
 };
 
@@ -88,6 +93,12 @@ export function consoleError(code: string | null | undefined): {readonly message
 }
 export function consoleErrorCode(value: unknown): unknown {
   return value && typeof value === "object" && "error" in value && value.error && typeof value.error === "object" && "code" in value.error ? value.error.code : null;
+}
+
+/** What a denied request says about its session: the login ended, or this login may not do it. */
+export type ConsoleDenial = "login" | "authority";
+export function consoleDenialReason(status: number, code: unknown): ConsoleDenial {
+  return status === 401 || status === 403 && (code === "admin_auth_required" || code === "console_identity_changed") ? "login" : "authority";
 }
 
 export function readConsoleRejection(value: unknown): string | null {

@@ -8,7 +8,7 @@ import { recordDenial } from "./usage/denials";
 import { cleanupRequestAudit, REQUEST_RETENTION_DAYS } from "./usage/queries";
 import { cleanupVideoJobs } from "./grok/media-store";
 import { d1ChangeCount } from "./records";
-import { HttpError, errorResponse, jsonResponse, routeNotFound } from "./errors";
+import { HttpError, errorResponse, jsonResponse, normalizeError, routeNotFound } from "./errors";
 import { adoptIdentityVersions, IDENTITY_VERSION_CRON } from "./proxy/identity-version";
 import { executeCodexPlan } from "./codex/execute";
 import { executeGrokPlan } from "./grok/execute";
@@ -23,7 +23,7 @@ import { hasReservedCredentialQuery, planPolicyRejection } from "./proxy/protoco
 import { routeOperatorApi } from "./control/http";
 import { routeConsole } from "./console/http";
 import { isConsoleNavigation, isDashboardRoute } from "./console/request";
-import { consoleNotFound } from "./console/dashboard";
+import { consoleFailure } from "./console/dashboard";
 import { egressFetch } from "./egress/fetch";
 import type { AppDependencies, RequestContext } from "./types";
 import { runtimeAuthorizationResponse } from "./runtime/authorization";
@@ -117,9 +117,8 @@ export async function handleRequest(
         error = new HttpError(499, "Client aborted request", "invalid_request_error", "client_request_aborted");
       }
     }
-    const missing = !(error instanceof HttpError) ? null : error.status === 404 ? 404 : error.code === "invalid_console_return" ? 400 : null;
-    const response = missing && isConsoleNavigation(request, env)
-      ? consoleNotFound(requestContext.requestId, missing)
+    const response = isConsoleNavigation(request, env)
+      ? consoleFailure(request, normalizeError(error), requestContext.requestId)
       : errorResponse(error, requestContext.requestId);
     if (response.status >= 400) recordDenial(env, ctx, requestContext, error instanceof HttpError && error.code ? error.code : "server_error", deps.now(), deps.sleep);
     return recordLocalRejection(requestContext, response);

@@ -19,6 +19,8 @@ import { commitServiceOwner } from "../auth/service-delegation";
 import { commitCredentialAdmission } from "../auth/credential-admission";
 import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup } from "../auth/credential-defaults";
 import { sharedCredentialSource } from "../auth/credentials";
+import { isCodeExchangeFailure } from "../auth/oauth";
+import { memberHref } from "./member-href";
 import { consoleResponse, consoleHtmlResponse, dashboardCredentialForMutation, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
 import { type DashboardMutationFlash } from "./dashboard-data";
 import type { AdminQuery, DashboardViewKey } from "./admin-location";
@@ -110,14 +112,15 @@ export async function routeConsoleUiMutation(
       await commitRuntimeChange(env,admin,installationId,change,operator.now);
       flash={kind:"runtime_changed",return_url,message:runtimeResult(change)};
     } catch(error) {
-      if(body.action==="tools"&&error instanceof HttpError&&error.code==="runtime_changed") {
-        // A browser can repeat a POST after losing the socket before the response headers.
+      if(error instanceof HttpError&&error.code==="runtime_changed") {
+        // A browser can repeat a POST after losing the socket before the response headers, and a
+        // staged change is refused after its first write: both leave this operation's ID behind.
         const current=await readRuntimeInstallation(env,admin,installationId).catch(()=>null);
         if(!current||current.operation_id===body.operationId) {
-          return consoleUnknownOutcome(return_url,"这次工具变更结果尚未确认。请读取当前配置，核对开放的工具。","查看当前配置");
+          return consoleUnknownOutcome(return_url,"工具服务的变更结果尚未确认。请核对当前配置。","查看当前配置");
         }
         return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"runtime_error",return_url,
-          error_code:"runtime_changed",message:"服务配置版本已变化。请核对当前工具选择后重新确认。"},409);
+          error_code:"runtime_changed",message:"配置或成员资格已变化。请核对当前状态后重新确认。"},409);
       }
       // Actor/revision rejection can occur after staging across D1 and the DO.
       // Only input validation is known not to have written; all other uncertain
@@ -183,9 +186,6 @@ export async function routeConsoleUiMutation(
       const user = await commitHumanUser(env, admin, email, operator.now);
       return afterMutation({ kind: "user_created", user_id: user.id, email: user.email });
     } catch (error) {
-      if (error instanceof HttpError && error.status === 403) {
-        return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "你的登录身份或管理员权限已改变。请重新登录并查看当前状态。" });
-      }
       assertHtmlMutationError(error, [400, 409]);
       return afterMutation({
         kind: "user_create_error", email, ...consoleError(error.code)
@@ -201,7 +201,7 @@ export async function routeConsoleUiMutation(
       await commitServiceOwner(env,admin,id,ownerInput(body),operator.now);
       return afterMutation({kind:"service_owner_changed",user_id:id},200);
     } catch (error) {
-      assertHtmlMutationError(error, [400, 403, 409]);
+      assertHtmlMutationError(error, [400, 409]);
       return afterMutation({kind:"service_error",user_id:id,action:"owner",display_name:"",...consoleError(error.code)},error.status);
     }
   }
@@ -215,7 +215,6 @@ export async function routeConsoleUiMutation(
       const user = id ? await commitServiceName(env, admin, id, displayName, operator.now) : await commitServiceAccount(env, admin, displayName, operator.now);
       return afterMutation({ kind: "service_changed", user_id: user.id, action, display_name: user.display_name! }, 200);
     } catch (error) {
-      if (error instanceof HttpError && error.status === 403) return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "管理员身份已改变。请重新登录后查看当前状态。" });
       assertHtmlMutationError(error, [400, 409]);
       return afterMutation({ kind: "service_error", user_id: id, action, display_name: displayName, ...consoleError(error.code) }, error.status);
     }
@@ -318,20 +317,17 @@ export async function routeConsoleUiMutation(
         flash = { kind: "user_status", user_id: userId, person: personLabel(changed), status };
       }
     } catch (error) {
-      if (error instanceof HttpError && error.status === 403) {
-        return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "你的登录身份或管理员权限已改变。请重新登录并查看当前状态。" });
-      }
       assertHtmlMutationError(error, [400, 409]);
       return afterMutation({
         kind: "user_lifecycle_error", user_id: userId, action, email: stringField(body, "email") ?? "", ...consoleError(error.code)
       }, error.status);
     }
     if (userId === admin.userId && (action === "email" || (flash.kind === "user_status" && flash.status === "disabled"))) {
-      return consoleLifecycleOutcome({ next:"login", label: "重新登录", cookie: clearConsoleSessionCookie(),
+      return consoleLifecycleOutcome({ title: "账号已更新", href: "/login", label: "重新登录", cookie: clearConsoleSessionCookie(),
         message: action === "email" ? "邮箱已迁移，旧控制台会话已失效。请使用新邮箱重新登录。密钥和历史不变，撤销或更换密钥需单独操作。" : "账号已停用，旧控制台会话已失效。请联系其他管理员恢复账号后重新登录。" });
     }
     if (userId === admin.userId && flash.kind === "user_role" && flash.role === "user") {
-      return consoleLifecycleOutcome({ next:"member-keys", label: "打开密钥与客户端", message: "你现在是普通成员，组织管理权限已结束。个人密钥、额度和历史不变。" });
+      return consoleLifecycleOutcome({ title: "账号已更新", href: memberHref("keys"), label: "打开密钥与客户端", message: "你现在是普通成员，组织管理权限已结束。个人密钥、额度和历史不变。" });
     }
     return afterMutation(flash, 200);
   }
@@ -462,12 +458,17 @@ export async function routeConsoleUiMutation(
 
   if (action === "oauth/complete") {
     requireConfirmation(body, "OAuth complete");
-    await completeCredentialOAuth(operator, source, credentialId, {
-      session_id: nullableStringField(body, "session_id"),
-      state: nullableStringField(body, "state"),
-      code: nullableStringField(body, "code"),
-      callback_url: nullableStringField(body, "callback_url")
-    });
+    try {
+      await completeCredentialOAuth(operator, source, credentialId, {
+        session_id: nullableStringField(body, "session_id"),
+        state: nullableStringField(body, "state"),
+        code: nullableStringField(body, "code"),
+        callback_url: nullableStringField(body, "callback_url")
+      });
+    } catch (error) {
+      if (!(error instanceof HttpError) || !isCodeExchangeFailure(error)) throw error;
+      return afterMutation({kind: "credential_task_error", capability_source: source, credential_id: credentialId, ...consoleError(error.code)}, error.status);
+    }
     return afterMutation({
       kind: "credential_imported", capability_source: source, credential_id: credentialId
     }, 200);

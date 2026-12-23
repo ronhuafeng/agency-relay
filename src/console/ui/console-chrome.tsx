@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { consoleTheme } from "../generated/console-styles";
 import type { AccountMenuSwitch } from "./account-menu";
 import { AccountMenuIsland } from "./islands";
+import { ConsoleBrand } from "./console-brand";
 import { Icon } from "./icon";
 import { Sidebar, SidebarContent, SidebarHeader, SidebarFooter } from "./components/sidebar";
 
@@ -15,7 +16,6 @@ export function AppHead() {
 export function ConsoleHeader({email}: {readonly email?: string}) {
   return email ? <header className="site-header console-status-header"><span className="console-page-status" data-console-status="" role="status" aria-live="polite" hidden/></header> : <header className="site-header"><ConsoleBrand/></header>;
 }
-export function ConsoleBrand() { return <a className="brand" href="/" aria-label="Agency Relay 首页"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="32" height="32" fill="currentColor"><path d="M4 26 14 6h5L9 26zm10 0 3-6h5l-3.5-7 2.5-5L30 26z"/></svg></span><strong>Agency Relay</strong></a>; }
 /** The lookup itself: the popover opens it empty, and the result page keeps it filled for the next try. */
 export function ObjectSearchForm({query}: {readonly query?: string}) {
   return <form className="lookup-form" method="get" action="/admin" role="search" aria-label="跨类型查找">

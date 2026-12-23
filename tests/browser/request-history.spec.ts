@@ -214,7 +214,7 @@ test("stable pagination, unavailable reads and retry stay distinct from missing"
   await expect(page.locator("[data-request-missing]")).toHaveCount(0);
   expect(worker.readFailures("request-history")).toBeGreaterThan(0);
   worker.restoreRead("request-history");
-  await page.locator("[data-dashboard-notice]").getByRole("link", { name: "重试" }).click();
+  await page.locator("[data-dashboard-notice]").getByRole("link", { name: "重新读取" }).click();
   await expect(page.locator('[data-request-detail="history-27"]')).toBeVisible();
   await page.goto("/admin?view=requests&record=not-retained");
   await expect(page.locator("[data-request-missing]")).toBeVisible();

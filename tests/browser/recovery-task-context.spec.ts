@@ -139,7 +139,7 @@ for (const [script, delegated] of [[false, false], [false, true], [true, true]] 
     await detail.getByRole('textbox',{name:'密钥名称',exact:true}).fill('Rejected name');
     worker.expireSessions();
     await detail.getByRole('button',{name:'保存名称',exact:true}).click();
-    await expect(page.locator('[data-console-terminal-result]')).toBeVisible();
+    await expect(page.locator(script ? '[data-recovery-state="login"] [data-console-outcome="rejected"]' : '[data-console-terminal-result="rejected"]')).toBeVisible();
     const login = page.getByRole('link',{name:'重新登录',exact:true});
     await expect(login).toHaveAttribute('href',`/login?${new URLSearchParams({return:target})}`);
     await expect(page.locator('[data-key-id],[data-console-email],[data-member-nav],[data-one-time-key]')).toHaveCount(0);

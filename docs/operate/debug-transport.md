@@ -16,7 +16,8 @@ Every console document GET, organization or personal and whatever its `Accept`
 header, is one bounded read. For a failed document, match its displayed request
 ID or `x-request-id` header to `request_id` in Workers Logs. A caller that did
 not ask for HTML receives the JSON internal error instead of the recovery
-document; its `x-relay-error-id` is that `request_id`. Relay generates this
+document; its `x-relay-error-id` is that `request_id`. A native form whose result is
+unconfirmed shows the `error_id` of its unexpected-error log line, or its request ID. Relay generates this
 reference independently of caller input. Read `stage`, `view`, `error_category`,
 `error_kind` and `retried`. `view` is an organization view, `me:<view>` for a
 personal page, or `personal` before the personal address is parsed. The log

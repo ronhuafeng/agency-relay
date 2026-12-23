@@ -1,8 +1,7 @@
-import { consoleActorId, retainConsoleActor, endConsoleRuntime, recordConsoleOutcome } from "./authority";
+import { consoleActorId, retainConsoleActor, recordConsoleOutcome } from "./authority";
 import type { WriteContext, WriteScope } from "./mutations";
 import { memberHref as personalHref, memberSubmissionKeyId } from "../member-href";
 import { memberKeyCommand } from "../member-routes";
-import { consoleLoginTarget } from "../return-target";
 import { buttonVariants } from "../ui/components/button";
 
 type Control = HTMLInputElement | HTMLButtonElement | HTMLSelectElement;
@@ -86,15 +85,6 @@ export function memberWrites(): WriteScope {
       return {
         async document(response, doc, request) {
           const result = memberDocument(doc);
-          const terminal = result?.main.querySelector<HTMLElement>("[data-console-terminal-result]");
-          const loginHref = consoleLoginTarget(terminal?.dataset.consoleNext ?? "");
-          if (response.status === 403 && loginHref && result) {
-            // A known authentication rejection is not an uncertain mutation.
-            endConsoleRuntime(); show(result, loginHref);
-            document.querySelector("[data-member-nav]")?.remove();
-            document.querySelectorAll(".identity").forEach(node => node.remove());
-            return "known";
-          }
           const confirmedTarget = result?.main.querySelector<HTMLElement>('[data-member-result="confirmed"]')?.dataset.memberReturn;
           const matchesOperation = selected !== null ? confirmedTarget === href : !bulk || confirmedTarget === memberHref("keys");
           const authorityOutcome = result?.main.querySelector('[data-member-result="rejected"]') && [400,403,404,409,422,503].includes(response.status) ? "rejected"

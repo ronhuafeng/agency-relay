@@ -258,7 +258,7 @@ for (const destination of ['用量报告', '上游连接', '成员与服务']) t
   await expect(page.getByRole('navigation', {name:'成员页面'})).toBeVisible();
   await expect(page.locator('[data-console-actor-id]')).toHaveAttribute('data-console-actor-id','admin');
   await expect(page.locator('[data-console-role]')).toHaveAttribute('data-console-role','user');
-  await expect(page.getByRole('heading', {name:'没有这个页面',exact:true,level:1})).toBeVisible();
+  await expect(page.locator('[data-error-code="not_found"]').getByRole('heading', {level:1})).toBeVisible();
   await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
   const path = testInfo.outputPath('safe-role-changed.png');
   await page.screenshot({ path, animations: 'disabled' });
