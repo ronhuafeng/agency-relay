@@ -138,6 +138,8 @@ describe("request summary beside the list", () => {
     expect((await read("&audit_user=member@example.com")).denials?.total).toBe(12);
     expect((await read("&audit_plan=codex.responses")).denials?.total).toBe(12);
     const exact = await read("&audit_request=req-1");
+    // The trend cannot follow an ID either, and says so.
+    expect(exact.partial).toBe(true);
     expect(exact.denialsApplicable).toBe(false);
     expect(exact.denials).toEqual({ total: 0, reasons: [] });
   });
