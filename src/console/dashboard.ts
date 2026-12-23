@@ -10,6 +10,7 @@ import { loadDashboard, type DashboardMutationFlash, type ConsoleInput } from ".
 import { base64UrlEncode } from "../crypto";
 import { consoleDocument } from "./console-shell";
 import { ReadError } from "./ui/read-error";
+import { Button } from "./ui/components/button";
 import { RecoveryPage } from "./ui/recovery-page";
 import { consoleLoginHref, consoleReturnTarget } from "./return-target";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
@@ -56,9 +57,8 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
       return renderErrorResponse({
         status: 400,
         errorCode: "invalid_query",
-        title: "页面参数不正确",
-        message: requested !== "unknown" && requested !== "personal" && isRangedView(requested) ? "概览和用量页面请选择最近 1 天、7 天或 30 天，并检查筛选参数。其他日期可通过用量 API 查询。" : "请使用有效的页面。",
-        requestId: input.requestId,
+        title: "打不开这个页面",
+        message: requested !== "unknown" && requested !== "personal" && isRangedView(requested) ? "概览和用量页面请选择最近 1 天、7 天或 30 天，并检查筛选参数。其他日期可通过用量 API 查询。" : "地址里的页面或筛选条件无效。",
         retryUrl: input.url.pathname,
         retryLabel: "打开默认页面",
         nonce
@@ -125,10 +125,10 @@ export function consoleLifecycleOutcome(input: { message: string; next: "login" 
   const title = input.rejected ? "操作未执行" : input.title??"账号已更新";
   const href = input.next === "member-keys" ? memberHref("keys") : input.returnTarget ? consoleLoginHref(input.returnTarget) : "/login";
   const response = htmlResponse(consoleDocument({ title: `${title} · Agency Relay`, nonce,
-    main: createElement("section", { "data-console-terminal-result": input.rejected ? "rejected" : "confirmed", "data-console-next": href, role: "status" },
+    main: createElement("section", { className: "gate", "data-console-terminal-result": input.rejected ? "rejected" : "confirmed", "data-console-next": href, role: "status" },
       createElement("h1", { tabIndex: -1 }, title),
-      createElement("p", null, input.message),
-      createElement("a", { href, className: "action-link" }, input.label))
+      createElement("p", { className: "lede" }, input.message),
+      createElement(Button, { asChild: true }, createElement("a", { href }, input.label)))
   }), input.rejected ? 403 : 200, nonce);
   if (input.cookie) response.headers.set("Set-Cookie", input.cookie);
   return response;
@@ -153,12 +153,20 @@ export function consoleReadFailure(url:URL,requestId:string):Response {
   return response;
 }
 
+/** An address with nothing to show. It does not say whether the object exists for someone else. */
+export function consoleNotFound(requestId:string,status:400|404):Response {
+  const response=renderErrorResponse({status, errorCode:"not_found", title:"打不开这个页面",message:"地址可能有误，内容可能已移除，或者你没有查看权限。",
+    retryUrl:"/",retryLabel:"返回控制台",nonce:randomNonce()});
+  response.headers.set("x-request-id",requestId);
+  return response;
+}
+
 function renderErrorResponse(input: {
-  status: 400 | 503;
+  status: 400 | 404 | 503;
   errorCode: string;
   title: string;
   message: string;
-  requestId: string;
+  requestId?: string;
   retryUrl: string;
   retryLabel: string;
   nonce: string;

@@ -22,7 +22,8 @@ import {
 import { hasReservedCredentialQuery, planPolicyRejection } from "./proxy/protocol";
 import { routeOperatorApi } from "./control/http";
 import { routeConsole } from "./console/http";
-import { isDashboardRoute } from "./console/request";
+import { isConsoleNavigation, isDashboardRoute } from "./console/request";
+import { consoleNotFound } from "./console/dashboard";
 import { egressFetch } from "./egress/fetch";
 import type { AppDependencies, RequestContext } from "./types";
 import { runtimeAuthorizationResponse } from "./runtime/authorization";
@@ -116,7 +117,10 @@ export async function handleRequest(
         error = new HttpError(499, "Client aborted request", "invalid_request_error", "client_request_aborted");
       }
     }
-    const response = errorResponse(error, requestContext.requestId);
+    const missing = !(error instanceof HttpError) ? null : error.status === 404 ? 404 : error.code === "invalid_console_return" ? 400 : null;
+    const response = missing && isConsoleNavigation(request, env)
+      ? consoleNotFound(requestContext.requestId, missing)
+      : errorResponse(error, requestContext.requestId);
     if (response.status >= 400) recordDenial(env, ctx, requestContext, error instanceof HttpError && error.code ? error.code : "server_error", deps.now(), deps.sleep);
     return recordLocalRejection(requestContext, response);
   }

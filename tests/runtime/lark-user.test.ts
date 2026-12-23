@@ -1,3 +1,4 @@
+import {JSDOM} from "jsdom";
 import {createHash} from "node:crypto";
 import {expect,it,vi} from "vitest";
 import {authorizedTokens,ISSUER,oauthFixture,pendingConsent,RESOURCE,tokenRequest} from "./oauth-fixture";
@@ -221,6 +222,12 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     const page=await f.runtime.dispatchFetch(`${ISSUER}/admin?area=me&view=integrations&installation=lark-doc`,{headers:session("member")});
     const configuredAccount=await page.text();
     expect(configuredAccount.includes('id="feishu-account"')&&configuredAccount.includes("member@example.test")&&configuredAccount.includes("断开飞书账号")).toBe(true);
+    // Disconnecting is confirmed with and without scripts; updating the authorization is not.
+    const forms=new JSDOM(configuredAccount).window.document;
+    const form=(action:string)=>forms.querySelector(`#feishu-account form[action="${memberPath}/${action}"]`);
+    expect(form("disconnect")?.getAttribute("data-confirmation")?.includes("member@example.test")).toBe(true);
+    expect(form("disconnect")?.querySelector("[data-confirmation-fallback] input[required]")).not.toBeNull();
+    expect(form("connect")?.hasAttribute("data-confirmation")).toBe(false);
     expect(await finish(await start("other"),"other")).toContain("installation=lark-doc");
     const grant=await authorizedTokens(f,resource,"member");
     const refreshed=await tokenRequest(f,{grant_type:"refresh_token",client_id:grant.clientId,resource,refresh_token:grant.tokens.refresh_token});

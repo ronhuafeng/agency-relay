@@ -4,7 +4,7 @@ import {Button} from "../components/button";
 import {Badge} from "../components/badge";
 import {Table,TableBody,TableCell,TableHead,TableHeader,TableRow} from "../components/table";
 import {TaskLink} from "../chrome";
-import {ConfirmationFallback} from "../fields";
+import {ConfirmationFallback,confirmationAttributes} from "../fields";
 import {Field} from "../fields";
 import {formatNumber,formatOperatorInstant} from "../../format";
 import {runtimeClientRevokeHref,runtimeMemberHref,type RuntimeMemberSection,type RuntimeSection} from "../../runtime-location";
@@ -170,14 +170,19 @@ function FeishuAccountActions({installation,memberEmail}: {readonly installation
   const action = `/runtime/feishu-user/${encodeURIComponent(installation.id)}`;
   if (installation.personal_feishu === "app_required") return <p id="feishu-account" className="runtime-member-panel">请联系组织管理员核对飞书应用配置。</p>;
   if (!installation.personal_feishu) return null;
+  const disconnect = {primary:`断开「${installation.label}」里的飞书账号 ${memberEmail}？`,
+    details:"需要以你的飞书身份调用的工具会停止工作。客户端授权保留，重新连接飞书账号后即可恢复。"};
   if (installation.personal_feishu === "connected") return <section className="runtime-member-panel" id="feishu-account" aria-labelledby="runtime-feishu-account-title">
     <h2 id="runtime-feishu-account-title">我的飞书账号</h2>
     <p>{memberEmail} · 已连接</p>
-    <p>Relay 会在调用时刷新令牌。需要新增权限时，可更新授权。</p>
-    <form className="runtime-feishu-actions" method="post" action={`${action}/connect`}>
-      <Button type="submit" variant="outline">更新飞书授权</Button>
-      <Button type="submit" variant="outline" formAction={`${action}/disconnect`}>断开飞书账号</Button>
-    </form>
+    <p>工具需要新的飞书权限时，请更新授权。</p>
+    <div className="runtime-feishu-actions">
+      <form method="post" action={`${action}/connect`}><Button type="submit" variant="outline">更新飞书授权</Button></form>
+      <form method="post" action={`${action}/disconnect`} {...confirmationAttributes(disconnect)}>
+        <ConfirmationFallback message={disconnect.primary} details={disconnect.details}/>
+        <Button type="submit" variant="outline" className="danger-action">断开飞书账号</Button>
+      </form>
+    </div>
   </section>;
   return <section id="feishu-account" className="runtime-member-panel" aria-labelledby="runtime-feishu-connect-title">
     <h2 id="runtime-feishu-connect-title">连接飞书账号</h2>

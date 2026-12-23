@@ -34,7 +34,7 @@ A stable console deep link survives an expired session through an allowlisted re
 
 On document departure, enhanced pages discard private content, drafts, one-time results and hydrated controls. A restored document offers a fresh, exact GET instead of reusing old authority or replaying a submission. Returning from the background rechecks the current identity and role through `/me`; unchanged authority preserves unfinished work without reload. A failed or changed-authority check clears the old view and offers recovery. A pending write can remain committed on the server even after the page stops waiting.
 
-Deep links always load the exact authorized object. Missing, foreign, expired and unavailable objects never fall back to another person's key or account. All writes enforce ownership/role and the browser-mutation guard server-side.
+Deep links always load the exact authorized object. Missing, foreign, expired and unavailable objects never fall back to another person's key or account. A browser opening an unknown address or a missing object gets one page with the way back, which does not say which case applies; API clients and in-page reads keep the JSON error. All writes enforce ownership/role and the browser-mutation guard server-side.
 
 ## Member Home
 
@@ -242,7 +242,8 @@ Members connect a Feishu account that matches their Relay organization email.
 Tool changes take effect for existing grants on the next client refresh.
 Members can update their Feishu scopes when a tool needs additional permissions.
 Disabling a tool removes it from discovery and prevents new calls.
-Disconnecting removes access through the member's credential.
+Disconnecting removes access through the member's credential. Its confirmation
+names the service and account and says that client authorizations remain.
 
 Feishu permission notices name the affected tool and any verified missing
 scopes. Application scope failures direct the administrator to Feishu Open

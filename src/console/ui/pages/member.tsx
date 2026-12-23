@@ -185,13 +185,13 @@ export function MemberSecretPage(props:{token:string;files:readonly ClientSetupF
     <h1>{scope.service ? `${scope.service.display_name} · ${title}` : title}</h1>
     <section className="one-time-save" aria-labelledby="one-time-save-heading">
       <h2 id="one-time-save-heading">现在保存一次性密钥</h2>
-      <p className="lede">请现在复制或选择密钥，保存到安全位置。离开这个页面后不会再显示。</p>
+      <p className="lede">离开这个页面后不会再显示。</p>
       <CopySecretIsland control={{token:props.token}}/>
       <p className="note">新密钥前缀：<code data-new-key-prefix="">{props.keyPrefix}</code></p>
     </section>
     {props.previousPrefix && <p className="note" data-previous-key-active={String(Boolean(props.oldKeyRemainsActive))}>上一个密钥 <code data-old-key-prefix="">{props.previousPrefix}</code> {props.oldKeyRemainsActive ? "仍可认证，直到到期或另行撤销。请验证新密钥后再单独撤销旧密钥。" : "不会因为这次更换恢复有效。"}</p>}
     {props.files.map(file=><section key={file.client} data-client-setup={file.client}><h2>{file.clientLabel}</h2><p>将 <code>{file.filename}</code> 中的选项合并到 <code>{file.installTarget}</code>。先备份原配置。</p><div className="credential-actions"><Button asChild variant="outline"><a href={`data:text/plain;charset=utf-8,${encodeURIComponent(file.content)}`} download={file.filename}>下载 {file.filename}</a></Button><InfoPopover id={`created-file-${file.client}`} label="查看配置内容"><pre>{file.content}</pre></InfoPopover></div></section>)}
-    <p className="note">新密钥尚无任务验证记录。安装配置后，可从密钥详情核对第一次请求。</p><p><Button asChild variant="link"><a href={memberHref("keys",props.keyId)}>管理新密钥</a></Button></p>
+    <p className="note">安装配置后，可在密钥详情核对第一次请求。</p><p><Button asChild variant="link"><a href={memberHref("keys",props.keyId)}>管理新密钥</a></Button></p>
   </article>;
 }
 export function MemberUnavailablePage({retryUrl}:{retryUrl:string}) {

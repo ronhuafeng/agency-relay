@@ -168,6 +168,8 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .console-simple .panel { display:grid; gap:var(--space-content); padding:var(--space-section); }
 .console-simple [data-member-view] { display:grid; min-width:0; max-width:none; gap:var(--space-compact); }
 .console-simple .panel.one-time-result { width:100%; max-width:1000px; margin-inline:auto; }
+.console-simple .one-time-result h2 { font:var(--typography-section-title); }
+.console-simple .one-time-result p>[data-slot=button][data-variant=link] { padding-inline:0; }
 .one-time-save { display:grid; gap:var(--space-compact); padding-bottom:var(--space-content); border-bottom:var(--control-divider) solid var(--color-line-soft); }
 .console-simple .one-time-save .secret { padding:var(--space-compact); border:var(--control-divider) solid var(--color-line-soft); border-radius:var(--rounded-control); background:var(--color-secondary); }
 .info-popover { min-width:0; display:inline-flex; max-width:100%; }
