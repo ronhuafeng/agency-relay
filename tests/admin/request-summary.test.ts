@@ -88,6 +88,24 @@ describe("request list key and connection filters", () => {
     expect((await read("&audit_cursor=gone&audit_direction=older")).empty).toBe("position");
   });
 
+  it("finds an account whose ID contains spaces, from its own page and from the filter form", async () => {
+    const f = setup();
+    seedUser(f.db, { id: "Build Admin 01", email: "build@example.com", at: "2026-06-01T00:00:00.000Z" });
+    seedKey(f.db, { id: "build-key", user_id: "Build Admin 01", at: "2026-06-01T00:00:00.000Z" });
+    f.request({ id: "spaced", user_id: "Build Admin 01", key_id: "build-key" });
+    f.request({ id: "mine" });
+    const person = await f.open("/admin?view=people&person=Build%20Admin%2001&section=identity");
+    const link = person.doc.querySelector('a[href*="audit_user="]')!.getAttribute("href")!;
+    const { doc, response } = await f.open(link);
+    expect(response.status).toBe(200);
+    expect([...doc.querySelectorAll("[data-request-record]")].map(row => row.getAttribute("data-request-record"))).toEqual(["spaced"]);
+    // The form the page returns can be sent again unchanged.
+    const field = doc.querySelector<HTMLInputElement>('input[name="audit_user"]')!;
+    expect(field.value).toBe("Build Admin 01");
+    expect(field.checkValidity()).toBe(true);
+    expect(() => parseRequestHistoryQuery(f.url("&audit_user=a%00b"))).toThrow();
+  });
+
   it("offers the filtered account's own keys, never another account's", async () => {
     const f = setup();
     const { doc, response } = await f.open("/admin?view=requests&audit_user=member@example.com");

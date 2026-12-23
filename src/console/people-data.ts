@@ -4,13 +4,13 @@ import { DASHBOARD_PEOPLE_PAGE_SIZE } from "./admin-location";
 import type { ConsoleRead } from "./read-recovery";
 import { readAssignedServiceImpact, type AssignedServiceImpact } from "./service-owner-impact";
 import { listServiceOwnerCandidates, readServiceOwner, type ServiceOwner } from "../auth/service-delegation";
-import { listXaiAccess, type XaiConnectionAccess } from "../auth/xai-access";
+import { listXaiAccess, XAI_SURFACE, xaiGrantedSql, type XaiConnectionAccess } from "../auth/xai-access";
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { isOrganizationLoginUser } from "../auth/principal";
 import { listCredentials, type CredentialRow } from "../auth/credentials";
 import type { CapabilitySource } from "../auth/credential-policy";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
-import { listOrganizationCreditDefaults, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
+import { listOrganizationCreditDefaults, listSurfaceCreditStates, sqlSurfaceEntitled, type SurfaceCreditState } from "../auth/credits";
 import { listExecutionPlans, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { runtimeInstallations } from "../runtime/profiles";
 import { runtimeAccessState } from "../runtime/installations";
@@ -35,6 +35,8 @@ export interface PeopleRow {
   display_name: string | null; created_at: string; can_sign_in?: boolean;
   owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; owner_name?: string | null;
   requests: number; failed: number; denied: number; denial_reasons: number; top_reason: string | null; keys: number;
+  /** The services it can use now. */
+  services: SurfaceId[];
 }
 
 interface PeopleCounts { everyone: number; human: number; admin: number; service: number; denied: number; keyless: number; disabled: number }
@@ -59,6 +61,7 @@ export interface PeopleModel {
   counts: PeopleCounts | null;
   users: PeopleRow[];
   peoplePage: DashboardPage<PeopleRow>;
+  /** The selected account's active keys. */
   accessKeys: DashboardAccessKey[];
   /** The organization default allowance; read only on the `defaults` tab. */
   defaults: Array<{ surface_grant: string; monthly_allowance: number; shared_provider_authority?: string }> | null;
@@ -117,6 +120,14 @@ const KIND_FILTER: Record<PeopleKind, string> = {
   disabled: "u.status = 'disabled'"
 };
 
+/** The services an account can use now: it is active, a live key holds the service, the allowance is
+ * above zero and, for xAI, the key's connection is granted. A used-up allowance keeps the service,
+ * and whether the connection serves is the connection's own state. */
+const OPEN_SERVICES = `(SELECT json_group_array(DISTINCT b.surface_grant) FROM api_keys k
+  JOIN api_key_surface_credentials b ON b.api_key_id = k.id
+  WHERE k.user_id = u.id AND u.status = 'active' AND ${liveKeySql("k", "?3")} AND ${sqlSurfaceEntitled("b.surface_grant", "u.id")}
+    AND (b.surface_grant <> '${XAI_SURFACE}' OR ${xaiGrantedSql("u.id", "b.credential_id")}))`;
+
 /** The list, most refused first, then busiest; each row with today's totals. */
 async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; page: number; pageSize: number }, now: Date): Promise<DashboardPage<PeopleRow>> {
   const result = await env.DB.prepare(`WITH requests AS (
@@ -134,7 +145,8 @@ async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; p
     SELECT u.id, u.email, u.role, u.status, u.account_kind, u.display_name, u.created_at,
       o.owner_user_id, m.email AS owner_email, m.status AS owner_status, m.display_name AS owner_name,
       COALESCE(r.requests, 0) AS requests, COALESCE(r.failed, 0) AS failed,
-      COALESCE(d.denied, 0) AS denied, COALESCE(d.reasons, 0) AS denial_reasons, d.top_reason, COALESCE(k.keys, 0) AS keys
+      COALESCE(d.denied, 0) AS denied, COALESCE(d.reasons, 0) AS denial_reasons, d.top_reason, COALESCE(k.keys, 0) AS keys,
+      ${OPEN_SERVICES} AS services
     FROM users AS u
     LEFT JOIN service_account_owners AS o ON o.service_user_id = u.id
     LEFT JOIN users AS m ON m.id = o.owner_user_id
@@ -146,8 +158,12 @@ async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; p
     ORDER BY COALESCE(d.denied, 0) DESC, COALESCE(r.requests, 0) DESC, u.created_at DESC, u.id ASC
     LIMIT ?5 OFFSET ?6`)
     .bind(day(now), `${day(now)}T00`, now.toISOString(), input.search, input.pageSize + 1, (input.page - 1) * input.pageSize)
-    .all<PeopleRow>();
-  return { rows: result.results.slice(0, input.pageSize), page: input.page, hasNext: result.results.length > input.pageSize };
+    .all<Omit<PeopleRow, "services"> & { services: string }>();
+  const rows = result.results.slice(0, input.pageSize).map(row => {
+    const open = new Set(JSON.parse(row.services) as string[]);
+    return { ...row, services: SURFACE_IDS.filter(surface => open.has(surfaceGrant(surface))) };
+  });
+  return { rows, page: input.page, hasNext: result.results.length > input.pageSize };
 }
 
 async function peopleCounts(env: Env, now: Date): Promise<PeopleCounts> {
@@ -244,13 +260,12 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
     person === null ? null : readPerson(env, person)
   ]);
   const user = selectedUser ? { ...selectedUser, can_sign_in: isOrganizationLoginUser(env, selectedUser) } : null;
-  const ids = [...new Set([...page.rows.map(row => row.id), ...(user ? [user.id] : [])])];
   const onKey = Boolean(user && keyId !== null);
   const onAccount = Boolean(user && keyId === null);
   // Everything that depends only on the selected account or key is read together; the key list and
   // the timeline only for the tab that shows them.
   const [accessKeys, keyPage, liveKeys, creditStates, selectedKey, serviceIdentity, assignedServiceImpact, xaiAccess, today, tools, last, timeline] = await Promise.all([
-    dashboardAccessKeys(env, ids),
+    user ? dashboardAccessKeys(env, user.id) : [],
     onAccount && section === "keys" ? dashboardKeyPage(env, { person: user!.id, search: query.key_q ?? "", page: Number(query.key_page ?? 1) }, now).catch(() => null) : emptyPage,
     onAccount ? liveKeyCount(env, user!.id, now).catch(() => null) : null,
     user ? listSurfaceCreditStates(env, now, user.id).catch(() => null) : [],

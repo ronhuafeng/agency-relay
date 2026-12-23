@@ -9,7 +9,7 @@ import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./admin
 export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "grants" | "expires_at" | "last_used_at" | "created_at"> & { readonly name: string; readonly personal_codex_bound?: 0 | 1 };
 /** `other_version_live`: the key it replaced, or its replacement, still authenticates. */
 export type DashboardListedKey = DashboardKey & { readonly other_version_live: 0 | 1 };
-export type DashboardAccessKey = Pick<ApiKeyRow, "user_id" | "grants" | "expires_at">;
+export type DashboardAccessKey = Pick<ApiKeyRow, "grants" | "expires_at">;
 export interface DashboardPage<T> { rows: T[]; page: number; hasNext: boolean }
 /** The owner of a key a connection serves: keys always belong to an existing account. */
 type KeyOwner = { user_status: string; user_account_kind: AccountKind; user_email: string | null; user_display_name: string | null };
@@ -96,12 +96,12 @@ export async function dashboardPersonKey(env: Env, person: string, keyId: string
   return row ? withKeyGrants(row) : null;
 }
 
-/** Presence metadata covers every active key for these people, not the visible key page. */
-export async function dashboardAccessKeys(env: Env, userIds: readonly string[]): Promise<DashboardAccessKey[]> {
+/** Presence metadata covers every active key of the account, not the visible key page. */
+export async function dashboardAccessKeys(env: Env, userId: string): Promise<DashboardAccessKey[]> {
   const result = await env.DB.prepare(
-    `SELECT DISTINCT user_id, ${keyGrantsSql("api_keys.id")} AS grants, expires_at FROM api_keys
-     WHERE status = 'active' AND user_id IN (${slots(userIds)})`
-  ).bind(...userIds).all<Projected<DashboardAccessKey>>();
+    `SELECT DISTINCT ${keyGrantsSql("api_keys.id")} AS grants, expires_at FROM api_keys
+     WHERE status = 'active' AND user_id = ?`
+  ).bind(userId).all<Projected<DashboardAccessKey>>();
   return result.results.map(withKeyGrants);
 }
 

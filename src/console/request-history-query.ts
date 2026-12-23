@@ -38,7 +38,7 @@ export function parseRequestHistoryQuery(url: URL): RequestHistoryQuery {
   const requestType = get("audit_request_type");
   if (requestType !== "" && requestType !== "correlation") throw new Error("invalid request identifier type");
   for (const date of [from, to]) if (date && !isUtcDay(date)) throw new Error("invalid request history date");
-  if (plan && !safeId(plan) || key && !safeId(key) || credential && !safeId(credential) || record && !safeId(record) || request && !safeId(request) || user.length > 254 || /[\u0000-\u0020\u007f]/.test(user) || !["", "ok", "error"].includes(result)) throw new Error("invalid request history filter");
+  if (plan && !safeId(plan) || key && !safeId(key) || credential && !safeId(credential) || record && !safeId(record) || request && !safeId(request) || user.length > 254 || /[\u0000-\u001f\u007f]/.test(user) || !["", "ok", "error"].includes(result)) throw new Error("invalid request history filter");
   const direction = get("audit_direction") || "older";
   if (direction !== "older" && direction !== "newer") throw new Error("invalid request history direction");
   const cursor = get("audit_cursor");
