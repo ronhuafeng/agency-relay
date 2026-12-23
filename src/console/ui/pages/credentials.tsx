@@ -497,7 +497,7 @@ function ConnectionPage({ model, connection, now }: { readonly model: Credential
         <BoundKeys model={model} connection={connection} />
       </div> : null}
       {section === "usage" && model.dailyUsage !== undefined ? <CredentialDailyUsage credentialId={connection.id} {...model.dailyUsage} paused={projection.admissionState === "paused"} returnHref={returnHref} /> : null}
-      {section === "limits" ? model.snapshot ? <AccountDossier credentialId={connection.id} snapshot={model.snapshot} />
+      {section === "limits" ? model.snapshot ? <AccountDossier credentialId={connection.id} snapshot={model.snapshot} retryHref={returnHref} />
         : <section className="sheet" aria-label="上游用量"><p className="sheet-pad" data-read-state="paused">{UPSTREAM_USAGE_PAUSED}</p></section> : null}
       {section === "timeline" && facts.timeline ? <Timeline connection={connection} timeline={facts.timeline} now={now} /> : null}
     </PageTabs> : null}

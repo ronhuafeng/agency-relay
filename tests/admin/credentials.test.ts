@@ -267,7 +267,7 @@ describe("exact credential tasks", () => {
       // The provider's limits are on the connection's 上游用量与限制 tab.
       const dossier = new JSDOM(detail((await f.render(`&credential=chatgpt%3Acollision&section=limits`)).html)).window.document.querySelector('[data-chatgpt-dossier]')!;
       expect(dossier.getAttribute('data-upstream-read')).toBe('unavailable');
-      expect(dossier.querySelector('[data-slot="badge"]')).not.toBeNull();
+      expect(dossier.querySelector('a')?.getAttribute('href')).toBe('/admin?view=credentials&credential=chatgpt%3Acollision&section=limits');
     } else expect(f.load).not.toHaveBeenCalled();
   });
 

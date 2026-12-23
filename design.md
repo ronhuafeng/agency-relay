@@ -309,8 +309,8 @@ state what each holds. Carry the chosen service and connection into setup. Prese
 navigation. Keep failures, consequences
 and information needed for recovery available in context.
 Organization screens have one lookup for requests, people and connections; its
-result page keeps the lookup filled for the next try. It opens as a labeled popover
-that leaves the page behind it usable.
+result page keeps the lookup filled for the next try. The lookup is a labeled
+popover that leaves the page behind it usable.
 Keep the organization groups in a persistent desktop rail with the account menu
 below them. Use a native disclosure beside the brand on small screens. Lead
 with current connection problems, separate from historical request evidence.
