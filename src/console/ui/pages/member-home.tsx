@@ -9,16 +9,13 @@ import { StateWord } from "../state-word";
 import { TimelineList } from "../timeline-list";
 import type { ReactNode } from "react";
 
-/** A member page's heading, its one sentence and, in a section of several pages, its tabs. */
-/** The settings pages of a person's own space; a service account has only its keys. */
-export const SETTINGS_INTRO = "你的密钥、客户端配置、个人订阅和工具。";
-
-export function MemberPageHead({ section, view, intro, action }: { readonly section: MemberSection; readonly view: MemberView; readonly intro: string; readonly action?: ReactNode }) {
+/** A member page's heading and, in a section of several pages, its tabs. */
+export function MemberPageHead({ section, view, action }: { readonly section: MemberSection; readonly view: MemberView; readonly action?: ReactNode }) {
   const scope = useMemberScope();
   const tabs = memberSectionViews(section, Boolean(scope.service));
   return <div className="member-heading">
     <header className="member-head">
-      <div><h1>{MEMBER_SECTIONS[section].label}</h1><p>{intro}</p></div>
+      <h1>{MEMBER_SECTIONS[section].label}</h1>
       {action}
     </header>
     {tabs.length > 1 ? <nav className="member-tabs" aria-label={MEMBER_SECTIONS[section].label}>
@@ -37,11 +34,10 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
   const scope = useMemberScope();
   const issue = model.canCreate ? <Button asChild><a href={`${scope.href("keys")}#member-key-form`}><Icon name="keys" />创建密钥</a></Button> : null;
   return <>
-    <MemberPageHead section="home" view="home" intro={scope.service ? "这个服务账号现在能用什么，以及有什么需要你处理。" : "你现在能用什么，以及有什么需要你处理。"} action={issue} />
+    <MemberPageHead section="home" view="home" action={issue} />
     <div className="page-grid">
-      <section className="sheet span-12" aria-label="需要处理" data-member-attention="">
+      {model.attention?.length === 0 ? null : <section className="sheet span-12" aria-label="需要处理" data-member-attention="">
         {model.attention === null ? <p className="attention-none" role="alert">需要处理的事暂时无法读取。<a href={scope.href("home")}>重新读取</a></p>
-          : !model.attention.length ? <p className="attention-none">现在没有需要你处理的事。</p>
           : <ul className="attention-list">{model.attention.map(item => <li key={item.id} data-attention={item.condition}>
             <div className="attention-body">
               <p className="eyebrow" data-tone={item.copy.tone}><Icon name={item.copy.tone === "bad" ? "close" : "attention"} /><span className="sr-only">{item.copy.tone === "bad" ? "不可用：" : "需要留意："}</span>{item.copy.object}</p>
@@ -51,7 +47,7 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
             </div>
             {item.action ? <Button asChild variant={item.action.label.startsWith("连接") || item.action.label.startsWith("重新") ? "default" : "outline"}><a href={item.action.href}>{item.action.label}</a></Button> : <span />}
           </li>)}</ul>}
-      </section>
+      </section>}
 
       <section className="sheet span-12" aria-labelledby="member-services">
         <div className="sheet-head"><h2 id="member-services">{scope.service ? "服务" : "我的服务"}</h2>{model.resetAt ? <span className="caption">本月 · UTC · {model.resetAt.slice(0, 10)} 重置</span> : null}</div>
@@ -75,7 +71,7 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
             <span className="two-line"><a href={scope.href("keys", key.id)}>{key.name}</a><span className="caption">{key.caption}</span></span>
             <span data-key-state={key.state.hook}><StateWord tone={key.state.tone} label={key.state.label} /></span>
           </li>)}</ul>}
-        <div className="sheet-foot"><span className="caption">密钥只在创建时显示一次。</span><a className="text-link" href={scope.href("keys")}>密钥与客户端<Icon name="arrow" /></a></div>
+        <div className="sheet-foot"><span/><a className="text-link" href={scope.href("keys")}>密钥与客户端<Icon name="arrow" /></a></div>
       </section>
 
       <section className="sheet span-5 member-recent" aria-labelledby="member-recent">

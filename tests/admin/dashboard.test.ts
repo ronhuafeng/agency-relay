@@ -892,7 +892,7 @@ describe("Dashboard", () => {
     expect(document.querySelectorAll('[data-request-record]')).toHaveLength(10);
     expect(document.querySelector('[data-request-range] .info-popover button')?.getAttribute('aria-label')).toBe('记录范围');
     expect(document.querySelector('[data-request-range]')?.getAttribute('data-request-range')).toBe('all');
-    expect(document.querySelector('[data-completion-state="needs-plan"]')).not.toBeNull();
+    expect(document.querySelector('[data-completion-chart], [data-completion-state]')).toBeNull();
   });
 
   it("rejects an unknown view and keeps shell-nav contract", async () => {

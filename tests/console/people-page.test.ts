@@ -62,7 +62,7 @@ describe("account list", () => {
     expect(text(wang?.querySelector('[data-label="今天的请求"]'))).toBe("1 次");
     expect(text(doc.querySelector('tr[data-user-id="li"] [data-label="今天的请求"]'))).toBe("2 次，1 次失败");
     // Yesterday's request does not count as today's.
-    expect(text(doc.querySelector('tr[data-user-id="zhao"] [data-label="今天的请求"]'))).toBe("尚无请求");
+    expect(text(doc.querySelector('tr[data-user-id="zhao"] [data-label="今天的请求"]'))).toBe("0");
     expect(text(doc.querySelector('tr[data-user-id="build"] [data-owner-state]'))).toBe("服务账号 · 管理人 li@example.test");
     expect(href(doc.querySelector('tr[data-user-id="wang"] a')).search).toBe("?view=people&person=wang");
   });
@@ -166,7 +166,7 @@ describe("one account", () => {
     const timeline = (await open(env, "&person=wang&section=timeline")).querySelector(".object-timeline")!;
     expect(text(timeline)).toContain("50");
     expect(text(timeline)).not.toContain("70");
-    expect(Object.fromEntries(href(timeline.querySelector(".sheet-head a")).searchParams)).toEqual({ view: "timeline", subject: "user:wang", window: "30d" });
+    expect(Object.fromEntries(href(timeline.querySelector(".sheet-foot a")).searchParams)).toEqual({ view: "timeline", subject: "user:wang", window: "30d" });
     expect(text((await open(env, "&person=wang&section=identity")).querySelector("#identity-title")?.closest("section")?.querySelector(".fact-list"))).toContain("最近请求");
   });
 
@@ -239,7 +239,7 @@ describe("one key", () => {
     expect(codex.getAttribute("data-credential-id")).toBe("team");
     expect(text(codex.querySelector(".key-binding-connection"))).toBe("Team Codex");
     expect(codex.querySelector('form[data-action="credential-binding-set"]')?.getAttribute("action")).toBe("/admin/ui/keys/k-wang/credential-bindings/codex");
-    expect(Object.fromEntries(href(doc.querySelector(".object-timeline .sheet-head a")).searchParams)).toMatchObject({ subject: "api_key:k-wang" });
+    expect(Object.fromEntries(href(doc.querySelector(".object-timeline .sheet-foot a")).searchParams)).toMatchObject({ subject: "api_key:k-wang" });
     expect(href(doc.querySelector(".object-crumb a[href*='person=wang']")).search).toBe("?view=people&person=wang");
   });
 
@@ -249,7 +249,7 @@ describe("one key", () => {
     expect(doc.querySelector("title")?.textContent).toContain("配置客户端");
     const workbench = doc.querySelector(".key-configure")!;
     expect(workbench).not.toBeNull();
-    expect(text(workbench)).toContain("display_wang");
+    expect(workbench.querySelector('[data-setup-selected-key="k-wang"]')).not.toBeNull();
     expect(doc.querySelector('.object-actions a[href*="task=configure-client"]')).toBeNull();
   });
 

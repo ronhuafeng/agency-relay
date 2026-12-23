@@ -57,25 +57,19 @@ function consentWarning(client: MemberConsent, tool?: MemberInstallation): keyof
   return null;
 }
 
-function ClientConsents({clients, installation, memberEmail, selectedConsent}: {
-  readonly selectedConsent?: string|null;
+function ClientConsents({clients, installation, memberEmail}: {
   readonly memberEmail: string;
   readonly clients: readonly MemberConsent[];
   readonly installation?: MemberInstallation;
 }) {
   const heading = installation ? "客户端授权" : "其他授权";
   return <section className="runtime-member-panel" aria-label={heading}>
-    <header className="section-task">
-      <h2>{heading} {clients.length > 0 && <span className="caption">（{clients.length}）</span>}</h2>
-      {installation && clients.length > 0 && readyForLogin(installation) && installation.personal_feishu !== "app_required" &&
-        <a href={runtimeMemberHref(installation.id)}>接入新客户端<Icon name="arrow"/></a>}
-    </header>
-    {selectedConsent && !clients.some(item=>item.id===selectedConsent) && <p role="alert" data-consent-missing={selectedConsent}>未找到这项授权。请核对下方当前记录。</p>}
+    <h2 className={installation ? "sr-only" : undefined}>{heading}</h2>
     {!clients.length ? <p>尚无客户端授权。{installation && readyForLogin(installation)
       ? <a href={runtimeMemberHref(installation.id)}>查看接入配置</a> : null}</p> : <>
       {!installation && <p className="caption">你已失去这些工具的使用权限，仍可撤销原有授权。</p>}
       <ul className="runtime-client-list" aria-label="已记录的客户端授权">
-        {[...clients].sort((a,b)=>Number(b.id===selectedConsent)-Number(a.id===selectedConsent)).map(client => {
+        {clients.map(client => {
           const warning = consentWarning(client, installation);
           const others = clients.filter(item => item !== client && item.client_name === client.client_name);
           const shortId = client.client_id.slice(0, 8);
@@ -83,7 +77,7 @@ function ClientConsents({clients, installation, memberEmail, selectedConsent}: {
           const message = `撤销 ${client.client_name}（${identifier}）的客户端授权？`;
           const details = `成员 ${memberEmail}。注册标识 ${client.client_id}。服务 ${client.resource}。此客户端的后续请求将被拒绝。其他客户端的授权不变。`;
           return <li key={client.id}>
-            <details className="runtime-client" open={client.id===selectedConsent}>
+            <details className="runtime-client">
               <summary>
                 <span className="runtime-client-label">
                   <strong>{client.client_name}</strong>
@@ -114,7 +108,7 @@ function ClientConsents({clients, installation, memberEmail, selectedConsent}: {
       </ul>
       {installation && readyForLogin(installation) && clients.some(client => !currentConsent(client, installation)) &&
         <a href={runtimeMemberHref(installation.id)}>查看接入配置，重新授权</a>}
-      {installation && <p className="caption">这里只显示授权记录，未检查客户端凭据。退出浏览器不会撤销授权。</p>}
+      {installation && <p className="caption">授权记录不代表客户端可用。退出浏览器不会撤销授权。</p>}
     </>}
   </section>;
 }
@@ -145,15 +139,7 @@ function serviceEntry(tool: MemberInstallation, clients: readonly MemberConsent[
 
 function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberModel;readonly memberEmail:string}) {
   const other = model.consents.filter(client => !model.installations.some(tool => tool.id === client.installation));
-  const clientsByName = new Map<string,MemberInstallation[]>();
-  for (const tool of model.installations) {
-    for (const name of new Set(model.consents.filter(item=>item.installation===tool.id).map(item=>item.client_name))) {
-      clientsByName.set(name,[...(clientsByName.get(name)??[]),tool]);
-    }
-  }
   return <section className="runtime-collection" aria-label="工具" id="runtime-installations">
-    <div className="tool-directory">
-    <section aria-label="按工具接入">
     {model.installations.length ?
       <ul className="runtime-service-list" aria-label="我的工具">
         {model.installations.map(tool => {
@@ -169,31 +155,13 @@ function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberM
               <span className="runtime-service-copy">
                 <strong>{tool.label}{model.installations.some(item => item.id !== tool.id && item.label === tool.label) && <small>（{tool.id}）</small>}</strong>
                 <span className="tool-state" data-tool-state={entry.state} data-stale-grants={entry.stale || undefined}>{entry.status || description}</span>
-                {connected && <span className="caption">{names.slice(0,2).join("、")}{names.length>2?" 等":""} · {clients.length} 项客户端授权，尚未验证可用性</span>}
+                {connected && <span className="caption">{names.slice(0,2).join("、")}{names.length>2?" 等":""} · {clients.length} 项客户端授权</span>}
               </span>
               <span className="runtime-service-action">{entry.action}<Icon name="arrow"/></span>
             </a>
           </li>;
         })}
       </ul> : <p className="empty" data-empty="runtime-tools">目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。</p>}
-    </section>
-    {model.consents.length-other.length>1 && <section className="client-directory-links" aria-label="按客户端查看授权">
-      <h2>客户端授权</h2>
-      {[...clientsByName].map(([name,tools])=><div key={name}><strong>{name}</strong>
-        {tools.flatMap(tool=>{
-          const matches=model.consents.filter(item=>item.installation===tool.id && item.client_name===name);
-          return matches.map(client=>{
-            const prefix=client.client_id.slice(0,8);
-            const id=matches.some(other=>other!==client && other.client_id.startsWith(prefix)) ? client.client_id : prefix;
-            return <a href={runtimeMemberHref(tool.id,"clients",client.id)} key={client.id}>
-              {tool.label}{tools.some(item=>item.label===tool.label && item.id!==tool.id) && `（${tool.id}）`}
-              {matches.length>1 && <code>{id}</code>}<Icon name="arrow"/>
-            </a>;
-          });
-        })}
-      </div>)}
-    </section>}
-    </div>
     {other.length > 0 && <ClientConsents clients={other} memberEmail={memberEmail}/>}
   </section>;
 }
@@ -238,7 +206,7 @@ function RuntimeMemberConfiguration({installation, ready, memberEmail}: {readonl
     {ready && installation.personal_feishu !== "connected" ? <FeishuAccountActions installation={installation} memberEmail={memberEmail} /> : null}
     {ready && installation.personal_feishu!=="app_required" && <section className="runtime-member-panel" aria-label="MCP 服务地址">
       <h2>接入支持远程 MCP 的客户端</h2>
-      <p>在客户端添加以下服务地址，按提示登录并核对授权对象。已添加过的客户端，选择重新连接即可。</p>
+      <p>在客户端添加这个地址并登录；已添加过的，选择重新连接。</p>
       <div data-runtime-snippet="">
         <div className="runtime-member-snippet">
           <code>{installation.resource}</code>
@@ -255,12 +223,12 @@ function RuntimeMemberConfiguration({installation, ready, memberEmail}: {readonl
           <RuntimeSnippet label="复制配置" text={`[mcp_servers.${installation.id}]\nurl = ${JSON.stringify(installation.resource)}\n`} />
         </li>
         <li><strong>在终端授权</strong>
-          <p data-login-ready={ready ? "true" : "false"}>{ready ? "在终端运行命令，并在授权页核对客户端、服务和权限。" : "服务恢复可用后，再在终端授权。"}</p>
+          <p data-login-ready={ready ? "true" : "false"}>{ready ? "在授权页核对客户端、服务和权限。" : "服务恢复可用后，再在终端授权。"}</p>
           <RuntimeSnippet label="复制命令" text={`codex mcp login ${installation.id}`} />
         </li>
       </ol>
-      <p className="caption">已验证 Codex CLI 0.164.0。配置文件本身不授予使用权限。本地 OAuth token 是敏感凭据，由客户端保存，请勿提交或共享。</p>
-      <p className="caption">{installation.personal_feishu ? "管理员调整工具后，请在客户端刷新工具列表。遇到权限错误时，请在诊断中查看缺少的应用权限、成员权限或资源权限。" : "使用的是组织共享上游账号。工具可能读取或修改共享资源，Agency Relay 不提供工具级只读或对象隔离。"}</p>
+      <p className="caption">本地 OAuth token 由客户端保存，请勿提交或共享。</p>
+      <p className="caption">{installation.personal_feishu ? "管理员调整工具后，请在客户端刷新工具列表。" : "使用的是组织共享上游账号。工具可能读取或修改共享资源，Agency Relay 不提供工具级只读或对象隔离。"}</p>
     </section>
     {ready && installation.personal_feishu === "connected" ? <FeishuAccountActions installation={installation} memberEmail={memberEmail} /> : null}
   </>;
@@ -329,7 +297,7 @@ function RuntimeMemberDiagnostics({model, installation}: {readonly model: Runtim
   </>;
 }
 
-export function RuntimeMemberPage({model,selectedId,section,memberEmail,selectedConsent}: {readonly selectedConsent?:string|null;readonly memberEmail:string;readonly model: RuntimeMemberModel; readonly selectedId: string | null; readonly section: RuntimeMemberSection}) {
+export function RuntimeMemberPage({model,selectedId,section,memberEmail}: {readonly memberEmail:string;readonly model: RuntimeMemberModel; readonly selectedId: string | null; readonly section: RuntimeMemberSection}) {
   if (!selectedId) return <RuntimeServiceList model={model} memberEmail={memberEmail} />;
   const selected = model.installations.find(row => row.id === selectedId);
   if (!selected) return <section className="gate" role="alert">
@@ -355,7 +323,7 @@ export function RuntimeMemberPage({model,selectedId,section,memberEmail,selected
         href={runtimeMemberHref(selected.id, id)}>{label}</a>)}
     </nav>
     {section === "configuration" ? <RuntimeMemberConfiguration installation={selected} ready={ready} memberEmail={memberEmail} /> : null}
-    {section === "clients" ? <ClientConsents clients={model.consents.filter(client => client.installation === selected.id)} installation={selected} memberEmail={memberEmail} selectedConsent={selectedConsent} /> : null}
+    {section === "clients" ? <ClientConsents clients={model.consents.filter(client => client.installation === selected.id)} installation={selected} memberEmail={memberEmail} /> : null}
     {section === "diagnostics" ? <RuntimeMemberDiagnostics model={model} installation={selected} /> : null}
   </section>;
 }
@@ -479,7 +447,7 @@ function ToolHead({model,selected,tool,editable}:{readonly model:RuntimeAdminMod
   const feishu=selected.profile==="lark.doc";
   const latest=tool?.timeline?.flatMap(day=>day.rows)[0];
   return <ObjectHead className="tool-head" name={selected.label} state={<StateWord {...state}/>}
-    meta={`${selected.state==="unconfigured"?"尚未配置":installationState[selected.state]} · ${selected.profile}`}
+    meta={state.attention&&selected.state!=="unconfigured"?installationState[selected.state]:undefined}
     actions={editable&&selected.state==="enabled"?<RuntimeAction installation={selected} action="disable" label="停用服务" message="停用此服务？后续调用被拒绝，旧客户端授权失效。" details="凭据与成员资格保留。重新启用后客户端需要重新授权。"/>:editable&&selected.credential_ready?<RuntimeAction installation={selected} action="enable" label="启用服务" variant="default" message={feishu?"启用此服务？获准成员可允许客户端访问此服务。":"启用此服务？获准成员可使用团队共享上游账号的工具。"} details="成员通过 OAuth 授权使用。启用不是上游健康或任务成功证明。"/>:null}>
     {selected.phase!=="ready"?<section className="runtime-recovery tool-head-note" aria-label="服务恢复" data-runtime-recovery={selected.phase}><p role="alert">{selected.phase==="writing"?"凭据写入结果未确认。不要重新提交凭据。当前无法调用服务。":"权限变更已记录，但旧凭据清理待完成。当前无法调用服务。"}</p><RuntimeAction installation={selected} action="recover" label={selected.phase==="writing"?"放弃未确认凭据并停用":"重试清理"} message={selected.phase==="writing"?"放弃这次凭据写入？服务将停用，旧客户端授权失效。":"继续当前版本的凭据清理？"} details={selected.phase==="writing"?"全部凭据会被清除；不会重复写入候选凭据。":"不重新写入凭据，不恢复旧授权。"}/></section>
       :selected.state==="unconfigured"?<section className="runtime-recovery tool-head-note" aria-label="建立服务配置"><p>建立配置后，再绑定上游凭据并授予成员资格。</p><RuntimeAction installation={selected} action="configure" label="建立配置" message="建立此已审查服务的配置？" details="初始状态为停用，尚无上游凭据和成员资格。"><RuntimePathField installation={selected}/></RuntimeAction></section>
@@ -489,17 +457,16 @@ function ToolHead({model,selected,tool,editable}:{readonly model:RuntimeAdminMod
       <div><dt>{selected.state==="unconfigured"?"建议地址":"服务地址"}</dt><dd data-runtime-snippet=""><code className="technical">{selected.resource}</code><Button type="button" variant="ghost" size="icon" data-runtime-copy="" aria-label="复制服务地址" hidden><Icon name="copy"/></Button><span role="status" className="caption"/></dd></div>
       <div><dt>上游凭据</dt><dd>{selected.phase==="writing"?"写入结果未确认":selected.phase!=="ready"?"旧凭据清理未完成":selected.credential_ready?"已保存 · 未探测":"未保存"}</dd></div>
       <div><dt>获准账号</dt><dd data-tool-delegated={tool?.delegated??"unavailable"}>{selected.state==="unconfigured"?"还没有成员资格":<TaskLink href={runtimeAdminHref(selected.id,"members")}>{accounts(tool?.delegated)}</TaskLink>}{selected.state!=="unconfigured"&&!callable(selected)?<span className="caption">恢复可用前无法调用</span>:null}</dd></div>
-      <div><dt>最近变更</dt><dd>{tool?.timeline===null?"暂时无法读取":latest?<><time dateTime={latest.at}>{latest.when}</time> {latest.title}</>:"还没有记录"} · <TaskLink href={runtimeAdminHref(selected.id,"timeline")}>时间线</TaskLink></dd></div>
+      <div><dt>最近变更</dt><dd>{tool?.timeline===null?"暂时无法读取":latest?<><time dateTime={latest.at}>{latest.when}</time> <TaskLink href={runtimeAdminHref(selected.id,"timeline")}>{latest.title}</TaskLink></>:"还没有记录"}</dd></div>
     </dl>
   </ObjectHead>;
 }
 
-function ToolMembers({model,selected,delegated}:{readonly model:RuntimeAdminModel;readonly selected:Installation;readonly delegated:number|null|undefined}) {
+function ToolMembers({model,selected}:{readonly model:RuntimeAdminModel;readonly selected:Installation}) {
   const feishu=selected.profile==="lark.doc";
   return <section className="tool-members" aria-label="成员使用资格">
     <div className="tool-members-bar">
       <form method="get" action="/admin" role="search" aria-label="搜索可授权成员" data-dashboard-search="true" className="runtime-member-search"><input type="hidden" name="view" value="runtime"/><input type="hidden" name="section" value="members"/><input type="hidden" name="installation" value={selected.id}/><Field control={{label:"组织邮箱或成员 ID",name:"q",value:model.search,maxLength:256}}/><Button type="submit" variant="outline">搜索成员</Button></form>
-      <p className="caption">{delegated===null||delegated===undefined?"获准账号数暂时无法读取":`${formatNumber(delegated)} 个账号获准`}</p>
     </div>
     {model.members === null ? <p role="alert" data-read-state="unavailable">成员资格暂时无法读取。 <a href={runtimeAdminHref(selected.id,"members",model.search,model.page)}>重新读取</a></p> : <div className="sheet">
     <Table className="runtime-member-table" aria-label="成员服务资格"><TableHeader><TableRow><TableHead>成员</TableHead><TableHead>服务使用资格</TableHead><TableHead>到期（UTC）</TableHead><TableHead><span className="sr-only">操作</span></TableHead></TableRow></TableHeader><TableBody>{model.members.map(member=>{
@@ -531,7 +498,7 @@ function ToolMembers({model,selected,delegated}:{readonly model:RuntimeAdminMode
     {!model.members.length?<p className="sheet-pad empty">{model.search?"没有匹配的成员。":"还没有可授权的成员。"}</p>:null}
     {model.page>1||model.more?<nav className="sheet-foot runtime-member-pagination" aria-label="成员分页">{model.page>1?<TaskLink href={runtimeAdminHref(selected.id,"members",model.search,model.page-1)}>上一页</TaskLink>:<span/>}{model.more?<TaskLink href={runtimeAdminHref(selected.id,"members",model.search,model.page+1)}>下一页</TaskLink>:null}</nav>:null}
     </div>}
-    <p className="caption">浏览器授予的服务使用资格不设期限。获准成员在自己的工具页决定允许哪些客户端访问此服务；撤回后，这些客户端授权立即失效。{feishu?"":"获准成员使用共享上游账号，资源不按成员隔离。"}</p>
+    <p className="caption">撤回资格后，成员已授权的客户端立即失效。{feishu?"":"获准成员使用共享上游账号，资源不按成员隔离。"}</p>
   </section>;
 }
 
@@ -577,7 +544,6 @@ function ToolSettings({selected}:{readonly selected:Installation}) {
 export function RuntimeAdminPage({model,tool,tools}:{readonly model:RuntimeAdminModel;readonly tool?:ToolObjectModel|null;readonly tools?:ToolListModel|null}) {
   const selected=model.installations.find(row=>row.id===model.selectedId);
   if(!model.selectedId)return <div className="runtime-admin-workspace">
-    <p className="page-intro">由管理员保存凭据、再委托给账号使用的外部工具。工具服务由部署配置提供。</p>
     <RuntimeList installations={model.installations} tools={tools??null}/>
   </div>;
   const root={label:"工具服务",href:runtimeAdminHref()};
@@ -596,13 +562,14 @@ export function RuntimeAdminPage({model,tool,tools}:{readonly model:RuntimeAdmin
     <ToolHead model={model} selected={selected} tool={tool} editable={editable}/>
     <PageTabs label="服务管理" current={model.section} tabs={sections.map(section=>({...section,
       href:runtimeAdminHref(selected.id,section.id,section.id==="members"?model.search:"",section.id==="members"?model.page:1)}))}>
-      {model.section==="members"?<ToolMembers model={model} selected={selected} delegated={tool?.delegated}/>:null}
+      {model.section==="members"?<ToolMembers model={model} selected={selected}/>:null}
       {model.section==="settings"?editable?<ToolSettings selected={selected}/>
         :<p className="caption">{selected.state==="retired"?"服务已退役，配置不能再修改。":selected.state==="unconfigured"?"建立配置后，再绑定上游凭据。":"凭据处理完成后，才能修改配置。"}</p>:null}
       {model.section==="tools"&&model.openApiDomains?<FeishuToolSelection installation={selected} domains={model.openApiDomains}/>:null}
       {model.section==="timeline"?<section className="sheet" aria-labelledby="tool-timeline">
-        <div className="sheet-head"><h2 id="tool-timeline">最近变更</h2><a className="text-link" href={adminHref("timeline",{subject:`tool:${selected.id}`,window:"all"})} data-dashboard-link="">完整时间线<Icon name="arrow"/></a></div>
+        <h2 className="sr-only" id="tool-timeline">时间线</h2>
         {tool?.timeline ? <TimelineList days={tool.timeline} empty="还没有记录到这个服务的变更。"/> : <p className="sheet-pad" role="alert">时间线暂时无法读取。</p>}
+        <div className="sheet-foot"><span/><a className="text-link" href={adminHref("timeline",{subject:`tool:${selected.id}`,window:"all"})} data-dashboard-link="">完整时间线<Icon name="arrow"/></a></div>
       </section>:null}
     </PageTabs>
   </section>;

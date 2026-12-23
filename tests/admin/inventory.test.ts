@@ -74,7 +74,7 @@ const hrefs = (html: string) => [...html.matchAll(/<a\b[^>]*>/g)].flatMap((match
 describe("complete dashboard inventories", () => {
   it.each([
     ["active", "2099-01-01T00:00:00.000Z", "Codex、Grok", false],
-    ["active", "2020-01-01T00:00:00.000Z", "没有有效密钥", true],
+    ["active", "2020-01-01T00:00:00.000Z", "—", true],
     ["disabled", "2099-01-01T00:00:00.000Z", "Codex、Grok", true]
   ] as const)("names a %s account's services with expiry %s as readable text", async (status, expiry, services, muted) => {
     const f = inventoryFixture();
@@ -421,7 +421,7 @@ describe("complete dashboard inventories", () => {
     const { html } = await f.render("view=people&person=person-000&task=configure-client&key=key-000");
     const doc = new JSDOM(html).window.document;
     const selected = doc.querySelector('[data-setup-selected-key="key-000"]')!;
-    expect(selected.querySelector('.key-state')?.getAttribute('data-key-state')).toBe(state);
+    expect(doc.querySelector('.object-head .key-state')?.getAttribute('data-key-state')).toBe(state);
     expect(Boolean(selected.querySelector('form[action="/admin/ui/keys/key-000/replace"]'))).toBe(state === "active");
     expect(Boolean(selected.querySelector('[data-issuance-blocker="account-disabled"]'))).toBe(state === "paused");
     // The selected key is the initial mode; a held key's files need scripts, so without them its choice is disabled.

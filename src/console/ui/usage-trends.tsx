@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { UsageComparisonIsland } from "./islands";
 import { coverageData, type UsageSeriesControl } from "./usage-series";
 import type { MediaUsageDailyPoint, UsageDailyPoint, UsageDailyResult } from "../../usage/types";
@@ -54,13 +55,13 @@ function CoverageNotice({model}: {model: UsageTrendsModel}) {
   </aside>;
 }
 
-function RangeTotals({daily, className = "usage-totals"}: {daily: UsageDailyResult; className?: string}) {
+function RangeTotals({daily, className = "usage-totals", children}: {daily: UsageDailyResult; className?: string; children?: ReactNode}) {
   const {requests, error_requests, total_tokens, token_measurements} = sum(zeroResponses, daily.responses);
   const {started_jobs, completed_jobs,failed_jobs} = sum(zeroMedia, daily.media);
   return <section className={className} aria-label="范围合计">
     <dl>
       {daily.responses.length > 0 && <>
-        <div data-metric="requests"><dt>请求次数</dt><dd>{number(requests)}</dd></div>
+        <div data-metric="requests"><dt>Responses 请求</dt><dd>{number(requests)}</dd></div>
         <div data-metric="failures"><dt>失败请求</dt><dd data-tone={error_requests ? "bad" : undefined}>{number(error_requests)}</dd></div>
         <div data-metric="tokens" {...coverageData({recorded: token_measurements, total: requests})}><dt>已记录令牌</dt><dd>{token_measurements ? number(total_tokens) : "未记录"}</dd></div>
       </>}
@@ -70,6 +71,7 @@ function RangeTotals({daily, className = "usage-totals"}: {daily: UsageDailyResu
         <div data-metric="media_failures"><dt>媒体失败</dt><dd>{number(failed_jobs)}</dd></div>
       </>}
     </dl>
+    {children}
   </section>;
 }
 
@@ -122,12 +124,15 @@ function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"
     rows: rows.map(row => ({day: row.day, current: row.day === range.to, count: row.started_jobs, failure: row.failed_jobs, values: [number(row.started_jobs), `${number(row.completed_jobs)} / ${number(row.failed_jobs)} / ${number(row.expired_jobs)}`, measurement(row.outputs, row.output_measurements, opportunities(row)), ...(video ? [measurement(row.video_seconds, row.duration_measurements, opportunities(row), false, " 秒")] : [])]}))
   };
 }
-/** What every tab of the organization report shares: how completely the range was measured, and its totals. */
-export function UsageOverview({model}: {model: UsageTrendsModel}) {
+/** What every tab of the organization report shares: how completely the range was measured, and its
+ * totals. The ledger holds Responses requests and media tasks only, so its request count is lower
+ * than the request log's; the caption says so and leads to the log for the same dates. */
+export function UsageOverview({model, requestsHref}: {model: UsageTrendsModel; requestsHref: string | null}) {
   const {daily} = model;
+  const scope = <p className="caption">只计已放行的 Responses 请求和图像、视频任务，失败的也计。其他操作和被拒的请求在{requestsHref ? <a data-dashboard-link="" href={requestsHref}>请求记录</a> : "请求记录"}。</p>;
   return <>
     <CoverageNotice model={model}/>
-    {daily.responses.length || daily.media.length ? <RangeTotals daily={daily} className="sheet usage-totals"/> : null}
+    {daily.responses.length || daily.media.length ? <RangeTotals daily={daily} className="sheet usage-totals">{scope}</RangeTotals> : scope}
   </>;
 }
 
@@ -149,10 +154,10 @@ export function UsageTrends({model, visibleSummary = false, sheets = false}: {mo
           series: distinctSeries.map(({summary: _summary, ...chart}) => chart)}}/>;
   const empty = <Empty role="status" data-trend-empty={filtered ? "filter" : "none"}><EmptyHeader><EmptyTitle>{filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader></Empty>;
   const attributes = {id: SECTION.usageTrends, tabIndex: -1, "data-usage-range-label": `${range.from} 至 ${range.to} UTC`, "data-usage-search": model.search ?? ""};
-  // The organization report lays the same facts out as sheets: the per-service chart, beside the
-  // report's definitions on its 按服务 tab; coverage and totals stand above the tabs (UsageOverview).
-  if (sheets) return <section {...attributes} className="sheet span-8 usage-trends" aria-labelledby="usage-services-title">
-      <div className="sheet-head"><h2 id="usage-services-title">按服务</h2><span className="caption">{range.from === range.to ? range.from : `${range.from} 至 ${range.to}`} UTC</span></div>
+  // The organization report lays the same facts out as sheets: the per-service chart on its 按服务
+  // tab, with coverage and totals above the tabs (UsageOverview).
+  if (sheets) return <section {...attributes} className="sheet usage-trends" aria-labelledby="usage-services-title">
+      <h2 className="sr-only" id="usage-services-title">按服务</h2>
       {distinctSeries.length ? <>
         <div className="sheet-pad usage-plot">{chart}</div>
         {distinctSeries.length>1 && <ServiceBreakdown series={[...distinctSeries].sort((a,b)=>b.summary.count-a.summary.count)}/>}

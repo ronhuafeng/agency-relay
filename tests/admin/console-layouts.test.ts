@@ -202,7 +202,7 @@ describe('task-oriented console layouts',()=>{
       expect(value('grok')).toBe('已用 / 上限：0 / 不限');
       expect(value('xai')).toBe('已用 / 上限：0 / 已停用');
       expect(table.querySelector('[data-surface="codex"] strong')?.textContent).toBe('Codex');
-      expect(table.querySelector('[data-surface="xai"] strong')?.textContent).toBe('xAI');
+      expect(table.querySelector('[data-surface="xai"] strong')?.textContent).toBe('xAI API');
       if(view==='usage') {
         for (const [surface,remaining] of [['codex','0'],['grok','不限'],['xai','已停用']]) {
           const row=table.querySelector(`[data-surface="${surface}"]`)!;

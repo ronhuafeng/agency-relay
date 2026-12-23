@@ -4,8 +4,8 @@ import { memberLocationHref } from "./member-href";
 export type RuntimeSection = PageSection<"runtime">;
 export type RuntimeMemberSection = "configuration" | "clients" | "diagnostics";
 
-export function runtimeMemberHref(id?: string, section: RuntimeMemberSection = "configuration", consent?: string): string {
-  return memberLocationHref("integrations", id ? {installation: id, section: section === "configuration" ? null : section, consent: section === "clients" ? consent : null} : {});
+export function runtimeMemberHref(id?: string, section: RuntimeMemberSection = "configuration"): string {
+  return memberLocationHref("integrations", id ? {installation: id, section: section === "configuration" ? null : section} : {});
 }
 
 /** A tool service's id, as a console page or form address names it. */

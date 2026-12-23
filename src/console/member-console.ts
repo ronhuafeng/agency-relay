@@ -31,7 +31,7 @@ import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./read-authori
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
 import {ConsoleRead} from "./read-recovery";
 import { MemberKeysPage, MemberSecretPage, MemberUnavailablePage, MemberMissingPage } from "./ui/pages/member";
-import { MemberHomePage, MemberPageHead, SETTINGS_INTRO } from "./ui/pages/member-home";
+import { MemberHomePage, MemberPageHead } from "./ui/pages/member-home";
 import { MemberCatalogPage } from "./ui/pages/catalog";
 import { MemberRequestsPage, MemberTimelinePage, MemberUsagePage } from "./ui/pages/member-records";
 
@@ -172,12 +172,12 @@ async function renderView(input: {
   switch (location.view) {
     case "integrations": {
       const model=await readRuntimeMember(input.env,input.request);
-      const page = createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:query.installation ?? null,selectedConsent:query.consent ?? null,section:query.section ?? "configuration"});
-      return {body: query.installation ? page : createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "integrations", intro: SETTINGS_INTRO}), page), data:model};
+      const page = createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:query.installation ?? null,section:query.section ?? "configuration"});
+      return {body: query.installation ? page : createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "integrations"}), page), data:model};
     }
     case "credentials": {
       const model = await readPersonalSubscriptions(input.env, input.principal, input.now);
-      return {body: createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "credentials", intro: SETTINGS_INTRO}), createElement(PersonalSubscriptionsPage, {model})), data: model};
+      return {body: createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "credentials"}), createElement(PersonalSubscriptionsPage, {model})), data: model};
     }
     case "home": {
       const model = await loadMemberHome(input.env, space, input.now, (read, error) => trace.degraded(read, error));

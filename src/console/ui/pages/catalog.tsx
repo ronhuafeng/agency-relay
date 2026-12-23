@@ -47,10 +47,10 @@ function Scope({ catalog }: { readonly catalog: CatalogPageModel }) {
         <Button type="submit" variant="outline">查看</Button>
       </form>
       {connection ? <div className="catalog-test" data-connection-test-outcome={connection.test.outcome ?? "none"} data-connection-test-current={connection.test.current ? "true" : "false"}>
-        <span className="caption">连接测试 · 用免费的模型目录读取走一遍真实准入</span>
+        <span className="caption">连接测试（不计额度）</span>
         <span className="catalog-test-result"><StateWord tone={connection.test.tone} label={connection.test.label} /><span className="caption">{connection.test.detail}</span></span>
         {connection.status ? <span className="caption" data-connection-status="">连接{connection.status}</span> : null}
-      </div> : <p className="caption catalog-test">选择一条连接，查看它的连接测试和经它的最近记录。</p>}
+      </div> : null}
       {connection && actions ? "surface" in connection.retest
         ? <form method="post" action={actions.test} data-action="connection-test">
           <input type="hidden" name="credential" value={connection.value} />
@@ -210,7 +210,6 @@ export function CatalogPage({ catalog }: { readonly catalog: CatalogPageModel })
   const source = catalog.by === "source";
   return <>
     <div className="catalog-head">
-      <p className="page-intro">{source ? "按上游来源查看：请求从哪个出口离开，以及各来源的操作。" : "Relay 接受的每个操作，以及它经所选连接的最近记录。"}</p>
       <nav className="segmented" aria-label="分组方式">
         <a href={catalog.byHrefs.capability} data-dashboard-link="" aria-current={source ? undefined : "true"}>按能力</a>
         <a href={catalog.byHrefs.source} data-dashboard-link="" aria-current={source ? "true" : undefined}>按上游来源</a>
@@ -269,13 +268,13 @@ export function MemberCatalogPage({ catalog }: { readonly catalog: MemberCatalog
   const { totals } = catalog;
   const hidden = totals.personalOnly && !catalog.showAll && catalog.showHref;
   return <>
-    <MemberPageHead section="catalog" view="catalog" intro={service ? "这个服务账号的密钥现在能调用哪些操作，以及最近调用它们的结果。" : "你的密钥现在能调用哪些操作，以及你最近调用它们的结果。"} />
+    <MemberPageHead section="catalog" view="catalog" />
     <div className="page-grid" data-catalog-scope="member">
       {catalog.surfaceMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="service">{service ? "这个服务账号" : "你"}的有效密钥不含这个服务。下面是{totals.service}的操作。</p> : null}
       {catalog.selectionMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="operation">{totals.service || "这个服务"}没有这个已接入的操作。</p> : null}
       {catalog.surface === null ? <section className="sheet span-12" aria-label="操作" data-empty="services">
         <p className="sheet-pad">还没有有效的密钥，所以没有可调用的操作。</p>
-        <div className="sheet-foot"><span className="caption">创建一把密钥后，这里列出它能调用的操作。</span><a className="text-link" href={catalog.keysHref}>密钥与客户端<Icon name="arrow" /></a></div>
+        <div className="sheet-foot"><span/><a className="text-link" href={catalog.keysHref}>密钥与客户端<Icon name="arrow" /></a></div>
       </section> : <>
         <div className="catalog-filters span-12">
           <nav className="chip-group" aria-label="服务">

@@ -26,11 +26,6 @@ interface SetupVerification {
 }
 interface SetupWorkbenchKey {
   readonly id: string;
-  readonly owner: string;
-  readonly name: string;
-  readonly prefix: string;
-  readonly state: string;
-  readonly status: string;
   readonly files: readonly SetupFileTarget[];
   readonly verifications: readonly SetupVerification[];
   readonly manageHref: string;
@@ -114,14 +109,15 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     setMode(next);
   };
   const content = <>
-    {activeFile ? <SetupFileTargetView key={activeFile.client} file={activeFile} enhanced={enhanced} showTemplate={false}/> : <div className="setup-choose"><h2>选择要配置的客户端</h2><p className="caption">选择后可查看文件位置和配置模板。只下载模板时，无需填写密钥。</p></div>}
+    {activeFile ? <SetupFileTargetView key={activeFile.client} file={activeFile} enhanced={enhanced} showTemplate={false}/> : <div className="setup-choose"><h2>选择要配置的客户端</h2></div>}
     {key ? <div className="setup-mode-choices" role="group" aria-label="配置方式">
       <Button type="button" variant={mode === "selected" ? "secondary" : "outline"} aria-pressed={mode === "selected"} disabled={!enhanced} onClick={()=>chooseMode("selected")}>{key.replacement ? "更换密钥" : "所选密钥"}</Button>
       {/* A held key's files are written in the browser, so without scripts this mode is unavailable. */}
       <Button type="button" variant={mode === "held" ? "secondary" : "outline"} aria-pressed={mode === "held"} disabled={!enhanced} onClick={()=>chooseMode("held")}>已有密钥</Button></div> : null}
     {key ? <div className="setup-selected-action" hidden={mode !== "selected"}>
       {key.replacementBlocker && <p className="caption" data-issuance-blocker={key.replacementBlocker.reason}>{key.replacementBlocker.message} <TaskLink href={key.replacementBlocker.href}>{key.replacementBlocker.action}</TaskLink></p>}
-      {key.preflight && <section aria-label="换发前核对"><h3>换发前核对</h3><dl className="decision-facts">{key.preflight.map(row =>
+      {/* When every check passes, the available replacement says so. */}
+      {key.preflight && !key.replacement && <section aria-label="换发前核对"><h3>换发前核对</h3><dl className="decision-facts">{key.preflight.map(row =>
         <div key={row.label} data-preflight={row.fact} data-preflight-state={row.state}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl></section>}
       {key.replacement ? <><p className="caption">更换会创建新密钥，不会自动撤销原密钥。配置包只包含此密钥获准使用的客户端。</p><form className="board-form" method="post" action={key.replacement.action} data-action="create-setup-package" autoComplete="off" data-dashboard-draft="replacement" data-draft-scope="setup" data-confirmation={key.replacement.confirmation} data-confirmation-details={key.replacement.confirmationDetails}>
         <ConfirmationFallback message={key.replacement.confirmation} details={key.replacement.confirmationDetails}/><input type="hidden" name="confirm" value="1"/><input type="hidden" name="return" value={key.replacement.returnHref}/><KeyExpiryField/>
@@ -143,7 +139,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     </div> : null}
   </>;
   return <Card className="setup-config-card setup-workbench" id={SECTION.syncConfiguration} tabIndex={-1} data-task-help="configuration" data-setup-selected-key={key?.id} data-sync-configuration={!key || mode === "held" ? "local-only" : undefined} data-configuration-mode={mode}>
-    {key ? <header className="setup-workbench-key"><div><strong>{key.owner}</strong><span>{key.name} · <code>{key.prefix}</code></span></div><div className="task-head-actions"><Badge className="key-state" data-key-state={key.state}>{key.status}</Badge><TaskClose href={key.closeHref} label="收起密钥配置"/></div></header> : null}
+    {key ? <header className="setup-workbench-key"><h2>配置客户端</h2><TaskClose href={key.closeHref} label="收起密钥配置"/></header> : null}
     <Tabs ref={clientTabs} activationMode="manual" value={client} onValueChange={chooseClient} className="setup-workbench-clients">
       <div className="setup-workbench-controls">
         <TabsList aria-label="客户端配置">{files.map(file=>{
@@ -160,7 +156,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     </Tabs>
     <noscript><span className="setup-native-fallback"/><p className="caption">要在这台设备上生成文件或切换客户端，请启用 JavaScript。其他客户端的安装位置和模板：</p>{files.filter(file=>file.client!==activeFile?.client).map(file=><SetupFileTargetView key={file.client} file={file} enhanced={false} showTemplate={!key?.hideTemplates}/>)}</noscript>
     {key && mode === "selected" ? <footer className="setup-workbench-footer">
-      <section className="setup-verification" aria-label="所选密钥的任务记录"><h3>所选密钥的任务记录</h3>{key.verifications.map(row=><p hidden={row.client!==activeFile?.client} key={row.client} data-client-verification={row.client} data-result={row.result} data-recorded-at={row.at ?? undefined} data-read-state={row.readState ?? undefined}><strong>{files.find(file=>file.client===row.client)?.clientLabel}</strong><Badge data-tone={row.result==="works"?"ok":row.result==="failed"?"bad":undefined}>{row.text}</Badge></p>)}</section>
+      <section className="setup-verification" aria-label="所选密钥的任务记录"><h3>任务记录</h3>{key.verifications.map(row=><p hidden={row.client!==activeFile?.client} key={row.client} data-client-verification={row.client} data-result={row.result} data-recorded-at={row.at ?? undefined} data-read-state={row.readState ?? undefined}><strong>{files.find(file=>file.client===row.client)?.clientLabel}</strong><Badge data-tone={row.result==="works"?"ok":row.result==="failed"?"bad":undefined}>{row.text}</Badge></p>)}</section>
       <ConfigurationInstructions recoveryHref={control.recovery ? view=>control.recovery![view] : undefined}/>
     </footer> : null}
   </Card>;

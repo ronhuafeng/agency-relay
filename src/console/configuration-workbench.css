@@ -1,9 +1,7 @@
 /* Client setup owns this composition; colors and controls remain Relay-owned. */
 .setup-workbench { width:100%; container:configuration-workbench / inline-size; display:grid; gap:var(--space-page); min-width:0; padding:var(--space-page); }
 .setup-workbench-key { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-compact); padding-bottom:var(--space-content); border-bottom:var(--control-divider) solid var(--color-line-soft); }
-.setup-workbench-key>div:first-child { min-width:0; display:grid; gap:var(--space-micro); }
-.setup-workbench-key strong,.setup-workbench-key span { overflow-wrap:anywhere; }
-.setup-workbench-key>div:first-child>span { font-size:var(--typography-technical-font-size); color:var(--color-muted-foreground); }
+.setup-workbench-key>h2 { margin:0; font:var(--typography-section-title); }
 .setup-workbench-clients { display:grid; min-width:0; gap:var(--space-page); }
 .setup-workbench-controls,.setup-workbench-preview { min-width:0; display:grid; align-content:start; gap:var(--space-content); }
 .setup-workbench-preview>h2 { display:flex; align-items:center; min-height:var(--control-target); margin:0; font:var(--typography-section-title); }
@@ -38,7 +36,6 @@
 .setup-workbench-footer .setup-verification [data-client-verification] { justify-content:flex-start; margin:0; padding:var(--space-related) 0 0; }
 @container configuration-workbench (max-width:520px) {
   .setup-workbench .form-footer>[data-slot=button] { white-space:normal; height:auto; }
-  .setup-workbench-key .task-head-actions { margin-left:auto; }
 }
 
 .setup-local-fields { display:contents; }

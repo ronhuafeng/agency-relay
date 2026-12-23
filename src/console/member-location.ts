@@ -46,7 +46,7 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
   const kind = value("kind"), window = value("window"), entry = value("entry");
   const result = value("result"), day = value("day"), request = value("request"), record = value("record"), before = value("before");
   const surface = value("surface"), show = value("show"), op = value("op");
-  const installation = value("installation"), section = value("section"), consent = value("consent");
+  const installation = value("installation"), section = value("section");
   if (installation !== null && !isInstallationId(installation)
     || section !== null && (installation === null || !isRuntimeMemberSection(section))) return "missing";
   if (key !== null && !isSafePublicId(key)
@@ -60,8 +60,7 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
     || [request, record, before].some(id => id !== null && !isSafePublicId(id))
     || surface !== null && !Object.hasOwn(PRODUCT_ACCESS, surface)
     || show !== null && show !== "all"
-    || op !== null && !isOperationId(op)
-    || consent !== null && (section !== "clients" || !/^[a-f0-9-]{36}$/.test(consent))) return "invalid";
+    || op !== null && !isOperationId(op)) return "invalid";
   let trend: UsageTrendRange | null = null, search = "";
   if (view === "usage") {
     try { trend = parseUsageTrendRange(url, now); search = parseUsageSearch(url); } catch { return "range"; }

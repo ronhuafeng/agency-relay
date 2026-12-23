@@ -2,7 +2,6 @@
    sections with one boundary, state words, the attention list and the timeline list.
    Primitive appearance stays in ui/components/primitives.css. */
 
-.page-intro { margin:0 0 var(--space-compact); color:var(--color-muted-foreground); }
 .page-grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:var(--space-page); align-items:start; max-width:1128px; }
 .page-grid>.span-12 { grid-column:span 12; }
 .page-grid>.span-8 { grid-column:span 8; }
@@ -104,6 +103,7 @@
 .attention-body h3 { margin:0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
 .attention-body p { margin:0; }
 .attention-list [data-slot=button] { width:100%; }
+.inbox-page { max-width:1128px; }
 .attention-none { margin:0; padding:var(--space-section); }
 @container console-main (max-width:900px) {
   .attention-list>li { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }
@@ -124,7 +124,7 @@
 .value-rows { list-style:none; margin:0; padding:0; }
 .value-rows>li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:var(--space-content); min-height:52px; padding:var(--space-related) var(--space-section); border-top:1px solid var(--color-line-soft); }
 .value-rows>li:first-child { border-top:0; }
-.value-rows a:not(.text-link) { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+.value-rows a:not(.text-link),p.caption>a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 .value-rows .two-line { display:flex; flex-direction:column; min-width:0; }
 
 /* Facts: a label column and a value column. */
@@ -136,6 +136,8 @@
 /* Timeline: rows under UTC day headings; merged rows (requests, refusals) are set apart. */
 .timeline-day { margin:0; padding:var(--space-related) var(--space-section); background:var(--color-secondary); font:var(--typography-caption); color:var(--color-muted-foreground); border-top:1px solid var(--color-line-soft); }
 section:first-child>.timeline-day { border-top:0; }
+/* A sheet whose title is its tab opens on its content, which then carries the sheet's top corners. */
+.sheet>.sr-only:first-child+[data-slot=table-container],.sheet>:is(section:first-child,.sr-only:first-child+section)>.timeline-day { border-top:0; border-radius:var(--rounded-container) var(--rounded-container) 0 0; }
 .timeline-list { list-style:none; margin:0; padding:0; }
 .timeline-row { display:grid; grid-template-columns:104px 16px minmax(0,1fr) auto; gap:var(--space-compact); padding:var(--space-compact) var(--space-section); border-top:1px solid var(--color-line-soft); align-items:start; }
 .timeline-list>.timeline-row:first-child { border-top:0; }

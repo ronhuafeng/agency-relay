@@ -2,9 +2,9 @@ import type { ConsolePeopleModel } from "../dashboard-data";
 import type { KeyClientVerificationRow } from "../../usage/queries";
 import { keyStateWord } from "../key-label";
 import { keyIsExpired, keyIsLive, keyLifecycle } from "../../auth/key-state";
-import { PRODUCT_ACCESS, productAccessLabels, type ProductAccessId } from "../client-setup";
+import { PRODUCT_ACCESS, type ProductAccessId } from "../client-setup";
 import { denialReason } from "../denial-reasons";
-import { formatNumber, formatOperatorInstant, formatOperatorInstantOrDash, personLabel, presentText } from "../format";
+import { formatNumber, formatOperatorInstant, personLabel, presentText } from "../format";
 import { planLabels, planOkEvidence } from "../plan-labels";
 import { SECTION } from "../sections";
 import { credentialChoices, type Client } from "./access-options";
@@ -47,12 +47,12 @@ function KeyBinding({model, keyId, grant, client, editable}: {readonly model: Co
       primary: `更改 ${prefix} 的 ${label} 上游连接？之后的请求立即改用所选连接。${client === "xai" ? "将使用所选连接的团队共享资源。" : ""}`,
       details: "密钥之后使用所选连接。已有资源和历史保留在原连接。"
     };
-    change = <form className="inline-form key-binding-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(keyId)}/credential-bindings/${client}`} data-action="credential-binding-set" autoComplete="off" data-dashboard-draft="binding" {...confirmationAttributes(warning)} data-confirm-credential="">
+    change = <details className="key-binding-change"><summary>更改<span className="sr-only"> {label} 使用的连接</span></summary><form className="inline-form key-binding-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(keyId)}/credential-bindings/${client}`} data-action="credential-binding-set" autoComplete="off" data-dashboard-draft="binding" {...confirmationAttributes(warning)} data-confirm-credential="">
       <input type="hidden" name="return" value={model.canonicalUrl}/>
       <SelectView control={{id: `select-binding-${keyId}-${client}`, name: "credential_id", label: `${label} 上游连接`, required: true, value: selected, options: credentials.length === 0 ? [{value: "", label: "没有可用连接", disabled: true}] : [{value: "", label: "选择连接", disabled: selected.length > 0}, ...credentials.map(credential => ({value: credential.id, label: `${credential.label} · ${credential.status}`, disabled: credential.disabled, state: credential.state}))]}}/>
       <ConfirmationFallback message={warning.primary} details={warning.details}/>
       <Button type="submit" variant="outline" disabled={!credentials.some(credential => !credential.disabled)}>使用这个连接</Button>
-    </form>;
+    </form></details>;
   }
   return <li data-key-binding={client} data-credential-id={credentialId || undefined} data-credential-read-state={credentials === null ? "unknown" : undefined}>
     <span className="two-line"><strong>{label}</strong><span className="key-binding-connection">{connection}</span><StateWord {...word}/></span>
@@ -79,7 +79,6 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
   const keysUrl = accountHref(person.id, "keys");
   const files = configurationTargets(key.grants);
   const expired = keyIsExpired(key, model.nowMs);
-  const word = keyStateWord(keyLifecycle(key, person.status, model.nowMs), key.expires_at, model.nowMs);
   const reason = person.status !== "active" ? "account-disabled" : key.status !== "active" ? "revoked" : setup?.replacement?.reason ?? (!setup?.replacement ? "unknown" : null);
   const blockers = {
     "account-disabled": ["账号已停用，无法创建或更换密钥。", "核对账号状态", accountHref(person.id, "identity")],
@@ -107,9 +106,9 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
   const taskUrl = adminHref("people", {person: person.id, key: key.id, task: "configure-client"}, "sync-configuration");
   const service = person.account_kind === "service";
   return <section className="span-12 key-configure" aria-label="配置客户端"><SetupWorkbenchIsland control={{id: "setup-workbench", localFiles: configurationTargets(Object.values(PRODUCT_ACCESS).map(access => access.grant)), selected: {
-    id: key.id, owner: service ? `服务账号 · ${presentText(personLabel(person))}` : presentText(personLabel(person)), name: key.name, prefix: presentText(key.key_prefix),
+    id: key.id,
     preflight, replacementBlocker: reason && blocked ? {reason, message: blocked[0], action: blocked[1], href: blocked[2]} : undefined,
-    state: word.hook, status: word.label, files,
+    files,
     verifications: files.map(file => ({client: file.client, ...verificationText(file.client, setup?.verifications ?? null, person.id, key.id)})),
     closeHref: keyUrl, manageHref: keysUrl,
     newKeyHref: person.status === "active" && key.status === "active" && expired && setup?.canCreate ? adminHref("people", {person: person.id, section: "keys", task: "give-access"}, "give-access") : undefined,
@@ -133,7 +132,7 @@ export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
   const grants = key.grants.map(grant => ({grant, client: surfaceOf(grant)}));
   return <>
     <ObjectCrumb trail={[{label: personLabel(person), href: accountUrl}, {label: key.name}]}/>
-    <div className="page-grid people-object" id={SECTION.keyDetail} tabIndex={-1} data-key-detail={key.id}>
+    <div className="page-stack people-object key-page" id={SECTION.keyDetail} tabIndex={-1} data-key-detail={key.id}>
       <ObjectHead name={key.name}
         state={<span className="key-state" data-key-state={lifecycle.state} data-owner-active={String(lifecycle.owner_active)}><StateWord tone={word.tone} label={word.label}/></span>}
         meta={<>密钥 · <code className="technical">{key.key_prefix}</code></>}
@@ -143,31 +142,18 @@ export function KeyPage({model}: {readonly model: ConsolePeopleModel}) {
           {key.status === "active" ? <form className="inline-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(key.id)}/revoke`} data-action="revoke-key" {...confirmationAttributes(revoke)}>
             <ConfirmationFallback message={revoke.primary} details={revoke.details}/><input type="hidden" name="return" value={model.canonicalUrl}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="outline" className="danger-action">撤销密钥</Button></form> : null}
         </>}>
-        <p className="muted">{productAccessLabels(key.grants).join("、") || "无服务权限"} · {key.expires_at.slice(0, 10)} 到期 · {key.last_used_at ? `最近使用 ${formatOperatorInstant(key.last_used_at)}` : "尚未使用"}</p>
+        <p className="muted">{formatOperatorInstant(key.created_at)} 创建 · {formatOperatorInstant(key.expires_at)} 到期 · {key.last_used_at ? `最近使用 ${formatOperatorInstant(key.last_used_at)}` : "尚未使用"}</p>
         {key.personal_codex_bound === 1 ? <p className="muted">此密钥使用个人连接，由成员自行更换。</p> : person.status !== "active" ? <p className="muted" data-issuance-blocker="account-disabled">账号已停用，无法更换密钥。</p> : null}
       </ObjectHead>
       {model.configuring ? <ConfigureClient model={model} apiKey={key} person={person} keyUrl={keyUrl}/> : null}
-      <div className="page-stack span-8 people-main">
         <section className="sheet" aria-labelledby="key-bindings">
-          <div className="sheet-head"><h2 id="key-bindings">每个服务使用的连接</h2>{usable && grants.length ? <span className="caption">更改只影响这个密钥之后的请求</span> : null}</div>
+          <div className="sheet-head"><h2 id="key-bindings">每个服务使用的连接</h2>
+            <DashLink className="text-link" href={adminHref("requests", {audit_user: person.id, audit_key: key.id}, "request-history")}>请求记录<Icon name="arrow"/></DashLink></div>
           {grants.length === 0 ? <p className="sheet-pad empty">这个密钥不含任何服务。</p>
             : <ul className="value-rows key-bindings">{grants.map(({grant, client}) => <KeyBinding key={grant} model={model} keyId={key.id} grant={grant} client={client} editable={usable}/>)}</ul>}
           {key.grants.includes("surface:xai") ? <div className="sheet-foot"><span className="caption">xAI API 可以操作所选连接的团队共享资源。</span></div> : null}
         </section>
-        <ObjectTimeline timeline={model.timeline} subject={`api_key:${key.id}`} retryHref={keyUrl}/>
-      </div>
-      <aside className="sheet span-4" aria-labelledby="key-facts">
-        <div className="sheet-head"><h2 id="key-facts">密钥信息</h2></div>
-        <div className="sheet-pad"><dl className="fact-list">
-          <dt>所属账号</dt><dd><a href={accountUrl} data-dashboard-link="">{personLabel(person)}</a></dd>
-          <dt>前缀</dt><dd className="technical">{key.key_prefix}</dd>
-          <dt>服务</dt><dd>{productAccessLabels(key.grants).join("、") || "无"}</dd>
-          <dt>创建</dt><dd>{formatOperatorInstantOrDash(key.created_at)}</dd>
-          <dt>到期</dt><dd>{formatOperatorInstantOrDash(key.expires_at)}</dd>
-          <dt>最近使用</dt><dd>{key.last_used_at ? formatOperatorInstantOrDash(key.last_used_at) : "尚未使用"}</dd>
-        </dl></div>
-        <div className="sheet-foot"><DashLink className="text-link" href={adminHref("requests", {audit_user: person.id}, "request-history")}>这个账号的请求记录<Icon name="arrow"/></DashLink></div>
-      </aside>
+        <ObjectTimeline timeline={model.timeline} subject={`api_key:${key.id}`} retryHref={keyUrl} titled/>
     </div>
   </>;
 }
