@@ -91,14 +91,14 @@ function TestResult({ id, test, now }: { readonly id?: string; readonly test: Co
 
 function ConnectionRows({ model, now }: { readonly model: CredentialsPageModel; readonly now: Date }) {
   const facts = model.connections?.connections;
-  return <Table className="connection-table" scrollLabel="共享连接，可横向滚动">
+  return <Table className="stacked-table connection-table" scrollLabel="共享连接，可横向滚动">
     <TableHeader><TableRow>{["连接", "状态", "服务", "绑定", "最近成功请求", "连接测试"].map(label => <TableHead key={label} scope="col">{label}</TableHead>)}</TableRow></TableHeader>
     <TableBody>{model.credentials.map(connection => {
       const summary = facts?.[connection.id];
       const caption = stateCaption(connection, summary, now);
       return <TableRow key={connection.key} data-credential-key={connection.key}>
         <TableCell><span className="two-line">
-          <a href={credentialDashboardUrl(model.canonicalUrl, connection.key)} data-dashboard-link="" data-task-link="">{presentText(connection.label)}</a>
+          <a href={credentialDashboardUrl(model.canonicalUrl, connection.key)} data-dashboard-link="" data-task-link="" data-row-link="narrow">{presentText(connection.label)}</a>
           <span className="caption">{kindLabel(connection.capability_source)}{disambiguation(connection, model.credentials)}</span>
         </span></TableCell>
         <TableCell data-label="状态"><span className="two-line"><ConnectionState projection={connection.projection} /><PausedMark connection={connection} />{model.connections?.dailyLimitReached.includes(connection.id) ? <DailyLimitReached /> : null}{caption ? <span className="caption">{caption}</span> : null}</span></TableCell>
@@ -420,12 +420,12 @@ function BoundKeys({ model, connection }: { readonly model: CredentialsPageModel
       <div><Button type="submit" variant="outline">重试清理</Button></div>
     </form> : null}
     {linked === null ? null : linked.page.rows.length === 0 ? <p className="sheet-pad caption" data-empty={linked.total ? "page" : "none"}>{linked.total ? "这一页没有密钥。" : "没有密钥使用这个连接。"}</p>
-      : <Table className="connection-key-table" aria-label="绑定的密钥" scrollLabel="绑定的密钥，可横向滚动">
+      : <Table className="stacked-table connection-key-table" aria-label="绑定的密钥" scrollLabel="绑定的密钥，可横向滚动">
         <TableHeader><TableRow>{["密钥", "账号", "服务", "最近使用", "状态"].map(label => <TableHead key={label} scope="col">{label}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{linked.page.rows.map(key => {
           const word = keyStateWord(keyLifecycle(key, key.user_status, model.nowMs), key.expires_at, model.nowMs);
           return <TableRow key={key.id} data-linked-key={key.id}>
-            <TableCell><span className="two-line"><a href={adminHref("people", { person: key.user_id, key: key.id })} data-dashboard-link="" data-task-link="">{presentText(key.name)}</a><span className="caption"><code className="technical">{presentText(key.key_prefix)}</code></span></span></TableCell>
+            <TableCell><span className="two-line"><a href={adminHref("people", { person: key.user_id, key: key.id })} data-dashboard-link="" data-task-link="" data-row-link="narrow">{presentText(key.name)}</a><span className="caption"><code className="technical">{presentText(key.key_prefix)}</code></span></span></TableCell>
             <TableCell data-label="账号">{presentText(personLabel({ account_kind: key.user_account_kind, email: key.user_email, display_name: key.user_display_name }))}{key.user_account_kind === "service" ? <span className="caption"> 服务账号</span> : null}</TableCell>
             <TableCell data-label="服务">{presentText(productAccessLabels(key.bound_grants).join(" · "))}</TableCell>
             <TableCell data-label="最近使用">{key.last_used_at ? formatRecentInstant(key.last_used_at, now) : <span className="caption">未使用</span>}</TableCell>

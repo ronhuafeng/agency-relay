@@ -128,7 +128,7 @@ function Clear({ href }: { readonly href: string | null }) {
 function OperationRow({ row, source }: { readonly row: CatalogOperationRow; readonly source: boolean }) {
   return <li className="catalog-row" data-operation={row.id} data-row="operation" aria-current={row.selected ? "true" : undefined}>
     <span className="catalog-name two-line">
-      {row.href ? <a href={row.href} data-dashboard-link="" data-task-link="">{row.name}</a> : <span>{row.name}</span>}
+      {row.href ? <a href={row.href} data-dashboard-link="" data-task-link="" data-row-link="narrow">{row.name}</a> : <span>{row.name}</span>}
       <span className="technical caption">{row.service ? `${row.service} · ` : ""}{row.path}</span>
     </span>
     {source ? <span className="catalog-cell"><span className="catalog-label">能力：</span>{row.capability}</span> : null}
@@ -225,7 +225,7 @@ export function CatalogPage({ catalog }: { readonly catalog: CatalogPageModel })
 function MemberRow({ row }: { readonly row: MemberCatalogRow }) {
   return <li className="catalog-row" data-operation={row.id} data-row="operation" aria-current={row.selected ? "true" : undefined}>
     <span className="catalog-name two-line">
-      <a href={row.href} data-dashboard-link="" data-task-link="">{row.name}</a>
+      <a href={row.href} data-dashboard-link="" data-task-link="" data-row-link="narrow">{row.name}</a>
       <span className="technical caption">{row.path}</span>
     </span>
     <span className="catalog-cell"><span className="catalog-label">协议：</span>{row.protocol}</span>

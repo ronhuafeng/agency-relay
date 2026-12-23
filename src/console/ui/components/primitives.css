@@ -80,15 +80,12 @@
 [data-slot=alert-dialog-description] .confirmation-details { margin-top:var(--space-related); color:var(--color-muted-foreground); font-size:var(--typography-technical-font-size); }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=default]:hover:not(:disabled) { background:color-mix(in srgb, var(--color-primary) 86%, var(--color-foreground)); }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=destructive]:hover:not(:disabled) { background:color-mix(in srgb, var(--color-destructive) 86%, var(--color-foreground)); }
-:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=link] { color:var(--color-foreground); font-weight:var(--typography-label-font-weight); text-decoration:none; }
-:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=link]:hover { background:var(--color-accent); color:var(--color-foreground); text-decoration:none; }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=default]:active:not(:disabled),
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=destructive]:active:not(:disabled),
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=outline]:active:not(:disabled),
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=danger]:active:not(:disabled),
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=secondary]:active:not(:disabled) { transform:translate(2px,2px); box-shadow:none; }
-:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=ghost]:active,
-:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=link]:active { background:color-mix(in srgb, var(--color-accent) 70%, var(--color-border)); }
+:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=ghost]:active { background:color-mix(in srgb, var(--color-accent) 70%, var(--color-border)); }
 [data-slot=dropdown-menu-content] { background:var(--color-card); color:var(--color-foreground); border:1px solid var(--color-pixel); border-radius:var(--rounded-control); box-shadow:var(--shadow-overlay); z-index:50; width:var(--control-menu); max-width:calc(100vw - 32px); padding:var(--space-inset); }
 [data-slot=dropdown-menu-label] { padding:var(--space-control); display:grid; gap:var(--space-micro); font-size:var(--typography-technical-font-size); overflow-wrap:anywhere; }
 [data-slot=dropdown-menu-label] span { color:var(--color-muted-foreground); font-weight:var(--typography-body-font-weight); }

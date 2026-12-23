@@ -5,10 +5,9 @@
 /* The crumb sits 8px above the object's head, inside a page whose regions are 24px (16px) apart. */
 .people-page>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-page)); }
 .people-page .muted { color:var(--color-muted-foreground); }
-.people-page .two-line { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; }
 
 /* List: intro and creation, tabs as links, the search and kind chips above the table. */
-.people-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--space-related) var(--space-content); }
+.people-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:var(--space-related) var(--space-content); }
 .people-head>.page-tabs-scroll { flex:1 1 auto; }
 .people-head .people-create { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
 .people-head .people-create-content { flex-basis:100%; }
@@ -45,7 +44,7 @@
 .people-object .sheet-foot .text-link .ui-icon { width:16px; height:16px; }
 /* The account's 权限 tab: its xAI connection permissions beside its tool eligibility or manager. */
 .account-access { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-page); align-items:start; }
-.service-keys { margin:0; padding:0; list-style:none; display:grid; gap:var(--space-tight); }
+.service-keys { word-break:keep-all; margin:0; padding:0; list-style:none; display:grid; gap:var(--space-tight); }
 .person-identity-actions { display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--space-related); }
 .person-identity-actions>div:has(>.task-editor[open]) { flex-basis:100%; }
 .key-binding-connection { display:flex; flex-wrap:wrap; align-items:center; column-gap:var(--space-related); }
@@ -90,7 +89,6 @@
 
 /* On a phone each account or service is one block: name first, then labelled facts. */
 @container console-main (max-width:640px) {
-  .people-bar .chip-group { flex-wrap:wrap; }
   :is(.people-table,.person-credit-table) { min-width:0; display:block; }
   :is(.people-table,.person-credit-table) :is(tbody,tr) { display:block; }
   :is(.people-table,.person-credit-table) thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
@@ -98,7 +96,7 @@
   :is(.people-table tr[data-user-id],.person-credit-table tr[data-credit-surface])>td { display:block; width:auto; min-width:0; padding:0; border:0; text-align:start; }
   :is(.people-table,.person-credit-table) td[data-label]::before { content:attr(data-label); display:block; font:var(--typography-caption); color:var(--color-muted-foreground); }
   .people-table tr[data-user-id]>td:first-child { grid-column:1/-1; }
-  .people-table tr:not([data-user-id])>td { display:block; padding:var(--space-content); }
+  .people-table tr:not([data-user-id])>td { display:block; width:auto; padding:var(--space-content); }
   .person-credit-table tr[data-credit-surface]>td:first-child { grid-row:1; grid-column:1; }
   .person-credit-table tr[data-credit-surface]>td:last-child { grid-row:1; grid-column:2; justify-self:end; }
   .person-credit-table tr[data-credit-surface]>td:last-child::before { display:none; }

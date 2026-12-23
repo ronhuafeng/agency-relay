@@ -77,17 +77,20 @@
 .request-table :is(th,td) { padding-inline:var(--space-compact); overflow-wrap:anywhere; }
 .request-table :is(th,td):first-child { padding-inline-start:var(--space-section); }
 .request-table td { padding-block:var(--space-related); vertical-align:top; }
-.request-table .two-line { display:flex; flex-direction:column; min-width:0; }
 .request-table .two-line .caption { font:var(--typography-caption); }
 .request-table time { display:grid; gap:var(--space-micro); white-space:nowrap; font-variant-numeric:tabular-nums; }
 .request-table time>span:last-child { color:var(--color-muted-foreground); font:var(--typography-caption); }
 .request-table .state-word { white-space:normal; }
 .request-table .text-link { min-height:24px; }
-.request-table td a:not([data-row-link]) { position:relative; z-index:1; }
 .request-table tbody tr[data-state=selected]>td { background:var(--color-accent); }
 .request-table tbody tr[data-state=selected]>td:first-child { box-shadow:inset 3px 0 0 var(--color-primary); }
 .request-collection>[data-request-empty] { margin:0; padding:var(--space-section); color:var(--color-muted-foreground); }
 .request-pagination { display:flex; flex-wrap:wrap; gap:var(--space-content); }
+/* Beside an open record the operation needs the room. */
+@container request-list (max-width:760px) {
+  .request-latency-column { width:80px; }
+  .request-inspect-column { width:52px; }
+}
 @container request-list (max-width:659px) {
   .request-table,.request-table tbody { display:block; min-width:0; width:100%; }
   .request-table colgroup { display:none; }
@@ -97,7 +100,7 @@
   .request-table tbody tr>td:first-child { padding:0; box-shadow:none; }
   .request-table tbody td:nth-child(1) time { display:flex; gap:var(--space-related); }
   .request-table tbody td:nth-child(2),.request-table tbody td:nth-child(3) { grid-column:1/-1; }
-  .request-table tbody td:nth-child(6) { grid-column:2; grid-row:1; }
+  .request-table tbody td:nth-child(6) { grid-column:2; grid-row:1; text-align:end; }
   .request-table tbody td.number { text-align:end; }
   .request-table tbody tr[data-state=selected] { background:var(--color-accent); box-shadow:inset 3px 0 0 var(--color-primary); }
 }
@@ -105,7 +108,6 @@
 /* The selected record: facts in two columns, the outcome under them, then where to look next. */
 .request-detail { min-width:0; }
 .request-facts>div { display:contents; }
-.request-facts .two-line { display:flex; flex-direction:column; min-width:0; }
 .request-outcome { padding-top:var(--space-compact); border-top:1px solid var(--color-line-soft); }
 .request-outcome p { margin:0; }
 .request-detail-links>li>.ui-icon { width:16px; height:16px; color:var(--color-muted-foreground); }

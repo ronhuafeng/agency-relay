@@ -47,7 +47,7 @@ function PeopleListRow({ model, user }: { readonly model: ConsolePeopleModel; re
   const owner = user.owner_user_id ? `管理人 ${user.owner_name || user.owner_email || user.owner_user_id}${user.owner_status === "disabled" ? "（已停用）" : ""}` : "没有管理人";
   const caption = user.account_kind === "service" ? `服务账号 · ${owner}` : user.display_name && user.email ? `${accountRole(user)} · ${user.email}` : accountRole(user);
   return <TableRow data-user-id={user.id} data-denied={user.denied || undefined}>
-    <TableCell><span className="two-line"><a href={adminHref("people", { person: user.id })} data-dashboard-link="">{personLabel(user)}</a>
+    <TableCell><span className="two-line"><a href={adminHref("people", { person: user.id })} data-dashboard-link="" data-row-link="narrow">{personLabel(user)}</a>
       <span className="caption" data-owner-state={user.account_kind === "service" ? user.owner_user_id && user.owner_status !== "disabled" ? "assigned" : "missing" : undefined}>{caption}</span></span></TableCell>
     <TableCell data-label="状态">{user.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}</TableCell>
     <TableCell data-label="服务">{services.length ? <span className={user.status === "active" ? undefined : "muted"}>{services.join("、")}</span> : <span className="muted">—</span>}</TableCell>
@@ -233,7 +233,7 @@ function AccountKeys({ model }: { readonly model: ConsolePeopleModel }) {
       {model.keys.length === 0 ? <p className="sheet-pad empty" data-empty={model.keyPage.page > 1 ? "page" : search.get("key_q") ? "filter" : "none"}>{model.keyPage.page > 1 ? "这一页没有密钥。" : search.get("key_q") ? "没有匹配的密钥。" : "还没有密钥。"}</p>
         : <ul className="value-rows">{model.keys.map(key => {
           const word = state(key);
-          return <li key={key.id} data-key-id={key.id}><span className="two-line"><a href={keyHref(key.id)} data-dashboard-link="" aria-label={`${key.name} · ${key.key_prefix}`}>{key.name}</a>
+          return <li key={key.id} data-key-id={key.id}><span className="two-line"><a href={keyHref(key.id)} data-dashboard-link="" data-row-link="narrow" aria-label={`${key.name} · ${key.key_prefix}`}>{key.name}</a>
             <span className="caption"><code>{key.key_prefix}</code> · {productAccessLabels(key.grants).join("、") || "无服务权限"} · {key.expires_at.slice(0, 10)} 到期</span>
             {key.other_version_live && word.hook === "active" ? <span className="caption" data-key-overlap="">{KEY_OVERLAP}</span> : null}</span>
             <span data-key-state={word.hook}><StateWord tone={word.tone} label={word.label} /></span></li>;

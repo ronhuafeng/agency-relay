@@ -28,7 +28,7 @@ export function renderPrimitiveGallery(): string {
         <main id="content" className="view-stack" data-primitive-gallery="">
           <h1>Primitives</h1>
           <Specimen title="Button">
-            <p>{(["default", "outline", "secondary", "ghost", "danger", "destructive", "link"] as const).map(variant => <Button key={variant} type="button" variant={variant}>{variant}</Button>)}</p>
+            <p>{(["default", "outline", "secondary", "ghost", "danger", "destructive"] as const).map(variant => <Button key={variant} type="button" variant={variant}>{variant}</Button>)}</p>
             <p><Button type="button" size="sm">sm</Button><Button type="button" size="lg">lg</Button><Button type="button" disabled>disabled</Button></p>
           </Specimen>
           <Specimen title="Badge">

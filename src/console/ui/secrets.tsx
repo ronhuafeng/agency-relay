@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./components/button";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "./components/collapsible";
+import { Icon } from "./icon";
 import { useEnhanced } from "./use-enhanced";
 import type { CopySecretControl, DisclosureControl } from "./models";
 
@@ -101,7 +102,7 @@ export function DisclosureView({ control }: { readonly control: DisclosureContro
   if (!enhanced) return <details className="account-details"><summary>{control.title}</summary><CopySecretView control={control} statusId={`${control.id}-copy-status`} /></details>;
   return (
     <Collapsible className="account-details radix-collapsible">
-      <CollapsibleTrigger className="radix-collapsible-trigger">{control.title}</CollapsibleTrigger>
+      <CollapsibleTrigger asChild><Button type="button" variant="outline">{control.title}<Icon name="expand" /></Button></CollapsibleTrigger>
       <CollapsibleContent className="radix-collapsible-content">
         <CopySecretView control={control} statusId={`${control.id}-copy-status`} />
       </CollapsibleContent>

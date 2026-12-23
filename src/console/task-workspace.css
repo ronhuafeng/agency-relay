@@ -140,7 +140,10 @@
 .feishu-tool-line { min-height:var(--control-target); }
 .feishu-tool-identity { display:grid; align-content:center; gap:var(--space-micro); min-width:0; min-height:var(--control-target); padding-block:var(--space-related); }
 .feishu-tool-name { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-micro) var(--space-related); overflow-wrap:anywhere; }
-label.feishu-tool-identity { cursor:pointer; }
+/* The label lies under its checkbox, so the box, the gap and the name are one target. */
+label.feishu-tool-identity { grid-column:1/3; grid-row:1; grid-template-columns:subgrid; column-gap:normal; cursor:pointer; }
+label.feishu-tool-identity>* { grid-column:2; }
+.feishu-tool-line>:is([data-slot=checkbox],input) { position:relative; grid-column:1; grid-row:1; }
 .feishu-tool-name strong,.feishu-tool-summary { font-weight:var(--typography-label-font-weight); }
 .feishu-tool-id { color:var(--color-muted-foreground); font:var(--typography-caption); font-family:var(--font-mono); overflow-wrap:anywhere; }
 .feishu-tool-draft { color:var(--color-ring); font:var(--typography-caption); font-weight:var(--typography-label-font-weight); }
@@ -176,7 +179,7 @@ label.feishu-tool-identity { cursor:pointer; }
   .feishu-tool-columns { display:none; }
   .feishu-tool-line { grid-template-columns:20px minmax(0,1fr) auto; grid-template-areas:"check tool details" ". facts facts"; row-gap:var(--space-micro); padding:0 var(--space-compact) var(--space-related); }
   .feishu-tool-line>:first-child { grid-area:check; }
-  .feishu-tool-identity { grid-area:tool; }
+  .feishu-tool-identity:not(label) { grid-area:tool; }
   .feishu-tool-line>[data-slot=collapsible-trigger] { grid-area:details; }
   .feishu-tool-authority { grid-area:facts; font:var(--typography-caption); }
   .feishu-tool-access { grid-area:facts; justify-self:end; }
@@ -201,7 +204,7 @@ label.feishu-tool-identity { cursor:pointer; }
 .console-simple:not(:has(.nav-rail)):has(.runtime-consent) :is(.site-header,.shell) { width:min(42rem,100% - 2 * var(--space-content)); }
 .console-simple .gate.runtime-consent { width:100%; gap:var(--space-related); }
 .console-simple .runtime-consent summary { padding-inline:0; }
-.runtime-consent h2 { font:var(--typography-section-title); }
+.shell .gate.runtime-consent h2 { font:var(--typography-section-title); }
 @media (max-width:480px) {
   .runtime-authorization-facts { grid-template-columns:minmax(0,1fr); }
 }

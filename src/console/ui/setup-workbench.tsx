@@ -29,7 +29,6 @@ interface SetupWorkbenchKey {
   readonly verifications: readonly SetupVerification[];
   readonly manageHref: string;
   readonly closeHref: string;
-  readonly hideTemplates?: boolean;
   readonly replacementBlocker?: {reason: string; message: string; action: string; href: string};
   /** `fact` and `state` are the stable `data-preflight` / `data-preflight-state` hooks; label and value are copy. */
   readonly preflight?: readonly {fact: string; state: string; label: string; value: string}[];
@@ -151,9 +150,9 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
             generated for the whole server document differ from this island's own once it re-renders. */}
         <TabsContent className="setup-workbench-body" value={client} id={`${control.id}-panel`} aria-labelledby={activeFile ? `${control.id}-tab-${activeFile.client}` : undefined} aria-label={activeFile ? undefined : "客户端配置"}>{content}</TabsContent>
       </div>
-      {activeFile?.template && !(mode === "selected" && key?.hideTemplates) ? <section className="setup-workbench-preview" aria-label="配置文件预览"><h2>配置文件预览</h2><SetupTemplate file={activeFile}/></section> : null}
+      {activeFile?.template ? <section className="setup-workbench-preview" aria-label="配置文件预览"><h2>配置文件预览</h2><SetupTemplate file={activeFile}/></section> : null}
     </Tabs>
-    <noscript><span className="setup-native-fallback"/><p className="caption">要在这台设备上生成文件或切换客户端，请启用 JavaScript。{otherFiles.length ? "其他客户端的安装位置和模板：" : ""}</p>{otherFiles.map(file=><SetupFileTargetView key={file.client} file={file} enhanced={false} showTemplate={!key?.hideTemplates}/>)}</noscript>
+    <noscript><span className="setup-native-fallback"/><p className="caption">要在这台设备上生成文件或切换客户端，请启用 JavaScript。{otherFiles.length ? "其他客户端的安装位置和模板：" : ""}</p>{otherFiles.map(file=><SetupFileTargetView key={file.client} file={file} enhanced={false}/>)}</noscript>
     {key && mode === "selected" ? <footer className="setup-workbench-footer">
       <section className="setup-verification" aria-label="所选密钥的任务记录"><h3>最近任务结果</h3>{key.verifications.map(row=><p hidden={row.client!==activeFile?.client} key={row.client} data-client-verification={row.client} data-result={row.result} data-recorded-at={row.at ?? undefined} data-read-state={row.readState ?? undefined}><strong>{files.find(file=>file.client===row.client)?.clientLabel}</strong><Badge data-tone={row.result==="works"?"ok":row.result==="failed"?"bad":undefined}>{row.text}</Badge></p>)}</section>
       <ConfigurationInstructions recoveryHref={control.recovery ? view=>control.recovery![view] : undefined}/>

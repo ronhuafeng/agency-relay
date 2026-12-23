@@ -69,7 +69,7 @@ export function MemberHomePage({ model, tools }: { readonly model: MemberHomeMod
         {!model.keys.known ? <p className="sheet-pad" role="alert" data-read-state="unknown">密钥暂时无法读取。<a href={scope.href("home")}>重新读取</a></p>
           : !model.keys.value.length ? <p className="sheet-pad">还没有有效的密钥。{model.canCreate && !model.services.some(row => row.reason === "expired") ? "创建一把密钥后，把它配置到客户端即可使用。" : null}</p>
           : <ul className="value-rows">{model.keys.value.map(key => <li key={key.id}>
-            <span className="two-line"><a href={scope.href("keys", key.id)}>{key.name}</a><span className="caption">{key.caption}</span></span>
+            <span className="two-line"><a href={scope.href("keys", key.id)} data-row-link="narrow">{key.name}</a><span className="caption">{key.caption}</span></span>
             <span data-key-state={key.state.hook}><StateWord tone={key.state.tone} label={key.state.label} /></span>
           </li>)}</ul>}
         <div className="sheet-foot"><span/><a className="text-link" href={scope.href("keys")}>密钥与客户端<Icon name="arrow" /></a></div>
@@ -85,7 +85,7 @@ export function MemberHomePage({ model, tools }: { readonly model: MemberHomeMod
         : model.delegated.length ? <section className="sheet span-12" aria-labelledby="member-delegated">
           <div className="sheet-head"><h2 id="member-delegated">我管理的服务账号</h2></div>
           <ul className="value-rows">{model.delegated.map(service => <li key={service.id}>
-            <a href={memberHref("home", undefined, service.id)} aria-label={`${service.display_name}（${service.id}）`}>{service.display_name}</a>
+            <a href={memberHref("home", undefined, service.id)} data-row-link="narrow" aria-label={`${service.display_name}（${service.id}）`}>{service.display_name}</a>
             <StateWord tone={service.status === "active" ? "ok" : "no"} label={service.status === "active" ? "已启用" : "已停用"} />
           </li>)}</ul>
         </section> : null}
