@@ -108,6 +108,7 @@ describe("native credential task commit boundary", () => {
     const document = new JSDOM(await result.text()).window.document;
     const flash = document.querySelector('[data-mutation-flash="credential_default"]');
     expect(flash?.getAttribute("data-surface-grant")).toBe("surface:grok");
+    expect(flash?.getAttribute("data-brief-success")).toBe("true");
     expect(flash?.querySelector("a[data-dashboard-link]")?.getAttribute("href")).toContain("credential=grok%3Anew");
     expect(f.bindings()).toEqual(before);
     expect(f.defaults()).toEqual([{surface_grant: "surface:grok", credential_id: "new"}, {surface_grant: "surface:xai", credential_id: "old"}]);
@@ -217,7 +218,8 @@ describe("native credential task commit boundary", () => {
     expect(failure.fired).toBeGreaterThan(0);
     expect(result.status).toBe(503);
     const document = new JSDOM(await result.text()).window.document;
-    expect(document.querySelector('[data-mutation-flash="credential_default"]')).not.toBeNull();
+    // Nothing else on this page shows the result, so its confirmation must not expire.
+    expect(document.querySelector('[data-mutation-flash="credential_default"]:not([data-brief-success])')).not.toBeNull();
     expect(document.querySelector("[data-dashboard-unavailable]")).not.toBeNull();
     const read = document.querySelector<HTMLAnchorElement>('[data-mutation-flash="credential_default"] a')!;
     expect(read.getAttribute("href")).toMatch(/^\/admin\?view=credentials/);

@@ -62,7 +62,7 @@ export async function readFormObject(request: Request, lists: readonly string[])
 function runtimeResult(change:RuntimeChange):string {
   if(change.action==="access")return change.state==="granted"?"已授予成员资格。":"已撤回成员资格。";
   return {configure:"服务配置已建立。",supply:"上游凭据已更新。",path:"服务路径已更新。",rename:"服务名称已更新。",tools:"工具设置已保存。",
-    enable:"服务已启用。",disable:"服务已停用。",retire:"服务已退役。",recover:"已放弃未确认的凭据，服务已停用。"}[change.action];
+    enable:"服务已启用。",disable:"服务已停用。",retire:"服务已退役。",recover:"未完成的凭据变更已处理。"}[change.action];
 }
 
 export async function routeConsoleUiMutation(

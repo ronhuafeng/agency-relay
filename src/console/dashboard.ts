@@ -111,7 +111,7 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
     const requestId = trace.id;
     const notice = input.mutationFlash?.kind === "user_create_error"
       ? createElement("p", {role: "alert", "data-mutation-input-error": "", "data-error-code": input.mutationFlash.error_code}, input.mutationFlash.message)
-      : createElement(MutationNotice, {flash: input.mutationFlash});
+      : createElement(MutationNotice, {flash: input.mutationFlash, unread: true});
     const recovery = createElement(ReadUnavailable, {url: base.canonicalUrl, requestId});
     const response = htmlResponse(renderDashboardDocument(page, nonce, createElement(Fragment, null, notice, recovery)), 503, nonce, true, input.url.origin);
     response.headers.set("x-request-id", requestId);

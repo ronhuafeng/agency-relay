@@ -38,7 +38,7 @@ export function memberWrites(): WriteScope {
     if (hooks.refresh) notice.dataset.refresh = hooks.refresh;
     const text = document.createElement("p"); text.textContent = message; notice.append(text);
     if (state === "pending") {
-      const stop = document.createElement("button"); stop.type = "button"; stop.dataset.slot = "button"; stop.dataset.stopWaiting = ""; stop.className = buttonVariants({variant: "outline"}); stop.textContent = "停止等待"; notice.append(stop);
+      const stop = document.createElement("button"); stop.type = "button"; stop.dataset.slot = "button"; stop.dataset.variant = "outline"; stop.dataset.stopWaiting = ""; stop.className = buttonVariants({variant: "outline"}); stop.textContent = "停止等待"; notice.append(stop);
     }
     if (recoveryHref) { const link = document.createElement("a"); link.href = recoveryHref; link.textContent = hooks.recoveryLabel ?? "查看当前密钥"; notice.append(link); }
     main.prepend(notice);

@@ -87,7 +87,7 @@ export function LogoutEntry() {
     <p className="lede">退出后，此浏览器需要重新登录。已创建的密钥和已授权的工具客户端仍可按原权限使用。</p>
     <p>要停止客户端访问，可在<a href={memberHref("keys")}>密钥与客户端</a>撤销密钥，或在<a href={memberHref("integrations")}>工具</a>撤销对应客户端的授权。</p>
     <form className="member-form" method="post" action="/logout">
-      <Button type="submit" >退出登录</Button>
+      <Button type="submit">退出登录</Button>
     </form>
     <Button asChild variant="outline"><a href={memberHref("home")}>返回首页</a></Button>
   </section>;

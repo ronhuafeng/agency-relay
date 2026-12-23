@@ -45,8 +45,8 @@ export function TaskEditorView({control}: {readonly control: TaskEditorControl})
     // The form's own fields against the values it was given decide the mark, whether or not a draft is kept across pages.
     const given = [...control.fields, ...(control.select ? [control.select] : [])];
     const update = (restore: boolean): void => {
-      const values = new FormData(current);
-      const dirty = given.some(field => values.get(field.name) !== (field.value ?? ""));
+      // Read from the control: form data leaves out a selected option that is disabled.
+      const dirty = given.some(field => (current.elements.namedItem(field.name) as HTMLInputElement | HTMLSelectElement).value !== (field.value ?? ""));
       setHasDraft(dirty); if (restore && dirty) setOpen(true);
     };
     current.addEventListener("input", () => update(false), {signal:listeners.signal});

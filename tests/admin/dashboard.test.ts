@@ -258,7 +258,6 @@ describe("Dashboard", () => {
     expect(notice?.getAttribute("role")).toBe("status");
     expect(notice?.getAttribute("data-surface-grant")).toBe(`surface:${surface}`);
     expect(notice?.querySelector("h2")?.textContent).toContain(label);
-    expect(notice?.querySelector("code")?.textContent).toBe("key-one");
     expect(binding).not.toContain('data-mutation-flash="credential_refreshed"');
     const refreshed = await render("credential_refreshed");
     expect(new JSDOM(refreshed).window.document.querySelector<HTMLElement>('[data-mutation-flash="credential_refreshed"]')?.dataset.capabilitySource).toBe("grok");

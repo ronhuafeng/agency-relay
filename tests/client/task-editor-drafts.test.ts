@@ -72,6 +72,17 @@ it("marks kept input on a closed task that has no stored draft, and clears the m
   await type("Laptop"); expect(mount.querySelector("[data-task-draft-indicator]")).toBeNull();
 });
 
+// A paused connection is selected but disabled, and form data leaves it out: restoring it is not a change.
+it("does not mark or open a task whose restored choice is its disabled current value", async () => {
+  const mount = document.createElement("div"); document.body.append(mount); root = createRoot(mount);
+  const binding: TaskEditorControl = {id:"binding", label:"更改", action:"/admin/ui/keys/key/credential-bindings/codex", submitLabel:"使用这个连接", fields:[], hidden:{},
+    select:{id:"select", name:"credential_id", label:"连接", required:true, value:"paused", options:[{value:"paused",label:"Paused",disabled:true},{value:"ready",label:"Ready",disabled:false}]}};
+  await act(() => root!.render(createElement(TaskEditorView, {control:binding})));
+  await act(() => {mount.querySelector("form")!.dispatchEvent(new Event("console:restore"));});
+  expect(mount.querySelector("details")!.open).toBe(false);
+  expect(mount.querySelector("[data-task-draft-indicator]")).toBeNull();
+});
+
 // Accept a native disclosure opened before scripting; reject hydration collapsing
 // it or discarding its input. Styling/primitive changes may preserve this contract.
 it("keeps native disclosure and input state through hydration", async () => {
