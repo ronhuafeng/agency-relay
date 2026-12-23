@@ -470,6 +470,12 @@ meaning. Main configuration, installation paths and task results must not hide i
 
 ### UI copy
 
+Let the layout do the explaining. Avoid secondary labels and descriptions that
+repeat what grouping, order, controls or the primary label already convey. When a
+page is unclear without one, fix the layout, control or primary label before adding
+text. Keep text that states a consequence, disambiguates a state or measurement,
+identifies an object or names a control; layout cannot carry those facts.
+
 Use the native meaning of elements before adding explanatory copy: links navigate,
 buttons act, labeled fields accept input, switches edit binary states, and tables
 express comparable records. A read-only status remains a badge or text, not an
