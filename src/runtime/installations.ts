@@ -2,6 +2,7 @@ import { generateId } from "../crypto";
 import { changeRecorded, changeStatement } from "../auth/changes";
 import type { Actor } from "../auth/actor";
 import { HttpError } from "../errors";
+import { d1ChangeCount } from "../records";
 import { isOrganizationLoginUser } from "../auth/principal";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, organizationDomainBinding, organizationHumanSql } from "../auth/actor";
 import { isRuntimePath, requireRuntimeInstallation, resourceMatches, runtimeInstallations, RUNTIME_PROFILES, type RuntimeInstallationDeclaration } from "./profiles";
@@ -76,23 +77,25 @@ export function validRuntimeCredentialHeader(name:unknown):name is string {
   return !/^(?:x-forwarded(?:-|$)|x-real-ip$|x-original-|x-rewrite-|x-http-method(?:-|$)|x-host$|x-lark-mcp-allowed-tools$)/i.test(name);
 }
 
-async function update(env:Env,actor:Actor,id:string,revision:number,set:string,values:unknown[],condition:string,action:string,operationId:string,at:string,conditionValues:unknown[]=[]) {
+async function update(env:Env,actor:Actor,id:string,revision:number,set:string,values:unknown[],condition:string,action:string|null,operationId:string,at:string,conditionValues:unknown[]=[]) {
   const results=await env.DB.batch([
     env.DB.prepare(`UPDATE runtime_installations SET ${set},updated_at=? WHERE id=? AND revision=? AND (${condition}) AND ${currentAdminSql()}`)
       .bind(...values,at,id,revision,...conditionValues,...currentAdminBindings(env,actor)),
-    audit(env,actor,id,action,at,{operation_id:operationId,expected_revision:revision})
+    ...(action===null?[]:[audit(env,actor,id,action,at,{operation_id:operationId,expected_revision:revision})])
   ]);
-  if(!changeRecorded(results[1])) throw changed();
+  if(!d1ChangeCount(results[0])) throw changed();
 }
 
 async function finishCleanup(env:Env,actor:Actor,row:InstallationRow,at:string) {
+  let removed:boolean;
   try {
-    await env.RUNTIME_CREDENTIALS.getByName(row.id).clean(row.id,row.revision,row.credential_ref);
+    removed=await env.RUNTIME_CREDENTIALS.getByName(row.id).clean(row.id,row.revision,row.credential_ref);
   } catch {
     throw new HttpError(503,"Runtime cleanup is pending. Read the operation before recovery.","server_error","runtime_cleanup_pending");
   }
   await update(env,actor,row.id,row.revision,"phase='ready'",[],"phase='cleaning'",
-    "runtime.cleanup.completed",row.operation_id!,at);
+    // A disabled service keeps its credential, and a first one replaces none: nothing was cleaned.
+    removed?"runtime.cleanup.completed":null,row.operation_id!,at);
 }
 
 /** Owns the cross-store sequence. Callers never commit a secret binding or retry

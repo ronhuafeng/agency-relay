@@ -259,7 +259,7 @@ describe("credential defaults and retirement", () => {
     await expect(commitCredentialDefault(env, ACTOR, {
       surface_grant: "surface:codex",
       credential_id: "codex_reauth"
-    }, NOW)).rejects.toMatchObject({ code: "credential_default_unavailable" });
+    }, NOW)).rejects.toMatchObject({ code: "credential_not_selectable" });
     expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes").get()).toEqual(auditsBeforeRejectedDefault);
     await expect(selectIssuanceDefaults(env, ["surface:grok"], async () => {
       throw new Error("secret-account-grok_a");
@@ -410,6 +410,16 @@ describe("credential default routes", () => {
       { action: "credential.disconnect", result: "ok" }, { action: "credential.cleanup", result: "error" },
       { action: "credential.cleanup_retry", result: "ok" }
     ]);
+  });
+
+  it("names a retiring connection's bound keys to an operator by id, prefix, family and service only", async () => {
+    const { env, sqlite } = fixture();
+    seedCredential(sqlite, { id: "old", at: AT });
+    seedKey(sqlite, { id: "bound", user_id: "user_a", name: "Laptop", key_prefix: "key_bound", key_hash: "hash", family_id: "family:bound", at: AT, bindings: { "surface:codex": "old" } });
+    const read = await admin(makeFixture({ env }), "https://api.trustedtunnel.app/admin/credentials/old/retirement", { method: "GET" });
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as { live_keys: unknown }).live_keys)
+      .toEqual([{ id: "bound", key_prefix: "key_bound", family_id: "family:bound", surface_grant: "surface:codex" }]);
   });
 
   it("lets an operator set a default and keeps credential ids off the member availability read", async () => {

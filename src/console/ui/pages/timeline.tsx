@@ -1,12 +1,11 @@
 import { Fragment } from "react";
-import { formatNumber } from "../../format";
 import { subjectKindLabel, type TimelinePageModel } from "../../timeline-data";
-import { TIMELINE_KIND_LABEL as KIND_LABEL, TIMELINE_KINDS, TIMELINE_WINDOW_LABEL as WINDOW_LABEL, TIMELINE_WINDOWS, WIDER_TIMELINE_WINDOW as WIDER, type TimelineKind, type TimelineWindow } from "../../timeline-location";
+import { TIMELINE_KINDS, TIMELINE_WINDOW_LABEL as WINDOW_LABEL, TIMELINE_WINDOWS, WIDER_TIMELINE_WINDOW as WIDER, type TimelineKind, type TimelineWindow } from "../../timeline-location";
 import { adminHref } from "../href";
 import { Icon } from "../icon";
 import { SECTION } from "../../sections";
 import { TaskClose } from "../task-workspace";
-import { entryAnchor, TimelineEntryMissing, TimelineList, timelineCut } from "../timeline-list";
+import { entryAnchor, TimelineEntryMissing, TimelineKindChip, TimelineList, timelineCut } from "../timeline-list";
 
 export function TimelinePage({ timeline }: { readonly timeline: TimelinePageModel }) {
   const subject = timeline.subject ? `${timeline.subject[0]}:${timeline.subject[1]}` : null;
@@ -22,10 +21,6 @@ export function TimelinePage({ timeline }: { readonly timeline: TimelinePageMode
     });
   };
   const allChanges = timeline.window === "all";
-  const counts: Record<TimelineKind, string> = {
-    change: `${formatNumber(timeline.totals.change)}${timeline.more.change ? "+" : ""}`, requests: formatNumber(timeline.totals.requests),
-    denials: timeline.totals.denials ? `至少 ${formatNumber(timeline.totals.denials)}` : "0", probe: `${formatNumber(timeline.totals.probe)}${timeline.more.probe ? "+" : ""}`
-  };
   const wider = WIDER[timeline.window];
   const selection = timeline.selection;
   return <>
@@ -38,7 +33,7 @@ export function TimelinePage({ timeline }: { readonly timeline: TimelinePageMode
         <nav className="chip-group" aria-label="类型">
           <a href={href({ kind_filter: null })} data-dashboard-link="" aria-current={timeline.kind === null ? "true" : undefined}>全部</a>
           {TIMELINE_KINDS.map(kind => allChanges && kind !== "change" ? null :
-            <a key={kind} href={href({ kind_filter: kind })} data-dashboard-link="" aria-current={timeline.kind === kind ? "true" : undefined}>{KIND_LABEL[kind]} <b>{counts[kind]}</b></a>)}
+            <TimelineKindChip key={kind} kind={kind} href={href({ kind_filter: kind })} current={timeline.kind === kind} timeline={timeline} />)}
         </nav>
         <nav className="segmented" aria-label="时段">{TIMELINE_WINDOWS.map(window => <a key={window} href={href({ window })} data-dashboard-link="" aria-current={timeline.window === window ? "true" : undefined}>{WINDOW_LABEL[window]}</a>)}</nav>
       </div>

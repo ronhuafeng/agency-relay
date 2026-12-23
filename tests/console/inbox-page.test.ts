@@ -101,14 +101,15 @@ describe("timeline", () => {
   it("merges the four ledgers by day and filters by kind with the count each kind holds", async () => {
     const { env } = setup();
     const page = await open(env, "?view=timeline");
-    const chips = Object.fromEntries([...page.querySelectorAll(".chip-group a")].map(chip => [chip.childNodes[0]?.textContent?.trim(), chip.querySelector("b")?.textContent ?? null]));
-    expect(chips).toEqual({ 全部: null, 变更: "2", 请求: "0", 被拒: "至少 23", 连接测试: "0" });
+    const chips = (doc: Document) => Object.fromEntries([...doc.querySelectorAll(".chip-group a")].map(chip => [chip.childNodes[0]?.textContent?.trim(), chip.querySelector("b")?.textContent ?? null]));
+    expect(chips(page)).toEqual({ 全部: null, 变更: "2", 请求: "0", 被拒: "至少 23", 连接测试: "0" });
     expect(text(page.querySelector(".timeline-day"))).toBe("今天 · 12-21 UTC");
     const titles = [...page.querySelectorAll(".timeline-row .timeline-body > p:first-child")].map(text);
     expect(titles).toContain("至少 23 次请求被拒 · 连接需要重新连接");
 
     const denials = await open(env, "?view=timeline&kind_filter=denials");
     expect([...denials.querySelectorAll(".timeline-row")]).toHaveLength(1);
+    expect(chips(denials)).toEqual({ 全部: null, 变更: null, 请求: null, 被拒: "至少 23", 连接测试: null });
   });
 
   it("opens one record's facts and the current objects it touched", async () => {

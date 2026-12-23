@@ -64,7 +64,7 @@ export type DashboardMutationFlash =
   | { kind: "service_changed"; user_id: string; action: "create" | "rename"; display_name: string }
   | { kind: "service_error"; user_id?: string; action: string; display_name: string; message: string; error_code?: string }
   | { kind: "user_create_error"; email: string; message: string; error_code?: string }
-  | { kind: "xai_access"; user_id: string; credential_id: string; granted: boolean }
+  | { kind: "xai_access"; user_id: string; label: string; granted: boolean }
   | { kind: "xai_access_error"; user_id: string; message: string; error_code?: string }
   | { kind: "credit_default"; defaults: readonly {surface_grant: string; monthly_allowance:number}[] }
   | { kind: "credit_default_error"; message: string; error_code?: string }
@@ -380,7 +380,7 @@ async function findObjects(env: Env, q: string) {
     })))).catch(()=>null),
     listCredentials(env).then(rows=>rows.map(row=>({key:`${row.capability_source}:${row.id}`,source:row.capability_source,title:row.label}))).catch(()=>null),
     isSafePublicId(q) ? findRequestRecords(env,q).then(rows=>first(rows.map(row=>({
-      href:row.href, title:row.service, at:row.at, status:row.status
+      href:row.href, title:row.service, at:row.at, status:row.status, accepted:row.accepted
     })))).catch(()=>null) : first([])
   ]);
   const credentials = first((credentialRows??[]).filter(item=>item.title.toLowerCase().includes(q.toLowerCase())));

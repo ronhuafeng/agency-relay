@@ -69,7 +69,7 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     expect(await read()).toEqual([]);
     const selection={api_key_id:own.id,surface_grant:CODEX,credential_id:"shared"} as const;
     await expect(replaceApiKeySurfaceCredential(f.env,selection,operator,NOW)).rejects.toMatchObject({code:"credential_binding_changed"});
-    await expect(commitCredentialDefault(f.env,operator,{surface_grant:CODEX,credential_id:"plan_a"},NOW)).rejects.toMatchObject({code:"credential_default_unavailable"});
+    await expect(commitCredentialDefault(f.env,operator,{surface_grant:CODEX,credential_id:"plan_a"},NOW)).rejects.toMatchObject({code:"credential_not_selectable"});
     await expect(previewCredentialRetirement(f.env,"chatgpt","plan_a")).rejects.toMatchObject({status:404});
     const cleanup=vi.fn(async()=>{});
     await expect(disconnectCredential(f.env,operator,{capability_source:"chatgpt",credential_id:"plan_a",force:true},cleanup,NOW)).rejects.toMatchObject({status:404});
@@ -97,7 +97,7 @@ describe("explicit owner-bound personal ChatGPT keys", () => {
     await commitCredentialDefault(f.env,operator,{surface_grant:CODEX,credential_id:"shared"},NOW);
     expect(defaultOf()).toEqual([{surface_grant:CODEX,credential_id:"shared"}]);
     for (const actor of [operator, member("admin")]) {
-      await expect(commitCredentialDefault(f.env,actor,{surface_grant:CODEX,credential_id:"plan_admin"},NOW)).rejects.toMatchObject({code:"credential_default_unavailable"});
+      await expect(commitCredentialDefault(f.env,actor,{surface_grant:CODEX,credential_id:"plan_admin"},NOW)).rejects.toMatchObject({code:"credential_not_selectable"});
       await expect(migrateCredentialBindings(f.env,actor,{capability_source:"chatgpt",credential_id:"shared",replacement_credential_id:"plan_admin",
         key_ids:[],default_surfaces:[CODEX]},NOW)).rejects.toMatchObject({status:404});
     }

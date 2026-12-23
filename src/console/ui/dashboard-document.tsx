@@ -13,6 +13,8 @@ import {RuntimeAdminPage} from "./pages/runtime";
 import { MutationNotice } from "./mutation-notice";
 import { Icon } from "./icon";
 import { adminHref, viewHref } from "./href";
+import { formatRecentInstant } from "../format";
+import { requestResult } from "../request-outcome";
 import { capabilitySourceLabel } from "../../auth/credential-policy";
 import { ConsoleNavigation, ObjectSearchForm } from "./console-chrome";
 import { memberHref } from "../member-href";
@@ -74,7 +76,7 @@ function SearchResults({model}:{model:Extract<ConsolePageModel,{view:"search"}>}
     {label:"上游连接",all:adminHref("credentials"),partial,
       more:credentials.more,rows:credentials.rows.map(row=>({href:adminHref("credentials",{credential:row.key}),title:row.title,detail:capabilitySourceLabel(row.source)+(credentials.rows.some(other=>other!==row && other.title===row.title) ? " · "+row.key.slice(-6) : "")}))},
     {label:"请求记录",all:requestUrl,
-      more:requests?.more,rows:requests?.rows.map(row=>({href:row.href,title:row.title,detail:row.at+" · "+({ok:"成功",error:"失败"}[row.status])}))}
+      more:requests?.more,rows:requests?.rows.map(row=>({href:row.href,title:row.title,detail:`${formatRecentInstant(row.at, new Date(model.nowMs))} · ${requestResult(row).label}`}))}
   ];
   return <section className="search-results">
     <ObjectSearchForm query={q}/>

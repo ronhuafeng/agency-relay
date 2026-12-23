@@ -29,6 +29,19 @@ describe("a timeline scoped to one object", () => {
     expect(describeChange(path, labels)).toContain("飞书文档");
   });
 
+  it("names the connection a migration left, wherever the stored subjects list it", () => {
+    const names = new Map([...labels, ["credential:alt", "Backup Codex"]]);
+    // Stored subjects are sorted, so the replacement can come first.
+    const move = (action: string) => change(action, [["credential", "alt"], ["credential", "team"]], { replacement_credential_id: "alt" });
+    for (const action of ["credential.retire", "credential.migrate_bindings", "credential.migrate_defaults"]) {
+      for (const scope of [undefined, ["credential", "alt"]] as const) {
+        expect(describeChange(move(action), names, scope as Subject | undefined)).toContain("Team Codex");
+        expect(describeChange(move(action), names, scope as Subject | undefined)).not.toContain("Backup Codex");
+      }
+      expect(describeChange(move(action), names, ["credential", "team"])).not.toMatch(/Team Codex|Backup Codex/);
+    }
+  });
+
   it("keeps the name a rename changed", () => {
     const renamed = change("runtime.rename", [["tool", "docs"]], { from: "文档", to: "飞书文档" });
     expect(describeChange(renamed, labels, ["tool", "docs"])).toBe(describeChange(renamed, labels));

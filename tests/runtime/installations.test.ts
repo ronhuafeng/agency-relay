@@ -179,7 +179,12 @@ it("preserves consent revisions for declared same-authority rotation, not rebind
     const metadata=JSON.stringify(await readRuntimeInstallation(env,operator,"google-stitch"));
     expect(metadata.includes("synthetic-")).toBe(false);
     expect(JSON.stringify(db.sqlite.prepare("SELECT * FROM control_changes").all()).includes("synthetic-")).toBe(false);
-    expect((await readRuntimeOperation(env,operator,"google-stitch","rotate")).map(row=>row.action)).toEqual(["runtime.credential.staged","runtime.credential.bound","runtime.cleanup.completed"]);
+    // A cleanup is recorded only where a stored credential was removed: not for the first one, nor by a disable, which keeps it.
+    const stages=async(operation:string)=>(await readRuntimeOperation(env,operator,"google-stitch",operation)).map(row=>row.action);
+    expect(await stages("first")).toEqual(["runtime.credential.staged","runtime.credential.bound"]);
+    expect(await stages("rotate")).toEqual(["runtime.credential.staged","runtime.credential.bound","runtime.cleanup.completed"]);
+    expect(await stages("disabled")).toEqual(["runtime.disable"]);
+    expect(await stages("retired")).toEqual(["runtime.retire","runtime.cleanup.completed"]);
   } finally {await fixture.dispose();db.close();}
 },20000);
 

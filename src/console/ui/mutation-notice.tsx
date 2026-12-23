@@ -84,7 +84,7 @@ export function MutationNotice({flash, unread = false}: {readonly flash: Dashboa
     case "user_email": title = "邮箱已迁移"; detail = `${flash.previous_email} → ${flash.email}。旧控制台会话已失效，需使用新邮箱重新登录。密钥与历史不变；如有泄漏风险，请另外撤销或替换密钥。`; break;
     case "user_status": title = flash.status === "active" ? "账号已启用" : "账号已停用"; break;
     case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access" data-brief-success={brief}>
-      {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.credential_id}</code> 的 xAI 访问权限。 <a href={accountHref(flash.user_id, "access")}>查看当前权限</a>
+      {flash.granted ? "已授予" : "已收回"}「{flash.label}」的 xAI 访问权限。 <a href={accountHref(flash.user_id, "access")}>查看当前权限</a>
     </p>;
     case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success={brief} data-mutation-flash="credit_policy" data-credit-surface={flash.surface}>{PRODUCT_ACCESS[flash.surface].label} 额度已更新为{creditPolicyText(flash.mode, flash.monthly_allowance)}{flash.source === "organization" ? "（组织默认）" : ""}</p>;
     case "credential_created": title = `已添加 ${sourceLabel(flash.capability_source)} 连接`; break;
