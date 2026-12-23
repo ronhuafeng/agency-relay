@@ -175,7 +175,7 @@ describe("personal ChatGPT sign-in boundaries", () => {
     const j = await journey();
     const callback = new URL(loopback); callback.searchParams.set("state", await j.begin("ada")); callback.searchParams.set("code", "synthetic-refused");
     j.duringExchange(async () => { throw new Error("synthetic provider outage"); });
-    const response = await handleRequest(new Request(origin + "/me/credentials/complete", { method: "POST", body: new URLSearchParams({ callback_url: callback.href }),
+    const response = await handleRequest(new Request(origin + "/me/credentials/complete", { method: "POST", body: new URLSearchParams({ return: "/admin?area=me&view=credentials", callback_url: callback.href }),
       headers: { Origin: origin, Referer: origin + "/me/credentials/connect", Cookie: "__Host-agency-console=" + j.cookies.ada, Accept: "text/html", "Sec-Fetch-Dest": "document", "Content-Type": "application/x-www-form-urlencoded" } }), j.f.env, j.f.ctx, j.f.deps);
     expect(response.status).toBe(502);
     const html = await response.text();
