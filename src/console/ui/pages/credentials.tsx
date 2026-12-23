@@ -132,7 +132,7 @@ function DefaultRows({ model }: { readonly model: CredentialsPageModel }) {
         <StateWord {...state} />
         <TaskEditorIsland control={{
           id: `default-${surface}`, label: "更改", accessibleLabel: `更改 ${name} 的新密钥默认连接`, submitLabel: `保存 ${name} 默认连接`,
-          action: `/admin/ui/credential-defaults/${surface}`, dataAction: "credential-default", fields: [], hidden: { confirm: "1" },
+          action: `/admin/ui/credential-defaults/${surface}`, dataAction: "credential-default", fields: [], hidden: { return: model.canonicalUrl, confirm: "1" },
           confirmation: warning.primary, confirmationDetails: warning.details, confirmCredential: true,
           blocked: options.some(credential => credential.defaultEligible) ? undefined : options.some(credential => !["retiring", "revoked"].includes(credential.projection.state)) ? "现有连接都不可用，请先恢复其中一条。" : "请先添加一个兼容的上游连接。",
           select: { id: `default-${surface}-credential`, name: "credential_id", label: `${name} 新密钥的默认连接`, required: true, value: current?.id ?? "", options: [

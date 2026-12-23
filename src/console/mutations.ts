@@ -178,7 +178,7 @@ export async function routeConsoleUiMutation(
       if (!(error instanceof HttpError && error.code === "xai_access_denied")) {
         assertHtmlMutationError(error, [400, 409, 422]);
       }
-      return afterMutation({kind:"credential_task_error",capability_source:source,credential_id:credentialId,surface_grant:grant,...consoleError(error.code),...(error instanceof MigrationRefused ? {message:migrationRefusal(error)} : {})},error.status);
+      return afterMutation({kind:"credential_task_error",stale:!refusedValue(error),capability_source:source,credential_id:credentialId,surface_grant:grant,...consoleError(error.code),...(error instanceof MigrationRefused ? {message:migrationRefusal(error)} : {})},error.status);
     }
   }
 
@@ -427,7 +427,7 @@ export async function routeConsoleUiMutation(
           ? `这次没有保存。到上游重置前计划使用 ${error.plannedPercent}%，上游当前剩余 ${error.remainingPercent}%。请调低每日比例。`
           : consoleError(error.code).message;
         return afterMutation({
-          kind: "credential_task_error", capability_source: "chatgpt", credential_id: credentialId, section: "usage", message, error_code: error.code
+          kind: "credential_task_error", stale: !refusedValue(error), capability_source: "chatgpt", credential_id: credentialId, section: "usage", message, error_code: error.code
         }, error.status);
       }
       if (error instanceof HttpError && error.status < 500) throw error;
@@ -471,7 +471,7 @@ export async function routeConsoleUiMutation(
       });
     } catch (error) {
       if (!(error instanceof HttpError) || !isCodeExchangeFailure(error)) throw error;
-      return afterMutation({kind: "credential_task_error", capability_source: source, credential_id: credentialId, ...consoleError(error.code)}, error.status);
+      return afterMutation({kind: "credential_task_error", stale: false, capability_source: source, credential_id: credentialId, ...consoleError(error.code)}, error.status);
     }
     return afterMutation({
       kind: "credential_imported", capability_source: source, credential_id: credentialId
@@ -508,6 +508,11 @@ export async function routeConsoleUiMutation(
 }
 
 
+
+/** The form on screen answers a refused value; every other refusal says that what it was filled in from may have changed. */
+function refusedValue(error: HttpError): boolean {
+  return error.status === 400 || error.status === 422;
+}
 
 /** The page that shows each mutation result. A new result kind must name its page. */
 const MUTATION_RESULT_VIEW: Record<DashboardMutationFlash["kind"], DashboardViewKey> = {

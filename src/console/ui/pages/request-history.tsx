@@ -145,14 +145,14 @@ function timelineWindow(first: string, now: Date): "1d" | "7d" | "30d" {
   return days <= 1 ? "1d" : days <= 7 ? "7d" : "30d";
 }
 
-function DenialSummary({ summary, query, user, now }: { readonly summary: RequestSummary; readonly query: RequestHistoryModel["query"]; readonly user: string | null; readonly now: Date }) {
+function DenialSummary({ summary, query, user, now, retryHref }: { readonly retryHref: string; readonly summary: RequestSummary; readonly query: RequestHistoryModel["query"]; readonly user: string | null; readonly now: Date }) {
   const { denials, period } = summary;
   const subject = query.key ? `api_key:${query.key}` : user ? `user:${user}` : query.credential ? `credential:${query.credential}` : null;
   const timeline = adminHref("timeline", { subject, kind_filter: "denials", window: timelineWindow(period.days[0]!, now) });
   return <aside className="sheet span-4 request-denials" aria-labelledby="request-denials-title" data-denial-summary={!summary.denialsApplicable ? "not-applicable" : denials === null ? "unavailable" : denials.total ? "denied" : "none"}>
     <div className="sheet-head"><h2 id="request-denials-title">被拒</h2>{summary.denialsApplicable && denials?.total ? <a className="text-link" href={timeline} data-dashboard-link="">时间线<Icon name="arrow"/></a> : null}</div>
     {!summary.denialsApplicable ? <p className="sheet-pad caption">被拒只按原因计数，没有记录 ID；按 ID 查找时不汇总。</p>
-      : denials === null ? <p className="sheet-pad" role="alert">被拒汇总暂时无法读取。</p>
+      : denials === null ? <p className="sheet-pad" role="alert">被拒汇总暂时无法读取。<a href={retryHref}>重新读取</a></p>
       : <>
         <div className="sheet-pad">
           <strong className="request-denials-total" data-denials={denials.total}>{denials.total ? `至少 ${formatNumber(denials.total)} 次` : "0 次"}</strong>
@@ -166,7 +166,8 @@ function DenialSummary({ summary, query, user, now }: { readonly summary: Reques
   </aside>;
 }
 
-function TrendSheet({ summary, href, failingHref }: {
+function TrendSheet({ summary, href, failingHref, retryHref }: {
+  readonly retryHref: string;
   readonly summary: RequestSummary;
   readonly href: Parameters<typeof RequestTrend>[0]["href"];
   readonly failingHref: (plan: string) => string;
@@ -176,7 +177,7 @@ function TrendSheet({ summary, href, failingHref }: {
   return <section className="sheet span-8 request-trend" aria-labelledby="request-trend-title" data-trend-scope={summary.partial ? "partial" : "full"}>
     <div className="sheet-head"><h2 id="request-trend-title">请求趋势</h2><span className="caption">{first === last ? first : `${first} 至 ${last}`} UTC{period.source === "recent" ? " · 最近 7 天" : period.capped ? " · 所选日期的最近 30 天" : ""}</span></div>
     <div className="sheet-pad">
-      {trend === null ? <p role="alert" data-read-state="unavailable">请求趋势暂时无法读取。</p> : <RequestTrend days={period.days} rows={trend} href={href}/>}
+      {trend === null ? <p role="alert" data-read-state="unavailable">请求趋势暂时无法读取。<a href={retryHref}>重新读取</a></p> : <RequestTrend days={period.days} rows={trend} href={href}/>}
       {summary.partial ? <p className="caption">趋势只按日期和服务统计，不含账号、密钥、连接和 ID 筛选。</p> : null}
     </div>
     {failing?.length ? <>
@@ -212,9 +213,9 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
       <div className="span-12 request-filter-sheet">
         <RequestFiltersIsland control={{action:new URL(model.listUrl, "https://console.invalid").pathname,query:q,services:model.services,retentionDays:model.retentionDays,connections:choices.connections,keys:choices.keys}} />
       </div>
-      <TrendSheet summary={summary} href={({ from, to, failed }) => list({ audit_from: from, audit_to: to, audit_result: failed ? "error" : null })}
+      <TrendSheet summary={summary} retryHref={retryHref} href={({ from, to, failed }) => list({ audit_from: from, audit_to: to, audit_result: failed ? "error" : null })}
         failingHref={plan => list({ audit_plan: plan, audit_result: "error", audit_from: summary.period.days[0]!, audit_to: summary.period.days.at(-1)! })}/>
-      <DenialSummary summary={summary} query={q} user={choices.user} now={now}/>
+      <DenialSummary summary={summary} query={q} user={choices.user} now={now} retryHref={retryHref}/>
       <div className="span-12 request-results" id={SECTION.requestHistory} tabIndex={-1}>
         <nav className="chip-group" aria-label="结果">{RESULTS.map(([value, label, key]) =>
           <a key={key} href={list({ audit_result: value || null })} data-dashboard-link="" data-result-filter={key} aria-current={q.result === value ? "true" : undefined}>{label}{counts ? <b>{formatNumber(counts[key])}</b> : null}</a>)}</nav>

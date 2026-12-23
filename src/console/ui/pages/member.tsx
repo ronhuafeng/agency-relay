@@ -48,8 +48,9 @@ function RevokeForm({action,message,details,submitLabel,scopeLabel,keyId,ownerEm
   return <form className="member-form" method="post" action={action} data-confirmation={message} data-confirmation-details={details}><ReturnField keyId={keyId}/><ConfirmationFallback message={message} details={details}/><Button type="submit" variant="danger" aria-label={scopeLabel} data-confirm-label={scopeLabel}><Icon name="revoke"/>{submitLabel}</Button></form>;
 }
 function TaskEvidence({item,requestsHref}: {item:MemberKeyFact;requestsHref:string}) {
+  const memberHref = useMemberScope().href;
   return <section className="key-task-evidence" aria-label="这个密钥的任务记录"><h3>最近任务结果</h3>
-    {!item.tasks.known?<p>任务记录暂时无法读取。</p>:scopeNames(item.key.grants).map(surface=>{
+    {!item.tasks.known?<p role="alert">任务记录暂时无法读取。<a href={memberHref("keys",item.key.id)}>重新读取</a></p>:scopeNames(item.key.grants).map(surface=>{
       const rows=item.tasks.known?item.tasks.value.filter(row=>verificationSurface(row.plan_id)===surface):[];
       const success=rows.map(row=>row.last_success_at).filter((value):value is string=>value!==null).sort().at(-1);
       const accepted=rows.some(row=>row.last_success_at===success && planOkEvidence(row.plan_id)==="http_acceptance");

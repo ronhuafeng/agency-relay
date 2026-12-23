@@ -4,8 +4,7 @@ import {Button} from "../components/button";
 import {Badge} from "../components/badge";
 import {Table,TableBody,TableCell,TableHead,TableHeader,TableRow} from "../components/table";
 import {TaskLink} from "../chrome";
-import {ConfirmationFallback,confirmationAttributes} from "../fields";
-import {Field} from "../fields";
+import {ConfirmationFallback,confirmationAttributes,Field,ReturnField} from "../fields";
 import {formatNumber,formatOperatorInstant} from "../../format";
 import {runtimeClientRevokeHref,runtimeMemberHref,type RuntimeMemberSection,type RuntimeSection} from "../../runtime-location";
 import {adminHref,runtimeAdminHref} from "../href";
@@ -100,7 +99,7 @@ function ClientConsents({clients, installation, memberEmail}: {
                 </dl>
                 <form className="member-form" method="post"
                   action={runtimeClientRevokeHref(client.id)} data-confirmation={message} data-confirmation-details={details}>
-                  <input type="hidden" name="installation" value={client.installation}/><input type="hidden" name="confirm" value="1"/>
+                  <ReturnField href={runtimeMemberHref(installation?.id,"clients")}/><input type="hidden" name="installation" value={client.installation}/><input type="hidden" name="confirm" value="1"/>
                   <ConfirmationFallback message={message} details={details}/><Button type="submit" variant="danger">撤销授权</Button>
                 </form>
               </div>
@@ -350,7 +349,7 @@ function RuntimeAction({installation,action,label,message,details,children,class
   const draft=action==="rename"||action==="path"||action==="tools";
   return <form className={className} autoComplete={draft?"off":undefined} data-dashboard-draft={draft?`runtime-${action}`:undefined}
     data-reconcile-label={action==="tools"?"查看当前配置":undefined} data-confirm-path={configuring||action==="path"?"":undefined} method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(installation.id)}`} data-confirmation={confirmation} data-confirmation-details={confirmationDetails}>
-    <input type="hidden" name="action" value={action}/><input type="hidden" name="confirm" value="1"/>
+    <ReturnField href={runtimeAdminHref(installation.id,action==="tools"?"tools":undefined)}/><input type="hidden" name="action" value={action}/><input type="hidden" name="confirm" value="1"/>
     {!configuring?<><input type="hidden" name="expectedRevision" value={installation.revision}/><input type="hidden" name="operationId" value={action==="recover"?installation.operation_id??"":crypto.randomUUID()}/></>:null}
     {label ? <>{children}<ConfirmationFallback message={confirmation} details={confirmationDetails}/><Button type="submit" variant={variant}>{label}</Button></>
       : <>{action==="tools"?null:<ConfirmationFallback message={confirmation} details={confirmationDetails}/>}{children}</>}
@@ -415,7 +414,7 @@ export function RuntimeToolsReview({installation,domains,selected,operationId}:{
       {changes.addedHighRisk.length?<><h2>新增高风险写入</h2><ul>{changes.addedHighRisk.map(name=><li key={name}><code>{name}</code></li>)}</ul></>:null}
       <p>已有客户端刷新后可发现新增工具。关闭的工具将拒绝新的调用。飞书仍会检查权限。</p>
       <form method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(installation.id)}`}>
-        <input type="hidden" name="action" value="tools"/><input type="hidden" name="confirm" value="1"/>
+        <ReturnField href={runtimeAdminHref(installation.id,"tools")}/><input type="hidden" name="action" value="tools"/><input type="hidden" name="confirm" value="1"/>
         <input type="hidden" name="expectedRevision" value={installation.revision}/><input type="hidden" name="operationId" value={operationId}/>
         {selected.map(name=><input key={name} type="hidden" name={`tool.${name}`} value="1"/>)}
         <Button type="submit">确认保存工具设置</Button>
@@ -587,7 +586,7 @@ export function RuntimeAdminPage({model,tool,tools}:{readonly model:RuntimeAdmin
       {model.section==="tools"&&model.openApiDomains?<FeishuToolSelection installation={selected} domains={model.openApiDomains}/>:null}
       {model.section==="timeline"?<section className="sheet" aria-labelledby="tool-timeline">
         <h2 className="sr-only" id="tool-timeline">时间线</h2>
-        {tool?.timeline ? <TimelineList days={tool.timeline} empty="还没有记录到这个服务的变更。"/> : <p className="sheet-pad" role="alert">时间线暂时无法读取。</p>}
+        {tool?.timeline ? <TimelineList days={tool.timeline} empty="还没有记录到这个服务的变更。"/> : <p className="sheet-pad" role="alert">时间线暂时无法读取。<a href={runtimeAdminHref(selected.id,"timeline")}>重新读取</a></p>}
         <div className="sheet-foot"><span/><a className="text-link" href={adminHref("timeline",{subject:`tool:${selected.id}`,window:"all"})} data-dashboard-link="">完整时间线<Icon name="arrow"/></a></div>
       </section>:null}
     </PageTabs>

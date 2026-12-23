@@ -101,12 +101,32 @@ it("answers a native form's known rejection with its reason and the page it came
 });
 
 it.each([
-  ["another site", "/admin/ui/keys", "https://attacker.example.test/admin?view=people", "/"],
-  ["a page that is not a console page", "/admin/ui/keys", `https://${HOST}/admin/ui/keys`, "/"],
-  ["the subscription step that is itself a form's answer", "/me/credentials/complete", `https://${HOST}/me/credentials/connect`, "/admin?area=me&view=credentials"]
-])("never returns a native form to %s", async (_case, path, referer, next) => {
+  ["the page the form names, from a page that is itself a form's answer", `https://${HOST}/admin/ui/keys`, PEOPLE, PEOPLE],
+  ["the page the form names, not the one it was sent from", undefined, "/admin?view=credentials", "/admin?view=credentials"],
+  ["the page it was sent from when it names another site", undefined, "https://attacker.example.test/admin?view=people", PEOPLE],
+  ["the page it was sent from when it names a page that is not a console page", undefined, "/admin/ui/keys", PEOPLE],
+  ["the home page from another site", "https://attacker.example.test/admin?view=people", undefined, "/"],
+  ["the home page from a page that is not a console page", `https://${HOST}/admin/ui/keys`, undefined, "/"]
+])("returns a refused native form to %s", async (_case, referer, named, next) => {
+  const {db, submit, outcome} = await forms();
+  const body = {user_id: "member", name: "Work", ...(named ? {return: named} : {})};
+  // Refused after its body was read, and before.
+  expect(await outcome(await submit("/admin/ui/keys", {referer, body}))).toMatchObject({code: "missing_surface_grants", next});
+  db.sqlite.exec("UPDATE users SET console_session_epoch = 1 WHERE id = 'admin'");
+  expect(await outcome(await submit("/admin/ui/keys", {referer, body}))).toMatchObject({code: "admin_auth_required", next: next === "/" ? "/login" : `/login?${new URLSearchParams({return: next})}`});
+});
+
+it("reads no more of a refused form than the largest console form", async () => {
   const {submit, outcome} = await forms();
-  expect(await outcome(await submit(path, {referer}))).toMatchObject({result: "rejected", next});
+  const body = {user_id: "member", name: "x".repeat(128 * 1024), return: "/admin?view=credentials"};
+  expect(await outcome(await submit("/admin/ui/keys", {body}))).toMatchObject({result: "rejected", next: PEOPLE});
+});
+
+it("sends the manager of a service account they just lost home, not to its closed page", async () => {
+  const {submit, outcome} = await forms();
+  const response = await submit("/me/service-accounts/member/keys/revoke-all", {body: {return: "/me/service-accounts/member?view=keys"}});
+  expect(response.status).toBe(404);
+  expect(await outcome(response)).toMatchObject({result: "rejected", code: "service_not_found", next: "/"});
 });
 
 it("says an unexpected failure is unconfirmed and names only its reference", async () => {
@@ -126,12 +146,12 @@ it("says an unexpected failure is unconfirmed and names only its reference", asy
   expect(page.text).not.toContain(failure.message);
 });
 
-it("still refuses a form from another origin before anything runs, and keeps the session", async () => {
+it("still refuses a form from another origin before anything is read from it, and keeps the session", async () => {
   const {db, submit, outcome} = await forms();
-  const response = await submit("/admin/ui/users/member/status", {origin: "https://attacker.example.test", body: {status: "disabled"}});
+  const response = await submit("/admin/ui/users/member/status", {origin: "https://attacker.example.test", body: {status: "disabled", return: "/admin?view=credentials"}});
   expect(response.status).toBe(403);
   expect(response.headers.has("Set-Cookie")).toBe(false);
-  expect(await outcome(response)).toMatchObject({result: "rejected", code: "browser_write_rejected"});
+  expect(await outcome(response)).toMatchObject({result: "rejected", code: "browser_write_rejected", next: PEOPLE});
   expect(db.sqlite.prepare("SELECT status FROM users WHERE id = 'member'").get()).toEqual({status: "active"});
 });
 

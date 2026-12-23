@@ -45,7 +45,7 @@ export async function routeConsoleLogin(
   if (url.pathname === "/login/callback" && request.method === "GET") {
     return finishLogin(request, env, url, deps, requestContext);
   }
-  if (url.pathname === "/logout" && request.method === "GET") return logoutPage(request, env, deps.now());
+  if (url.pathname === "/logout" && request.method === "GET") return logoutPage();
   if (url.pathname === "/logout" && request.method === "POST") return logout(request, env, url);
   return null;
 }
@@ -150,8 +150,7 @@ function htmlPage(html: string): Response {
   });
 }
 
-async function logoutPage(request: Request, env: Env, now: Date): Promise<Response> {
-  if (!await readConsoleSessionPrincipal(env, request, now)) return redirect(`https://${env.CONSOLE_HOST}/login`);
+function logoutPage(): Response {
   const html = consoleDocument({
     title: "退出登录 · Agency Relay",
     main: createElement(LogoutEntry)

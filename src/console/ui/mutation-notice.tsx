@@ -49,7 +49,7 @@ export function MutationNotice({flash, unread = false}: {readonly flash: Dashboa
   if (flash?.kind === "key_replacement_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><h2>密钥没有更换</h2><p data-error-code={flash.error_code}>{flash.message}</p><p className="panel-caption">请修改到期时间后重新确认。原密钥和绑定没有更改。</p></section>;
   if (flash?.kind === "credential_task_error") {
     const href = flash.capability_source && flash.credential_id ? credentialHref(flash.capability_source, flash.credential_id, flash.section) : adminHref("credentials");
-    return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href={href}>{flash.section === "usage" ? "查看每日用量" : flash.surface_grant && !flash.credential_id ? "查看默认连接" : "查看当前连接"}</a></section>;
+    return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p>{flash.stale ? <a data-rejected-read="" href={href}>{flash.section === "usage" ? "查看每日用量" : flash.surface_grant && !flash.credential_id ? "查看默认连接" : "查看当前连接"}</a> : null}</section>;
   }
   if (flash?.kind === "credential_refresh_error") return <section className="panel mutation-flash" role="alert" data-mutation-flash={flash.kind}><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (flash?.kind === "xai_access_error") return <p className="mutation-flash" role="alert" data-mutation-flash={flash.kind} data-error-code={flash.error_code}>{flash.message} <a href={accountHref(flash.user_id, "access")}>查看连接权限</a></p>;

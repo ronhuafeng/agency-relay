@@ -101,8 +101,8 @@ After an uncertain HTML operation, use its read-only recovery link. It offers
 the recovery for the pending phase described below. A known write
 stays known when a subsequent page read fails. Do not reload a native POST to seek
 another result.
-An expired console session rejects the native form before reading its body or
-performing the operation. Its login link retains only the console page the form was sent from;
+An expired console session rejects the native form without
+performing the operation. Its login link retains only the console page the form names or was sent from;
 sign-in does not replay the rejected POST.
 
 | Operation | JSON endpoint |
