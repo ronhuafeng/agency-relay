@@ -215,13 +215,9 @@ test('configuration retains the exact key and any explicit service choice', asyn
     if (client) await expect(page.getByRole('tab',{name:'Codex CLI',exact:true})).toHaveAttribute('aria-selected','true');
     else await expect(page.getByText('选择要配置的客户端',{exact:true})).toBeVisible();
   }
-  // A key's own service row names the service explicitly.
-  await page.goto('/admin?area=me&view=keys&key=task-keep');
+  // An address that names the service opens that client directly.
   const explicit = '/admin?area=me&view=keys&key=task-keep&client=grok#member-client-setup';
-  const check = page.locator('[data-key-detail="task-keep"] [data-binding-surface="grok"]').getByRole('link',{name:'核对客户端配置',exact:true});
-  await expect(check).toHaveAttribute('href',explicit);
-  await check.click();
-  await expect(page).toHaveURL(explicit);
+  await page.goto(explicit);
   await expect(page.getByRole('tab',{name:'Grok Build',exact:true})).toHaveAttribute('aria-selected','true');
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });

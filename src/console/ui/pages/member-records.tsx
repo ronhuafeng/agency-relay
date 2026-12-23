@@ -169,6 +169,7 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
           <div className="member-key-filter-row"><Input id="member-request-id" name="request" type="search" defaultValue={query.request ?? ""} placeholder="客户端的请求编号或记录 ID" maxLength={128} autoComplete="off" /><Button type="submit" variant="outline">查找</Button></div>
         </form>
       </div>
+      {query.record && !detail ? <p className="span-12 member-filter-note" role="status" data-request-detail="missing">没有找到这条请求记录，可能已过保留期。<a className="text-link" href={href({})}>查看全部请求</a></p> : null}
       {query.day || query.request || model.operation ? <p className="span-12 member-filter-note" data-request-filter={query.op}>
         {model.operation ? <>只看「{model.operation}」的请求。</> : null}{query.day ? <>只看 {query.day} UTC 的请求。</> : null}{query.request ? <>只看请求编号 <code>{query.request}</code>。</> : null}
         <a className="text-link" href={scope.location("requests", { key: query.key, result: query.result })}>清除</a></p> : null}
@@ -233,7 +234,7 @@ function MemberQuota({ states }: { readonly states: ReadFact<SurfaceCreditState[
           return <li key={surface} data-surface={surface} data-credit-mode={state.mode}>
             <span className="two-line"><strong>{serviceLabel(surface)}</strong>{stop ? <span className="caption" data-credit-detail={stop}>{stop === "zero-allowance" ? "额度为 0，只能使用不计额度的操作" : "本月额度已用完"}</span> : null}</span>
             <span className="two-line"><strong data-credit-remaining="">{remaining(state)}</strong><span className="caption">credits</span></span>
-            <span className="two-line"><span className="member-credit-value"><span className="sr-only">已用 / 上限：</span>{allowanceUsed(state)}</span>
+            <span className="two-line"><span className="member-credit-value"><span className="member-cell-label">已用 / 上限：</span>{allowanceUsed(state)}</span>
               {share !== null ? <span className="member-meter" role="img" aria-label={`${serviceLabel(surface)} 本月已用 ${Math.round(share)}%`} data-full={share >= 100 ? "true" : undefined}><i style={{ width: `${share}%` }} /></span> : null}</span>
             <span className="caption">{state.source === "personal" ? scope.service ? "服务账号单独设置" : "个人额度" : "组织默认"}</span>
           </li>;

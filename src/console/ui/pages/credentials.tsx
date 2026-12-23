@@ -24,7 +24,7 @@ import { ConfirmationFallback, Field, ReturnField, confirmationAttributes, type 
 import { Icon } from "../icon";
 import { InventoryPages } from "../inventory";
 import { StateWord, TONE_GLYPH, type Tone } from "../state-word";
-import { accountHref, adminHref, credentialDashboardUrl, credentialHref } from "../href";
+import { accountHref, adminHref, credentialDashboardUrl, credentialHref, inventoryUrl } from "../href";
 import { PageTabs } from "../page-tabs";
 import type { PageSection } from "../../admin-location";
 import { SECTION } from "../../sections";
@@ -101,11 +101,11 @@ function ConnectionRows({ model, now }: { readonly model: CredentialsPageModel; 
           <a href={credentialDashboardUrl(model.canonicalUrl, connection.key)} data-dashboard-link="" data-task-link="">{presentText(connection.label)}</a>
           <span className="caption">{kindLabel(connection.capability_source)}{disambiguation(connection, model.credentials)}</span>
         </span></TableCell>
-        <TableCell><span className="two-line"><ConnectionState projection={connection.projection} /><PausedMark connection={connection} />{caption ? <span className="caption">{caption}</span> : null}</span></TableCell>
-        <TableCell>{servicesLabel(connection.capability_source)}</TableCell>
-        <TableCell>{summary ? <span className="two-line"><span>{formatNumber(summary.keys)} 把密钥</span><span className="caption">{formatNumber(summary.users)} 个账号</span></span> : <span className="caption">暂时无法读取</span>}</TableCell>
-        <TableCell>{summary ? summary.lastOk ? formatRecentInstant(summary.lastOk, now) : <span className="caption">30 天内没有</span> : <span className="caption">暂时无法读取</span>}</TableCell>
-        <TableCell>{summary ? <TestResult test={summary.test} now={now} /> : <span className="caption">暂时无法读取</span>}</TableCell>
+        <TableCell data-label="状态"><span className="two-line"><ConnectionState projection={connection.projection} /><PausedMark connection={connection} />{caption ? <span className="caption">{caption}</span> : null}</span></TableCell>
+        <TableCell data-label="服务">{servicesLabel(connection.capability_source)}</TableCell>
+        <TableCell data-label="绑定">{summary ? <span className="two-line"><span>{formatNumber(summary.keys)} 把密钥</span><span className="caption">{formatNumber(summary.users)} 个账号</span></span> : <span className="caption">暂时无法读取</span>}</TableCell>
+        <TableCell data-label="最近成功请求">{summary ? summary.lastOk ? formatRecentInstant(summary.lastOk, now) : <span className="caption">30 天内没有</span> : <span className="caption">暂时无法读取</span>}</TableCell>
+        <TableCell data-label="连接测试">{summary ? <TestResult test={summary.test} now={now} /> : <span className="caption">暂时无法读取</span>}</TableCell>
       </TableRow>;
     })}</TableBody>
   </Table>;
@@ -156,7 +156,7 @@ function ConnectionList({ model, now }: { readonly model: CredentialsPageModel; 
     <div className="page-grid">
       <section className="sheet span-12" id={SECTION.credentialsList} tabIndex={-1} aria-labelledby="connections-title">
         <div className="sheet-head"><h2 id="connections-title">共享连接</h2>
-          <Button asChild variant={model.credentials.length ? "outline" : "default"}><a href={adminHref("credentials", { task: "add-credential" })} data-dashboard-link="" data-task-link=""><Icon name="plus" />添加上游连接</a></Button></div>
+          <Button asChild variant={model.credentials.length ? "outline" : "default"}><a href={inventoryUrl(model.canonicalUrl, { task: "add-credential" })} data-dashboard-link="" data-task-link=""><Icon name="plus" />添加上游连接</a></Button></div>
         {model.connections === null && model.credentials.length ? <p className="sheet-pad" role="alert" data-read-state="unavailable">绑定、请求和连接测试暂时无法读取。<a href={model.canonicalUrl} data-dashboard-link="">重新读取</a></p> : null}
         {model.credentials.length ? <ConnectionRows model={model} now={now} /> : <p className="sheet-pad" data-empty="none">还没有上游连接。添加一条连接后，新密钥才能使用对应的服务。</p>}
       </section>
@@ -187,7 +187,7 @@ type DisconnectBlock = { readonly reason: "impact-unread" | "live-keys" | "defau
 
 function disconnectBlock(retirement: RetirementPreview | null): DisconnectBlock | null {
   if (retirement === null) return { reason: "impact-unread", message: "影响暂时无法读取" };
-  if (retirement.live_keys.length > 0) return { reason: "live-keys", message: "先迁移全部密钥" };
+  if (retirement.live_keys.length > 0) return { reason: "live-keys", message: "先迁移或撤销全部密钥" };
   if (retirement.default_surfaces.length > 0) return { reason: "default-connections", message: "先更改默认连接" };
   return null;
 }
@@ -203,7 +203,7 @@ function MaintenanceAction({ action, connection, routes, returnHref, primary }: 
     case "connect":
       return <form className="inline-form" method="post" action={routes.start} data-action={routes.startAction}>{fields}<Button type="submit" variant={variant}>{label}</Button></form>;
     case "reauth": {
-      const confirm = connection.projection.reauthReplacesActive ? `重新连接 ${provider} · ${connection.label}？这会替换当前的上游连接。` : undefined;
+      const confirm = connection.projection.reauthReplacesActive ? `重新连接 ${provider} · ${connection.label}？这会替换保存的授权，密钥绑定不变。` : undefined;
       return <form className="inline-form" method="post" action={routes.start} data-action={routes.startAction} data-confirmation={confirm}>{fields}{confirm ? <ConfirmationFallback message={confirm} /> : null}<Button type="submit" variant={variant}>{label}</Button></form>;
     }
     case "refresh":
@@ -241,10 +241,10 @@ function Admission({ connection, retirement, returnHref, canonicalUrl }: { reado
     : ["revoked", "absent"].includes(connection.projection.state) ? (paused ? "已暂停，重新连接不会解除" : "连接后可更改")
     : retirement.status === "retiring" ? "退役中，不能更改" : null;
   const count = retirement ? new Set(retirement.live_keys.map(key => key.id)).size : null;
-  const impact = retirement ? `${count} 个未撤销密钥、${retirement.live_keys.length} 项绑定使用此连接。${retirement.default_surfaces.length ? "当前默认连接保留；暂停期间，新密钥不能使用这个默认连接。" : ""}` : "";
+  const impact = retirement ? `${count} 个未撤销密钥、${retirement.live_keys.length} 项绑定使用此连接。${retirement.default_surfaces.length ? paused ? "默认连接保留。" : "默认连接保留，但暂停期间新密钥不能使用它。" : ""}` : "";
   const confirmation: Confirmation = {
     primary: `${paused ? "恢复" : "暂停"}接收 ChatGPT · ${connection.label}（${connection.id}）的请求？${paused ? "" : "后续上游请求将被拒绝。"}`,
-    details: `${impact}${paused ? "只解除管理员设置的暂停，连接、授权与额度检查仍然生效。已断开或失效的凭据不会恢复。" : "不会自动切换连接。已接受的请求或外部任务不会因此取消。"}连接凭据、密钥、绑定、默认设置、额度与历史用量保留。`
+    details: `${impact}${paused ? "只解除这个暂停，连接、授权和额度检查仍然生效。" : "不会自动切换到其他连接。已接受的请求和外部任务继续。"}`
   };
   const controlId = `credential-admission-${encodeURIComponent(connection.id)}`;
   return <div data-connection-fact="admission">
@@ -314,7 +314,7 @@ function ConnectionHead({ model, connection, facts, now }: { readonly model: Cre
   const lead = facts?.summary.conditions[0];
   const copy = lead ? attentionCopy(lead, now) : null;
   const tone = TONE[statusToneForState(projection.state)];
-  const hint = operatorHintForState(projection.state);
+  const hint = projection.state === "retiring" && disconnectBlock(model.retirement) === null ? "没有剩余的绑定和默认连接，可以断开。" : operatorHintForState(projection.state);
   const all = [...projection.primaryActions, ...projection.secondaryActions];
   // Disconnect ends the connection's impact, so it waits with the keys it would strand; the hook still names every action.
   const actions = all.filter(action => action !== "logout");
@@ -339,7 +339,7 @@ function Migration({ connection, retirement, returnHref }: { readonly connection
     else map.set(binding.id, { id: binding.id, label: binding.key_prefix, grants: [binding.surface_grant] });
     return map;
   }, new Map<string, { id: string; label: string; grants: string[] }>()).values()];
-  if (!retirement.compatible_replacements.length) return <span className="caption">暂无可替换连接</span>;
+  if (!retirement.compatible_replacements.length) return <span className="caption">没有可替代的连接，要迁移先添加一条</span>;
   const warning: Confirmation = { primary: `迁移「${connection.label}」的所选项目？旧连接将进入退役阶段。`, details: "所选绑定和默认连接之后改用替代连接。旧连接不能再用于新绑定，未选的项目保持不变。服务商持有的文件、响应、任务和历史不会迁移。完成后还需单独断开旧连接。" };
   return <details className="connection-migration">
     <Button asChild variant="outline"><summary data-credential-migration-heading="">迁移到其他连接</summary></Button>
@@ -394,7 +394,7 @@ function BoundKeys({ model, connection }: { readonly model: CredentialsPageModel
   const disconnectable = !authorizing && [...projection.primaryActions, ...projection.secondaryActions].includes("logout");
   const block = disconnectBlock(retirement);
   const routes = credentialRoutes(connection);
-  const confirm = `断开 ${capabilitySourceLabel(connection.capability_source)} · ${connection.label}？已绑定的客户端在重新连接之前会失败。`;
+  const confirm = `断开 ${capabilitySourceLabel(connection.capability_source)} · ${connection.label}？断开后清除保存的凭据，不能再用于新绑定。`;
   const cleanupWarning: Confirmation = { primary: `重试清理 ${connection.label} 的旧凭据？`, details: "此操作不会恢复连接或更改密钥绑定。" };
   const now = new Date(model.nowMs);
   const paged = linked !== null && (linked.page.page > 1 || linked.page.hasNext);
@@ -429,10 +429,10 @@ function BoundKeys({ model, connection }: { readonly model: CredentialsPageModel
           const word = keyStateWord(keyLifecycle(key, key.user_status, model.nowMs), key.expires_at, model.nowMs);
           return <TableRow key={key.id} data-linked-key={key.id}>
             <TableCell><span className="two-line"><a href={adminHref("people", { person: key.user_id, key: key.id })} data-dashboard-link="" data-task-link="">{presentText(key.name)}</a><span className="caption"><code className="technical">{presentText(key.key_prefix)}</code></span></span></TableCell>
-            <TableCell>{presentText(personLabel({ account_kind: key.user_account_kind, email: key.user_email, display_name: key.user_display_name }))}{key.user_account_kind === "service" ? <span className="caption"> 服务账号</span> : null}</TableCell>
-            <TableCell>{presentText(productAccessLabels(key.bound_grants).join(" · "))}</TableCell>
-            <TableCell>{key.last_used_at ? formatRecentInstant(key.last_used_at, now) : <span className="caption">未使用</span>}</TableCell>
-            <TableCell><span className="caption" data-key-state={word.hook}>{word.label}</span></TableCell>
+            <TableCell data-label="账号">{presentText(personLabel({ account_kind: key.user_account_kind, email: key.user_email, display_name: key.user_display_name }))}{key.user_account_kind === "service" ? <span className="caption"> 服务账号</span> : null}</TableCell>
+            <TableCell data-label="服务">{presentText(productAccessLabels(key.bound_grants).join(" · "))}</TableCell>
+            <TableCell data-label="最近使用">{key.last_used_at ? formatRecentInstant(key.last_used_at, now) : <span className="caption">未使用</span>}</TableCell>
+            <TableCell data-label="状态"><span className="caption" data-key-state={word.hook}>{word.label}</span></TableCell>
           </TableRow>;
         })}</TableBody>
       </Table>}

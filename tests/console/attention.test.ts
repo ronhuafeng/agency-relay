@@ -89,7 +89,7 @@ describe("attention", () => {
       VALUES (?, 'admin', 'L1', ?, '', '', '1', ?, ?, ?, ?)`);
     probe.run("p1", "xai", "direct", "2026-12-21T09:00:00.000Z", "2026-12-21T09:00:01.000Z", "timeout");
     probe.run("p2", "openai", "direct", "2026-12-21T08:00:00.000Z", "2026-12-21T08:00:01.000Z", "timeout");
-    probe.run("p3", "openai", "direct", "2026-12-21T09:00:00.000Z", "2026-12-21T09:00:01.000Z", "success");
+    probe.run("p3", "openai", "direct", "2026-12-21T09:00:00.000Z", "2026-12-21T09:00:01.000Z", "reached");
     // Through an egress not in force for this origin.
     probe.run("p4", "grok_cli", "proxy", "2026-12-21T09:00:00.000Z", "2026-12-21T09:00:01.000Z", "timeout");
     const upstreams = (await readAttention(env, { role: "admin" }, NOW)).items.filter(item => item.object.type === "upstream");
@@ -146,6 +146,21 @@ describe("attention", () => {
     seedKey(db, { id: "k_expired", user_id: "wang", expires_at: "2026-12-21T11:07:59.999Z", bindings: { "surface:grok": "grok-team" } });
     const { items } = await readAttention(env, { role: "member", userIds: ["wang"] }, NOW);
     expect(of(items).filter(id => id.startsWith("service:"))).toEqual(["service:codex:unavailable"]);
+  });
+
+  it("names a pause as the cause only while nothing else keeps the member's service from working", async () => {
+    const { db, env } = setup();
+    seedUser(db, { id: "wang" });
+    seedCredential(db, { id: "team" });
+    seedCredential(db, { id: "broken" });
+    const cause = async () => (await readAttention(env, { role: "member", userIds: ["wang"] }, NOW)).items
+      .filter(item => item.object.type === "service").map(item => item.reason);
+    seedKey(db, { id: "k_paused", user_id: "wang", bindings: { "surface:codex": "team" } });
+    seedKey(db, { id: "k_broken", user_id: "wang", bindings: { "surface:codex": "broken" } });
+    db.sqlite.prepare("UPDATE credentials SET admission_state = 'paused' WHERE id = 'team'").run();
+    expect(await cause()).toEqual(["paused"]);
+    db.sqlite.prepare("UPDATE credentials SET status = 'reauth_required' WHERE id = 'broken'").run();
+    expect(await cause()).toEqual([undefined]);
   });
 
   it("shows a member their own personal connection, keys and denials, and a shared connection only as the service it stopped", async () => {

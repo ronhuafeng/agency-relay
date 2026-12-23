@@ -302,7 +302,7 @@ for (const identity of ["admin", "member"] as const) test.describe(`Compare ${id
       // Grouping is a native document load of the same tab; scroll away only after the
       // reader has arrived.
       await page.waitForLoadState("load");
-      await expect(details.getByRole("heading",{name:"用量明细"})).toBeInViewport();
+      await expect(groups).toBeInViewport();
     } else await expect(groups).toHaveCount(0);
     const range = page.getByRole("navigation", {name:"UTC 时间范围"});
     if (identity === "admin") {

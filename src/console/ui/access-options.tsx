@@ -28,8 +28,8 @@ export function ClientAccessOption({access, accounts, entitled, retryHref, acces
   // xAI reaches the upstream team's shared resources, so it is granted only to selected members.
   const selected = access.id === "xai";
   return <div className="access-option"><AccessChoiceIsland choice={{id: access.id, disabled: unavailable, accessLevel: selected ? "selected" : "everyday", label: access.label, badge: selected ? "指定访问" : null, description: selected ? "可使用上游团队的共享资源" : ""}} />
-    {!hasConnection ? <p className="caption">当前没有可选择的 {access.label} 上游连接。{access.id === "xai" ? <a href={accessHref}>查看连接权限</a> : null}</p> : null}
-    {!entitled ? <p className="caption" data-issuance-blocker="quota">当前额度不允许为 {access.label} 创建密钥。<a href={creditsHref}>查看额度</a></p> : null}
+    {entitled && !hasConnection ? <p className="caption">没有可选择的上游连接。{access.id === "xai" ? <a className="text-link" href={accessHref}>查看连接权限</a> : null}</p> : null}
+    {!entitled ? <p className="caption" data-issuance-blocker="quota">额度不允许创建密钥。<a className="text-link" href={creditsHref}>查看额度</a></p> : null}
     {unavailable ? null : <SelectView control={{id: `select-access-${access.id}`, name: `${access.id}_credential_id`, label: `${access.label} 上游连接`, required: false, value: "", options: [{value: "", label: "选择连接", disabled: false}, ...accounts.map((account) => ({value: account.id, label: `${account.label} · ${account.status}`, disabled: account.disabled, state: account.state}))]}} />}
   </div>;
 }

@@ -23,6 +23,10 @@
   :is(.sheet-head,.sheet-foot) { padding-inline:var(--space-content); }
   .sheet-pad { padding-inline:var(--space-content); }
 }
+/* Where a head or foot wraps, its first and last lines keep clear of the edges. */
+@container console-main (max-width:640px) {
+  :is(.sheet-head,.sheet-foot) { padding-block:var(--space-related); }
+}
 
 .text-link { display:inline-flex; align-items:center; gap:var(--space-control); min-height:var(--control-target); color:var(--color-ring); font-weight:var(--typography-label-font-weight); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:4px; white-space:nowrap; }
 .text-link .ui-icon { width:16px; height:16px; }
@@ -62,6 +66,8 @@
 @container console-main (max-width:900px) {
   .object-head { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }
   .object-actions { order:1; justify-content:flex-start; }
+}
+@container console-main (max-width:640px) {
   .object-actions>* { flex:1 1 auto; }
   .object-actions [data-slot=button] { width:100%; }
   /* Without scripts a confirmation stands before its button; the button takes the rest of the row. */
@@ -137,7 +143,7 @@
 .timeline-day { margin:0; padding:var(--space-related) var(--space-section); background:var(--color-secondary); font:var(--typography-caption); color:var(--color-muted-foreground); border-top:1px solid var(--color-line-soft); }
 section:first-child>.timeline-day { border-top:0; }
 /* A sheet whose title is its tab opens on its content, which then carries the sheet's top corners. */
-.sheet>.sr-only:first-child+[data-slot=table-container],.sheet>:is(section:first-child,.sr-only:first-child+section)>.timeline-day { border-top:0; border-radius:var(--rounded-container) var(--rounded-container) 0 0; }
+.sheet>.sr-only:first-child+[data-slot=table-container],.sheet>.sr-only:first-child+div>[data-slot=table-container]:first-child,.sheet>:is(section:first-child,.sr-only:first-child+section)>.timeline-day { border-top:0; border-radius:var(--rounded-container) var(--rounded-container) 0 0; }
 .timeline-list { list-style:none; margin:0; padding:0; }
 .timeline-row { display:grid; grid-template-columns:104px 16px minmax(0,1fr) auto; gap:var(--space-compact); padding:var(--space-compact) var(--space-section); border-top:1px solid var(--color-line-soft); align-items:start; }
 .timeline-list>.timeline-row:first-child { border-top:0; }

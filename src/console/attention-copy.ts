@@ -60,14 +60,14 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
         case "paused": return { tone: "bad", object: name, title: "已暂停接收请求", impact: impactLine(item.impact), action: open,
           detail: since ? `${since} 起暂停，绑定它的密钥的请求被拒。` : null };
         case "retiring": return { tone: "warn", object: name, title: humanStatusLabel("retiring"), impact: impactLine(item.impact), action: href ? { label: "继续迁移", href } : null,
-          detail: since ? `${since} 开始退役，仍服务已绑定的密钥。` : null };
+          detail: since ? `${since} 开始退役。${item.impact.keys === 0 ? "没有密钥再绑定它。" : "仍服务已绑定的密钥。"}` : null };
         default: return { tone: "bad", object: name, title: humanStatusLabel("absent"), impact: null, action: href ? { label: "继续授权", href } : null,
           detail: "添加后还没有完成授权，这条连接不服务任何请求。" };
       }
     }
     case "service": {
       const name = `服务 · ${serviceLabel(object.id)}`;
-      if (item.condition === "service_unavailable") return { tone: "bad", object: name, title: "暂时不可用，需要管理员重新连接", action: null,
+      if (item.condition === "service_unavailable") return { tone: "bad", object: name, title: item.reason === "paused" ? "管理员已暂停这个服务的团队连接" : "暂时不可用，需要管理员重新连接", action: null,
         detail: `${since ? `${since} 起，` : ""}你的密钥使用的团队连接不能服务${item.impact.denials ? `，此后至少 ${formatNumber(item.impact.denials)} 次请求被拒` : ""}。`,
         impact: "这不是你的密钥或客户端的问题，不需要更换密钥。管理员恢复连接后自动可用。" };
       return { tone: "bad", object: name, title: "没有可用的新密钥默认连接", impact: null,
@@ -98,14 +98,14 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
     case "users": {
       if (item.condition === "no_manager") return { tone: "warn", object: `服务账号 · ${formatNumber(object.ids.length)} 个`, title: "没有可用的管理人", impact: null,
         detail: "管理人未设置或已停用，没有人能在成员端管理它们的密钥。", action: { label: "指定管理人", href: adminHref("people", { kind: "service" }) } };
-      return deniedCopy(item, `账号 · ${formatNumber(object.ids.length)} 个账号`, now, member, `查看 ${formatNumber(object.ids.length)} 个账号`);
+      return deniedCopy(item, `${formatNumber(object.ids.length)} 个账号`, now, member, `查看 ${formatNumber(object.ids.length)} 个账号`);
     }
     case "api_keys": {
-      const name = `密钥 · ${formatNumber(object.ids.length)} 把密钥`;
+      const name = `${formatNumber(object.ids.length)} 把密钥`;
       if (item.condition === "expiring_in_use") return { tone: "warn", object: name, title: `${KEY_EXPIRY_HORIZON_DAYS} 天内到期，近 7 天仍在使用`,
         detail: item.impact.earliest ? `最早 ${item.impact.earliest.slice(0, 10)} 到期。` : null,
         impact: "到期后请求会被拒。由持有人或管理员更换密钥。",
-        action: member ? null : { label: `查看 ${formatNumber(object.ids.length)} 把密钥`, href: adminHref("people") } };
+        action: member ? null : { label: "查看账号列表", href: adminHref("people") } };
       return deniedCopy(item, name, now, member, "查看被拒");
     }
   }

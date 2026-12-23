@@ -117,7 +117,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     {key ? <div className="setup-selected-action" hidden={mode !== "selected"}>
       {key.replacementBlocker && <p className="caption" data-issuance-blocker={key.replacementBlocker.reason}>{key.replacementBlocker.message} <TaskLink href={key.replacementBlocker.href}>{key.replacementBlocker.action}</TaskLink></p>}
       {/* When every check passes, the available replacement says so. */}
-      {key.preflight && !key.replacement && <section aria-label="换发前核对"><h3>换发前核对</h3><dl className="decision-facts">{key.preflight.map(row =>
+      {key.preflight && !key.replacement && <section aria-label="更换前核对"><h3>更换前核对</h3><dl className="decision-facts">{key.preflight.map(row =>
         <div key={row.label} data-preflight={row.fact} data-preflight-state={row.state}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl></section>}
       {key.replacement ? <><p className="caption">更换会创建新密钥，不会自动撤销原密钥。配置包只包含此密钥获准使用的客户端。</p><form className="board-form" method="post" action={key.replacement.action} data-action="create-setup-package" autoComplete="off" data-dashboard-draft="replacement" data-draft-scope="setup" data-confirmation={key.replacement.confirmation} data-confirmation-details={key.replacement.confirmationDetails}>
         <ConfirmationFallback message={key.replacement.confirmation} details={key.replacement.confirmationDetails}/><input type="hidden" name="confirm" value="1"/><input type="hidden" name="return" value={key.replacement.returnHref}/><KeyExpiryField/>

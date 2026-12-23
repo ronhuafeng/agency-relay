@@ -82,6 +82,7 @@ function ConfirmDialog() {
         form,
         submitter,
         message: (form.dataset.confirmation ?? "")
+          + (form.hasAttribute("data-confirm-path") ? ` 新路径：${new FormData(form).get("path") ?? ""}` : "")
           + (form.hasAttribute("data-confirm-email") ? ` 新邮箱：${new FormData(form).get("email") ?? ""}` : "")
           + (form.hasAttribute("data-confirm-service-owner") ? ` 新的管理人：${form.querySelector<HTMLSelectElement>('select[name="owner_selection"]')?.selectedOptions[0]?.textContent ?? "未选择"}` : "")
           + (form.hasAttribute("data-confirm-credential") ? ` 选择的连接：${form.querySelector<HTMLSelectElement>('select[name="credential_id"],select[name="replacement_credential_id"]')?.selectedOptions[0]?.textContent ?? "未选择"}` : ""),
@@ -91,7 +92,7 @@ function ConfirmDialog() {
         })),
         items: confirmationItems(form),
         label: submitter?.dataset.confirmLabel || submitter?.textContent?.trim() || "确认",
-        destructive: submitter?.dataset.variant === "destructive"
+        destructive: submitter?.matches('[data-variant="destructive"],.danger-action,.connection-disconnect') ?? false
       });
     };
     document.addEventListener("submit", onSubmit, true);

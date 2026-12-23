@@ -172,10 +172,10 @@ it("admin transfer explicitly warns about unchanged bearers, shows safe affected
     expect(form.getAttribute("data-confirmation-details")).toContain("仍可调用 API");expect(form.querySelector('input[name=expected_revision]')?.getAttribute('value')).toBe("1");
     expect(doc.querySelector('a[href="'+f.prefix+'?view=keys"]')).not.toBeNull();expect(doc.querySelector(`#service-owner-keys-${f.service.id}`)?.textContent).toContain("Build");
     const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",return:`/admin?view=people&person=${f.service.id}&section=access`},html:true});expect(transfer.status).toBe(200);
-    const result=await transfer.text();expect(result.includes(`<code>${f.service.id}</code>`)).toBe(true);expect(result.includes('data-mutation-flash="service_owner_changed"')).toBe(true);
+    const result=await transfer.text();expect(result.includes('data-mutation-flash="service_owner_changed"')).toBe(true);
     const transferDoc = new JSDOM(result).window.document;
     const rotate = transferDoc.querySelector<HTMLAnchorElement>('[data-mutation-flash="service_owner_changed"] a')!;
-    expect(rotate.textContent).toBe("核对并轮换服务密钥");
+    expect(rotate.textContent).toBe("管理服务密钥");
     expect(rotate.getAttribute("href")).toBe("/me/service-accounts/" + encodeURIComponent(f.service.id) + "?view=keys");
     expect((await f.call(f.prefix+"/keys")).status).toBe(404);expect((await f.call(f.prefix+"/keys",{person:f.other.id})).status).toBe(200);
     const stale=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.owner.id,expected_revision:"1",confirm:"1"},html:true});expect(stale.status).toBe(409);

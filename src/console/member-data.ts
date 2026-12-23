@@ -148,9 +148,10 @@ function serviceState(model: MemberAccessModel, attention: readonly AttentionIte
 function serviceRows(space: MemberSpace, model: MemberAccessModel, attention: readonly AttentionItem[], reach: ReadonlyMap<string, Reach>, now: Date): MemberServiceRow[] {
   return model.surfaces.map(fact => {
     const { unavailable, personalReauth, state } = serviceState(model, attention, fact);
+    const paused = attention.some(item => item.object.type === "service" && item.object.id === fact.id && item.reason === "paused");
     const quota = fact.quota.known ? fact.quota.value : null;
     const latest = latestResult(model, fact.id, now), last = latest.text;
-    const caption = unavailable ? `管理员需要重新连接 · ${last}` : personalReauth ? last
+    const caption = unavailable ? `${paused ? "管理员已暂停团队连接" : "管理员需要重新连接"} · ${last}` : personalReauth ? last
       : fact.reason === "exhausted" ? quota ? `${quota.reset_at.slice(0, 10)} 重置 · ${last}` : last
       : fact.reason === "metadata-ready" ? last : BLOCKED[fact.reason]!.caption;
     const kinds = reach.get(fact.id);

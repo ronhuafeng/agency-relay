@@ -77,8 +77,8 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     const entitlement = item.preflight.find(test => test.surface === binding.surface)?.entitlement ?? "unknown";
     return {binding, permission: entitlement === "eligible" ? null : entitlement === "zero" ? "额度为 0，只能使用不计额度的操作" : entitlement === "unknown" ? "服务权限暂时无法读取" : "服务未开放"};
   }).filter(({binding, permission}) => permission !== null || binding.state !== "ready");
-  const replaceMessage = `更换 ${key.key_prefix}？将创建一个新密钥替换它。`;
-  const replaceDetails = key.lifecycle.state === "active" ? "旧密钥在到期或被撤销前仍然有效；确认新密钥可用后，再撤销旧密钥。" : "旧密钥不会恢复有效。";
+  const replaceMessage = `更换 ${key.key_prefix}？将创建一把新密钥，只显示一次。`;
+  const replaceDetails = key.lifecycle.state === "active" ? "旧密钥在撤销或到期前仍可用。" : "旧密钥不会恢复有效。";
   return <section className="member-key-detail" data-key-detail={key.id} aria-label={`管理密钥 ${key.name}`}>
     {/* The row above names the key and is its only open/close control. */}
     <h2 className="sr-only">{key.name}</h2>
@@ -101,7 +101,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     <div className="key-edit-actions">
       <TaskEditorIsland control={{id:`rename-${key.id}`,label:"重命名",icon:"edit",action:memberKeyAction("rename",scope.prefix,key.id),submitLabel:"保存名称",fields:[{label:"密钥名称",name:"name",value:key.name,required:true,maxLength:64}],hidden}}/>
       {item.replacement.allowed && !serviceDisabled ? <TaskEditorIsland control={{id:`replace-${key.id}`,label:"更换密钥",icon:"refresh",action:memberKeyAction("replace",scope.prefix,key.id),submitLabel:"更换",fields:[],select:expiryControl(now,`replace-expiry-${key.id}`),hidden:{...hidden,submission_id:generateId("submit")},confirmation:scope.service ? `服务账号 ${scope.service.display_name}（${scope.service.id}）：${replaceMessage}` : replaceMessage,confirmationDetails:replaceDetails,replacedKeyState:key.lifecycle.state}}/> : key.status === "active" ? <p className="caption" data-replacement-state={replacementReason}>{replacementHint}</p> : null}
-      {key.status !== "revoked" ? <RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke",scope.prefix,key.id)} keyId={key.id} message={`撤销「${key.name}」的密钥？`} details={`公开前缀 ${key.key_prefix}。这把密钥永久失效，后续新请求将被拒绝。其他密钥仍按原状态认证。已开始的请求或外部任务可能继续。`} submitLabel="撤销密钥"/> : null}
+      {key.status !== "revoked" ? <RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke",scope.prefix,key.id)} keyId={key.id} message={`撤销「${key.name}」的密钥？`} details={`公开前缀 ${key.key_prefix}。撤销后不能恢复，新请求会被拒。其他密钥不受影响。已开始的请求和外部任务可能继续。`} submitLabel="撤销密钥"/> : null}
     </div>
   </section>;
 }
@@ -128,6 +128,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
   const capacity = model.capacity === "unknown" ? "密钥数量暂时无法读取。" : model.capacity === "key_family_cap" ? consoleErrorMessage("key_family_cap") : "";
   const conditions = model.surfaces.filter(fact => !fact.selectable).map(fact => `${label(fact.id)}：${fact.entitlement === "unknown" || fact.default === "unknown" ? "创建条件无法读取" : fact.default === "not-granted" ? "新密钥的连接未获授权，请联系管理员" : fact.entitlement === "disabled" ? "服务未开放" : fact.entitlement === "zero" ? "额度为 0" : "默认连接需管理员处理"}`).join("；");
   // A first key opens its creation form; otherwise it opens on request.
+  const blocked = choice || (scope.service?.status === "disabled" ? "服务账号已停用。" : "") || capacity || (conditions && `${conditions}。`);
   const firstKey = model.keys.known && model.keys.value.length===0 && canCreate && !selectedId;
   const createRow = <TableRow id="member-key-create-row" className="member-key-expanded-row" data-member-create-row data-client={client ?? ""} data-first-key={firstKey ? "true" : undefined}><TableCell colSpan={6}><MemberKeyFormIsland model={{action:memberKeyAction("create",scope.prefix),returnHref:memberHref("keys"),submissionId:generateId("submit"),surfaces,codexConnection,expiry:expiryControl(now,"member-key-expiry"),canCreate,lead:[choice,scope.service?.status === "disabled" ? "服务账号已停用。" : "",capacity,conditions].filter(Boolean).join(" ") || null}}/></TableCell></TableRow>;
   const live = model.keys.known ? new Set(model.keys.value.filter(item => item.key.lifecycle.state === "active").map(item => item.key.family_id ?? item.key.id)).size : null;
@@ -148,7 +149,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
       {staleConnection && <p className="sheet-pad" role="alert">此连接已失效或无法读取。<a href={memberHref("credentials")}>重新选择个人订阅</a></p>}
       <Table className="member-keys-table" aria-labelledby="member-key-title"><TableHeader><TableRow><TableHead>名称</TableHead><TableHead>服务与连接</TableHead><TableHead>到期</TableHead><TableHead>最近使用</TableHead><TableHead>状态</TableHead><TableHead className="member-key-actions-head">操作</TableHead></TableRow></TableHeader><TableBody>
         {!selectedId && createRow}
-        {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。创建第一把密钥。" : "还没有密钥。当前不能创建，展开创建区域查看条件。"}</p></TableCell></TableRow> : model.keys.value.map(item=>{
+        {!model.keys.known ? <TableRow><TableCell colSpan={6}><p role="alert" data-read-state="unknown">密钥列表暂时无法读取。<a href={memberHref("keys",selectedId ?? undefined)}>重新读取</a></p></TableCell></TableRow> : model.keys.value.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty">{canCreate ? "还没有密钥。创建第一把密钥。" : `还没有密钥，现在也不能创建。${blocked}`}</p></TableCell></TableRow> : model.keys.value.map(item=>{
           const days = Math.ceil((Date.parse(item.key.expires_at) - now.getTime()) / 86_400_000);
           const notes = item.key.lifecycle.state === "active" ? item.bindings.filter(binding => binding.state !== "ready").map(binding => `${label(binding.surface)} ${bindingNote[binding.state]}`) : [];
           const {hook, ...state} = keyStateWord(item.key.lifecycle, item.key.expires_at, now.getTime());
@@ -163,7 +164,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
         {selectedId && model.keys.known && !model.keys.value.some(item=>item.key.id===selectedId) ? <TableRow data-member-key-missing><TableCell colSpan={6}><p data-key-state="missing">没有这个密钥。<a href={memberHref("keys")}>查看密钥列表</a></p></TableCell></TableRow> : null}
         {selectedId && createRow}
       </TableBody></Table>
-      {model.keys.known && model.keys.value.length > 0 ? <div className="sheet-foot"><span/><div className="member-bulk-actions"><Button variant="ghost" aria-label={`撤销${scope.label("全部密钥")}`} title={`撤销${scope.label("全部密钥")}`} popoverTarget="key-bulk-actions"><Icon name="revoke"/>撤销全部</Button><div id="key-bulk-actions" popover="auto" className="key-action-popover"><RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke-all",scope.prefix)} message={`撤销${scope.label("全部密钥")}？`} details="此账号的全部密钥将永久失效。其他账号的密钥仍按原状态认证。已开始的任务可能继续。" submitLabel={`撤销${scope.label("全部密钥")}`} primary/></div></div></div> : null}
+      {model.keys.known && model.keys.value.length > 0 ? <div className="sheet-foot"><span/><div className="member-bulk-actions"><Button variant="ghost" aria-label={`撤销${scope.label("全部密钥")}`} title={`撤销${scope.label("全部密钥")}`} popoverTarget="key-bulk-actions"><Icon name="revoke"/>撤销全部</Button><div id="key-bulk-actions" popover="auto" className="key-action-popover"><RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke-all",scope.prefix)} message={`撤销${scope.label("全部密钥")}？`} details={`${live ? `${formatNumber(live)} 把有效密钥会立即失效，` : ""}撤销后不能恢复。其他账号的密钥不受影响。已开始的请求和外部任务可能继续。`} submitLabel={`撤销${scope.label("全部密钥")}`} primary/></div></div></div> : null}
     </section>
     </div>
     <section className="sheet span-12" id="member-client-setup" tabIndex={-1} aria-labelledby="member-client-title">

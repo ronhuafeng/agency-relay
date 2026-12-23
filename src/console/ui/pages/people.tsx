@@ -91,7 +91,7 @@ function DefaultCredits({ model }: { readonly model: ConsolePeopleModel }) {
   const complete = defaults.length === SURFACE_IDS.length;
   const warning: Confirmation = {
     primary: "保存组织默认额度？继承它的账号立即使用新上限。",
-    details: "个人额度不受影响。调整上限会保留本月已用量。额度按 UTC 自然月重置。0 credits 只允许原本获准的零计次操作。"
+    details: "个人额度不受影响。调整上限会保留本月已用量。额度按 UTC 自然月重置。0 credits 只允许原本获准的不计额度的操作。"
   };
   return <form className="sheet people-defaults" aria-labelledby="people-defaults" method="post" action="/admin/ui/credit-defaults" autoComplete="off"
     data-dashboard-draft="credit-defaults" data-approval-heading="本次保存的三项月额度" {...confirmationAttributes(warning)}>
@@ -313,10 +313,10 @@ function ServiceNameField({ model }: { readonly model: ConsolePeopleModel }) {
 function ServiceManager({ model, accessUrl }: { readonly model: ConsolePeopleModel; readonly accessUrl: string }) {
   const user = model.selectedUser!;
   const owner = model.serviceOwner;
-  const assignable = (model.serviceOwnerCandidates ?? []).some(candidate => candidate.id === owner?.owner_user_id);
+  const current = owner?.owner_user_id ?? null;
   const warning: Confirmation = {
-    primary: `更改「${user.display_name}」（${user.id}）的管理人？`,
-    details: `当前管理人为${owner?.owner_user_id ? (owner.owner_email ?? owner.owner_user_id) : "未分配"}。原管理人会失去控制台管理权。新管理人可管理服务密钥并读取额度和用量。原管理人已经保存的密钥，在原有权限和额度允许时仍可调用 API，直至到期或撤销。`
+    primary: current ? `更改「${user.display_name}」的管理人？` : `为「${user.display_name}」指定管理人？`,
+    details: `${current ? `${owner?.owner_email ?? current} 会失去控制台管理权，但保存过的密钥在到期或撤销前仍可调用 API。` : ""}管理人可管理服务密钥并读取额度和用量。`
   };
   return <section className="sheet" aria-labelledby="service-manager-title" data-service-manager="">
     <div className="sheet-head"><h2 id="service-manager-title">管理人</h2>
@@ -325,10 +325,10 @@ function ServiceManager({ model, accessUrl }: { readonly model: ConsolePeopleMod
     {!owner || !model.serviceOwnerCandidates || !model.serviceOwnerKeys ? <p className="sheet-pad" role="alert" data-service-owner-state="unknown">管理人或交接影响暂时无法读取，不代表未分配或没有密钥。<a href={model.canonicalUrl}>重新读取</a></p> :
       <form className="board-form sheet-pad" method="post" action={`/admin/ui/services/${encodeURIComponent(user.id)}/owner`} {...confirmationAttributes(warning)} data-confirm-service-owner="">
         <label htmlFor={`service-owner-${user.id}`}>新的管理人</label>
-        <NativeSelect id={`service-owner-${user.id}`} name="owner_selection" required defaultValue={assignable ? `user:${owner.owner_user_id!}` : ""}>
-          <option value="" disabled>请选择管理人或明确移除分配</option>
-          <option value="remove">移除分配，保持管理员管理</option>
-          {model.serviceOwnerCandidates.map(candidate => <option key={candidate.id} value={`user:${candidate.id}`}>{candidate.email}</option>)}
+        <NativeSelect id={`service-owner-${user.id}`} name="owner_selection" required defaultValue="">
+          <option value="" disabled>{current ? "选择管理人或移除分配" : "选择管理人"}</option>
+          {current ? <option value="remove">移除分配，由管理员管理</option> : null}
+          {model.serviceOwnerCandidates.filter(candidate => candidate.id !== current).map(candidate => <option key={candidate.id} value={`user:${candidate.id}`}>{candidate.email}</option>)}
         </NativeSelect>
         <p className="caption">更改管理人后，已有的 {formatNumber(model.serviceOwnerKeys.filter(key => key.status === "active").length)} 个未撤销密钥继续有效。<a href={memberHref("keys", undefined, user.id)}>管理服务密钥</a></p>
         {model.serviceOwnerKeys.length ? <div id={`service-owner-keys-${user.id}`}><ServiceKeys keys={model.serviceOwnerKeys} ownerStatus={user.status} nowMs={model.nowMs} href={id => memberHref("keys", id, user.id)} /></div> : null}

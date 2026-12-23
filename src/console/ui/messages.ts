@@ -1,3 +1,4 @@
+const callbackMismatch = "回调地址与这次登录不匹配。请重新打开登录，完成后粘贴新的回调地址。";
 const errors: Readonly<Record<string, string>> = {
   xai_access_denied: "账号尚未获准使用所选 xAI 连接。管理员可在「成员与服务」检查连接权限。",
   xai_access_changed: "连接或授权已变化。请查看当前状态，再决定是否更改。",
@@ -40,7 +41,10 @@ const errors: Readonly<Record<string, string>> = {
   credential_not_selectable: "这个上游连接已不可用，请重新选择。",
   credential_paused: "这个 ChatGPT 连接已暂停接收请求。请管理员恢复，或改用其他连接。",
   credential_admission_unconfirmed: "接收请求的更改结果尚未确认。请先查看当前状态，不要重复提交。",
-  invalid_daily_usage_settings: "请输入 0 到 100 的整数比例。启用时请填写默认上限。指定日期必须是 UTC 的今天或之后。",
+  invalid_daily_usage_settings: "这次没有保存。请重新打开每日用量设置后再试。",
+  invalid_daily_usage_percent: "上限必须是 0 到 100 的整数。",
+  missing_daily_usage_default: "启用用量控制时，请填写默认每日上限。",
+  invalid_daily_usage_date: "指定日期必须是 UTC 的今天或之后。",
   daily_usage_settings_changed: "连接的额度或每日用量设置已变化。请查看当前连接后再保存。",
   daily_usage_allowance_unavailable: "这次没有保存。暂时无法读取上游剩余额度，请重新打开当前连接后再试。",
   credential_binding_changed: "密钥或连接已变化，这次没有更改绑定。请先查看当前状态，再确认。",
@@ -65,6 +69,11 @@ const errors: Readonly<Record<string, string>> = {
   verification_forbidden: "这次测试或切换没有执行：连接、密钥绑定或登录已变化。请查看当前状态后再操作。",
   verification_busy: "测试过于频繁，或同一测试仍在进行。请稍后再试。",
   policy_changed: "出口设置已被更改，或一分钟内切换过多。请查看当前出口后再确认。",
+  missing_oauth_code: callbackMismatch,
+  oauth_session_not_found: callbackMismatch,
+  oauth_session_expired: "这次登录已过期。请重新打开登录，完成后粘贴新的回调地址。",
+  oauth_session_mismatch: callbackMismatch,
+  oauth_credential_mismatch: callbackMismatch,
   confirm_required: "请先确认这次操作。"
 };
 

@@ -13,7 +13,7 @@ colors:
   input: "#182131"
   secondary: "#f1f5f9"
   accent: "#d9f6f8"
-  ok: "#15803d"
+  ok: "#13763a"
   warn: "#995c00"
   destructive: "#b4233e"
   destructive-foreground: "#ffffff"

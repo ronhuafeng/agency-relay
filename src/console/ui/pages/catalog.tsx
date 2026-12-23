@@ -74,7 +74,7 @@ function EgressActions({ source, catalog }: { readonly source: CatalogSourceRow;
       <Button type="submit" variant="outline" size="sm">测试出口</Button>
     </form>
     {source.change ? <form method="post" action={actions.egress} data-action="egress-change"
-      {...confirmationAttributes({ primary: source.change.confirmation, details: `${EGRESS_SETTLE_SECONDS} 秒内对所有 HTTP 请求生效；WebSocket 始终直连。之后可以再切换或恢复默认。` })}>
+      {...confirmationAttributes({ primary: source.change.confirmation, details: `${source.change.egress === "direct" && source.id === "chatgpt" ? "直连可能被上游记为异常登录。" : ""}${EGRESS_SETTLE_SECONDS} 秒内对所有 HTTP 请求生效；WebSocket 始终直连。之后可以再切换或恢复默认。` })}>
       <input type="hidden" name="upstream" value={source.id} />
       <input type="hidden" name="change" value={source.change.action} />
       <input type="hidden" name="egress" value={source.change.egress} />

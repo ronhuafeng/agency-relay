@@ -411,8 +411,9 @@ export async function routeConsoleUiMutation(
 
   if (action === "daily-usage") {
     const actor = admin;
+    let enabled: boolean;
     try {
-      await saveDailyUsageSettings(env, deps.fetch, actor, credentialId, body, deps.now, request.signal);
+      enabled = await saveDailyUsageSettings(env, deps.fetch, actor, credentialId, body, deps.now, request.signal);
     } catch (error) {
       if (error instanceof HttpError && ([400, 409].includes(error.status) || error.code === "daily_usage_allowance_unavailable")) {
         await assertCurrentAdmin(env, actor);
@@ -428,7 +429,7 @@ export async function routeConsoleUiMutation(
     }
     await assertCurrentAdmin(env, actor);
     return afterMutation({
-      kind: "credential_daily_usage", capability_source: "chatgpt", credential_id: credentialId
+      kind: "credential_daily_usage", capability_source: "chatgpt", credential_id: credentialId, inactive: body.action === "set-date" && !enabled
     }, 200);
   }
 

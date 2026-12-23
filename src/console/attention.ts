@@ -44,7 +44,7 @@ export interface AttentionItem {
   id: string;
   object: AttentionObject;
   condition: AttentionCondition;
-  /** For denials: the code the clients received. */
+  /** For denials: the code the clients received. For a member's service: `paused` when a pause alone blocks it. */
   reason?: string;
   /** When the condition began, when known. */
   since: string | null;
@@ -203,6 +203,7 @@ async function memberServiceItems(env: Env, member: readonly string[], now: Date
   // A blocked connection's condition began at its latest blocking change, or at its last state write.
   const rows = (await env.DB.prepare(`SELECT b.surface_grant, COUNT(DISTINCT k.id) AS keys,
       SUM(${blocked}) AS blocked,
+      SUM(${blocked} AND c.status IN ('active', 'retiring')) AS paused,
       MAX(CASE WHEN ${blocked} THEN COALESCE(
         (SELECT x.at FROM control_change_subjects s JOIN control_changes x ON x.id = s.change_id
           WHERE s.subject_type = 'credential' AND s.subject_id = c.id AND x.action IN (SELECT value FROM json_each(?2))
@@ -210,14 +211,16 @@ async function memberServiceItems(env: Env, member: readonly string[], now: Date
     FROM api_keys k JOIN api_key_surface_credentials b ON b.api_key_id = k.id JOIN credentials c ON c.id = b.credential_id
     WHERE k.user_id IN (SELECT value FROM json_each(?1)) AND ${liveKeySql("k", "?3")} GROUP BY b.surface_grant`)
     .bind(JSON.stringify(member), JSON.stringify([...CAUSES.reauth_required!, ...CAUSES.paused!, "credential.revoke"]), now.toISOString())
-    .all<{ surface_grant: string; keys: number; blocked: number; since: string | null }>()).results;
+    .all<{ surface_grant: string; keys: number; blocked: number; paused: number; since: string | null }>()).results;
   const items = await Promise.all(rows.filter(row => row.blocked > 0).map(async (row): Promise<AttentionItem> => {
     const denied = await env.DB.prepare(`SELECT COALESCE(SUM(denials), 0) AS n FROM admission_denials
       WHERE user_id IN (SELECT value FROM json_each(?)) AND surface_grant = ? AND last_at >= ?`)
       .bind(JSON.stringify(member), row.surface_grant, row.since ?? "").first<{ n: number }>();
     return {
       id: `service:${surfaceOf(row.surface_grant)}:unavailable`, object: { type: "service", id: surfaceOf(row.surface_grant) },
-      condition: "service_unavailable", since: row.since, impact: { keys: row.blocked, denials: denied?.n ?? 0 }
+      condition: "service_unavailable", since: row.since,
+      // Every blocked key waits only for an administrator to resume a paused connection.
+      ...(row.paused === row.blocked ? { reason: "paused" } : {}), impact: { keys: row.blocked, denials: denied?.n ?? 0 }
     };
   }));
   return { items, checked: rows.length };
@@ -256,7 +259,7 @@ async function upstreamItems(env: Env) {
     // The latest finished origin test through the egress in force now.
     const probe = await env.DB.prepare(`SELECT started, outcome FROM probes WHERE operation = 'L1' AND upstream = ? AND egress = ?
         AND finished IS NOT NULL ORDER BY started DESC LIMIT 1`).bind(id, egress).first<{ started: string; outcome: string }>();
-    if (probe && probe.outcome !== "success") {
+    if (probe && probe.outcome !== "reached") {
       items.push({ id: `upstream:${id}:probe_failed`, object: { type: "upstream", id }, condition: "probe_failed", reason: probe.outcome, since: probe.started, impact: {} });
     }
   }

@@ -134,23 +134,27 @@ function observedBps(observation: Observation | null): number | null {
   return observation && observation.min_window === observation.max_window ? observation.used_bps : null;
 }
 
-function inputError(): HttpError {
-  return new HttpError(400, "Use whole percentages from 0 to 100 and a valid UTC date.", "invalid_request_error", "invalid_daily_usage_settings");
+function inputError(message: string, code: string): HttpError {
+  return new HttpError(400, message, "invalid_request_error", code);
 }
+
+const percentError = () => inputError("Use whole percentages from 0 to 100.", "invalid_daily_usage_percent");
+const dateError = () => inputError("Use a UTC date that is today or later.", "invalid_daily_usage_date");
 
 function percentField(value: unknown): number | null {
   if (value === undefined || value === "") return null;
-  if (typeof value !== "string" || !/^(100|[0-9]{1,2})$/.test(value)) throw inputError();
+  if (typeof value !== "string" || !/^(100|[0-9]{1,2})$/.test(value)) throw percentError();
   return Number(value);
 }
 
 function submittedDate(value: unknown, today: string): string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < today) throw inputError();
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < today) throw dateError();
   const parsed = new Date(`${value}T00:00:00.000Z`);
-  if (!Number.isFinite(parsed.getTime()) || dailyUsageDate(parsed) !== value) throw inputError();
+  if (!Number.isFinite(parsed.getTime()) || dailyUsageDate(parsed) !== value) throw dateError();
   return value;
 }
 
+/** Saves the submitted rules and returns whether the control is enabled afterwards. */
 export async function saveDailyUsageSettings(
   env: Env,
   upstreamFetch: typeof fetch,
@@ -159,7 +163,7 @@ export async function saveDailyUsageSettings(
   fields: Record<string, unknown>,
   clock: () => Date,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<boolean> {
   await assertCurrentAdmin(env, actor);
   const credential = await getCredential(env, "chatgpt", credentialId);
   if (!credential) throw credentialNotFound();
@@ -170,10 +174,10 @@ export async function saveDailyUsageSettings(
   policy.dates = Object.fromEntries(Object.entries(policy.dates).filter(([date]) => date >= today));
   const action = fields.action;
   if (action === "schedule") {
-    if (fields.enabled !== "0" && fields.enabled !== "1") throw inputError();
+    if (fields.enabled !== "0" && fields.enabled !== "1") throw inputError("Choose whether the control is enabled.", "invalid_daily_usage_settings");
     policy.enabled = fields.enabled === "1";
     policy.defaultPercent = percentField(fields.default_percent);
-    if (policy.enabled && policy.defaultPercent === null) throw inputError();
+    if (policy.enabled && policy.defaultPercent === null) throw inputError("An enabled control needs a default limit.", "missing_daily_usage_default");
     policy.weekdays = {};
     for (const weekday of DAILY_USAGE_WEEKDAYS) {
       const percent = percentField(fields[weekday]);
@@ -183,13 +187,13 @@ export async function saveDailyUsageSettings(
     const date = submittedDate(fields.date, today);
     if (action === "set-date") {
       const percent = percentField(fields.date_percent);
-      if (percent === null) throw inputError();
+      if (percent === null) throw percentError();
       policy.dates[date] = percent;
     } else {
       delete policy.dates[date];
     }
   } else {
-    throw inputError();
+    throw inputError("Choose a daily usage action.", "invalid_daily_usage_settings");
   }
 
   let validated: CodexLongAllowance | null = null;
@@ -229,7 +233,7 @@ export async function saveDailyUsageSettings(
       meta: { action, revision: currentRevision + 1, enabled: policy.enabled }
     }, at, { whenChanged: 1 })
   ]);
-  if (d1ChangeCount(write) === 1 && changeRecorded(audit)) return;
+  if (d1ChangeCount(write) === 1 && changeRecorded(audit)) return policy.enabled;
   await assertCurrentAdmin(env, actor);
   throw settingsChanged();
 }

@@ -22,12 +22,12 @@
 .people-table { table-layout:fixed; min-width:720px; }
 .people-table th { font:var(--typography-caption); color:var(--color-muted-foreground); background:var(--color-secondary); white-space:nowrap; }
 .people-table :is(th,td) { padding:var(--space-compact); vertical-align:middle; }
-.people-table :is(th,td):first-child { padding-left:var(--space-section); width:24%; }
+.people-table :is(th,td):first-child { padding-left:var(--space-section); width:27%; }
 .people-table :is(th,td):last-child { padding-right:var(--space-section); width:22%; }
-.people-table :is(th,td):nth-child(2) { width:10%; }
-.people-table :is(th,td):nth-child(3) { width:18%; }
-.people-table :is(th,td):nth-child(4) { width:8%; }
-.people-table .state-word { white-space:normal; }
+.people-table :is(th,td):nth-child(2) { width:12%; }
+.people-table :is(th,td):nth-child(3) { width:16%; }
+.people-table :is(th,td):nth-child(4) { width:7%; }
+.people-table td:last-child .state-word { white-space:normal; }
 .people-table td { border-top:1px solid var(--color-line-soft); }
 .people-table .empty { margin:0; color:var(--color-muted-foreground); }
 .people-page .sheet>[data-slot=table-container] { border-radius:inherit; }

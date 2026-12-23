@@ -181,7 +181,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
             <InputGroupAddon align="inline-end">{model.search ? <a className="usage-search-clear" data-dashboard-link="" href={usageHref(`${url.pathname}${url.search}`, {q: null})}>清除</a> : null}<InputGroupButton type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search aria-hidden="true"/></InputGroupButton></InputGroupAddon>
           </InputGroup>
         </div>
-        <div className="usage-export"><Button asChild variant="ghost" size="sm"><a href={model.range.rawUsageUrl} download="usage.json" aria-label="导出数据" title="导出数据" aria-describedby="usage-export-scope"><Download className="ui-icon" aria-hidden="true"/>导出 JSON</a></Button></div>
+        {organization && !lines.length ? null : <div className="usage-export"><Button asChild variant="ghost" size="sm"><a href={model.range.rawUsageUrl} download="usage.json" aria-label="导出数据" title="导出数据" aria-describedby="usage-export-scope"><Download className="ui-icon" aria-hidden="true"/>导出 JSON</a></Button></div>}
       </form>;
   const report = lines.length > 0 ? <div id="usage-report">
         <UsageReport exportScope={exportScope} groups={organization ? groupUsage(lines, group) : undefined} control={{
@@ -192,7 +192,8 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
           filterPlaceholder: model.filterPlaceholder ?? "搜索账号或模型",
           limitNote
         }}/>
-      </div> : <span className="sr-only" id="usage-export-scope">{exportScope}。{limitNote}</span>;
+      </div> : organization ? <p className="sheet-pad caption" role="status" data-usage-empty="">没有匹配的用量记录。</p>
+    : <span className="sr-only" id="usage-export-scope">{exportScope}。{limitNote}</span>;
   if (organization) {
     const section = model.section ?? "services";
     const here = `${url.pathname}${url.search}`;
