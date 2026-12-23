@@ -45,8 +45,7 @@ export async function larkUserAuthorizationResponse(request:Request,env:Env,url:
   if(!principal||!sessionHash){if(isCallback)logLarkUserFailure("session");return failure("session");}
   const secrets=env.RUNTIME_CREDENTIALS.getByName(installation);
   if(action?.[2]==="disconnect") {
-    await secrets.disconnectLarkUser(installation,principal.id);
-    return redirect(returnTo);
+    return secrets.disconnectLarkUser(installation,principal.id).then(()=>redirect(returnTo),()=>failure("unknown"));
   }
   const current=await readRuntimeAuthority(env,principal.id,installation,new Date(),{hash:sessionHash,email:principal.email,epoch:principal.sessionEpoch}).catch(()=>undefined);
   if(current===undefined)return failure("unknown");

@@ -29,6 +29,11 @@ export function isDashboardRoute(request: Request, url: URL, env: Env): boolean 
     );
 }
 
+/** A browser opening a console address as a page, never a script's or API client's read of it. */
+export function isConsoleNavigation(request: Request, env: Env): boolean {
+  return request.method === "GET" && request.headers.get("Sec-Fetch-Dest") === "document" && new URL(request.url).hostname === env.CONSOLE_HOST;
+}
+
 export function wantsHtml(request: Request): boolean {
   const accept = request.headers.get("Accept") ?? "";
   const contentType = request.headers.get("Content-Type") ?? "";

@@ -115,8 +115,9 @@ input::placeholder,textarea::placeholder { color:var(--color-muted-foreground); 
 .identity a:hover { background:var(--color-accent); color:var(--color-foreground); }
 .shell { display:block; min-width:0; min-height:calc(100dvh - var(--header-h)); }
 .shell:not(:has(> .nav-rail)) { display:block; }
-.console-simple:not(:has(.nav-rail)) :is(.site-header, .shell) { width:min(440px,100%); margin-inline:auto; }
-.console-simple:not(:has(.nav-rail)) .site-header { padding-left:var(--space-page); padding-right:var(--space-page); }
+/* A page outside the workspace: the brand and one card share an edge, and a phone keeps a gutter. */
+.console-simple:not(:has(.nav-rail)) :is(.site-header, .shell) { width:min(440px,100% - 2 * var(--space-content)); margin-inline:auto; }
+.console-simple:not(:has(.nav-rail)) .site-header { padding-inline:0; border-bottom:0; background:transparent; }
 .console-simple .shell:not(:has(> .nav-rail)) main.console-main { padding-left:0; padding-right:0; }
 .nav-rail { display:flex; flex-direction:column; border-bottom:1px solid var(--color-border); }
 .nav-rail a[aria-current=page]:focus-visible { outline-offset:4px; }

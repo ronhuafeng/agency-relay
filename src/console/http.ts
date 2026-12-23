@@ -160,7 +160,7 @@ async function authorizeConsole(
       return finishRead(response);
     }
     if (request.method === "POST" && (url.pathname.startsWith("/admin/ui/users") || url.pathname.startsWith("/admin/ui/services"))) {
-      return consoleLifecycleOutcome({ rejected: true, next:"member-keys", label: "打开我的密钥", message: "你当前没有管理员权限，这次管理操作没有执行。个人密钥仍可在我的密钥中管理。" });
+      return consoleLifecycleOutcome({ rejected: true, next:"member-keys", label: "打开我的密钥", message: "你当前没有管理员权限。个人密钥仍可在我的密钥中管理。" });
     }
     throw adminRequired();
   }
@@ -286,18 +286,18 @@ async function routeOwnConsole(request: Request, env: Env, url: URL, principal: 
 function expiredCommandOutcome(request: Request, url: URL): Response | null {
   const refuse = (message: string, returnTarget?: string) => consoleLifecycleOutcome({rejected: true, next: "login", returnTarget, label: "重新登录", cookie: clearConsoleSessionCookie(), message});
   const post = request.method === "POST";
-  if (post && (url.pathname.startsWith("/admin/ui/users") || url.pathname.startsWith("/admin/ui/services"))) return refuse("登录已失效，这次管理操作没有执行。重新登录后查看当前状态。");
+  if (post && (url.pathname.startsWith("/admin/ui/users") || url.pathname.startsWith("/admin/ui/services"))) return refuse("登录已失效。重新登录后查看当前状态。");
   if (!wantsHtml(request)) return null;
   if (post && url.pathname.startsWith("/me/credentials/")) return refuse("登录已失效，请重新打开个人订阅。", memberHref("credentials"));
   const command = memberKeyCommand(url.pathname, request.method);
   if (command?.write) {
     let returnTarget: string | undefined;
     try { const address = memberKeyAddress(command); returnTarget = memberHref("keys", address.keyId, address.serviceId); } catch { /* the login page is the safe return */ }
-    return refuse("登录已失效，这次密钥操作没有执行。重新登录后查看当前状态。", returnTarget);
+    return refuse("登录已失效。重新登录后查看当前状态。", returnTarget);
   }
   const installation = post ? runtimeInstallationCommand(url.pathname) : null;
   if (installation || post && runtimeClientRevokeCommand(url.pathname) !== null) {
-    return refuse("登录已失效，这次工具服务操作没有执行。重新登录后查看当前状态。", installation ? adminHref("runtime", {installation}) : runtimeMemberHref());
+    return refuse("登录已失效。重新登录后查看当前状态。", installation ? adminHref("runtime", {installation}) : runtimeMemberHref());
   }
   return null;
 }
@@ -349,7 +349,7 @@ async function ownKeyResponse(
       } catch (replayError) { error = replayError; }
     }
     if (wantsHtml(request) && error instanceof HttpError && ["console_identity_changed", "admin_auth_required", ...(!service ? ["user_inactive"] : [])].includes(error.code ?? "")) {
-      return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:memberHref("keys",keyId,service?.id),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"当前登录身份已经失效，这次密钥操作没有执行。重新登录后查看当前状态。"});
+      return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:memberHref("keys",keyId,service?.id),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"当前登录身份已经失效。重新登录后查看当前状态。"});
     }
     if (wantsHtml(request) && error instanceof HttpError && ([400,403,404,409,422].includes(error.status) || error.code === "credential_default_unavailable")) {
       return memberMutationPage({ principal, service, requestId: actor.requestId ?? "", keyId, status: error.status, rejected: true,

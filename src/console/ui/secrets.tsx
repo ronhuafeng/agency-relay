@@ -19,7 +19,7 @@ function clearSelection(node: HTMLElement | null): void {
   if (selection && (node?.contains(selection.anchorNode) || node?.contains(selection.focusNode))) selection.removeAllRanges();
 }
 
-const instructions = "密钥只显示一次。可选择密钥后按 Ctrl+C（Mac：⌘C），或在触屏上长按选中内容并选择“复制”。";
+const instructions = "选择密钥后按 Ctrl+C（Mac：⌘C），或在触屏上长按选中内容并选择“复制”。";
 
 export function CopySecretView({ control, statusId = "copy-secret-status" }: { readonly control: CopySecretControl; readonly statusId?: string }) {
   const enhanced = useEnhanced();

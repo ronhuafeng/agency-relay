@@ -178,7 +178,7 @@ export async function routeConsoleUiMutation(
       return afterMutation({ kind: "user_created", user_id: user.id, email: user.email });
     } catch (error) {
       if (error instanceof HttpError && error.status === 403) {
-        return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "你的登录身份或管理员权限已改变，这次添加成员没有执行。请重新登录并查看当前状态。" });
+        return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "你的登录身份或管理员权限已改变。请重新登录并查看当前状态。" });
       }
       assertHtmlMutationError(error, [400, 409]);
       return afterMutation({
@@ -209,7 +209,7 @@ export async function routeConsoleUiMutation(
       const user = id ? await commitServiceName(env, admin, id, displayName, operator.now) : await commitServiceAccount(env, admin, displayName, operator.now);
       return afterMutation({ kind: "service_changed", user_id: user.id, action, display_name: user.display_name! }, 200);
     } catch (error) {
-      if (error instanceof HttpError && error.status === 403) return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "管理员身份已改变，这次服务账号操作没有执行。请重新登录后查看当前状态。" });
+      if (error instanceof HttpError && error.status === 403) return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "管理员身份已改变。请重新登录后查看当前状态。" });
       assertHtmlMutationError(error, [400, 409]);
       return afterMutation({ kind: "service_error", user_id: id, action, display_name: displayName, ...consoleError(error.code) }, error.status);
     }
@@ -313,7 +313,7 @@ export async function routeConsoleUiMutation(
       }
     } catch (error) {
       if (error instanceof HttpError && error.status === 403) {
-        return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "你的登录身份或管理员权限已改变，这次管理操作没有执行。请重新登录并查看当前状态。" });
+        return consoleLifecycleOutcome({ rejected: true, next:"login", label: "重新登录", message: "你的登录身份或管理员权限已改变。请重新登录并查看当前状态。" });
       }
       assertHtmlMutationError(error, [400, 409]);
       return afterMutation({
