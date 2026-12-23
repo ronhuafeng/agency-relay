@@ -31,7 +31,7 @@ Each request uses the key's stored binding in `api_key_surface_credentials`; a m
 
 ## Capability discovery
 
-Open **接口目录** (administrators) or **接口** (members). Search by operation name, path or alias, and filter by the latest record. Rows list only connected operations unless all are asked for; a missing plan stays listed as not connected. Each row reads stored facts only: whether it is charged, its capability evidence and the latest record through the selected connection. A member sees only the services their own live keys reach, and a shared connection only as its service.
+Open **接口目录** (administrators) or **接口** (members). Search by operation name, service, path or alias, and filter by the latest record. Rows list only connected operations unless all are asked for; a missing plan stays listed as not connected. Each row reads stored facts only: whether it is charged, its capability evidence and the latest record through the selected connection. A member sees only the services their own live keys reach, and a shared connection only as its service.
 
 The [operation catalog](../../src/catalog/) holds every upstream and local protocol reference, including App Server and external services; an interface without a plan is listed as not connected. They require their own runtime and authorization. A reference cannot admit a request. HTTP, WebSocket and MCP operations are distinct.
 

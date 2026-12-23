@@ -117,6 +117,20 @@ describe("member catalog", () => {
     expect(doc.querySelector("[data-selected-operation]")?.textContent).toContain("ChatGPT · own");
   });
 
+  it("stops only the personal-only operations while the member's own subscription needs authorizing again", async () => {
+    const { db, open } = fixture();
+    seedCredential(db, { id: "personal-codex", kind: "personal", label: "ChatGPT · own", at });
+    seedPersonalConnection(db, { credential_id: "personal-codex", owner_user_id: "member" });
+    seedKey(db, { id: "personal-key", user_id: "member", name: "Phone", family_id: "family:personal-key", expires_at: "2026-09-01T00:00:00.000Z", at,
+      bindings: { "surface:codex": "personal-codex" } });
+    db.sqlite.exec("UPDATE credentials SET status = 'reauth_required' WHERE id = 'personal-codex'");
+    const { doc } = await open(`/admin?area=me&view=catalog&op=${personalOnly}`);
+    expect(access(doc, personalOnly)).toBe("personal-reauth");
+    // The other live key reaches Codex through the team connection.
+    expect(access(doc, "codex.responses")).toBe("metadata-ready");
+    expect(doc.querySelector('[data-link="operation-action"]')?.getAttribute("href")).toBe("/admin?area=me&view=credentials");
+  });
+
   it("states an exhausted allowance for charged operations and keeps free ones usable", async () => {
     const { db, open } = fixture();
     // Another account's spent allowance is not the member's.
