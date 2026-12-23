@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { consoleResponse } from "../../src/console/dashboard";
 import { createTestD1 } from "../support/sqlite-d1";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
@@ -92,6 +92,8 @@ describe("inbox request totals", () => {
   it("states the checks as unreadable, never all clear, while the totals and changes stay readable", async () => {
     const { db, env } = setup();
     const failure = db.failReads("probes");
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => log.mockRestore());
     const document = await open(env, "?view=inbox&range=7d");
     expect(failure.fired).toBeGreaterThan(0);
     const pending = document.querySelector('section[aria-label="待处理"]')!;
@@ -99,6 +101,8 @@ describe("inbox request totals", () => {
     expect(pending.querySelector(".attention-none,.attention-list,[data-checked-scope]")).toBeNull();
     expect(document.querySelectorAll("[data-read-state=unavailable]")).toHaveLength(1);
     expect(totals(document)).toEqual(["3", "1", "0"]);
+    // The page answers 200, so this line is the only trace of the failure.
+    expect(log.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([expect.objectContaining({ event: "console_read_degraded", view: "inbox", read: "attention" })]);
   });
 
   it("changes the quiet-read revision for a new request, not for a later read clock on the same UTC day", async () => {

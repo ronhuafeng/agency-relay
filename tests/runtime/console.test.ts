@@ -213,6 +213,9 @@ it("uses the guarded lifecycle for native admin forms and distinguishes rotation
     const beaten=await post({...rename,operationId:"ui-rename-late",label:"Never saved"});expect(beaten.status).toBe(409);
     const beatenHtml=await beaten.text();expect(beatenHtml.includes('data-dashboard-mutation="runtime_error"')&&beatenHtml.includes('data-error-code="runtime_changed"')).toBe(true);
     expect(beatenHtml.includes('data-console-outcome')).toBe(false);expect((await row())!.label).toBe("Reviewed design");
+    // A repeat of the applied rename stays unconfirmed after a later change: it did run, so it is never "not executed".
+    const later=await post({...rename,expectedRevision:String((await row())!.revision),operationId:"ui-rename-later",label:"Later design"});expect(later.status).toBe(200);await later.body?.cancel();
+    const repeated=await post(rename);expect(repeated.status).toBe(403);expect((await repeated.text()).includes('data-console-outcome="unknown"')).toBe(true);
     // JSON and native forms admit the same maximum decoded header value, even
     // when form percent encoding triples its size. Only a scalar can be logged.
     const material="%".repeat(4096);

@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { expect, it, onTestFinished } from "vitest";
 import { readOperationRecords, readUpstreamSources } from "../../src/catalog/records";
 import { loadInbox } from "../../src/console/inbox-data";
+import { ConsoleRead } from "../../src/console/read-recovery";
 import { readRequestSummary } from "../../src/console/request-summary";
 import { parseRequestHistoryQuery } from "../../src/console/request-history-query";
 import { readTimeline } from "../../src/timeline/timeline";
@@ -63,7 +64,7 @@ it("serves every console read of request totals by seeking the hourly outcomes, 
   for (const search of ["", "&audit_from=2026-12-15&audit_to=2026-12-21&audit_plan=codex.responses"]) {
     await readRequestSummary(env, parseRequestHistoryQuery(new URL(`https://console.invalid/admin?view=requests${search}`)), NOW);
   }
-  await loadInbox(env, { trend: { key: "7d", from: "2026-12-15", to: "2026-12-21" } } as never, NOW);
+  await loadInbox(env, { trend: { key: "7d", from: "2026-12-15", to: "2026-12-21" } } as never, NOW, new ConsoleRead(undefined, "inbox"));
   const outcomes = bound.filter(({ sql }) => /\brequest_outcomes_hourly\b/.test(sql));
   expect(outcomes.length).toBeGreaterThanOrEqual(14);
   for (const { sql, values } of outcomes) {

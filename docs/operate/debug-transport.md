@@ -42,8 +42,8 @@ excludes account identifiers, query values and exception text.
   current time.
 - `console_read_degraded` records an optional read that a page shows as unknown
   instead of failing the document: a member access fact named by
-  [`MemberAccessRead`](../../src/console/member-access.ts), or another optional
-  read of a personal page. It carries `request_id`, `view`, `read` and
+  [`MemberAccessRead`](../../src/console/member-access.ts), another optional
+  read of a personal page, or a section of the inbox. It carries `request_id`, `view`, `read` and
   `error_kind`, once per read name per document. Such a document still answers
   200, so an overload behind an "unknown" is visible only through this event.
 

@@ -2,7 +2,7 @@ import {createElement} from "react";
 import {consoleDocument} from "./console-shell";
 import {RuntimeToolsReview} from "./ui/pages/runtime";
 import {readLarkOpenApiDomains} from "../runtime/connectors/lark-doc/openapi";
-import {readRuntimeInstallation} from "../runtime/installations";
+import {readRuntimeInstallation,readRuntimeOperation} from "../runtime/installations";
 import { setXaiAccess } from "../auth/xai-access";
 import { type JsonObject, ownerInput, stringField, nullableStringField, creditPolicyField, requiredNonNegativeIntegerField, stringArrayField, requireConfirmation, operatorMutationContext, capabilitySourceField } from "../control/input";
 import { tokenAuthority } from "../auth/token-authority-stub";
@@ -114,9 +114,10 @@ export async function routeConsoleUiMutation(
     } catch(error) {
       if(error instanceof HttpError&&error.code==="runtime_changed") {
         // A browser can repeat a POST after losing the socket before the response headers, and a
-        // staged change is refused after its first write: both leave this operation's ID behind.
-        const current=await readRuntimeInstallation(env,admin,installationId).catch(()=>null);
-        if(!current||current.operation_id===body.operationId) {
+        // staged change is refused after its first write: both leave a record of this operation,
+        // which stays after another administrator's later change.
+        const written=await readRuntimeOperation(env,admin,installationId,body.operationId??"").catch(()=>null);
+        if(!written||written.length) {
           return consoleUnknownOutcome(return_url,"工具服务的变更结果尚未确认。请核对当前配置。","查看当前配置");
         }
         return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"runtime_error",return_url,

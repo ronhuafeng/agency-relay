@@ -182,7 +182,7 @@ export function consoleFailure(request: Request, error: HttpError, requestId: st
   if (error.status >= 500 && !isCodeExchangeFailure(error)) {
     // The form's own task is not the current state of what it changed.
     const current = new URL(from, url).searchParams.has("task") ? inventoryUrl(from, {task: null}) : from;
-    return consoleUnknownOutcome(current, `服务器没有确认这次操作的结果。请求 ID：${reference}`, "查看当前状态", error.status);
+    return consoleUnknownOutcome(current, `请求 ID：${reference}`, "查看当前状态", error.status);
   }
   const rejected = {title: "操作未执行", rejected: {status: error.status, code: error.code}};
   if (loginLost) return consoleLifecycleOutcome({...rejected, href: consoleLoginHref(from), label: "重新登录", cookie: clearConsoleSessionCookie(), message: "登录已失效。重新登录后查看当前状态。"});
