@@ -191,7 +191,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     fact.reason = blocked ?? (inventory.known && !active.length && fact.default === "not-granted" ? "access-denied"
       : fact.entitlement === "unknown" ? "unknown" : fact.entitlement === "disabled" ? "disabled" : fact.entitlement === "zero" ? "zero"
       : fact.quota.known && fact.quota.value.mode === "limited" && (fact.quota.value.remaining_credits ?? 0) <= 0 ? "exhausted"
-      : !inventory.known ? "unknown" : !active.length ? (fact.default === "configured" ? missingKeyReason : fact.default === "unknown" ? "default-unknown" : "default-unavailable") : ready ? "metadata-ready" : "binding-unknown");
+      : !inventory.known ? "unknown" : !active.length ? (fact.selectable ? missingKeyReason : fact.default === "unknown" ? "default-unknown" : "default-unavailable") : ready ? "metadata-ready" : "binding-unknown");
   }
   return { keys: inventory.known ? { known: true, value: projected } : unknown, surfaces: serviceFacts, capacity,
     personalCodex: personal && serviceFacts.some(fact => fact.id === "codex" && fact.entitlement === "eligible"),

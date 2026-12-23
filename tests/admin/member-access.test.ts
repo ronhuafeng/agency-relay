@@ -34,6 +34,10 @@ it.each(["missing", "unavailable"].flatMap(condition => ["none", "expired", "rev
     const model=await readMemberAccess({DB:db.binding} as Env,"owner",now);
     expect(model.surfaces[0]).toMatchObject({entitlement:"eligible",default:condition,reason:"default-unavailable",existing:{known:true,value:{live:0}}});
     expect(model.canCreate).toBe(false);
+    // The owner's own subscription serves a new Codex key without any default.
+    const own=await readMemberAccess({DB:db.binding} as Env,"owner",now,true);
+    expect(own.surfaces[0]!.reason).toBe(history === "none" ? "no-key" : "expired");
+    expect(own.canCreate).toBe(true);
   } finally {db.close();}
 });
 it.each(["credits","defaults","credential","observations"])("keeps known inventory under an optional %s read failure",async failure=>{

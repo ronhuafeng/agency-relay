@@ -85,6 +85,12 @@ describe("member console pages", () => {
     const item = (await open("/admin?area=me&view=home")).doc.querySelector('[data-attention="service:codex:unavailable"] a')!;
     const page = (await open(item.getAttribute("href")!)).doc;
     expect([...page.querySelectorAll("[data-denial-reason]")].map(node => node.getAttribute("data-denial-reason"))).toEqual(["reauth_required"]);
+    // One connection serves Grok and xAI API, so one group can hold the refusals of both.
+    for (const surface of ["surface:grok", "surface:xai"]) db.sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at)
+      VALUES ('2026-06-23','mine','member',?,'team-grok','reauth_required',2,?,?)`).run(surface, "2026-06-23T10:00:00.000Z", "2026-06-23T10:00:00.000Z");
+    const both = (await open("/admin?area=me&view=timeline&window=7d&entry=denials:2026-06-23:reauth_required")).doc.querySelector("[data-denial-reason]")!;
+    expect(both.textContent).toContain("Grok、xAI API：");
+    expect(both.textContent).toContain("至少 4 次");
   });
 
   it("keeps a service usable while one key's connection works, whether or not the attention read succeeds", async () => {

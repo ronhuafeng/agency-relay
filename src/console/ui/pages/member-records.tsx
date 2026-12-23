@@ -62,7 +62,7 @@ function DenialAside({ denial, now }: { readonly denial: MemberDenialDetail; rea
   return <aside className="sheet span-4 timeline-selection" aria-labelledby="member-denial" data-denial-reason={denial.code}>
     <div className="sheet-head"><h2 id="member-denial">为什么被拒</h2></div>
     <div className="sheet-pad">
-      <p><strong>{denial.surface ? `${denial.surface}：` : ""}{denial.reason}。</strong></p>
+      <p><strong>{denial.services}：{denial.reason}。</strong></p>
       <p className="caption">{DENIAL_HELP[denial.code] ?? "请求在到达上游前被 Relay 拒绝。需要帮助时，把时间和原因告诉管理员。"}</p>
       <dl className="fact-list">
         <dt>客户端看到</dt><dd className="technical">{denial.code}</dd>
