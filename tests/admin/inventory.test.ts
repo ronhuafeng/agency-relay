@@ -73,21 +73,41 @@ const hrefs = (html: string) => [...html.matchAll(/<a\b[^>]*>/g)].flatMap((match
 
 describe("complete dashboard inventories", () => {
   it.each([
-    ["active", "2099-01-01T00:00:00.000Z", "Codex、Grok", false],
-    ["active", "2020-01-01T00:00:00.000Z", "—", true],
-    ["disabled", "2099-01-01T00:00:00.000Z", "Codex、Grok", true]
-  ] as const)("names a %s account's services with expiry %s as readable text", async (status, expiry, services, muted) => {
+    ["active", "2099-01-01T00:00:00.000Z", "Codex、Grok"],
+    ["active", "2020-01-01T00:00:00.000Z", "—"],
+    ["disabled", "2099-01-01T00:00:00.000Z", "—"]
+  ] as const)("names the services a %s account with expiry %s can use now", async (status, expiry, services) => {
     const f = inventoryFixture();
+    setAllowance(f.db, 20);
     f.db.sqlite.prepare("UPDATE users SET status=? WHERE id='person-100'").run(status);
     f.db.sqlite.prepare("UPDATE api_keys SET expires_at=? WHERE user_id='person-100'").run(expiry);
     const { html } = await f.render("view=people&q=person-100");
     const doc = new JSDOM(html).window.document;
     const cell = doc.querySelector('[data-user-id="person-100"] [data-label="服务"]');
     expect(cell?.textContent).toBe(services);
-    // A disabled account's services stay named but read as paused; none at all reads as absent.
-    expect(Boolean(cell?.querySelector(".muted"))).toBe(muted);
     expect(doc.querySelector('[data-user-id="person-100"] [data-label="状态"]')?.textContent).toBe(status === "active" ? "已启用" : "已停用");
     expect(doc.querySelectorAll('[data-slot="badge"][aria-label]')).toHaveLength(0);
+  });
+
+  it("follows each account's own allowance and xAI permission in the services it lists", async () => {
+    const f = inventoryFixture();
+    setAllowance(f.db, 20);
+    f.key("xai-key", "person-100", "xai");
+    f.db.sqlite.prepare("UPDATE api_keys SET expires_at='2099-01-01T00:00:00.000Z' WHERE user_id IN ('person-000','person-100')").run();
+    const services = async (id: string) => new JSDOM((await f.render(`view=people&q=${id}`)).html).window.document
+      .querySelector(`[data-user-id="${id}"] [data-label="服务"]`)?.textContent;
+    const codex = { user_id: "person-100", surface_grant: "surface:codex" };
+    expect(await services("person-100")).toBe("Codex、Grok、xAI API");
+    // Closing one account's service leaves its other services and every other account alone.
+    setAllowance(f.db, "disabled", codex);
+    expect(await services("person-100")).toBe("Grok、xAI API");
+    expect(await services("person-000")).toBe("Codex");
+    setAllowance(f.db, 0, codex);
+    expect(await services("person-100")).toBe("Grok、xAI API");
+    setAllowance(f.db, "unlimited", codex);
+    expect(await services("person-100")).toBe("Codex、Grok、xAI API");
+    f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0 WHERE user_id='person-100'");
+    expect(await services("person-100")).toBe("Codex、Grok");
   });
 
   it("filters disjoint account categories before search and pagination and retains exact selection", async () => {

@@ -18,7 +18,6 @@ import { Label } from "../components/label";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../components/input-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 import { Field, ReturnField, KeyExpiryField, ConfirmationFallback, InventorySearchView, confirmationAttributes, type Confirmation } from "../fields";
-import { clientAccess } from "../person-access";
 import { TaskEditorIsland, PeopleCreateIsland } from "../islands";
 import { connectionCondition, credentialChoices, ClientAccessOption } from "../access-options";
 import { PersonCredits } from "../person-credits";
@@ -42,15 +41,15 @@ function deniedWord(denied: number, reasons: number, topReason: string | null) {
 
 const KIND_CHIPS = [["everyone", "全部"], ["human", "成员"], ["admin", "管理员"], ["service", "服务账号"], ["denied", "今天被拒"], ["keyless", "没有有效密钥"], ["disabled", "已停用"]] as const;
 
-function PeopleListRow({ model, user }: { readonly model: ConsolePeopleModel; readonly user: PeopleRow }) {
-  const services = clientAccess(model, user).filter(item => item.state === "granted" || item.state === "paused").map(item => item.label);
+function PeopleListRow({ user }: { readonly user: PeopleRow }) {
+  const services = user.services.map(surface => PRODUCT_ACCESS[surface].label);
   const owner = user.owner_user_id ? `管理人 ${user.owner_name || user.owner_email || user.owner_user_id}${user.owner_status === "disabled" ? "（已停用）" : ""}` : "没有管理人";
   const caption = user.account_kind === "service" ? `服务账号 · ${owner}` : user.display_name && user.email ? `${accountRole(user)} · ${user.email}` : accountRole(user);
   return <TableRow data-user-id={user.id} data-denied={user.denied || undefined}>
     <TableCell><span className="two-line"><a href={adminHref("people", { person: user.id })} data-dashboard-link="" data-row-link="narrow">{personLabel(user)}</a>
       <span className="caption" data-owner-state={user.account_kind === "service" ? user.owner_user_id && user.owner_status !== "disabled" ? "assigned" : "missing" : undefined}>{caption}</span></span></TableCell>
     <TableCell data-label="状态">{user.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}</TableCell>
-    <TableCell data-label="服务">{services.length ? <span className={user.status === "active" ? undefined : "muted"}>{services.join("、")}</span> : <span className="muted">—</span>}</TableCell>
+    <TableCell data-label="服务">{services.length ? services.join("、") : <span className="muted">—</span>}</TableCell>
     <TableCell className="number" data-label="密钥">{formatNumber(user.keys)}</TableCell>
     <TableCell data-label="今天的请求">{user.requests ? `${formatNumber(user.requests)} 次${user.failed ? `，${formatNumber(user.failed)} 次失败` : ""}` : <span className="muted">0</span>}</TableCell>
     <TableCell data-label="今天被拒">{deniedWord(user.denied, user.denial_reasons, user.top_reason)}</TableCell>
@@ -77,7 +76,7 @@ function AccountList({ model }: { readonly model: ConsolePeopleModel }) {
         <TableHead scope="col" className="number">密钥</TableHead><TableHead scope="col">今天的请求</TableHead><TableHead scope="col">今天被拒</TableHead>
       </TableRow></TableHeader><TableBody>
         {model.users.length === 0 ? <TableRow><TableCell colSpan={6}><p className="empty" data-empty={emptyKind}>{emptyKind === "page" ? "这一页没有账号。" : emptyKind === "filter" ? "没有匹配的账号，试试其他邮箱或名称。" : model.kind === "denied" ? "今天没有账号被拒。" : "这个分类下还没有账号。"}</p></TableCell></TableRow>
-          : model.users.map(user => <PeopleListRow key={user.id} model={model} user={user} />)}
+          : model.users.map(user => <PeopleListRow key={user.id} user={user} />)}
       </TableBody></Table>
       <div className="sheet-foot"><span className="caption">按今天被拒次数排序，其次按请求数。{total !== null && model.users.length ? `显示 ${formatNumber(shown)} / ${formatNumber(total)}。` : ""}</span>
         <InventoryPages base={model.canonicalUrl} page={model.peoplePage.page} pageSize={Number(search.get("page_size") ?? DASHBOARD_PEOPLE_PAGE_SIZE)} hasNext={model.peoplePage.hasNext} field="page" label="账号" anchor="people-list" /></div>

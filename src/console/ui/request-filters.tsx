@@ -74,7 +74,6 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
     <div className="request-filter-content" data-request-filters-enhanced={String(enhanced)} data-exact-expanded={String(expanded)}>
       <div className="request-filter-primary">
         <Field><FieldLabel htmlFor="request-person">账号</FieldLabel><Input id="request-person" name="audit_user" placeholder="邮箱或账号 ID" defaultValue={q.user} maxLength={254}
-          pattern={/\s*[^\u0000-\u0020\u007f]*\s*/.source} title="请输入完整的邮箱或账号 ID，中间不能有空格。"
           // A key belongs to one account, so another account starts at every key.
           onChange={() => { if (keyChoice.current) keyChoice.current.value = ""; }} /></Field>
         <Field><FieldLabel htmlFor="request-key">密钥</FieldLabel>
