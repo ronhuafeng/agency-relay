@@ -172,8 +172,6 @@ it("hides transport after access removal but still lets its owner revoke the rec
   } finally {await f.dispose();}
 },20000);
 
-// An unknown selection is a missing object. Wrong: reporting a failed read with a retry
-// link, or selecting another declared service in its place.
 it("lists the accounts that hold access before everyone who could be granted it",async()=>{
   const f=await oauthFixture();try {
     const now=new Date().toISOString();
@@ -190,6 +188,8 @@ it("lists the accounts that hold access before everyone who could be granted it"
   } finally {await f.dispose();}
 },20000);
 
+// An unknown selection is a missing object. Wrong: reporting a failed read with a retry
+// link, or selecting another declared service in its place.
 it("answers an unknown tool service selection as missing, without a retry or substitute",async()=>{
   const f=await oauthFixture();
   try {

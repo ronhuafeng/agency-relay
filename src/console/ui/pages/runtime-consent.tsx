@@ -49,13 +49,13 @@ export function RuntimeConsentFailure({status,retryPath,review,reason}:{readonly
     <p className="lede">「{review.label}」已有 5 个客户端授权。</p>
     <dl><dt>组织成员</dt><dd>{review.email}</dd><dt>本次客户端</dt><dd>{review.client_name} · <code>{review.client_id}</code></dd>
       <dt>服务地址</dt><dd><code>{review.resource}</code></dd></dl>
-    <p>到<a href={runtimeMemberHref()} target="_blank" rel="noreferrer">工具</a>撤销一个不用的客户端，再返回授权确认页。</p>
+    <p>到<a href={runtimeMemberHref()} target="_blank" rel="noreferrer">设置 → 工具</a>撤销一个不用的客户端，再返回授权确认页。</p>
     <Button asChild variant="outline"><a href={retryPath}>返回授权确认</a></Button>
   </section>;
   // Restarting cannot help a client that names an address no service has, or a member without current access.
   if(reason==="resource_unknown")return <section className="gate" data-error-code="runtime_address_unknown"><h1>本次授权未完成</h1>
-    <p className="lede">客户端里的服务地址已不再使用。</p>
-    <p>到<a href={runtimeMemberHref()}>工具</a>打开这项服务，复制当前地址，在客户端里替换后重新授权。</p>
+    <p className="lede">客户端里填写的不是当前的服务地址。</p>
+    <p>到<a href={runtimeMemberHref()}>设置 → 工具</a>打开这项服务，复制当前地址，在客户端里替换后重新授权。</p>
     <Button asChild variant="outline"><a href="/">返回 Agency Relay</a></Button>
   </section>;
   if(reason==="authority_missing")return <section className="gate" data-error-code="runtime_access_missing"><h1>本次授权未完成</h1>
