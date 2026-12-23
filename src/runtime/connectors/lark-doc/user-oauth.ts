@@ -1,4 +1,4 @@
-import {canonicalMailbox} from "../../../auth/principal";
+import {canonicalMailbox} from "../../../auth/mailbox";
 import {pkceChallengeS256} from "../../../crypto";
 import type {LarkAppCredential} from "./credentials";
 

@@ -165,7 +165,7 @@ export function UsageTrends({model, visibleSummary = false, sheets = false}: {mo
       </> : <div className="sheet-pad">{empty}</div>}
     </section>;
   return <section {...attributes} className="usage-trends view-stack" aria-label="按日用量趋势">
-    <h2 className="sr-only">{model.scopeLabel}</h2>{model.filterLabel && !visibleSummary ? <p className="usage-filter-context">{model.filterLabel}</p> : null}
+    <h2 className="sr-only">{model.scopeLabel}</h2>
     {visibleSummary && <CoverageNotice model={model}/>}
     {distinctSeries.length ? <>
       <div className="usage-plot">

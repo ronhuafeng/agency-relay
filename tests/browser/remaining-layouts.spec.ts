@@ -110,7 +110,7 @@ test.describe('200 percent CSS magnification',()=>{
       await inspect(page,info,`zoom-${scene}`,'admin',2);
     }
     const comparison=page.getByRole('group',{name:'分组柱状图 · 已记录令牌',exact:true});await expect(comparison).toBeVisible();
-    const bar=comparison.locator('[data-chart-day="2026-06-23"] [data-daily-plan="codex.responses"] rect');await bar.focus();await expect(bar).toBeFocused();
+    const day=comparison.locator('[data-chart-day="2026-06-23"]');await day.focus();await expect(day).toBeFocused();
     await screenshot(page,info,'usage-css-zoom-200');
     await page.keyboard.press('Escape');
     await authenticate(context,worker,'member');

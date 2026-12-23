@@ -42,6 +42,16 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
     await expect(row).toBeVisible();
     await expect(page).toHaveURL(/audit_request=request-shared/);
   });
+  // Without script the server resolves the account and the key together.
+  if (script) test("submits an account change without the previous account's key", async ({page, worker}) => {
+    worker.seedRequestHistory();
+    await page.goto("/admin?view=requests&audit_user=member&audit_key=member-key");
+    const key = page.getByRole("combobox", {name:"密钥", exact:true});
+    await expect(key).toHaveValue("member-key");
+    await expect(page.getByRole('button',{name:'账号菜单',exact:true})).toHaveAttribute('aria-haspopup','menu');
+    await page.getByRole("textbox", {name:"账号", exact:true}).fill("admin");
+    await expect(key).toHaveValue("");
+  });
   test("keeps filters and lets the user correct a reversed date range", async ({page, worker}) => {
     worker.seedRequestHistory();
     await page.goto("/admin?view=requests");
@@ -58,9 +68,15 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
     await expect(page.getByRole('textbox',{name:'请求 ID',exact:true})).toHaveValue('request-shared');
     await page.getByLabel('开始日期（UTC）').fill('2026-06-25');
     await page.getByLabel('结束日期（UTC）').fill('2026-06-24');
-    await page.getByRole('button',{name:'筛选请求',exact:true}).click();
     const form = page.getByRole('form',{name:'筛选请求记录'});
-    await expect(form.getByRole('alert')).toHaveAttribute('id', 'request-date-error');
+    const before = page.url();
+    await page.getByRole('button',{name:'筛选请求',exact:true}).click();
+    if (script) {
+      // The browser holds the submission on the date to correct.
+      await expect(form.getByLabel('结束日期（UTC）')).toBeFocused();
+      expect(await form.getByLabel('结束日期（UTC）').evaluate(input => (input as HTMLInputElement).validity.customError)).toBe(true);
+      expect(page.url()).toBe(before);
+    } else await expect(form.getByRole('alert')).toHaveAttribute('id', 'request-date-error');
     await expect(form.getByLabel('结束日期（UTC）')).toHaveAttribute('aria-invalid', 'true');
     await expect(form.getByRole('textbox',{name:'账号',exact:true})).toHaveValue('member');
     await expect(form.getByRole('textbox',{name:'请求 ID',exact:true})).toHaveValue('request-shared');

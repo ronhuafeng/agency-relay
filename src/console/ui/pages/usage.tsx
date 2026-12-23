@@ -163,6 +163,10 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
   ];
   const filters = [model.trends?.filterLabel, model.search ? `搜索「${model.search}」` : null].filter(Boolean).join(" · ");
   const exportScope = [model.trends?.scopeLabel, filters, range && `${range.from} 至 ${range.to} UTC`].filter(Boolean).join(" · ");
+  const here = `${url.pathname}${url.search}`;
+  // Every filter of the report is stated, and removed, in one place on each tab.
+  const filterContext = filters && <p className="usage-filter-context"><span>{filters}</span><a className="text-link" data-dashboard-link=""
+    href={organization ? inventoryUrl(here, {q: null, person: null, plan: null, model: null}) : usageHref(here, {q: null})}>清除</a></p>;
   // A range link keeps the report's tab; the member report's details link back to its details.
   const period = (details: boolean) => range && <div className="usage-period">
         <div className="usage-dates">
@@ -179,7 +183,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
         <div className="usage-search">
           <InputGroup>
             <InputGroupInput type="search" name="q" aria-label={model.filterPlaceholder ?? "搜索账号或模型"} placeholder={model.filterPlaceholder ?? "搜索账号或模型"} defaultValue={model.search ?? ""} maxLength={256} autoComplete="off"/>
-            <InputGroupAddon align="inline-end">{model.search ? <a className="usage-search-clear" data-dashboard-link="" href={usageHref(`${url.pathname}${url.search}`, {q: null})}>清除</a> : null}<InputGroupButton type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search aria-hidden="true"/></InputGroupButton></InputGroupAddon>
+            <InputGroupAddon align="inline-end"><InputGroupButton type="submit" variant="ghost" size="icon-sm" aria-label="搜索"><Search aria-hidden="true"/></InputGroupButton></InputGroupAddon>
           </InputGroup>
         </div>
         {organization && !lines.length ? null : <div className="usage-export"><Button asChild variant="ghost" size="sm"><a href={model.range.rawUsageUrl} download="usage.json" aria-label="导出数据" title="导出数据" aria-describedby="usage-export-scope"><Download className="ui-icon" aria-hidden="true"/>导出 JSON</a></Button></div>}
@@ -193,18 +197,17 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
           filterPlaceholder: model.filterPlaceholder ?? "搜索账号或模型",
           limitNote
         }}/>
-      </div> : organization ? <p className="sheet-pad caption" role="status" data-usage-empty="">没有匹配的用量记录。</p>
+      </div> : organization ? <p className="sheet-pad caption" role="status" data-usage-empty={filters ? "filter" : "none"}>{filters ? "没有匹配的用量记录。" : "暂无用量记录。"}</p>
     : <span className="sr-only" id="usage-export-scope">{exportScope}。{limitNote}</span>;
   if (organization) {
     const section = model.section ?? "services";
-    const here = `${url.pathname}${url.search}`;
     return <div className="usage-page usage-organization">
       <div className="usage-head">
         {period(false)}
       </div>
       <div className="page-stack usage-report-body">
         {model.personMissing && <p className="sheet sheet-pad" role="alert" data-empty="person">没有这个账号。</p>}
-        {filters && <p className="usage-filter-context">{filters}</p>}
+        {filterContext}
         {model.trends && <UsageOverview model={model.trends} requestsHref={range && !filters ? adminHref("requests", {audit_from: range.from, audit_to: range.to}, "request-history") : null}/>}
         <PageTabs label="用量报告" current={section} tabs={[
           {id: "services", label: "按服务", href: inventoryUrl(here, {section: null})},
@@ -231,7 +234,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
       {period(false)}
       {searchForm}
     </div>
-    {filters && <p className="usage-filter-context">{filters}</p>}
+    {filterContext}
     {model.trends && <UsageTrends model={model.trends} visibleSummary/>}
     <section id={SECTION.usageDetails} tabIndex={-1} aria-label="用量明细">
       {lines.length > 0 && <noscript>{period(true)}</noscript>}

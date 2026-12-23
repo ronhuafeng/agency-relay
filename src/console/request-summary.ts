@@ -54,7 +54,7 @@ export interface RequestSummary {
    * record filter narrows the list further than the aggregate can, or when it could not be read.
    */
   results: RequestResults | null;
-  /** The trend leaves out the list's account, key and connection filters. */
+  /** The trend leaves out the list's account, key, connection and ID filters. */
   partial: boolean;
   /** Operations with the most explicit failures in the period; null when unreadable. */
   failing: Array<{ plan: string; failed: number; total: number }> | null;
@@ -83,7 +83,7 @@ export async function readRequestSummary(env: Env, query: RequestHistoryQuery, n
       .bind(...hours, FAILING_LIMIT).all<{ plan: string; failed: number; total: number }>().then(result => result.results ?? []).catch(() => null),
     denialsApplicable ? readDenials(env, query, first, last).catch(() => null) : { total: 0, reasons: [] }
   ]);
-  return { period, trend, results, partial: Boolean(query.user || query.key || query.credential), failing, denials, denialsApplicable };
+  return { period, trend, results, partial: narrowedBeyondAggregate(query), failing, denials, denialsApplicable };
 }
 
 /** The list's results: its dates, or the retained window when it names no start. */
@@ -113,23 +113,25 @@ async function readDenials(env: Env, query: RequestHistoryQuery, first: string, 
 }
 
 export interface RequestFilterChoices {
-  /** The filtered account by its ID, however the filter names it (or the filtered key's account). */
+  /** The filtered account by its ID, however the filter names it; without one, the filtered key's account. */
   user: string | null;
+  /** The filter names an account that does not exist. A failed lookup does not say so. */
+  userMissing: boolean;
   /** Shared connections; a personal connection is never offered. */
   connections: Array<{ id: string; label: string; name: string }>;
-  /** The keys of the account the list is filtered to (or the filtered key's account); empty otherwise. */
+  /** That account's keys; empty without one. */
   keys: Array<{ id: string; label: string }>;
 }
 
 export async function readRequestFilterChoices(env: Env, query: Pick<RequestHistoryQuery, "key" | "user">): Promise<RequestFilterChoices> {
   const [connections, owner] = await Promise.all([
     listCredentials(env).then(rows => rows.map(row => ({ id: row.id, name: row.label, label: `${capabilitySourceLabel(row.capability_source)} · ${row.label}` }))).catch(() => []),
-    (query.key ? env.DB.prepare("SELECT user_id AS id FROM api_keys WHERE id = ?").bind(query.key).first<{ id: string }>()
-      : query.user ? env.DB.prepare("SELECT id FROM users WHERE id = ? OR email = ? LIMIT 1").bind(query.user, query.user).first<{ id: string }>()
-      : Promise.resolve(null)).catch(() => null)
+    (query.user ? env.DB.prepare("SELECT id FROM users WHERE id = ? OR email = ? LIMIT 1").bind(query.user, query.user).first<{ id: string }>()
+      : query.key ? env.DB.prepare("SELECT user_id AS id FROM api_keys WHERE id = ?").bind(query.key).first<{ id: string }>()
+      : Promise.resolve(null)).catch(() => undefined)
   ]);
   const keys = owner ? ((await env.DB.prepare("SELECT id, name, revoked_at FROM api_keys WHERE user_id = ? ORDER BY revoked_at IS NOT NULL, created_at DESC LIMIT ?")
     .bind(owner.id, KEY_CHOICES).all<{ id: string; name: string; revoked_at: string | null }>().catch(() => ({ results: [] }))).results ?? [])
     .map(row => ({ id: row.id, label: `${row.name}${row.revoked_at ? "（已撤销）" : ""}` })) : [];
-  return { user: owner?.id ?? null, connections, keys };
+  return { user: owner?.id ?? null, userMissing: query.user !== "" && owner === null, connections, keys };
 }

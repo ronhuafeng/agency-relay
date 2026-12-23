@@ -4,8 +4,9 @@ import { subjectKindLabel, type TimelinePageModel } from "../../timeline-data";
 import { TIMELINE_KIND_LABEL as KIND_LABEL, TIMELINE_KINDS, TIMELINE_WINDOW_LABEL as WINDOW_LABEL, TIMELINE_WINDOWS, WIDER_TIMELINE_WINDOW as WIDER, type TimelineKind, type TimelineWindow } from "../../timeline-location";
 import { adminHref } from "../href";
 import { Icon } from "../icon";
-import { TimelineEntryMissing, TimelineList, timelineCut } from "../timeline-list";
-
+import { SECTION } from "../../sections";
+import { TaskClose } from "../task-workspace";
+import { entryAnchor, TimelineEntryMissing, TimelineList, timelineCut } from "../timeline-list";
 
 export function TimelinePage({ timeline }: { readonly timeline: TimelinePageModel }) {
   const subject = timeline.subject ? `${timeline.subject[0]}:${timeline.subject[1]}` : null;
@@ -43,15 +44,15 @@ export function TimelinePage({ timeline }: { readonly timeline: TimelinePageMode
       </div>
       {timeline.entry && !selection ? <TimelineEntryMissing widerHref={wider ? href({ kind_filter: null, window: wider, entry: timeline.entry }) : null} /> : null}
       <section className={`sheet ${selection ? "span-8" : "span-12"}`} aria-label="记录">
-        <TimelineList days={timeline.days} selectedId={selection?.id ?? null} entryHref={id => href({ entry: id })}
+        <TimelineList days={timeline.days} selectedId={selection?.id ?? null} entryHref={id => `${href({ entry: id })}#${SECTION.timelineDetail}`}
           empty={allChanges ? "还没有记录到变更。" : `${WINDOW_LABEL[timeline.window]}内没有记录。`} />
         <div className="sheet-foot">
           <span className="caption">{timelineCut(timeline)}{`变更长期保留；请求、被拒和连接测试保留 ${timeline.retentionDays} 天。`}</span>
           {wider ? <a className="text-link" href={href({ window: wider })} data-dashboard-link="">更早的记录<Icon name="arrow" /></a> : null}
         </div>
       </section>
-      {selection ? <aside className="sheet span-4 timeline-selection" aria-labelledby="timeline-entry">
-        <div className="sheet-head"><h2 id="timeline-entry">{selection.title}</h2><a className="text-link" href={href({ entry: null })} data-dashboard-link="">关闭</a></div>
+      {selection ? <aside className="sheet span-4 timeline-selection" id={SECTION.timelineDetail} tabIndex={-1} aria-labelledby="timeline-entry">
+        <div className="sheet-head"><h2 id="timeline-entry">{selection.title}</h2><TaskClose href={`${href({ entry: null })}#${entryAnchor(selection.id)}`}/></div>
         <div className="sheet-pad"><dl className="fact-list">{selection.facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd className={label === "记录 ID" ? "technical" : undefined}>{value}</dd></Fragment>)}</dl></div>
         {selection.objects.length ? <>
           <div className="sheet-head"><h3>涉及</h3></div>

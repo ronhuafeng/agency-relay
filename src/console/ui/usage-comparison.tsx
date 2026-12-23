@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { Label } from "./components/label";
 import { NativeSelect, NativeSelectOption } from "./components/native-select";
 import { Button } from "./components/button";
@@ -58,6 +58,15 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
   const ticks = Array.from({length: maximum / step + 1}, (_, index) => maximum - index * step);
   const band = 600 / days.length;
   const y = (value: number) => 142 - value * 134 / maximum;
+  // The chart is one Tab stop on the inspected day, or the latest; the arrow keys move between days.
+  const tabStop = inspectedIndex >= 0 ? inspectedIndex : days.length - 1;
+  const moveDay = (event: KeyboardEvent<SVGGElement>, from: number) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const to = {ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: days.length - 1}[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    event.currentTarget.parentElement?.querySelectorAll<SVGGElement>("[data-chart-day]")[to]?.focus();
+  };
   const tickAt = (index: number, count: number) => Array.from({length: Math.min(count, days.length)}, (_, tick) => Math.round(tick * (days.length - 1) / Math.max(1, Math.min(count, days.length) - 1))).includes(index);
   return <section className="usage-comparison" aria-label="用量比较">
     <div className="usage-chart-options">
@@ -81,7 +90,9 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
         {ticks.map(tick => <path key={tick} className="usage-chart-grid" d={`M0 ${y(tick)} H600`}/>)}
         {days.map((dayRow, dayIndex) => {
           return <g key={dayRow.day} data-chart-day={dayRow.day} data-inspected={dayRow.day === inspectedDay || undefined}
-            onClick={() => setInspectedDay(dayRow.day)} onFocus={() => setInspectedDay(dayRow.day)}>
+            role="img" tabIndex={dayIndex === tabStop ? 0 : -1}
+            aria-label={`${dayLabel(dayRow)} · ${metricLabels[metric]}：${visible.map(series => `${series.title} ${pointValue(series.rows[dayIndex], metric)}`).join("，")}`}
+            onKeyDown={event => moveDay(event, dayIndex)} onClick={() => setInspectedDay(dayRow.day)} onFocus={() => setInspectedDay(dayRow.day)}>
             <rect aria-hidden="true" className="usage-day-hit" x={dayIndex * band} y="8" width={band} height="134"/>
             {visible.map((series, seriesIndex) => {
               const row = series.rows[dayIndex];
@@ -93,7 +104,7 @@ export function UsageComparison({control}: {readonly control: UsageComparisonCon
               const gap = Math.min(5, barWidth * .14);
               const left = dayIndex * band + band * .1 + seriesIndex * barWidth + gap / 2;
               return <g key={series.id} data-chart-series={series.id} data-daily-plan={series.plan} data-daily-capability={series.capability}>
-                {value === null ? <rect className={noRequests ? "usage-day-hit" : "usage-unknown-mark"} x={left} y="134" width={barWidth - gap} height="8" tabIndex={0} role="img" aria-label={pointLabel(series, row, metric)}/> : <rect className="usage-chart-bar" data-series-color={colors.get(series.id)} x={left} y={measuredZero ? y(0) - 1 : y(top)} width={barWidth - gap} height={measuredZero ? 2 : y(0) - y(top)} tabIndex={0} role="img" aria-label={pointLabel(series, row, metric)}><title>{pointLabel(series, row, metric)}</title></rect>}
+                {noRequests ? null : value === null ? <rect className="usage-unknown-mark" x={left} y="134" width={barWidth - gap} height="8"><title>{pointLabel(series, row, metric)}</title></rect> : <rect className="usage-chart-bar" data-series-color={colors.get(series.id)} x={left} y={measuredZero ? y(0) - 1 : y(top)} width={barWidth - gap} height={measuredZero ? 2 : y(0) - y(top)}><title>{pointLabel(series, row, metric)}</title></rect>}
               </g>;
             })}
           </g>;

@@ -36,7 +36,7 @@ export function initializeBackgroundRefresh(apply: (doc: Document) => void): () 
     for (const tabs of changedTabs) if (!root.contains(tabs)) changedTabs.delete(tabs);
     const active = document.activeElement;
     return editedForms.size > 0 || changedTabs.size > 0
-      || active instanceof Element && active.matches(".usage-chart-bar")
+      || active instanceof Element && active.matches("[data-chart-day]")
       || active instanceof HTMLElement && active.matches("input,textarea,select,button,a[href],summary")
       || Boolean(root.querySelector('[data-draft-state]:not([hidden]),[data-slot=collapsible-content][data-state=open],details[open]:not(.usage-group),details.usage-group:not([open]),[data-member-key-open=true],[data-credit-editor-state=open],[data-dashboard-notice][data-state=error]:not([hidden])'))
       || Array.from(document.querySelectorAll('[popover]:popover-open,[role=dialog],[role=alertdialog],[data-slot=dropdown-menu-content]')).some(visible)

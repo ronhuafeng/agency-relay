@@ -6,19 +6,23 @@ import { StateWord } from "./state-word";
 
 const KIND_LABEL: Record<TimelineRow["kind"], string> = { change: "变更", system: "系统", probe: "连接测试", denials: "被拒", requests: "请求" };
 
-function Row({ row, selected, entryHref, compact = false }: { readonly row: TimelineRow; readonly selected: boolean; readonly entryHref?: (id: string) => string; readonly compact?: boolean }) {
-  const title = row.entryId && entryHref ? <a href={entryHref(row.entryId)} data-dashboard-link="">{row.title}</a> : row.title;
+/** The id of an entry's own link, which closing the entry's detail returns to. */
+export const entryAnchor = (id: string) => `entry-${id}`;
+
+function Row({ row, selected, inPage = false, entryHref, compact = false }: { readonly row: TimelineRow; readonly selected: boolean; readonly inPage?: boolean; readonly entryHref?: (id: string) => string; readonly compact?: boolean }) {
+  const title = row.entryId && entryHref ? <a id={inPage ? entryAnchor(row.entryId) : undefined} href={entryHref(row.entryId)} data-dashboard-link="" data-task-link={inPage ? "" : undefined} data-row-link="">{row.title}</a> : row.title;
   return <li className="timeline-row" data-action={row.action ?? undefined} data-merged={row.merged ? "true" : undefined} aria-current={selected ? "true" : undefined}>
     <time dateTime={row.at}>{compact ? row.when : row.time}</time>
     <span className="timeline-glyph" role="img" aria-label={KIND_LABEL[row.kind]}><Icon name={row.icon} /></span>
     <div className="timeline-body"><p>{title}</p>{row.caption ? <p className="caption">{row.caption}</p> : null}</div>
-    {compact ? null : row.status ? <StateWord {...row.status} /> : row.link ? <a className="text-link" href={row.link.href} data-dashboard-link="">{row.link.label}</a> : <span />}
+    {compact ? null : row.status ? <StateWord {...row.status} /> : row.link ? <a className="text-link" href={row.link.href} data-dashboard-link="" data-row-link="">{row.link.label}</a> : <span />}
   </li>;
 }
 
 /**
  * Records under UTC day headings. Without day headings (`flat`) a short list of the latest records
- * sits inside another task, such as the inbox's recent changes.
+ * sits inside another task, such as the inbox's recent changes. With `selectedId` (null when nothing
+ * is selected) the entries open beside the list, on the same page.
  */
 export function TimelineList({ days, selectedId, entryHref, flat = false, empty }: {
   readonly days: readonly TimelineDay[];
@@ -31,7 +35,7 @@ export function TimelineList({ days, selectedId, entryHref, flat = false, empty 
   if (flat) return <ol className="timeline-list" data-compact="true">{days.flatMap(day => day.rows).map(row => <Row key={row.key} row={row} selected={false} entryHref={entryHref} compact />)}</ol>;
   return <>{days.map(day => <section key={day.label} aria-label={day.label}>
     <h3 className="timeline-day">{day.label}</h3>
-    <ol className="timeline-list">{day.rows.map(row => <Row key={row.key} row={row} selected={row.entryId !== null && row.entryId === selectedId} entryHref={entryHref} />)}</ol>
+    <ol className="timeline-list">{day.rows.map(row => <Row key={row.key} row={row} selected={row.entryId !== null && row.entryId === selectedId} inPage={selectedId !== undefined} entryHref={entryHref} />)}</ol>
   </section>)}</>;
 }
 
