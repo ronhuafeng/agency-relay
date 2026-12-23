@@ -203,8 +203,10 @@ function Credits({ model, personUrl }: { readonly model: ConsolePeopleModel; rea
       const row = model.today?.find(entry => entry.surface === service);
       return { word: model.today === null ? { tone: "no", label: "暂时无法读取" } : todayWord(row),
         connections: (row?.connections ?? []).map(connection => {
+          // Only its member may inspect a personal connection, so its state is not told here.
+          if (connection.personal) return { label: "个人连接", href: null, issue: null };
           const condition = connectionCondition(connection, service !== "xai" || model.xaiAccess === null || model.xaiAccess.some(access => access.credential_id === connection.id && access.granted), model.nowMs);
-          return { label: connection.personal ? "个人连接" : connection.label, href: connection.personal ? null : credentialHref(connection.source, connection.id), issue: condition.serving ? null : condition.status };
+          return { label: connection.label, href: credentialHref(connection.source, connection.id), issue: condition.serving ? null : condition.status };
         }) };
     }} />
     <div className="sheet-foot"><span className="caption">这个账号的密钥共用本月额度{resets.length === 1 ? `，${resets[0]} 重置（UTC）` : ""}。额度为 0 时仍允许不计额度的操作。</span>
@@ -226,7 +228,7 @@ function AccountKeys({ model }: { readonly model: ConsolePeopleModel }) {
           const word = state(key);
           return <li key={key.id} data-key-id={key.id}><span className="two-line"><a href={keyHref(key.id)} data-dashboard-link="" aria-label={`${key.name} · ${key.key_prefix}`}>{key.name}</a>
             <span className="caption"><code>{key.key_prefix}</code> · {productAccessLabels(key.grants).join("、") || "无服务权限"} · {key.expires_at.slice(0, 10)} 到期</span>
-            {key.other_version_live && word.hook !== "expired" && key.status === "active" ? <span className="caption" data-key-overlap="">{KEY_OVERLAP}</span> : null}</span>
+            {key.other_version_live && word.hook === "active" ? <span className="caption" data-key-overlap="">{KEY_OVERLAP}</span> : null}</span>
             <span data-key-state={word.hook}><StateWord tone={word.tone} label={word.label} /></span></li>;
         })}</ul>}
       <InventoryPages base={model.canonicalUrl} page={model.keyPage.page} hasNext={model.keyPage.hasNext} field="key_page" label="密钥" anchor={SECTION.personDetail} />

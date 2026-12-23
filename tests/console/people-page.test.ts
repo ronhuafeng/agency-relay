@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { consoleResponse } from "../../src/console/dashboard";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedCredential, seedKey, seedUser } from "../support/rows";
+import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
 
 // Members and services as an administrator reads them: the account list ordered by today's refusals,
 // the organization default allowance beside it, one account's state above its tabs (allowance, keys,
@@ -241,6 +241,22 @@ describe("one key", () => {
     expect(codex.querySelector('form[data-action="credential-binding-set"]')?.getAttribute("action")).toBe("/admin/ui/keys/k-wang/credential-bindings/codex");
     expect(Object.fromEntries(href(doc.querySelector(".object-timeline .sheet-foot a")).searchParams)).toMatchObject({ subject: "api_key:k-wang" });
     expect(href(doc.querySelector(".object-crumb a[href*='person=wang']")).search).toBe("?view=people&person=wang");
+  });
+
+  it("tells an administrator the state of a shared connection, and never that of a member's personal one", async () => {
+    const { db, env } = setup();
+    seedCredential(db, { id: "own", kind: "personal", label: "Private subscription" });
+    seedPersonalConnection(db, { credential_id: "own", owner_user_id: "li" });
+    seedKey(db, { id: "k-own", user_id: "li", bindings: { "surface:codex": "own" } });
+    db.sqlite.exec("UPDATE credentials SET status = 'reauth_required' WHERE id IN ('team', 'own')");
+    const account = await open(env, "&person=li");
+    const key = await open(env, "&person=li&key=k-own");
+    expect(text((await open(env, "&person=li&key=k-li")).querySelector("[data-connection-state]"))).toBe("需要重新连接");
+    // The account uses both connections; only the shared one has a state here.
+    expect([...account.querySelectorAll('[data-access-client="codex"] [data-connection-issue]')].map(text)).toEqual(["需要重新连接"]);
+    expect(text(account.querySelector('[data-access-client="codex"]'))).toContain("个人连接");
+    expect(key.querySelector("[data-connection-state]")).toBeNull();
+    for (const doc of [account, key]) expect(doc.documentElement.outerHTML).not.toContain("Private subscription");
   });
 
   it("configures a client from the key page and closes back to it", async () => {
