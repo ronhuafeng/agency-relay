@@ -277,6 +277,8 @@ it.each(["lost-store-result","cleanup-failure"])("recovers %s without repeating 
     expect(await readRuntimeAuthority(env,"member","google-stitch",now)).toBeNull();
     broken=false;
     await changeRuntimeInstallation(env,operator,"google-stitch",{action:"recover",expectedRevision:4,operationId:"pending"},now);
+    // The removal the failed attempt left undone is recorded when the recovery makes it.
+    expect((await readRuntimeOperation(env,operator,"google-stitch","pending")).at(-1)?.action).toBe("runtime.cleanup.completed");
     expect(await readRuntimeInstallation(env,operator,"google-stitch")).toMatchObject({state:fault==="cleanup-failure"?"enabled":"disabled",phase:"ready",credential_ready:fault==="cleanup-failure"});
     expect((await fixture.namespace.getByName("google-stitch").read("google-stitch",storedRef,4))!==null).toBe(fault==="cleanup-failure");
   } finally {await fixture.dispose();db.close();}
