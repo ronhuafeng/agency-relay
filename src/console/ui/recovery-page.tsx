@@ -1,6 +1,7 @@
 import { ArrowRight, LogIn, ShieldAlert, WifiOff } from "lucide-react";
 import { Button } from "./components/button";
 import { Card } from "./components/card";
+import { ConsoleBrand } from "./console-brand";
 
 export type RecoveryState = "login" | "authority" | "unavailable" | "reopen";
 interface RecoveryPageProps {
@@ -19,7 +20,7 @@ const states = {
 } as const;
 const outcomes = {
   confirmed: "刚才的操作已完成。请查看当前状态，不要重复提交。",
-  rejected: "刚才的操作未执行。请重新读取当前获准访问的内容。",
+  rejected: "刚才的操作未执行。",
   unknown: "刚才的操作结果尚未确认，可能已经执行。请先查看当前状态，不要重复提交；离开页面不会撤销这次操作。"
 } as const;
 
@@ -27,9 +28,9 @@ const outcomes = {
  * remove private state and validate the GET destination before rendering. */
 export function RecoveryPage({state, description, href, actionLabel, outcome, brand = true}: RecoveryPageProps) {
   const presentation = states[state];
-  return <div className="console-recovery-page" data-console-recovery="" data-recovery-state={state}>
-    {brand ? <header className="recovery-brand"><span className="brand-mark" aria-hidden="true">A</span><strong>Agency Relay</strong></header> : null}
-    <div className="recovery-stage"><Card className="recovery-card" aria-labelledby="recovery-title">
+  return <div className="console-recovery-page">
+    {brand ? <header className="recovery-brand"><ConsoleBrand/></header> : null}
+    <div className="recovery-stage" data-console-recovery="" data-recovery-state={state}><Card className="recovery-card" aria-labelledby="recovery-title">
       <div className="recovery-content"><presentation.icon className="recovery-icon" size={24} strokeWidth={1.75} aria-hidden="true"/>
         <div className="recovery-copy"><h1 id="recovery-title" tabIndex={-1}>{presentation.title}</h1><p>{description}</p></div>
         {outcome ? <p className="recovery-outcome" data-console-outcome={outcome} role="status">{outcomes[outcome]}</p> : null}

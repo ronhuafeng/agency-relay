@@ -217,7 +217,7 @@ for (const scenario of [
     await expect(page.locator('[data-usage-range-label],[data-trend-plan],[data-trend-empty]')).toHaveCount(0);
     expect(worker.readFailures('usage')).toBeGreaterThan(0);
     worker.restoreRead('usage');
-    await unavailable.getByRole('link', {name:scenario.identity === 'member' ? '再试一次' : '重试',exact:true}).click();
+    await unavailable.getByRole('link', {name:'重新读取',exact:true}).click();
     await expect(rangeDates).toContainText('2026-05-26 至 2026-06-24 UTC');
     expect(worker.requests.every(request => request.method === 'GET')).toBe(true);
   });

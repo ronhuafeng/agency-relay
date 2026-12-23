@@ -1,7 +1,7 @@
 import { parseUsageQuery } from "../usage/usage-query";
 import { parseMemberLocation, type MemberLocation } from "./member-location";
 import { operationById } from "../catalog/catalog";
-import { ReadError } from "./ui/read-error";
+import { PAGE_NOT_FOUND, READ_UNAVAILABLE, ReadError } from "./ui/read-error";
 import { createElement, Fragment, type ReactNode } from "react";
 import { consoleDocument } from "./console-shell";
 import { ConsoleNavigation } from "./ui/console-chrome";
@@ -16,7 +16,7 @@ import { isMemberView, MEMBER_SECTIONS, MEMBER_VIEWS, memberHref, memberLocation
 import { loadMemberCatalogAccess, loadMemberHome, loadMemberTimeline, readOwnerKeyChoices, type MemberSpace } from "./member-data";
 import { loadMemberCatalogPage } from "./catalog-data";
 import { readRequestRecords } from "./request-records";
-import { consoleReturnTarget } from "./return-target";
+import { consoleLoginHref, consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles } from "./client-setup";
 import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary, REQUEST_RETENTION_DAYS } from "../usage/queries";
 import { HttpError, jsonResponse } from "../errors";
@@ -30,7 +30,7 @@ import {RuntimeMemberPage} from "./ui/pages/runtime";
 import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./read-authority";
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
 import {ConsoleRead} from "./read-recovery";
-import { MemberKeysPage, MemberSecretPage, MemberUnavailablePage, MemberMissingPage } from "./ui/pages/member";
+import { MemberKeysPage, MemberSecretPage } from "./ui/pages/member";
 import { MemberHomePage, MemberPageHead } from "./ui/pages/member-home";
 import { MemberCatalogPage } from "./ui/pages/catalog";
 import { MemberRequestsPage, MemberTimelinePage, MemberUsagePage } from "./ui/pages/member-records";
@@ -52,10 +52,11 @@ export async function memberConsoleResponse(input: {
   const recheck = !input.read;
   const assertReadAuthority = () => assertConsoleReadAuthority(input.request, input.env, input.principal.id, input.principal.email, input.principal.role, input.principal.sessionEpoch, () => input.now);
   const location = parseMemberLocation(input.url, Boolean(input.service), input.now);
-  if (location === "missing") return html(404, input.requestId, createElement(MemberMissingPage), input.principal, null, input.service);
+  const missingPage = () => createElement(ReadError, {...PAGE_NOT_FOUND, retryUrl: memberHref("home", undefined, input.service?.id)});
+  if (location === "missing") return html(404, input.requestId, missingPage(), input.principal, null, input.service);
   const requestedView = input.url.searchParams.get("view") ?? "home";
   const shownView = isMemberView(requestedView) ? requestedView : null;
-  if (location === "invalid") return html(400, input.requestId, createElement(MemberMissingPage), input.principal, shownView, input.service);
+  if (location === "invalid") return html(400, input.requestId, missingPage(), input.principal, shownView, input.service);
   if (location === "range") {
     return html(400, input.requestId, createElement(ReadError, {errorCode: "invalid_range", title: "时间范围不正确", message: "请选择最近 1 天、7 天或 30 天。显式日期查询请使用此账号的用量 API。", retryUrl: memberHref("usage", undefined, input.service?.id), retryLabel: "打开最近 7 天", requestId: input.requestId}), input.principal, "usage", input.service);
   }
@@ -79,13 +80,13 @@ export async function memberConsoleResponse(input: {
     if(view==="integrations") {
       try {await assertReadAuthority();}
       catch {
-        if(input.runtimeRevoked)return consoleLifecycleOutcome({title:"客户端授权已撤销",next:"login",returnTarget:readUrl,label:"重新登录",message:"撤销已经完成，但当前登录无法确认。请重新登录后查看当前状态，不要重复提交。"});
+        if(input.runtimeRevoked)return consoleLifecycleOutcome({title:"客户端授权已撤销",href:consoleLoginHref(readUrl),label:"重新登录",message:"撤销已经完成，但当前登录无法确认。请重新登录后查看当前状态，不要重复提交。"});
         throw consoleAuthorityChanged();
       }
     }
     if (error instanceof HttpError && [400,403,404].includes(error.status)) throw error;
     trace.failure("console_read_failed", error);
-    return html(503, trace.id, createElement("div",null,input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销，但当前页面读取失败。不要重复提交；请查看当前状态。"):null,createElement(MemberUnavailablePage, {retryUrl: consoleReturnTarget(readUrl) ?? "/"})), input.principal, view, input.service,view==="integrations"?readUrl:undefined,undefined,input.runtimeRevoked?"runtime_revoked":undefined);
+    return html(503, trace.id, createElement("div",null,input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销，但当前页面读取失败。不要重复提交；请查看当前状态。"):null,createElement(ReadError, {...READ_UNAVAILABLE, retryUrl: consoleReturnTarget(readUrl) ?? "/", requestId: trace.id})), input.principal, view, input.service,view==="integrations"?readUrl:undefined,undefined,input.runtimeRevoked?"runtime_revoked":undefined);
   }
 }
 
@@ -120,20 +121,9 @@ export async function memberUsageResponse(input: {
 
 export function personalSubscriptionAuthorizationPage(
   principal: ConsolePrincipal, requestId: string,
-  flow: { pending: React.ComponentProps<typeof PersonalSubscriptionAuthorization>["pending"] } | { error: HttpError }
+  pending: React.ComponentProps<typeof PersonalSubscriptionAuthorization>["pending"]
 ) {
-  if ("pending" in flow) {
-    return html(200, requestId, createElement(PersonalSubscriptionAuthorization, { pending: flow.pending }), principal, "credentials");
-  }
-  const body = createElement(ReadError, {
-    errorCode: flow.error.code ?? flow.error.type,
-    title: "请检查 ChatGPT 授权",
-    message: flow.error.code === "personal_change_unconfirmed"
-      ? "这次授权结果尚未确认。请返回个人订阅检查连接状态，再决定是否重新授权。"
-      : "无法完成授权。请返回个人订阅，重新打开 ChatGPT 授权并提交完整回调地址。",
-    retryUrl: memberHref("credentials"), retryLabel: "返回个人订阅", requestId
-  });
-  return html(flow.error.status, requestId, body, principal, "credentials");
+  return html(200, requestId, createElement(PersonalSubscriptionAuthorization, { pending }), principal, "credentials");
 }
 
 export function memberSecretPage(input: {
@@ -255,7 +245,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     )
   ));
   const nonce = randomNonce();
-  const title = view === null ? "没有这个页面" : memberViewTitle(view);
+  const title = view === null ? PAGE_NOT_FOUND.title : memberViewTitle(view);
   const document = consoleDocument({
     nonce,
     title: `${service ? service.display_name + " · " : ""}${title} · Agency Relay`,

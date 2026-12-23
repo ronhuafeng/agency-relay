@@ -287,7 +287,7 @@ describe("request history protected router and HTML", () => {
     expect(document.querySelector("[data-request-record]")).toBeNull();
     expect(document.querySelector("[data-error-code]")?.getAttribute("data-error-code")).toBe("invalid_query");
     const recovery = [...document.querySelectorAll("a")].find(link => link.textContent === "打开默认页面");
-    expect(recovery?.getAttribute("href")).toBe("/admin");
+    expect(recovery?.getAttribute("href")).toBe("/admin?view=requests");
     expect((await f.open(recovery!.getAttribute("href")!)).status).toBe(200);
   });
 

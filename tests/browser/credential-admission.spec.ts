@@ -107,7 +107,7 @@ for (const script of [true, false]) test.describe(`credential admission script $
         read.release(503);
         await navigation;
       }
-      const retry = page.getByRole("link", {name:"重试",exact:true});
+      const retry = page.getByRole("link", {name:"重新读取",exact:true});
       await expect(retry).toBeVisible();
       await expect(limit).toBeEditable();
       await expect(limit).toHaveValue("35");

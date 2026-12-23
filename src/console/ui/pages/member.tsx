@@ -193,6 +193,3 @@ export function MemberSecretPage(props:{token:string;files:readonly ClientSetupF
     <p className="note">安装配置后，可在密钥详情核对第一次请求。</p><p><Button asChild variant="link"><a href={memberHref("keys",props.keyId)}>管理新密钥</a></Button></p>
   </article>;
 }
-export function MemberUnavailablePage({retryUrl}:{retryUrl:string}) {
-  return <section className="gate" data-read-state="unavailable" role="alert"><h1>页面暂时打不开</h1><p>没有读到当前数据，请稍后重试。</p><Button asChild><a href={retryUrl}>再试一次</a></Button></section>;}
-export function MemberMissingPage() {const scope = useMemberScope(); const memberHref = scope.href; return <section className="gate"><h1>没有这个页面</h1><p>请从导航中选择页面。</p><Button asChild><a href={memberHref("home")}>返回首页</a></Button></section>;}

@@ -1,6 +1,6 @@
 /** The personal key commands: one address family, `P/keys`, where P is `/me` or a
  * delegated `/me/service-accounts/{service}`. The request classifier, the server
- * dispatcher, the expired-session outcome and the enhanced forms all read this table.
+ * dispatcher and the enhanced forms all read this table.
  * Each command answers a console form with HTML and any other caller with JSON. */
 const MEMBER_KEY_ROUTES = {
   list: {method: "GET", key: false, suffix: "", write: false},

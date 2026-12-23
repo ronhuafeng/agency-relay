@@ -70,7 +70,7 @@ for (const identity of ['member', 'admin'] as const) test.describe(`${identity} 
     if (identity === 'admin') {
       expect(targetStatus).toBe(404);
       await expect(page).toHaveURL(ORIGIN + target);
-      await expect(page.getByRole('heading', {name: '没有这个页面', exact: true})).toBeVisible();
+      await expect(page.locator('[data-error-code="not_found"]').getByRole('heading', {level: 1})).toBeVisible();
       await expect(page.locator('[data-console-actor-id]')).toHaveAttribute('data-console-actor-id', 'admin');
       await expect(page.locator('[data-console-role]')).toHaveAttribute('data-console-role', 'user');
     }

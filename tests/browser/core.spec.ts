@@ -65,15 +65,13 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
       const response = await fetch(path, { ...init, headers: { Accept: 'application/json' } }); const body = await response.json() as { error?: { code?: string } };
       return { status: response.status, code: body.error?.code };
     };
-    const form = await fetch('/admin/ui/users/other/status', { method: 'POST', headers: { Accept: 'text/html' }, body: new URLSearchParams({ status: 'disabled', confirm: '1' }) });
-    const outcome = new DOMParser().parseFromString(await form.text(), 'text/html').querySelector('[data-console-terminal-result]');
     return {
-      admin: { status: form.status, next: outcome?.getAttribute('data-console-next') },
+      admin: await request('/admin/ui/users/other/status', { method: 'POST', body: new URLSearchParams({ status: 'disabled', confirm: '1' }) }),
       foreign: await request('/me/keys/other-key/revoke', { method: 'POST' }),
       absent: await request('/me/keys/absent-key/revoke', { method: 'POST' })
     };
   });
-  expect(outcomes.admin).toEqual({ status: 403, next: '/admin?area=me&view=keys' });
+  expect(outcomes.admin).toEqual({ status: 403, code: 'admin_required' });
   expect(outcomes.foreign).toEqual(outcomes.absent);
   expect(outcomes.foreign.status).toBe(404);
   expect(worker.status('other')).toBe('active');
@@ -84,7 +82,7 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
   await page.getByRole('button', { name: 'Attempt foreign-origin revoke' }).click();
   const rejectedAttack = await attack;
   expect(rejectedAttack.status()).toBe(403);
-  expect((await rejectedAttack.json() as { error: { code: string } }).error.code).toBe('browser_write_rejected');
+  await expect(page.locator('[data-console-terminal-result="rejected"] [data-error-code="browser_write_rejected"]')).toBeVisible();
   expect(worker.requests.at(-1)).toMatchObject({ path: '/me/keys/member-key/revoke', cookiePresent: true, origin: ATTACKER_ORIGIN, fetchSite: 'same-site' });
   expect(worker.keyMetadata().find((key) => key.id === 'member-key')?.status).toBe('active');
   const own = await page.goto('/admin?area=me&view=credentials');
@@ -185,7 +183,7 @@ test('native navigation supersedes a pending document and serves distinct unavai
   await page.getByRole('navigation', { name: '控制台页面' }).getByRole('link', { name: '用量报告', exact: true }).click();
   expect((await unavailableResponse).status()).toBe(503);
   await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
-  await expect(page.locator('[data-dashboard-unavailable]').getByRole('link', { name: '重试' })).toBeVisible();
+  await expect(page.locator('[data-dashboard-unavailable]').getByRole('link', { name: '重新读取' })).toBeVisible();
   await expect(page.locator('main[data-dashboard-view="timeline"],[data-trend-plan]')).toHaveCount(0);
   expect(worker.readFailures('usage')).toBeGreaterThan(0);
   worker.restoreRead('usage');

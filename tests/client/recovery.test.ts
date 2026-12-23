@@ -20,7 +20,7 @@ it('discards private DOM on departure and offers a stable exact GET without fetc
   window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));
   expect(dispose).toHaveBeenCalledTimes(1); expect(fetch).not.toHaveBeenCalled();
   expect(document.querySelector('.shell,.identity,[data-one-time-key]')).toBeNull();
-  expect(document.querySelector('main a')?.getAttribute('href')).toBe('/admin?area=me&view=keys&key=exact#content');
+  expect(document.querySelector('[data-console-recovery] a')?.getAttribute('href')).toBe('/admin?area=me&view=keys&key=exact#content');
 });
 it('keeps unfinished work when a fresh foreground check confirms the same current authority', async () => {
   const fetch = vi.fn().mockResolvedValue(Response.json({user:{id:'actor-A',email:'viewer@example.test',role:'user',status:'active'}})); vi.stubGlobal('fetch', fetch);
@@ -67,7 +67,7 @@ it.each([['changed role',200,{user:{id:'actor-A',email:'viewer@example.test',rol
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body,{status}))); stop = initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
   expect(document.querySelector('.shell,.identity,[data-one-time-key]')).toBeNull();
-  const url = new URL(document.querySelector<HTMLAnchorElement>('main a')!.href);
+  const url = new URL(document.querySelector<HTMLAnchorElement>('[data-console-recovery] a')!.href);
   expect(status === 403 ? url.searchParams.get('return') : url.pathname+url.search+url.hash).toBe('/admin?area=me&view=keys&key=exact#content');
 });
 it('does not restore stale DOM if an earlier authority read finishes after departure', async () => {
@@ -95,7 +95,7 @@ it.each([['unchanged',200,'active'],['transferred',404,'active'],['expired',403,
   } else {
     await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
     expect(dispose).toHaveBeenCalledTimes(1); expect(document.querySelector('.shell,.identity')).toBeNull();
-    const action = new URL(document.querySelector<HTMLAnchorElement>('main a')!.href);
+    const action = new URL(document.querySelector<HTMLAnchorElement>('[data-console-recovery] a')!.href);
     if (scenario === 'expired') {
       expect(document.querySelector('[data-console-recovery]')?.getAttribute('data-recovery-state')).toBe('login');
       expect(action.pathname).toBe('/login'); expect(action.searchParams.get('return')).toBe(target);

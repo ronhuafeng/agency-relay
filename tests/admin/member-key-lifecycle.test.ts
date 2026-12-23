@@ -13,7 +13,7 @@ async function fixture() {
   const token=await createConsoleSession(fixture.env,principal,now);
   setAllowance(db,100);seedCredential(db,{id:"account",label:"Synthetic",at:"t"});setDefaultCredential(db,"surface:codex","account","t");
   await fixture.tokenAuthority.save("chatgpt", "account", {access_token:"synthetic-provider-placeholder",expires_at:new Date(now.getTime()+86400000).toISOString(),status:"active"});
-  const post=(path:string,body:Record<string,string>,cookie=token)=>handleRequest(new Request(host+path,{method:"POST",headers:{Cookie:`__Host-agency-console=${cookie}`,Origin:host,Accept:"text/html","Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(body)}),fixture.env,fixture.ctx,fixture.deps);
+  const post=(path:string,body:Record<string,string>,cookie=token)=>handleRequest(new Request(host+path,{method:"POST",headers:{Cookie:`__Host-agency-console=${cookie}`,Origin:host,Accept:"text/html","Sec-Fetch-Dest":"document","Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(body)}),fixture.env,fixture.ctx,fixture.deps);
   const get=(path:string)=>handleRequest(new Request(host+path,{headers:{Cookie:`__Host-agency-console=${token}`,Accept:"text/html"}}),fixture.env,fixture.ctx,fixture.deps);
   return {db,post,get,principal,now};
 }

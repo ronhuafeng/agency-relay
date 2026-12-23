@@ -45,7 +45,7 @@ export async function routeConsoleLogin(
   if (url.pathname === "/login/callback" && request.method === "GET") {
     return finishLogin(request, env, url, deps, requestContext);
   }
-  if (url.pathname === "/logout" && request.method === "GET") return logoutPage();
+  if (url.pathname === "/logout" && request.method === "GET") return logoutPage(request, env, deps.now());
   if (url.pathname === "/logout" && request.method === "POST") return logout(request, env, url);
   return null;
 }
@@ -65,7 +65,7 @@ async function loginPage(request: Request, env: Env, now: Date): Promise<Respons
     layout: failure ? undefined : "standalone",
     main: failure
       ? createElement(LoginRecovery, { heading, message: failure.message, errorCode: failure.code, action, buttonLabel: requiresAdmin ? "处理后重新登录" : "使用飞书继续" })
-      : createElement(LoginEntry, { action }),
+      : createElement(LoginEntry, { action, returning: target !== "/" }),
     // A fragment inherited through the initial HTTP redirect never reaches the
     // server. Carry only a bounded section ID into the checked return target.
     extra: createElement("script", {dangerouslySetInnerHTML: {__html: `const f=document.querySelector('form[action^="/login"]');if(f&&${JSON.stringify(CONSOLE_RETURN_SECTIONS)}.includes(location.hash)){const u=new URL(f.action);const t=u.searchParams.get("return")||"/";if(!t.includes("#")){u.searchParams.set("return",t+location.hash);f.action=u.pathname+u.search;}}`}})
@@ -150,7 +150,8 @@ function htmlPage(html: string): Response {
   });
 }
 
-function logoutPage(): Response {
+async function logoutPage(request: Request, env: Env, now: Date): Promise<Response> {
+  if (!await readConsoleSessionPrincipal(env, request, now)) return redirect(`https://${env.CONSOLE_HOST}/login`);
   const html = consoleDocument({
     title: "退出登录 · Agency Relay",
     main: createElement(LogoutEntry)

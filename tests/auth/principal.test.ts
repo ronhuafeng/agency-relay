@@ -122,7 +122,7 @@ it("creates one ordinary user for a canonical email and never revives a disabled
     form: { role: "admin", confirm: "1" }
   });
   expect(memberMutation.status).toBe(403);
-  expect(await memberMutation.text()).toContain('data-console-next="/admin?area=me&amp;view=keys"');
+  await expect(memberMutation.json()).resolves.toMatchObject({ error: { code: "admin_required" } });
   expect(fixture.db.users.get(firstBody.user.id)).toMatchObject({ role: "user" });
 
   seedUser(fixture.db, {

@@ -1,8 +1,8 @@
 import { consoleWritesBlocked } from "./mutations";
 import { AUTH_MANAGEMENT_STATES, type AuthManagementState, type StatusTone } from "../auth-management";
 import { formatOperatorInstant } from "../format";
-import { consoleErrorCode } from "../ui/messages";
-import { consoleActorId, consoleDenialReason, type ConsoleDenial } from "./authority";
+import { consoleDenialReason, consoleErrorCode, type ConsoleDenial } from "../ui/messages";
+import { consoleActorId } from "./authority";
 
 interface CredentialStatus {
   key: string;

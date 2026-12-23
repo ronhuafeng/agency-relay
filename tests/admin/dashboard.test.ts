@@ -425,7 +425,6 @@ describe("Dashboard", () => {
   });
 
   it.each([
-    ["inbox", "control_changes"],
     ["credentials", "credentials"],
     ["people", "users"],
     ["people", "api_keys"],
@@ -449,8 +448,7 @@ describe("Dashboard", () => {
     const html = await response.text();
     expect(html).toContain("data-dashboard-unavailable");
     expect(html).toContain('aria-label="控制台页面"');
-    expect(html).toContain(`href="/admin?view=${view}${view === "inbox" || view === "usage" ? "&amp;range=7d" : ""}"`);
-    expect(html).toContain(">重试<");
+    expect(html).toContain(`href="/admin?view=${view}${view === "usage" ? "&amp;range=7d" : ""}"`);
     expect(html).not.toContain("data-empty=");
     expect(html).not.toContain(failure.message);
     expect(JSON.stringify(log.mock.calls)).not.toContain(failure.message);
@@ -501,7 +499,6 @@ describe("Dashboard", () => {
     expect(html).toContain('download="codex-config.toml"');
     expect(html).toContain("data-dashboard-unavailable");
     expect(html).toContain('href="/admin?view=people&amp;person=Alex&amp;task=configure-client&amp;key=key-test"');
-    expect(html).toContain(">重试<");
     expect(html).toContain('data-dashboard-url="/admin?view=people&amp;person=Alex&amp;task=configure-client&amp;key=key-test"');
     expect(JSON.stringify(log.mock.calls)).not.toContain("cfwd_test_only");
   });

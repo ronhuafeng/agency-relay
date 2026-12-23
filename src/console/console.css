@@ -249,9 +249,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
   .key-facts>div{align-items:baseline}
   .key-facts dt{margin:0}
 }
-.unavailable-view{display:grid;justify-items:start;gap:var(--space-content);width:min(440px,100%);margin-inline:auto;padding:calc(var(--space-page) + var(--space-micro)) var(--space-page);background:var(--color-card);border:1px solid var(--color-border);border-radius:var(--rounded-control);box-shadow:var(--shadow-pixel)}
-.unavailable-view h2{margin:0;font-size:clamp(var(--typography-page-title-font-size),6vw,var(--size-display));letter-spacing:-.045em;line-height:var(--typography-page-title-line-height);font-weight:var(--typography-page-title-font-weight)}
-.unavailable-view p{margin:0;color:var(--color-muted-foreground);line-height:var(--typography-body-line-height)}
 .access-fieldset>legend { padding:0; color:var(--color-foreground); font-size:var(--typography-body-font-size); font-weight:var(--typography-section-title-font-weight); margin-bottom:var(--space-related); }
 
 @media(max-width:599px){
@@ -269,10 +266,11 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 
 /* Member objects sit in the shared shell. */
 .console-simple h2 { margin:0; font-size:var(--size-metric); font-weight:var(--typography-section-title-font-weight); letter-spacing:-.03em; line-height:var(--typography-page-title-line-height); }
-.console-simple .lede, .console-simple .note { margin:0; color:var(--color-muted-foreground); font-size:var(--typography-body-font-size); line-height:var(--typography-body-line-height); }
+.console-simple .lede, .console-simple .note, .shell .gate :is(.lede,.note) { margin:0; color:var(--color-muted-foreground); font-size:var(--typography-body-font-size); line-height:var(--typography-body-line-height); }
 .console-simple [data-member-view] > h1 + .lede { margin-top:calc(-1 * var(--space-content)); }
+.shell .gate > h2 { margin:0; font:var(--typography-page-title); }
 .console-simple .panel > h1 + .lede,
-.console-simple .gate > h1 + .lede { margin-top:calc(-1 * var(--space-related)); }
+.shell .gate > :is(h1,h2) + .lede { margin-top:calc(-1 * var(--space-related)); }
 .console-simple .alert { margin:0; padding:0; border:0; background:transparent; box-shadow:none; color:var(--color-destructive); }
 .console-simple .services, .console-simple .keys { list-style:none; margin:0; padding:0; display:grid; gap:0; }
 .console-simple .services { gap:var(--space-content); }
@@ -299,7 +297,7 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .console-simple .actions form,.console-simple .revoke-all { min-width:0; width:100%; }
 .member-form { display:grid; gap:var(--space-compact); }
 .console-simple form :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])) { justify-self:start; width:auto; }
-.console-simple .gate :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])) { justify-self:stretch; width:100%; }
+.shell .gate :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])) { justify-self:stretch; width:100%; }
 .console-simple label { display:grid; gap:var(--space-related); font-size:var(--typography-body-font-size); }
 .console-simple .secret-copy { display:grid; gap:var(--space-compact); }
 .console-simple .secret-copy p { margin:0; }
@@ -328,7 +326,7 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .console-simple .keys,.console-simple .keys li { min-width:0; }
 .console-simple .keys li { min-height:0; align-content:center; padding:var(--space-compact) 0; border-bottom:1px solid var(--color-border); }
 .console-simple .choices label { border:0; padding:0; }
-.shell:has(> .nav-rail) .gate,.shell:has(> .nav-rail) .unavailable-view { margin-inline:0; }
+.shell:has(> .nav-rail) .gate { margin-inline:0; }
 .secret-copy [role=status] { color:var(--color-muted-foreground); }
 [data-setup-feedback] { margin:0; }
 [data-setup-feedback=error] { color:var(--color-destructive); }
@@ -433,10 +431,10 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 .console-simple [data-member-view=quota] .services { grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); align-items:start; }
 /* Reading is quieter than editing. CJK headings keep natural character spacing. */
 :is([data-member-view],.usage-trends,.usage-report,.gate,.offline-page) :is(h1,h2,h3,h4,strong) { letter-spacing:normal; }
-.console-simple .gate,.offline-page main { line-height:var(--typography-body-line-height); }
-.console-simple .gate { border-radius:var(--rounded-control); box-shadow:var(--shadow-pixel); width:min(440px,100%); margin:0 auto; padding:calc(var(--space-page) + var(--space-micro)) var(--space-page); display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-content); overflow-wrap:anywhere; background:var(--color-card); border:1px solid var(--color-border); }
+.shell .gate,.offline-page main { line-height:var(--typography-body-line-height); }
+.shell .gate { border-radius:var(--rounded-control); box-shadow:var(--shadow-pixel); width:min(440px,100%); margin:0 auto; padding:calc(var(--space-page) + var(--space-micro)) var(--space-page); display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-content); overflow-wrap:anywhere; background:var(--color-card); border:1px solid var(--color-border); }
 @media(max-width:599px) {
-  .console-simple .gate,.offline-page main { padding:var(--space-page) var(--space-content); }
+  .shell .gate,.offline-page main { padding:var(--space-page) var(--space-content); }
 }
 .console-simple [data-service-id]>aside { overflow-wrap:anywhere; }
 /* Plain native selects retain the same usable target size as select islands. */

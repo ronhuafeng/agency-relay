@@ -69,7 +69,7 @@ test.describe("organization inbox partial read recovery", () => {
     await expect(page.locator("[data-console-actor-id]")).toHaveAttribute("data-console-actor-id", "admin");
     expect(worker.readFailures("request-totals")).toBeGreaterThan(0);
     worker.restoreRead("request-totals");
-    await unknown.getByRole("link", {name: "重试", exact: true}).click();
+    await unknown.getByRole("link", {name: "重新读取", exact: true}).click();
     await expect(total(page, false)).toHaveText(SEEDED.admitted);
     await expect(requestTotals(page).getByRole("alert")).toHaveCount(0);
     await expect(page).toHaveURL(/view=inbox&range=30d/);

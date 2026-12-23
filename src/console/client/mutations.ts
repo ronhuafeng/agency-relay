@@ -1,5 +1,5 @@
-import { consoleDenialReason, recordConsoleOutcome, hasUnknownConsoleOutcome } from "./authority";
-import { consoleErrorCode, readConsoleRejection } from "../ui/messages";
+import { recordConsoleOutcome, hasUnknownConsoleOutcome } from "./authority";
+import { consoleDenialReason, consoleErrorCode, readConsoleRejection } from "../ui/messages";
 
 const BLOCKED = "data-console-writes-blocked";
 

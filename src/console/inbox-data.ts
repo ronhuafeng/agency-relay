@@ -6,21 +6,23 @@ import type { TimelineDay } from "./timeline-rows";
 
 /** The administrator's inbox: what needs action now, then a line of request totals and the latest changes. */
 export interface InboxModel {
-  attention: Attention;
+  /** Null when the checks could not be read: nothing is known, so nothing is clear. */
+  attention: Attention | null;
   /** Requests in the selected range; null when the totals could not be read. */
   requests: { admitted: number; failed: number; denied: number } | null;
-  changes: TimelineDay[];
+  /** Null when the latest changes could not be read. */
+  changes: TimelineDay[] | null;
 }
 
 const RECENT_CHANGES = 4;
 
 export async function loadInbox(env: Env, range: DashboardRange, now: Date): Promise<InboxModel> {
   const [attention, requests, changes] = await Promise.all([
-    readAttention(env, { role: "admin" }, now),
+    readAttention(env, { role: "admin" }, now).catch(() => null),
     readRequestTotals(env, range).catch(() => null),
-    loadTimelinePage(env, { role: "admin" }, { window: "all", limit: RECENT_CHANGES }, now)
+    loadTimelinePage(env, { role: "admin" }, { window: "all", limit: RECENT_CHANGES }, now).then(page => page.days, () => null)
   ]);
-  return { attention, requests, changes: changes.days };
+  return { attention, requests, changes };
 }
 
 /** Admitted real requests and their explicit failures from the hourly outcomes; refusals from the denial ledger. */

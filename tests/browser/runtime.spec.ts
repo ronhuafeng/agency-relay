@@ -239,7 +239,7 @@ test("retries only the selected member list while the exact service remains auth
   expect((await page.reload())?.status()).toBe(503);
   await expect(heading).toHaveCount(0);
   await expect(region).toHaveCount(0);
-  await expect(page.getByRole("link",{name:"重试",exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"重新读取",exact:true})).toBeVisible();
 });
 
 test("renews elapsed member access for the exact service without re-granting a disabled account",async({page,worker,context})=>{
@@ -390,18 +390,15 @@ for(const identity of ["admin","member"] as const)for(const script of [true,fals
   test("offers read-only login recovery and never replays the rejected operation",async({page,worker,context})=>{
     const f=worker.runtimeFixture!;
     const auth=identity==="member"?await authorizedTokens(f):null;
-    const target=identity==="admin"?"/admin?view=runtime&installation=google-stitch":"/admin?area=me&view=integrations";
+    const target=identity==="admin"?"/admin?view=runtime&installation=google-stitch":"/admin?area=me&view=integrations&installation=google-stitch&section=clients";
     await page.goto(target);
-    if(auth){
-      await page.getByRole("link",{name:/Google Stitch.*管理授权/}).click();
-      await page.getByRole("list",{name:"已记录的客户端授权"}).locator("summary").click();
-    }
+    if(auth)await page.getByRole("list",{name:"已记录的客户端授权"}).locator("summary").click();
     if(script)await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
     const form=identity==="admin"?page.locator('form:has(input[name="action"][value="disable"])'):
       page.getByRole("list",{name:"已记录的客户端授权"}).locator("form");
     await f.db.prepare("UPDATE console_sessions SET expires_at='2000-01-01T00:00:00.000Z' WHERE user_id=?").bind(identity).run();
     await confirm(page,form,identity==="admin"?"停用服务":"撤销授权",script);
-    await expect(page.getByRole("heading",{name:"操作未执行",exact:true})).toBeVisible();
+    await expect(page.locator(script?'[data-recovery-state="login"] [data-console-outcome="rejected"]':'[data-console-terminal-result="rejected"]')).toBeVisible();
     const login=page.getByRole("link",{name:"重新登录",exact:true});
     const destination=new URL((await login.getAttribute("href"))!,ORIGIN);
     expect(destination.pathname).toBe("/login");
@@ -415,11 +412,7 @@ for(const identity of ["admin","member"] as const)for(const script of [true,fals
     await authenticate(context,worker,identity);
     await page.goto(destination.searchParams.get("return")!);
     if(identity==="admin"){await expect(page.getByRole("region",{name:"Google Stitch 管理",exact:true})).toBeVisible();await expect(page.getByRole("textbox",{name:"服务名称",exact:true})).toHaveValue("Google Stitch");}
-    else await expect(page.getByRole("list",{name:"我的工具",exact:true})).toBeVisible();
-    if(auth){
-      await page.getByRole("link",{name:/Google Stitch.*管理授权/}).click();
-      await expect(page.getByRole("list",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
-    }
+    else await expect(page.getByRole("list",{name:"已记录的客户端授权"})).toContainText("Synthetic client");
     expect(worker.requests.filter(r=>r.method==="POST"&&(r.path.startsWith("/me/ui/runtime-clients/")||r.path==="/admin/ui/runtime-installations/google-stitch")).length).toBe(1);
   });
 });

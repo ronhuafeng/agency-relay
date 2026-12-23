@@ -1,8 +1,7 @@
-import { discardUnverifiedRead, readReference, retainConsoleActor } from "./authority";
-import { consoleLoginHref } from "../return-target";
+import { discardUnverifiedRead, endConsoleAuthority, readReference, retainConsoleActor } from "./authority";
 import type { Drafts } from "./drafts";
 import { setConsoleStatus } from "./background-refresh";
-import { consoleErrorCode } from "../ui/messages";
+import { consoleDenialReason, consoleErrorCode } from "../ui/messages";
 interface Context { url: string; scroll: number; focusLink: string | null }
 interface Entry { relayEntry: string; relayDepth: number }
 /** Where a document left off when a page link took the reader to another document, so Back can
@@ -109,14 +108,6 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     const link = region.querySelector<HTMLAnchorElement>("a"); if (link) { link.hidden = !url; if (url) { link.href = url.href; link.textContent = label; link.dataset.dashboardLink = ""; link.dataset.taskLink = ""; link.dataset.dashboardRefresh = ""; } }
     const stop = region.querySelector<HTMLElement>("[data-stop-waiting]"); if (stop) stop.hidden = kind !== "pending"; updateInset();
   };
-  const clearPrivatePage = (): void => {
-    drafts.clear(); contexts.clear(); paneFocus = null; privateCleared = true; returnStore(store => store.removeItem(returnKey(entry)));
-    const region = main().querySelector<HTMLElement>("[data-dashboard-notice]");
-    if (region) main().replaceChildren(region); else main().replaceChildren();
-    main().removeAttribute("data-dashboard-view"); main().removeAttribute("data-dashboard-mutation");
-    shell().querySelector(".nav-rail")?.remove();
-    document.querySelector(".identity-person")?.replaceChildren();
-  };
   const visible = (element: HTMLElement | null | undefined): element is HTMLElement => Boolean(element?.getClientRects().length);
   // An object page's h1 is its object; another page's is its view.
   const heading = (): HTMLElement => ["[data-setup-detail] h2", ".object-head h1", "h1"]
@@ -160,7 +151,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
         if (response.headers.get("Content-Type")?.includes("text/html")) {
           const denied = new DOMParser().parseFromString(await response.text(), "text/html");
           if (requestSequence !== sequence) return;
-          if (!personalNavigation && denied.querySelector("[data-member-nav]")) throw new Error("role");
+          if (!personalNavigation && denied.querySelector("[data-member-nav]")) { endConsoleAuthority("authority", url.href); return; }
           if (response.status === 503 && denied.querySelector('[data-dashboard-unavailable],[data-read-state="unavailable"]')) {
             if (!retainConsoleActor(denied)) return;
             reference = readReference(response);
@@ -170,17 +161,19 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
         if ([401, 403].includes(response.status)) {
           let code: unknown;
           try { const value: unknown = await response.json(); code = consoleErrorCode(value); } catch { /* Unrecognized denial has no session authority. */ }
-          if (code === "admin_required") throw new Error("role");
-          if (["admin_auth_required", "user_inactive", "console_identity_changed"].includes(String(code))) throw new Error("session");
+          if (requestSequence !== sequence) return;
+          if (["admin_required", "admin_auth_required", "user_inactive", "console_identity_changed"].includes(String(code))) {
+            endConsoleAuthority(consoleDenialReason(response.status, code), url.href); return;
+          }
           throw new Error("denied");
         }
         throw new Error("network");
       }
       const doc = new DOMParser().parseFromString(await response.text(), "text/html"); const replacement = doc.querySelector<HTMLElement>(shellSelector);
       if (requestSequence !== sequence) return;
-      if (!personalNavigation && doc.querySelector("[data-member-nav]")) throw new Error("role");
+      if (!personalNavigation && doc.querySelector("[data-member-nav]")) { endConsoleAuthority("authority", url.href); return; }
       if (!replacement || !replacement.querySelector("main[data-dashboard-url]")) {
-        if (response.url && new URL(response.url).pathname === "/login") throw new Error("session");
+        if (response.url && new URL(response.url).pathname === "/login") { endConsoleAuthority("login", url.href); return; }
         throw new Error("network");
       }
       if (!retainConsoleActor(doc)) return;
@@ -197,11 +190,8 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     } catch (error) {
       if (requestSequence !== sequence) return;
       const reason = error instanceof Error ? error.message : "network";
-      if (reason === "session" || reason === "role") {
-        clearPrivatePage();
-        notice(reason === "session" ? "登录状态无法验证，请重新登录。" : "当前角色已改变，请打开自己的首页。", "error", new URL(reason === "session" ? consoleLoginHref(url.pathname + url.search + url.hash) : "/", location.href), reason === "session" ? "重新登录" : "打开我的首页");
-      } else if (mode === "back") { location.replace(url.href); }
-      else notice((document.querySelector<HTMLElement>("[data-usage-range-label]")?.dataset.usageRangeLabel ? `仍显示旧范围 ${document.querySelector<HTMLElement>("[data-usage-range-label]")!.dataset.usageRangeLabel} 的上次数据（已过期）；已应用搜索：${document.querySelector<HTMLElement>("[data-usage-search]")?.dataset.usageSearch || "无"}。` : "") + (reason === "denied" ? "没有这个页面的访问权限，目前仍显示上次的数据。" : document.querySelector("[data-dashboard-unavailable]") ? "页面暂时打不开，请稍后重试。" : "页面暂时打不开，目前仍显示上次的数据。") + reference, "error", url, "重试", reason === "denied" ? "page_access_denied" : undefined);
+      if (mode === "back") { location.replace(url.href); }
+      else notice((document.querySelector<HTMLElement>("[data-usage-range-label]")?.dataset.usageRangeLabel ? `仍显示旧范围 ${document.querySelector<HTMLElement>("[data-usage-range-label]")!.dataset.usageRangeLabel} 的上次数据（已过期）；已应用搜索：${document.querySelector<HTMLElement>("[data-usage-search]")?.dataset.usageSearch || "无"}。` : "") + (reason === "denied" ? "没有这个页面的访问权限，目前仍显示上次的数据。" : document.querySelector("[data-dashboard-unavailable]") ? "暂时无法读取。" : "暂时无法读取，目前仍显示上次的数据。") + reference, "error", url, "重新读取", reason === "denied" ? "page_access_denied" : undefined);
     } finally {
       if (recoveringPanel) recoveringPanel.inert = false;
       if (requestSequence === sequence) { busy = false; main().removeAttribute("aria-busy"); }
@@ -239,10 +229,10 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     if (url.pathname === currentUrl.pathname && url.search === currentUrl.search) { if (next) sectionNavigation(url, next); else { currentUrl = url; position(url); } return; }
     void navigateTask(url, "back", next);
   }, { signal });
-  let leftFrom: HTMLAnchorElement | null = null; let privateCleared = false;
+  let leftFrom: HTMLAnchorElement | null = null;
   document.addEventListener("click", (event) => { leftFrom = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("main#content a[href]") : null; }, { signal, capture: true });
   window.addEventListener("pagehide", () => {
-    if (!privateCleared) returnStore(store => store.setItem(returnKey(entry), JSON.stringify({ url: currentUrl.href, scroll: scrollY, focusLink: leftFrom?.isConnected ? leftFrom.href : null } satisfies Context)));
+    returnStore(store => store.setItem(returnKey(entry), JSON.stringify({ url: currentUrl.href, scroll: scrollY, focusLink: leftFrom?.isConnected ? leftFrom.href : null } satisfies Context)));
     contexts.clear(); paneFocus = null; drafts.clear();
   }, { signal });
   updateInset(); drafts.restore(shell());

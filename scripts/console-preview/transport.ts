@@ -51,6 +51,8 @@ export async function forwardPreviewRequest(input: ForwardInput): Promise<{ stat
   headers.set("Host", new URL(PREVIEW_ORIGIN).host);
   headers.set("Cookie", input.cookie);
   if (headers.get("Origin") === input.localOrigin) headers.set("Origin", PREVIEW_ORIGIN);
+  const referrer = headers.get("Referer");
+  if (referrer?.startsWith(`${input.localOrigin}/`)) headers.set("Referer", referrer.replace(input.localOrigin, PREVIEW_ORIGIN));
   const request = new Request(canonical, { method: input.method, headers, ...(input.body.length ? { body: input.body } : {}) });
   const response = input.fixture.dispatchRequest ? await input.fixture.dispatchRequest(request) : await input.handleRequest(request, input.fixture.env, { waitUntil: promise => { void promise.catch(() => console.error("Preview background operation failed.")); } }, { now: () => new Date(), fetch: async () => { throw new Error("Provider network is unavailable in local scenarios"); } });
   const responseHeaders = new Headers(response.headers);

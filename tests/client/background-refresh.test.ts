@@ -38,7 +38,7 @@ it("keeps the exact live DOM on an authorized unchanged read without parsing HTM
   const fetch = vi.fn().mockResolvedValue(unchanged()); const apply = start(fetch);
   const root = element("main", HTMLElement); const parser = vi.spyOn(DOMParser.prototype, "parseFromString");
   await read();
-  expect(fetch).toHaveBeenCalledWith(new URL(readUrl, location.href).href, expect.objectContaining({headers: {Accept: "text/html", "X-Console-Revision": revision}, cache: "no-store", credentials: "same-origin", redirect: "error"}));
+  expect(fetch).toHaveBeenCalledWith(new URL(readUrl, location.href).href, expect.objectContaining({headers: {Accept: "text/html", "X-Console-Revision": revision}, cache: "no-store", credentials: "same-origin", redirect: "manual"}));
   expect(element("main", HTMLElement)).toBe(root); expect(apply).not.toHaveBeenCalled(); expect(parser).not.toHaveBeenCalled();
   expect(element("[data-console-status]", HTMLElement).hidden).toBe(true);
 });
@@ -54,6 +54,13 @@ it.each(["actor-B", ""])("rejects an unchanged acknowledgement for an unverified
   const changed = vi.fn(); document.addEventListener("console:actor-changed", changed, {once: true});
   const apply = start(vi.fn().mockResolvedValue(unchanged(actor))); await read();
   expect(changed).toHaveBeenCalledOnce(); expect(apply).not.toHaveBeenCalled();
+});
+it("sends a reader whose session ended to login with this page as the return", async () => {
+  const stop = initializeRecovery(() => dispose?.());
+  const response = new Response(null); Object.defineProperty(response, "type", {value: "opaqueredirect"});
+  start(vi.fn().mockResolvedValue(response)); await read();
+  expect(document.querySelector('[data-recovery-state="login"] a')?.getAttribute("href")).toBe("/login?return=%2Fadmin%3Fview%3Dpeople");
+  expect(document.querySelector(".shell,.identity,input")).toBeNull(); stop();
 });
 it("treats a mismatched empty revision as unavailable without replacing verified content", async () => {
   const root = element("main", HTMLElement); start(vi.fn().mockResolvedValue(unchanged("actor-A", "other-model"))); await read();

@@ -11,7 +11,6 @@ import { UsagePage } from "./pages/usage";
 import { PeoplePage } from "./pages/people";
 import {RuntimeAdminPage} from "./pages/runtime";
 import { MutationNotice } from "./mutation-notice";
-import { Button } from "./components/button";
 import { Icon } from "./icon";
 import { adminHref, viewHref } from "./href";
 import { capabilitySourceLabel } from "../../auth/credential-policy";
@@ -66,9 +65,6 @@ export function renderDashboardDocument(model: DashboardChromeModel | ConsolePag
     main: content, confirm: true, nonce
   });
 }
-export function ReadUnavailable({url, requestId}: {readonly url: string; readonly requestId: string}) {
-  return <section className="unavailable-view" data-dashboard-unavailable="" role="alert"><h2>控制台暂时打不开</h2><p>当前数据读取失败。</p><Button asChild><a href={url} data-dashboard-link="">重试</a></Button><p className="data-note">请求 ID：{requestId}</p></section>;
-}
 
 function SearchResults({model}:{model:Extract<ConsolePageModel,{view:"search"}>}) {
   const {q,people,credentials,partial,requests,requestUrl}=model.results;
@@ -84,7 +80,7 @@ function SearchResults({model}:{model:Extract<ConsolePageModel,{view:"search"}>}
     <ObjectSearchForm query={q}/>
     {groups.map(group=><section key={group.label} aria-label={group.label}>
       <header className="section-task"><h2>{group.label}</h2>{group.all && <a href={group.all}>查看全部{group.label}<Icon name="arrow"/></a>}</header>
-      {!group.rows || group.partial ? <p role="alert">部分结果暂时无法读取。<a href={model.canonicalUrl}>重试</a></p> :
+      {!group.rows || group.partial ? <p role="alert">部分结果暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p> :
         !group.rows.length && <p className="caption" data-empty={group.all ? "none" : "needs-request-id"}>{group.all?"没有匹配项":"需要完整的请求编号"}</p>}
       {group.rows?.map(row=><a key={row.href} href={row.href}><span>{row.title}</span><small>{row.detail}</small><Icon name="arrow"/></a>)}
       {group.more && <p className="caption" data-search-more="">还有更多匹配项，这里只列出前 {group.rows?.length} 项。</p>}

@@ -298,8 +298,7 @@ test('enhanced expired-session rejection clears private member context and offer
   worker.expireSessions();
   await openKeyEditor(page, 'rename');
   await page.locator('[data-key-detail="member-key"]').getByRole('button',{name:'保存名称',exact:true}).click();
-  await expect(page.locator('[data-console-terminal-result]')).toBeVisible();
-  await expect(page.getByRole('link',{name:'重新登录',exact:true})).toBeVisible();
+  await expect(page.locator('[data-recovery-state="login"] [data-console-outcome="rejected"]')).toBeVisible();
   await expect(page.getByRole('link',{name:'重新登录',exact:true})).toHaveAttribute('href',`/login?${new URLSearchParams({return:'/admin?area=me&view=keys&key=member-key'})}`);
   await expect(page.locator('[data-key-id],[data-console-email],[data-member-nav]')).toHaveCount(0);
   expect(await page.locator('main').textContent()).not.toContain('操作结果尚未确认');

@@ -1,15 +1,16 @@
+import { setConsoleStatus } from './background-refresh';
 import { consoleWritesBlocked } from './mutations';
 import { memberKeyCommand } from '../member-routes';
-import { consoleActorId, consoleDenialReason, type ConsoleDenial, type ConsoleOutcome } from './authority';
+import { consoleActorId, type ConsoleOutcome } from './authority';
 import { consoleLoginHref, consoleReturnTarget, CONSOLE_RETURN_SECTIONS, isConsoleDocumentPath } from '../return-target';
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { RecoveryPage, type RecoveryState } from '../ui/recovery-page';
-import { consoleErrorCode } from '../ui/messages';
+import { consoleDenialReason, consoleErrorCode, type ConsoleDenial } from '../ui/messages';
 
 const loginMessage = '当前登录已失效。重新登录后，将打开原页面并检查访问权限。';
-const authorityMessage = '当前账号或页面权限已改变。请重新打开以读取获准访问的内容。';
+const authorityMessage = '当前账号或页面权限已改变。';
 const unavailableMessage = '无法确认当前账号和权限。请连接网络后重试；没有排队或重复提交操作。';
 
 async function readIdentity(signal: AbortSignal) {
@@ -48,6 +49,12 @@ function recoveryTarget(failedRead?: string): string {
     } catch { /* Invalid metadata cannot prevent privacy cleanup. */ }
   }
   return consoleReturnTarget(current.pathname + current.search + current.hash) ?? '/';
+}
+
+/** An organization page is closed to an account that lost it; the home page answers for any role. */
+function isOrganizationTarget(target: string): boolean {
+  const url = new URL(target, location.href);
+  return isConsoleDocumentPath(url.pathname) && !url.searchParams.has('area');
 }
 
 function currentOutcome(outcome: ConsoleOutcome): Exclude<ConsoleOutcome, 'read'> | undefined {
@@ -97,7 +104,9 @@ export function initializeRecovery(dispose: () => void): () => void {
     const main = document.createElement('main'); main.id = 'content'; main.tabIndex = -1;
     document.querySelector('.site-header')?.after(main);
     publicRoot = createRoot(main);
-    flushSync(() => publicRoot!.render(createElement(RecoveryPage, {state, description: message, href: state === 'login' ? consoleLoginHref(target) : target, outcome})));
+    const next = state === 'login' ? {href: consoleLoginHref(target)}
+      : state === 'authority' && isOrganizationTarget(target) ? {href: '/', actionLabel: '打开首页'} : {href: target};
+    flushSync(() => publicRoot!.render(createElement(RecoveryPage, {state, description: message, ...next, outcome})));
     const heading = main.querySelector<HTMLElement>('h1');
     document.title = `${heading?.textContent ?? '重新打开页面'} · Agency Relay`;
     heading?.focus({preventScroll: true});
@@ -109,7 +118,7 @@ export function initializeRecovery(dispose: () => void): () => void {
     // No hidden snapshots, detached React roots, dialogs, or serialized props survive.
     privateNodes().forEach(node => node.remove());
     document.querySelectorAll('script[type="application/json"],[data-ui-props],#console-dialog-root').forEach(node => node.remove());
-    returnFocus = null; returnScroll = null;
+    returnFocus = null; returnScroll = null; setConsoleStatus('');
     mask(false);
     if (state !== 'verify-session') { show(message, target, state, result); return; }
     // A 403 body can arrive after its headers. A socket close carries no reason
@@ -139,8 +148,8 @@ export function initializeRecovery(dispose: () => void): () => void {
     clear('本次未能确认访问权限。请重新读取页面。' + reference, 'unavailable', 'read', undefined, target);
   }, {signal});
   document.addEventListener('console:actor-changed', event => {
-    const {outcome, changed, reason, denial} = (event as CustomEvent<{outcome: ConsoleOutcome; changed: boolean; reason?: ConsoleDenial | "verify-session"; denial?: Promise<ConsoleDenial>}>).detail;
-    if (reason) { clear(reason === 'login' ? loginMessage : authorityMessage, reason, outcome, denial); return; }
+    const {outcome, changed, reason, denial, target} = (event as CustomEvent<{outcome: ConsoleOutcome; changed: boolean; reason?: ConsoleDenial | "verify-session"; denial?: Promise<ConsoleDenial>; target?: string}>).detail;
+    if (reason) { clear(reason === 'login' ? loginMessage : authorityMessage, reason, outcome, denial, target); return; }
     clear(changed ? '当前账号已改变。请重新打开页面；原账号的内容和草稿已清除。' : '无法确认页面的当前账号。请重新打开；原内容和草稿已清除。', changed ? 'authority' : 'unavailable', outcome);
   }, {signal});
   const stop = (): void => { ended = true; invalidate(); listeners.abort(); returnFocus = null; returnScroll = null; publicRoot?.unmount(); publicRoot = null; mask(false); };
@@ -150,7 +159,7 @@ export function initializeRecovery(dispose: () => void): () => void {
   window.addEventListener('pageshow', event => {
     if (event.persisted) {
       clear('页面已恢复。请重新读取当前账号和权限；不会重复提交操作。', 'reopen');
-      document.querySelector<HTMLElement>('[data-console-recovery] a')?.focus();
+      document.querySelector<HTMLElement>('.recovery-action')?.focus();
     }
   }, {signal});
   document.addEventListener('visibilitychange', async () => {
@@ -176,7 +185,7 @@ export function initializeRecovery(dispose: () => void): () => void {
       const identity = document.querySelector<HTMLElement>('[data-console-email][data-console-role]');
       const same = identity && user
         && user.id === actorId && user.email === identity.dataset.consoleEmail && user.role === identity.dataset.consoleRole && user.status === 'active';
-      if (!same) { clear('当前登录或权限已经改变。请重新打开以查看获准访问的页面。', 'authority'); return; }
+      if (!same) { clear(authorityMessage, 'authority'); return; }
       if (serviceId) {
         // /me identifies the human actor. It cannot establish a still-current
         // service delegation, which may change without changing that human.

@@ -5,22 +5,21 @@ import { type JsonObject, nullableStringField } from "../control/input";
 import { operatorApiResponse } from "../control/http";
 import { invalidRuntimeOperation } from "../runtime/installations";
 import { revokeRuntimeClient } from "./runtime-data";
-import { runtimeClientRevokeCommand, runtimeInstallationCommand, runtimeMemberHref } from "./runtime-location";
+import { runtimeClientRevokeCommand, runtimeMemberHref } from "./runtime-location";
 import { delegatedService, listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import { assertKeyActorAuthority } from "../auth/key-authority";
-import { consoleLoginHref, consoleReturnTarget, isConsoleDocumentPath, serviceDocumentId } from "./return-target";
+import { consoleReturnTarget, isConsoleDocumentPath, serviceDocumentId } from "./return-target";
 import { memberHref, memberSubmissionKeyId } from "./member-href";
 import { verifyConsoleAccess } from "../auth/authenticate";
 import { consoleActor, type Actor } from "../auth/actor";
 import { memberKeyCommand, type MemberKeyCommand, type MemberKeyOperation } from "./member-routes";
-import { clearConsoleSessionCookie } from "../auth/console-session";
 import { assertConsoleReadAuthority } from "./read-authority";
-import { consoleError } from "./ui/messages";
+import { consoleDenialReason, consoleError } from "./ui/messages";
 import { type ConsolePrincipal } from "../auth/principal";
 import { issueApiKey, listMemberKeys, renameMemberKey, replaceApiKey, revokeAllMemberKeys, revokeApiKey, type PublicApiKey } from "../auth/api-keys";
 import { memberConsoleResponse, memberSecretPage, memberUsageResponse, memberMutationPage, personalSubscriptionAuthorizationPage } from "./member-console";
 import { defaultCredentialProbe, readServiceAvailability } from "../auth/credential-defaults";
-import { consoleLifecycleOutcome, consoleUnknownOutcome, consoleResponse, consoleReadFailure } from "./dashboard";
+import { consoleLoginRedirect, consoleUnknownOutcome, consoleResponse, consoleReadFailure } from "./dashboard";
 import { dashboardAppResponse, isDashboardAppPath, consoleVersionedClientResponse, consoleStylesheetResponse } from "./app";
 import { routeConsoleLogin } from "./login";
 import { routeConsoleUiMutation, readFormObject } from "./mutations";
@@ -38,7 +37,6 @@ import { HttpError, adminAuthRequired, adminRequired, adminRouteNotFound, invali
 import { isSurfaceId, surfaceGrant, surfaceOf, type SurfaceGrant } from "../plans/execution-plans";
 import { type AppDependencies, type RequestContext } from "../types";
 import { listSurfaceCreditStates } from "../auth/credits";
-import { adminHref } from "./ui/href";
 
 /** The console host, for every request its classifier (`isDashboardRoute`) admits. */
 export async function routeConsole(request: Request, env: Env, url: URL, deps: AppDependencies, requestContext: RequestContext): Promise<Response> {
@@ -120,17 +118,8 @@ async function authorizeConsole(
       if ((isConsoleDocumentPath(url.pathname) || serviceDocumentId(url.pathname) !== null) && !consoleReturnTarget(url.pathname + url.search)) {
         throw invalidConsoleReturn();
       }
-      return new Response(null, {
-        status: 302,
-        headers: {
-          Location: `https://${env.CONSOLE_HOST}${consoleLoginHref(url.pathname + url.search)}`,
-          "Cache-Control": "no-store",
-          "Referrer-Policy": "no-referrer"
-        }
-      });
+      return consoleLoginRedirect(url);
     }
-    const expired = expiredCommandOutcome(request, url);
-    if (expired) return expired;
     throw adminAuthRequired();
   }
   const own = await routeOwnConsole(request, env, url, principal, requestContext, currentTime, fetcher, read);
@@ -158,9 +147,6 @@ async function authorizeConsole(
         read
       });
       return finishRead(response);
-    }
-    if (request.method === "POST" && (url.pathname.startsWith("/admin/ui/users") || url.pathname.startsWith("/admin/ui/services"))) {
-      return consoleLifecycleOutcome({ rejected: true, next:"member-keys", label: "打开我的密钥", message: "你当前没有管理员权限。个人密钥仍可在我的密钥中管理。" });
     }
     throw adminRequired();
   }
@@ -194,16 +180,10 @@ async function routeOwnConsole(request: Request, env: Env, url: URL, principal: 
       return finishRead(jsonResponse(await readPersonalSubscriptions(env, principal, currentTime()), { headers }));
     }
     if (credential.action === "complete") {
-      try {
-        const body = await readOwnBody(request);
-        const callbackUrl = nullableStringField(body, "callback_url");
-        if (!callbackUrl) throw new HttpError(400, "Submit the Codex callback address.", "invalid_request_error", "missing_oauth_code");
-        await completePersonalSignIn(env, deps, principal, request, callbackUrl, requestContext.requestId);
-        return done();
-      } catch (error) {
-        if (!wantsHtml(request) || !(error instanceof HttpError)) throw error;
-        return personalSubscriptionAuthorizationPage(principal, requestContext.requestId, { error });
-      }
+      const callbackUrl = nullableStringField(await readOwnBody(request), "callback_url");
+      if (!callbackUrl) throw new HttpError(400, "Submit the Codex callback address.", "invalid_request_error", "missing_oauth_code");
+      await completePersonalSignIn(env, deps, principal, request, callbackUrl, requestContext.requestId);
+      return done();
     }
     if (credential.action === "cancel") {
       const state = nullableStringField(await readOwnBody(request), "state");
@@ -219,7 +199,7 @@ async function routeOwnConsole(request: Request, env: Env, url: URL, principal: 
       return done();
     }
     const pending = await startPersonalSignIn(env, principal, request, credential.id ?? null, currentTime());
-    if (wantsHtml(request)) return finishRead(personalSubscriptionAuthorizationPage(principal, requestContext.requestId, { pending }));
+    if (wantsHtml(request)) return finishRead(personalSubscriptionAuthorizationPage(principal, requestContext.requestId, pending));
     return finishRead(jsonResponse({ authorizeUrl: pending.authorizeUrl, redirectUri: pending.redirectUri }, { headers }));
   }
   if (url.pathname === "/me/service-accounts" && request.method === "GET") return finishRead(jsonResponse({services:await listDelegatedServices(env,principal)}, {headers:{"Cache-Control":"no-store"}}));
@@ -281,27 +261,6 @@ async function routeOwnConsole(request: Request, env: Env, url: URL, principal: 
   return null;
 }
 
-/** A command whose session has expired: refused, with the read to reopen after login. Nothing it
- * names ran. Null for any other request. */
-function expiredCommandOutcome(request: Request, url: URL): Response | null {
-  const refuse = (message: string, returnTarget?: string) => consoleLifecycleOutcome({rejected: true, next: "login", returnTarget, label: "重新登录", cookie: clearConsoleSessionCookie(), message});
-  const post = request.method === "POST";
-  if (post && (url.pathname.startsWith("/admin/ui/users") || url.pathname.startsWith("/admin/ui/services"))) return refuse("登录已失效。重新登录后查看当前状态。");
-  if (!wantsHtml(request)) return null;
-  if (post && url.pathname.startsWith("/me/credentials/")) return refuse("登录已失效，请重新打开个人订阅。", memberHref("credentials"));
-  const command = memberKeyCommand(url.pathname, request.method);
-  if (command?.write) {
-    let returnTarget: string | undefined;
-    try { const address = memberKeyAddress(command); returnTarget = memberHref("keys", address.keyId, address.serviceId); } catch { /* the login page is the safe return */ }
-    return refuse("登录已失效。重新登录后查看当前状态。", returnTarget);
-  }
-  const installation = post ? runtimeInstallationCommand(url.pathname) : null;
-  if (installation || post && runtimeClientRevokeCommand(url.pathname) !== null) {
-    return refuse("登录已失效。重新登录后查看当前状态。", installation ? adminHref("runtime", {installation}) : runtimeMemberHref());
-  }
-  return null;
-}
-
 async function ownKeyResponse(
   request: Request,
   env: Env,
@@ -348,10 +307,8 @@ async function ownKeyResponse(
         if (replay) return replay;
       } catch (replayError) { error = replayError; }
     }
-    if (wantsHtml(request) && error instanceof HttpError && ["console_identity_changed", "admin_auth_required", ...(!service ? ["user_inactive"] : [])].includes(error.code ?? "")) {
-      return consoleLifecycleOutcome({rejected:true,next:"login",returnTarget:memberHref("keys",keyId,service?.id),label:"重新登录",cookie:clearConsoleSessionCookie(),message:"当前登录身份已经失效。重新登录后查看当前状态。"});
-    }
-    if (wantsHtml(request) && error instanceof HttpError && ([400,403,404,409,422].includes(error.status) || error.code === "credential_default_unavailable")) {
+    // A lost login is no answer about this key: the shared failure path sends its owner to sign in.
+    if (wantsHtml(request) && error instanceof HttpError && consoleDenialReason(error.status, error.code) !== "login" && ([400,403,404,409,422].includes(error.status) || error.code === "credential_default_unavailable")) {
       return memberMutationPage({ principal, service, requestId: actor.requestId ?? "", keyId, status: error.status, rejected: true,
         ...consoleError(error.code), attemptedName: typeof body.name === "string" ? body.name : undefined });
     }
