@@ -35,8 +35,8 @@ function Creation({ kind, control, enhanced, open, onOpenChange }: {
     if (enhanced && open) form.current?.querySelector<HTMLInputElement>("input:not([type=hidden])")?.focus({ preventScroll: true });
   }, [enhanced, open]);
   return <Collapsible className="people-create-task" open={open} onOpenChange={onOpenChange}>
-    {enhanced ? <CollapsibleTrigger asChild aria-controls={id}><Button ref={trigger} type="button" variant={service ? "outline" : "default"}><Icon name="plus"/>{label}</Button></CollapsibleTrigger>
-      : <Button asChild variant={service ? "outline" : "default"}><a href={`${control.returnHref}&task=${id}#people-list`}><Icon name="plus"/>{label}</a></Button>}
+    {enhanced ? <CollapsibleTrigger asChild aria-controls={id}><Button ref={trigger} type="button" variant={service || open ? "outline" : "default"}><Icon name="plus"/>{label}</Button></CollapsibleTrigger>
+      : <Button asChild variant={service || open ? "outline" : "default"}><a href={`${control.returnHref}&task=${id}#people-list`}><Icon name="plus"/>{label}</a></Button>}
     <CollapsibleContent forceMount hidden={!open} className="people-create-content" id={id} tabIndex={-1} aria-label={label}>
       <form ref={form} className="board-form people-create-form" method="post" action={service ? "/admin/ui/services" : "/admin/ui/users"} autoComplete="off" data-dashboard-draft={service ? "service" : "person"}>
         {service ? <p className="people-create-hint" id={`${id}-hint`}>服务名称在组织内唯一。服务账号不能登录，初始额度均为停用。创建账号不会生成密钥。</p>
