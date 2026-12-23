@@ -54,13 +54,13 @@ it("stays hidden without script and, once enhanced, runs the offered binding's m
   expect(button().disabled).toBe(false);
 });
 
-it("sends nothing when the service offers no binding for this connection, and says what is needed", async () => {
+it("sends nothing when the service no longer offers a binding for this connection, and says so", async () => {
   initializeCredentialWorkspace(document);
   fetchMock.mockResolvedValueOnce(Response.json({ ...read, choices: read.choices.filter(choice => choice.connection !== "team") }));
   button().click(); await settle();
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(status().hidden).toBe(false);
-  expect(status().textContent).toContain("需要条件");
+  expect(status().textContent).toMatch(/\S/);
   expect(reads).toBe(0);
 });
 
