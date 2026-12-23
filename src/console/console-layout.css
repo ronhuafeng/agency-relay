@@ -50,8 +50,7 @@ body { max-width:100%; margin:0; min-width:0; background:var(--color-background)
 }
 .object-finder { display:flex; justify-content:center; min-width:0; }
 .object-finder>button { width:min(440px,100%); justify-content:start; color:var(--color-muted-foreground); }
-.object-search { width:min(540px,94vw); margin:auto; padding:var(--space-content); color:var(--color-foreground); background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-container); }
-.object-search::backdrop { background:color-mix(in srgb,var(--color-code-surface) 55%,transparent); }
+.object-search { width:min(540px,94vw); margin:auto; padding:var(--space-content); color:var(--color-foreground); background:var(--color-card); border:2px solid var(--color-pixel); border-radius:var(--rounded-container); box-shadow:var(--shadow-overlay); }
 .object-search header { display:flex; align-items:center; justify-content:space-between; }
 .object-search h2 { font:var(--typography-section-title); margin:0; }
 .object-search form { margin-top:var(--space-compact); }

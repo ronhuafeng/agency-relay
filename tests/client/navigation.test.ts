@@ -152,7 +152,8 @@ describe("fresh in-document task navigation", () => {
     await expectRecovery("login", "/login?return=%2Fadmin%3Fview%3Dpeople");
   });
   it("opens a detail at its fragment and closes it onto the row that opened it, even in a closed group", async () => {
-    const list = (detail = "") => dashboardHtml("catalog", `<details><summary>Group</summary>${["a", "b"].map(id =>
+    // The filter that shows every row has the same address as closing the detail.
+    const list = (detail = "") => dashboardHtml("catalog", `<a id="all" href="/admin?view=catalog">All</a><details><summary>Group</summary>${["a", "b"].map(id =>
       `<a id="row-${id}" data-task-link href="/admin?view=catalog&op=${id}#detail">${id}</a>`).join("")}</details>${detail}`);
     const pages: Record<string, string> = Object.fromEntries(["a", "b"].map(id =>
       [id, list(`<aside id="detail"><a id="close" data-task-link data-task-close href="/admin?view=catalog">Close ${id}</a></aside>`)]));
@@ -168,6 +169,9 @@ describe("fresh in-document task navigation", () => {
     element("#close", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(document.querySelector("#close")).toBeNull());
     expect(document.activeElement?.id).toBe("row-b"); expect(element("details", HTMLDetailsElement).open).toBe(true);
+    history.back();
+    await vi.waitFor(() => expect(document.querySelector("#close")?.textContent).toBe("Close b"));
+    expect(document.activeElement?.id).toBe("detail");
   });
   it("focuses the object's heading after a link that reads the same address again", async () => {
     const page = dashboardHtml("people", '<a id="tab" data-dashboard-link href="/admin?view=people">Tab</a><a id="read" data-dashboard-link data-task-link href="/admin?view=people">Read again</a>');

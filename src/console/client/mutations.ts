@@ -108,6 +108,12 @@ export function initializeMutations(scope: WriteScope): () => void {
     form.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach(input => {input.value = "";});
   }, {signal});
   document.addEventListener("click", event => { if (event.target instanceof Element && event.target.closest("[data-stop-waiting]")) pending?.abort(); }, {signal});
-  window.addEventListener("beforeunload", event => { if (pending || hasUnknownConsoleOutcome()) { event.preventDefault(); event.returnValue = ""; } }, {signal});
+  // The notice of an unknown outcome asks the person to follow its link; every other way out still asks first.
+  let reconciling = false;
+  document.addEventListener("click", event => {
+    reconciling = event.target instanceof Element && event.target.closest("[data-member-feedback] a[href]") !== null
+      && !(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+  }, {signal});
+  window.addEventListener("beforeunload", event => { if (pending || hasUnknownConsoleOutcome() && !reconciling) { event.preventDefault(); event.returnValue = ""; } }, {signal});
   return () => { disposed = true; listeners.abort(); pending?.abort(); };
 }

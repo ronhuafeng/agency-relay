@@ -124,7 +124,7 @@ function ConfirmDialog() {
           {pending?.details ? <p className="confirmation-details" data-confirmation-details="">{pending.details}</p> : null}</div></AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel className="confirmation-cancel" autoFocus>取消</AlertDialogCancel>
+        <AlertDialogCancel className="confirmation-cancel">取消</AlertDialogCancel>
         <AlertDialogAction className="confirmation-submit" variant={pending?.destructive ? "destructive" : "default"} onClick={confirm}>{pending?.label ?? "确认"}</AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
