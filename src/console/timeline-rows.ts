@@ -231,6 +231,8 @@ export interface TimelineRow {
   status: { tone: "ok" | "bad" | "warn" | "no"; label: string } | null;
   /** The row's own link: to its detail, its requests or its refusals. */
   link: { label: string; href: string } | null;
+  /** A day's requests row: its counts, for a row that compares days. */
+  requests?: { total: number; failed: number };
   /** Rows that merge many records are set apart from single records. */
   merged: boolean;
   /** The change or test this row is, for selecting it. */
@@ -326,7 +328,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
       return {
         key: `requests:${entry.day}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "requests", kind: "requests",
         title: `${formatNumber(entry.total)} 次请求，${formatNumber(entry.failed)} 次失败`, caption: presentText(bySurface),
-        status: null, merged: true, entryId: null,
+        status: null, merged: true, entryId: null, requests: { total: entry.total, failed: entry.failed },
         link: context.member ? null : { label: "在请求记录中查看", href: adminHref("requests", { audit_from: entry.day, audit_to: entry.day }) }
       };
     }

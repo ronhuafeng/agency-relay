@@ -128,14 +128,13 @@ export function initializeCredentialStatus(): () => void {
       if (!authorizing) {
         root.querySelectorAll<HTMLElement>("[data-credential-expiry]").forEach(row => {
           row.hidden = !status.expiresAt;
-          const label = row.querySelector("dt"); if (label) label.textContent = status.state === "expired" ? "已过期" : "到期时间";
+          const label = row.querySelector("dt"); if (label) label.textContent = status.state === "expired" ? "已过期" : "到期";
           const value = row.querySelector("dd"); if (value) value.textContent = status.expiresAt ? formatOperatorInstant(status.expiresAt) : "";
         });
         root.querySelectorAll<HTMLElement>("[data-credential-last-refresh]").forEach(row => {
           row.hidden = !status.lastRefreshAt;
           const value = row.querySelector("dd"); if (value) value.textContent = status.lastRefreshAt ? formatOperatorInstant(status.lastRefreshAt) : "";
         });
-        root.querySelectorAll<HTMLElement>("[data-credential-dates]").forEach(list => { list.hidden = Array.from(list.children).every(row => row.hasAttribute("hidden")); });
       }
       root.querySelectorAll<HTMLElement>("[data-credential-hint]").forEach(hint => {
         let message = status.hint ?? "";

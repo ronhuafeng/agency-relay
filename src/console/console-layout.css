@@ -181,19 +181,7 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 /* These are page sections, not cards nested in the canvas. */
 .usage-trends { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; }
 /* A chart, a ledger and a collection each use one task surface. */
-/* The upstream panel insets its content; the verification disclosure aligns with it. */
 /* One alias per line, so the row's height does not depend on the column width the inspector leaves. */
-.account-snapshot .account-panel { border:1px solid var(--color-line-soft); background:var(--color-card); padding:var(--space-compact); }
-.account-snapshot .account-panel .panel-head { padding:0 0 var(--space-compact); }
-.account-snapshot .account-panel .panel-head h3 { font-size:var(--typography-section-title-font-size); letter-spacing:normal; }
-.account-snapshot .account-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:var(--space-compact); }
-.account-snapshot .account-panel[data-upstream-read=unavailable] { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-related) var(--space-content); padding:var(--space-related) var(--space-compact); }
-.account-snapshot .account-panel[data-upstream-read=unavailable]>.panel-head { width:100%; min-height:32px; padding:0; }
-.account-snapshot .account-panel[data-upstream-read=unavailable]>.panel-head h3 { font-size:var(--typography-body-font-size); }
-.account-snapshot .account-panel[data-upstream-read=unavailable]>.caption { margin:0; }
-.account-snapshot .account-grid[data-upstream-read=unavailable] { gap:0; border:1px solid var(--color-line-soft); }
-.account-snapshot .account-grid[data-upstream-read=unavailable]>.account-panel { border:0; }
-.account-snapshot .account-grid[data-upstream-read=unavailable]>.account-panel+.account-panel { border-top:1px solid var(--color-line-soft); }
 .console-simple .keys li:not(:has(.member-key-detail)) { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-micro) var(--space-compact); }
 .console-simple .keys li:not(:has(.member-key-detail))>p { grid-column:1; }
 .console-simple .keys li:not(:has(.member-key-detail))>.key-manage-link { grid-column:2; grid-row:1/3; align-self:center; }

@@ -78,12 +78,26 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
   }
   if (scenario === "populated" || scenario === "long") {
     const resetAt = (Date.parse(stamp.slice(0, 10)) + 2 * 86_400_000) / 1000;
+    // The provider's account reads as a synthetic plan reports them: two windows, credits, daily tokens and resets.
+    const days = Array.from({ length: 14 }, (_, index) => ({
+      start_date: new Date(Date.parse(stamp.slice(0, 10)) - (13 - index) * 86_400_000).toISOString().slice(0, 10),
+      tokens: [180_000, 260_000, 220_000, 90_000, 340_000, 210_000, 20_000][index % 7]! * (index < 7 ? 1 : 2)
+    }));
+    const reads: Record<string, unknown> = {
+      "/backend-api/wham/usage": { plan_type: "synthetic", rate_limit: { allowed: true, limit_reached: false,
+        primary_window: { used_percent: 14, limit_window_seconds: 18_000, reset_after_seconds: 9_000 },
+        secondary_window: { used_percent: 70, limit_window_seconds: 604_800, reset_at: resetAt } },
+        credits: { has_credits: true, unlimited: false, balance: "0", approx_local_messages: [1, 2], approx_cloud_messages: [1, 2] } },
+      "/backend-api/wham/profiles/me": { stats: { lifetime_tokens: 4_820_000, peak_daily_tokens: 680_000, daily_usage_buckets: days } },
+      "/backend-api/wham/rate-limit-reset-credits": { available_count: 1, credits: [
+        { id: "preview-reset-1", reset_type: "codexRateLimits", status: "available", granted_at: stamp, expires_at: new Date(resetAt * 1000 + 5 * 86_400_000).toISOString(), title: "Full reset" },
+        { id: "preview-reset-2", reset_type: "codexRateLimits", status: "redeemed", granted_at: stamp, expires_at: null, title: "Full reset" }
+      ] }
+    };
     env.EGRESS_PROXY = {
       fetch: async (input: RequestInfo | URL) => {
-        if (String(input) !== "http://egress-proxy.internal/backend-api/wham/usage") return new Response(null, { status: 503 });
-        return Response.json({ plan_type: "synthetic", rate_limit: { secondary_window: {
-          used_percent: 70, limit_window_seconds: 604_800, reset_at: resetAt
-        } } });
+        const path = String(input).replace("http://egress-proxy.internal", "");
+        return Object.hasOwn(reads, path) ? Response.json(reads[path]) : new Response(null, { status: 503 });
       }
     } as unknown as Fetcher;
   }

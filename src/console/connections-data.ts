@@ -8,7 +8,6 @@ import { probeOutcomeAt } from "../verification/attempt";
 import { connectionTestTargets } from "../verification/catalog";
 import { boundKeyImpactSql, readConnectionAttention, readServiceAttention, type AttentionItem } from "./attention";
 import { liveKeySql } from "../auth/key-state";
-import type { AccountKind } from "../auth/types";
 import { personLabel, type PersonIdentity } from "./format";
 import { PRODUCT_ACCESS, type ProductAccessId } from "./client-setup";
 import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, type TimelinePageModel } from "./timeline-data";
@@ -105,14 +104,13 @@ export interface ConnectionDetailFacts {
   testTarget: { egress: UpstreamEgress } | null;
   /** Whether the viewer holds a live key bound to the connection, which the test service requires. */
   testable: boolean;
-  created: { at: string; actor: string | null };
   /** The latest records; read only for the page's 时间线 tab. */
   timeline: TimelinePageModel | null;
 }
 
 export async function loadConnectionDetail(env: Env, credential: CredentialRow, viewerId: string | null, now: Date, withTimeline: boolean): Promise<ConnectionDetailFacts> {
   const id = credential.id;
-  const [connections, accounts, xai, testable, created, timeline, policy] = await Promise.all([
+  const [connections, accounts, xai, testable, timeline, policy] = await Promise.all([
     summaries(env, [credential], now),
     env.DB.prepare(`SELECT COALESCE(SUM(u.account_kind = 'human'), 0) AS members, COALESCE(SUM(u.account_kind = 'service'), 0) AS services
       FROM users u WHERE u.id IN (SELECT k.user_id FROM api_key_surface_credentials b JOIN api_keys k ON k.id = b.api_key_id
@@ -125,10 +123,6 @@ export async function loadConnectionDetail(env: Env, credential: CredentialRow, 
       : null,
     viewerId ? env.DB.prepare(`SELECT 1 AS ok FROM api_key_surface_credentials b JOIN api_keys k ON k.id = b.api_key_id
       WHERE b.credential_id = ? AND k.user_id = ? AND ${liveKeySql("k")} LIMIT 1`).bind(id, viewerId, now.toISOString()).first<{ ok: number }>() : null,
-    env.DB.prepare(`SELECT x.at, u.account_kind, u.email, u.display_name
-      FROM control_change_subjects s JOIN control_changes x ON x.id = s.change_id LEFT JOIN users u ON u.id = x.actor_user_id
-      WHERE s.subject_type = 'credential' AND s.subject_id = ? AND x.action IN ('credential.chatgpt_create', 'credential.grok_create')
-      ORDER BY s.at ASC LIMIT 1`).bind(id).first<{ at: string; account_kind: AccountKind | null; email: string | null; display_name: string | null }>(),
     withTimeline ? loadTimelinePage(env, { role: "admin" }, { subject: ["credential", id], limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now) : null,
     policySnapshot(env.DB, true)
   ]);
@@ -141,8 +135,6 @@ export async function loadConnectionDetail(env: Env, credential: CredentialRow, 
       count: CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === service && !operation.personalOnly).length })),
     testTarget: target ? { egress: target.egress } : null,
     testable: Boolean(testable),
-    // The operator bearer has no account: its creations name no one.
-    created: { at: created?.at ?? credential.created_at, actor: created?.account_kind ? personLabel({ ...created, account_kind: created.account_kind }) : null },
     timeline
   };
 }

@@ -127,28 +127,35 @@ describe("上游连接 list", () => {
 });
 
 describe("one connection", () => {
-  it("shows its state and actions above tabs for impact, daily usage, limits, facts and timeline", async () => {
+  it("shows its state, facts and maintenance above tabs for impact, daily usage, upstream usage and timeline", async () => {
     const { render } = await setup();
     const tab = async (section: string) => (await render(`&credential=chatgpt%3Ateam${section ? `&section=${section}` : ""}`)).querySelector('[data-credential-detail="chatgpt:team"]')!;
     const page = await tab("");
     expect(page.querySelector("#connection-title")?.textContent).toBe("Team Codex");
 
-    // 1 状态
+    // 1 状态: one grid of facts below the title line.
     expect(page.querySelector("[data-credential-status]")?.textContent).toBe("已连接");
-    expect(page.querySelector("[data-credential-expiry] dd")?.textContent).toBe("2027-01-01 00:00 UTC");
-    const test = page.querySelector("[data-connection-test-row] [data-connection-test-outcome]");
+    const facts = page.querySelector(".object-head [data-connection-facts]")!;
+    expect(facts.querySelector("[data-credential-expiry] dd")?.textContent).toBe("2027-01-01 00:00 UTC");
+    const test = facts.querySelector("[data-connection-test-row] [data-connection-test-outcome]");
     expect([test?.getAttribute("data-connection-test-outcome"), test?.getAttribute("data-connection-test-current")]).toEqual(["success", "true"]);
-    // The viewer holds an active key bound to it, so the test is offered.
-    expect(page.querySelector("button[data-connection-test]")?.getAttribute("data-connection")).toBe("team");
+    // The viewer holds an active key bound to it, so the test is offered beside its result.
+    expect(facts.querySelector("[data-connection-test-row] button[data-connection-test]")?.getAttribute("data-connection")).toBe("team");
+    // The latest successful request is 11:00; the later request failed.
+    expect(text(facts.querySelector('[data-connection-fact="last-ok"] dd'))).toBe("11:00 UTC");
+    expect(text(facts.querySelector('[data-connection-fact="id"] code'))).toBe("team");
+    // The seeded connection reports no upstream account, so that fact is absent rather than a placeholder.
+    expect(facts.querySelector('[data-connection-fact="upstream-account"]')).toBeNull();
+    // The head's daily limit opens the tab that controls it.
+    expect(facts.querySelector('[data-connection-fact="daily-limit"] a')?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&section=usage");
+    // The head's actions are maintenance only: disconnect waits with the keys it would strand.
+    expect([...page.querySelectorAll(".object-head .object-actions form[data-action]")].map(form => form.getAttribute("data-action"))).toEqual(["refresh-chatgpt", "oauth-chatgpt-start"]);
 
     // Each tab is an address; the default one, impact, is not written in it.
     expect([...page.querySelectorAll<HTMLElement>("[data-page-tab]")].map(link => [link.dataset.pageTab, link.getAttribute("href")])).toEqual([
       ["impact", "/admin?view=credentials&credential=chatgpt%3Ateam"], ["usage", "/admin?view=credentials&credential=chatgpt%3Ateam&section=usage"],
-      ["limits", "/admin?view=credentials&credential=chatgpt%3Ateam&section=limits"],
-      ["facts", "/admin?view=credentials&credential=chatgpt%3Ateam&section=facts"], ["timeline", "/admin?view=credentials&credential=chatgpt%3Ateam&section=timeline"]]);
+      ["limits", "/admin?view=credentials&credential=chatgpt%3Ateam&section=limits"], ["timeline", "/admin?view=credentials&credential=chatgpt%3Ateam&section=timeline"]]);
     expect(page.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute("data-page-tab")).toBe("impact");
-    // The head's daily usage fact opens the tab that controls it.
-    expect(page.querySelector('.object-head a[href*="section=usage"]')?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&section=usage");
 
     // 2 动作: every task posts to its existing endpoint, each on the tab that holds its region.
     const actions = async (section: string) => [...(await tab(section)).querySelectorAll("form[data-action]")].map(form => [form.getAttribute("data-action"), form.getAttribute("action")]);
@@ -162,35 +169,54 @@ describe("one connection", () => {
     expect(usage.querySelector('form[data-action="chatgpt-daily-usage-schedule"]')?.getAttribute("action")).toBe("/admin/ui/credentials/team/daily-usage");
     // A daily usage change returns to this tab.
     expect(usage.querySelector('form[data-action="chatgpt-daily-usage-schedule"] input[name="return"]')?.getAttribute("value")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&section=usage");
-    expect(usage.querySelector("[aria-labelledby='impact-title']")).toBeNull();
-    // Daily usage and the provider's limits are separate tabs: each holds one of the two regions.
+    expect(usage.querySelector("[data-retirement]")).toBeNull();
+    // Daily usage and the provider's usage are separate tabs: each holds one of the two regions.
     expect(usage.querySelector("[data-chatgpt-upstream]")).toBeNull();
     const limits = await tab("limits");
     expect(limits.querySelector("[data-chatgpt-upstream]")).not.toBeNull();
     expect(limits.querySelector('[aria-labelledby="daily-usage-title"]')).toBeNull();
-    // Disconnect stays with the impact it ends: it waits until its three live keys move; the
+    // Disconnect sits in the bound keys' header: it waits until its three live keys move; the
     // replacement offered is the other ChatGPT connection.
-    expect(page.querySelector('[aria-labelledby="impact-title"] form[data-action="logout-chatgpt"]')?.getAttribute("action")).toBe("/admin/ui/credentials/team/logout");
-    expect(page.querySelector<HTMLButtonElement>('[data-action="logout-chatgpt"] button')?.dataset.disconnectBlock).toBe("live-keys");
-    expect((await tab("facts")).querySelector('[data-action="logout-chatgpt"]')).toBeNull();
-    expect([...page.querySelectorAll<HTMLOptionElement>("#retirement-replacement option[value]:not([value=''])")].map(option => option.value)).toEqual(["spare"]);
+    const keys = page.querySelector("#credential-keys")!;
+    expect(keys.querySelector('form[data-action="logout-chatgpt"]')?.getAttribute("action")).toBe("/admin/ui/credentials/team/logout");
+    expect(keys.querySelector<HTMLButtonElement>('[data-action="logout-chatgpt"] button')?.disabled).toBe(true);
+    expect(keys.querySelector<HTMLButtonElement>('[data-action="logout-chatgpt"] button')?.dataset.disconnectBlock).toBe("live-keys");
+    expect(keys.querySelector<HTMLElement>("[data-retirement-block]")?.dataset).toMatchObject({ liveKeys: "3", defaultConnections: "1" });
+    expect((await tab("timeline")).querySelector('[data-action="logout-chatgpt"]')).toBeNull();
+    expect([...keys.querySelectorAll<HTMLOptionElement>("#retirement-replacement option[value]:not([value=''])")].map(option => option.value)).toEqual(["spare"]);
 
-    // 3 影响
-    const impact = page.querySelector("[aria-labelledby='impact-title']")!;
-    const rows = [...impact.querySelectorAll(".value-rows > li")].map(lines);
-    expect(rows[0]).toEqual(["3 把密钥", "有效，绑定到这条连接"]);
-    expect(rows[1]).toEqual(["3 个账号", "2 个成员、1 个服务账号"]);
-    expect(rows[2]?.[0]).toBe("Codex 新密钥的默认连接");
+    // 3 影响: one strip, then every bound key (the revoked one included) directly below it.
+    const impact = page.querySelector('[data-retirement="true"]')!;
+    const cell = (name: string) => text(impact.querySelector(`[data-impact="${name}"]`));
+    expect(cell("keys")).toBe("3把有效密钥");
+    expect(cell("accounts")).toBe("3个账号 · 2 成员 · 1 服务账号");
+    expect(cell("defaults")).toBe("Codex新密钥的默认连接 · 更改");
+    expect(impact.querySelector('[data-impact="defaults"] a')?.getAttribute("href")).toBe("/admin?view=credentials#issuance-defaults");
     expect(impact.querySelector(".connection-xai")).toBeNull();
-    expect(impact.querySelector(`a[href="/admin?view=credentials#issuance-defaults"]`)).not.toBeNull();
-    expect([...page.querySelectorAll("#credential-keys [data-linked-key]")].map(row => row.getAttribute("data-linked-key")).sort())
+    expect(impact.nextElementSibling).toBe(keys);
+    expect([...keys.querySelectorAll("[data-linked-key]")].map(row => row.getAttribute("data-linked-key")).sort())
       .toEqual(["k-admin", "k-build", "k-old", "k-wang"]);
 
     // 4 时间线: this connection's records, ending in the full timeline, read only on its tab.
     expect(page.querySelector("[aria-labelledby='timeline-title']")).toBeNull();
     const timeline = (await tab("timeline")).querySelector("[aria-labelledby='timeline-title']")!;
-    expect(timeline.textContent).toContain("09:00");
-    expect(timeline.querySelector("a")?.getAttribute("href")).toBe("/admin?view=timeline&subject=credential%3Ateam");
+    // Its creation is the timeline's event; today's requests are one row of two, one failed.
+    expect(timeline.querySelector('[data-action="credential.chatgpt_create"]')?.textContent).toContain("09:00");
+    const requests = timeline.querySelector('[data-record-kind="requests"]')!;
+    expect(text(requests.querySelector(".connection-record-count"))).toBe("2 次请求");
+    expect(text(requests.querySelector(".state-word"))).toBe("1 失败");
+    expect(requests.querySelector("a")?.getAttribute("href")).toBe("/admin?view=requests&audit_from=2026-12-21&audit_to=2026-12-21");
+    expect(timeline.querySelector(".sheet-head a")?.getAttribute("href")).toBe("/admin?view=timeline&subject=credential%3Ateam");
+  });
+
+  it("has no connection-facts tab: section=facts is an unknown section", async () => {
+    const { env } = await setup();
+    const response = await consoleResponse({
+      env, url: new URL("https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ateam&section=facts"),
+      identity: { actorKind: "console", email: "admin@example.test", userId: "admin", role: "admin", requestId: null },
+      now: NOW, requestId: "connection-page", loadCodexAccount: async () => unavailableCodexAccountSnapshot()
+    });
+    expect(response.status).toBe(400);
   });
 
   it("counts only live keys, and offers the test only to a viewer whose bound key is live", async () => {
@@ -200,10 +226,10 @@ describe("one connection", () => {
     const list = await render("");
     expect(lines(list.querySelector('#credentials-list tr[data-credential-key="chatgpt:team"]')!.children[3])).toEqual(["2 把密钥", "2 个账号"]);
     const page = (await render("&credential=chatgpt%3Ateam")).querySelector('[data-credential-detail="chatgpt:team"]')!;
+    expect(page.querySelector("[data-connection-test-row]")).not.toBeNull();
     expect(page.querySelector("button[data-connection-test]")).toBeNull();
-    const rows = [...page.querySelectorAll("[aria-labelledby='impact-title'] .value-rows > li")].map(lines);
-    expect(rows[0]?.[0]).toBe("2 把密钥");
-    expect(rows[1]).toEqual(["2 个账号", "1 个成员、1 个服务账号"]);
+    expect(text(page.querySelector('[data-impact="keys"] strong'))).toBe("2");
+    expect(text(page.querySelector('[data-impact="accounts"]'))).toBe("2个账号 · 1 成员 · 1 服务账号");
   });
 
   it("names the accounts with xAI access for a Grok connection and why its stale test cannot be rerun", async () => {
@@ -218,18 +244,21 @@ describe("one connection", () => {
     // The viewer has no key bound to it.
     expect(page.querySelector("button[data-connection-test]")).toBeNull();
     expect(page.querySelector("[data-connection-test-row]")?.textContent).toContain("需要条件");
+    // Admission and the daily limit are ChatGPT facts: a Grok head has neither.
+    expect(page.querySelector('[data-connection-fact="admission"]')).toBeNull();
+    expect(page.querySelector('[data-connection-fact="daily-limit"]')).toBeNull();
 
     const xai = page.querySelector(".connection-xai")!;
-    expect(text(xai)).toContain("1 个账号有 xAI 权限");
+    expect(text(xai)).toContain("1个账号有 xAI 权限");
     expect([...xai.querySelectorAll("a")].map(link => link.getAttribute("href"))).toEqual(["/admin?view=people&person=li&section=access"]);
-    expect(page.querySelector("[aria-labelledby='impact-title']")?.textContent).toContain("xAI API 新密钥的默认连接");
+    expect(text(page.querySelector('[data-impact="defaults"] strong'))).toBe("xAI API");
     // No pause for a Grok connection: admission is a ChatGPT control.
     expect(page.querySelector('[data-action^="chatgpt-"]')).toBeNull();
-    // A Grok connection has no usage and limits tab; asking for it opens the default tab.
-    expect([...page.querySelectorAll<HTMLElement>("[data-page-tab]")].map(link => link.dataset.pageTab)).toEqual(["impact", "facts", "timeline"]);
+    // A Grok connection has no daily usage or upstream usage tab; asking for it opens the default tab.
+    expect([...page.querySelectorAll<HTMLElement>("[data-page-tab]")].map(link => link.dataset.pageTab)).toEqual(["impact", "timeline"]);
     const usage = (await render("&credential=grok%3Agrok-team&section=usage")).querySelector('[data-page-tab][aria-current="page"]');
     expect(usage?.getAttribute("data-page-tab")).toBe("impact");
     const timeline = (await render("&credential=grok%3Agrok-team&section=timeline")).querySelector("[aria-labelledby='timeline-title']");
-    expect(timeline?.textContent).toContain("10:00");
+    expect(timeline?.querySelector('[data-action="credential.reauth_required"]')?.textContent).toContain("10:00");
   });
 });

@@ -814,8 +814,8 @@ describe("admin pages, credentials, and audit", () => {
     expect(html).toContain(">刷新连接<");
     expect(html).toContain(">重新连接<");
     expect(html).toContain(">断开<");
-    // The upstream account is a fact on the connection's 连接信息 tab.
-    expect(await (await admin(fixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default&section=facts", { method: "GET" })).text()).toContain("op@example.com");
+    // The upstream account is one of the head's facts, on every tab.
+    expect(new JSDOM(html).window.document.querySelector('.object-head [data-connection-fact="upstream-account"] dd')?.textContent).toBe("op@example.com");
     const state = new JSDOM(html).window.document.querySelector('[data-credential-detail="chatgpt:shared_default"] [data-credential-status]');
     expect(state?.textContent).toBe("已连接");
     // Identity and status are shown together once per credential, beside its own actions.
@@ -1069,7 +1069,7 @@ describe("admin pages, credentials, and audit", () => {
     // Product, credential label, and state remain explicit on the same card.
     const header = new JSDOM(activeHtml).window.document.querySelector(".object-head");
     expect(header?.querySelector("h1")?.textContent).toBe("grok-prod");
-    expect(header?.querySelector(".object-meta")?.textContent).toContain("Grok 连接");
+    expect(header?.querySelector(".object-meta")?.textContent).toBe("Grok · 共享");
     const connection = header?.querySelector("[data-credential-status]");
     expect(connection?.textContent).toBe("已连接");
     expect(connection?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("ok");

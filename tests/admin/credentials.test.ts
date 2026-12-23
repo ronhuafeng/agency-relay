@@ -112,7 +112,8 @@ describe("credential linked access", () => {
     expect(list).not.toContain("codex-only");
     expect(list).not.toContain("grok-other");
     expect(list).toContain('href="/admin?view=people&amp;person=People%20%2F%20%3Cteam%3E%20%26%20%E4%B8%AD%E6%96%87&amp;key=grok-both"');
-    expect(list).not.toContain("<form");
+    // Each key row is read-only: the region's only tasks, migration and disconnect, sit in its header.
+    expect(new JSDOM(list).window.document.querySelector("[data-linked-key] form")).toBeNull();
     expect(html).not.toContain("private_hash_");
     const other = await f.render("&credential=grok%3Agrok-only");
     expect(linkedSection(other.html).match(/data-linked-key=/g)).toHaveLength(2);
@@ -176,7 +177,8 @@ describe("credential linked access", () => {
     expect(failure.fired).toBeGreaterThan(0);
     expect(failed.response.status).toBe(200);
     const failedDocument = new JSDOM(failed.html).window.document;
-    expect(failedDocument.querySelector('[data-retirement="unavailable"] [data-read-state="unavailable"] a')?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Acollision");
+    expect(failedDocument.querySelector('[data-retirement="unavailable"]')).not.toBeNull();
+    expect(failedDocument.querySelector('#credential-keys [data-read-state="unavailable"] a')?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Acollision");
     expect(failedDocument.querySelector('[data-retirement="true"]')).toBeNull();
     const disconnect = failedDocument.querySelector<HTMLButtonElement>('[data-action="logout-chatgpt"] button');
     expect(disconnect?.disabled).toBe(true);
@@ -350,7 +352,8 @@ describe("ChatGPT admission presentation", () => {
     expect(control.disabled).toBe(status === "revoked");
     expect(task.querySelector('[data-action="chatgpt-resume"]')?.getAttribute("action")).toBe("/admin/ui/credentials/collision/resume");
     expect(task.querySelector<HTMLElement>('[data-credential-admission-form]')?.dataset).toMatchObject({impactKeys: "1", impactBindings: "1", impactDefaults: "1"});
-    expect(task.querySelector('[data-admission-impact]')?.textContent).toMatch(/\S/);
+    // The pause's impact is stated in its confirmation: the one key and its one binding.
+    expect(task.querySelector('[data-credential-admission-form]')?.getAttribute("data-confirmation-details")).toContain("1 个未撤销密钥、1 项绑定使用此连接");
     const defaults = new JSDOM((await f.render()).html).window.document;
     const option = defaults.querySelector<HTMLOptionElement>('#default-codex-credential option[value="collision"]')!;
     expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.dataset.admissionState).toBe("paused");

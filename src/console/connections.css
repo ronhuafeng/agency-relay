@@ -1,5 +1,5 @@
 /* 上游连接: the connection list with each service's new-key default, and one connection's page
-   (state, facts and actions above its tabs: impact, usage and limits, connection facts, timeline).
+   (its state, actions and facts above the tabs 影响范围, 每日用量, 上游用量 and 时间线).
    Shared geometry comes from object-pages.css; this file owns only what these two pages add. */
 
 .connections .two-line { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-micro); min-width:0; }
@@ -39,73 +39,129 @@
 .connection-note:last-child { border-radius:0 0 var(--rounded-container) var(--rounded-container); }
 .object-head>.connection-note { border:0; border-radius:var(--rounded-control); }
 
-/* One connection. On its impact tab the summary comes first in reading order and sits to the
-   right of the keys bound to the connection. */
-.connection-page .page-grid { grid-auto-flow:row dense; }
-.connection-page .page-grid>.connection-side { grid-column:9/span 4; }
-.connection-page .page-grid>.connection-main { grid-column:1/span 8; }
-
-.connection-identity { display:flex; flex-direction:column; gap:var(--space-tight); min-width:0; }
-.connection-identity:not(:has(>:not([hidden]))) { display:none; }
-.connection-identity :is(p,dl) { margin:0; }
+/* One connection's head: the title line with its two maintenance actions at content width, then
+   one grid of facts below a soft rule. */
 .connection-status { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-compact); }
 .connection-hint { color:var(--color-muted-foreground); }
 .connection-reason { color:var(--color-foreground); }
-.connection-dates { display:flex; flex-wrap:wrap; gap:var(--space-micro) var(--space-content); font:var(--typography-caption); color:var(--color-muted-foreground); }
-.connection-dates>div { display:flex; gap:var(--space-control); }
-.connection-dates dd { margin:0; color:var(--color-foreground); font-variant-numeric:tabular-nums; }
 .connection-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
 .connection-actions>.inline-form { width:auto; margin:0; padding:0; }
-
-/* The head's facts: whether it takes requests, its daily usage and its latest test, side by side. */
-.connection-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(14rem,1fr)); gap:var(--space-compact) var(--space-page); padding-block-start:var(--space-content); border-top:1px solid var(--color-line-soft); }
-.connection-facts>.connection-row { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-micro); padding:0; border-top:0; }
-.connection-facts .connection-row-label { font:var(--typography-caption); }
-.connection-facts .connection-row-value { justify-content:flex-start; }
-/* A labelled row under the object: whether it takes requests, and its latest test. */
-.connection-row { display:grid; grid-template-columns:128px minmax(0,1fr) auto; align-items:center; gap:var(--space-related) var(--space-content); margin:0; padding:var(--space-compact) var(--space-section); border-top:1px solid var(--color-line-soft); }
-.connection-row-label { display:flex; white-space:nowrap; align-items:center; gap:var(--space-control); color:var(--color-muted-foreground); }
-.connection-row-value { grid-column:2/-1; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related) var(--space-content); min-width:0; }
-.connection-row>:is(p,.confirmation-prompt,a) { grid-column:2/-1; margin:0; }
-.connection-row>p:empty { display:none; }
-.connection-authorizing { border-top:1px solid var(--color-line-soft); }
+.connection-head .object-actions>*,.connection-head .connection-actions>* { flex:none; }
+.connection-head .object-actions [data-slot=button] { width:auto; }
+.connection-facts { display:grid; grid-template-columns:repeat(auto-fill,minmax(14rem,1fr)); gap:var(--space-content) var(--space-page); margin:0; padding-block-start:var(--space-content); border-top:1px solid var(--color-line-soft); }
+.connection-facts>div { display:flex; flex-direction:column; gap:var(--space-micro); min-width:0; }
+.connection-facts dt { color:var(--color-muted-foreground); font:var(--typography-caption); }
+.connection-facts dt>label { font:inherit; color:inherit; }
+.connection-facts dd { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-micro) var(--space-related); min-width:0; min-height:var(--control-target); margin:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.connection-facts dd>code { min-width:0; }
+.connection-facts dd[data-runtime-snippet] { flex-wrap:nowrap; }
+.connection-facts dd>[role=status]:empty { display:none; }
+.connection-facts dd>a { display:inline-flex; align-items:center; min-height:var(--control-target); }
+.connection-admission { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-micro) var(--space-related); min-width:0; }
+.connection-admission>[data-slot=switch] { margin-inline-start:calc(var(--space-micro) * -1); }
+.connection-test-note { flex-basis:100%; }
+.connection-authorizing { display:flex; flex-direction:column; gap:var(--space-compact); padding-block-start:var(--space-content); border-top:1px solid var(--color-line-soft); }
 .connection-authorizing>p { margin:0; }
 .connection-authorizing>.connection-actions { justify-content:flex-start; }
 .connection-authorizing .board-form { padding:0; }
 
-/* Usage of a ChatGPT connection: today's state, then its rules. */
-.daily-usage-state>p { margin:0; }
-.daily-usage-rules { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:var(--space-page); padding:var(--space-content) var(--space-section) var(--space-section); border-top:1px solid var(--color-line-soft); }
-.daily-usage-rules .board-form { padding:0; }
-.daily-usage-rules>* { align-content:start; }
-.daily-usage-legend { margin:0; padding:0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
-.account-snapshot .account-grid { padding:var(--space-content) var(--space-section) var(--space-section); }
+/* Impact: one strip of figures. Cells wrap as the container narrows; each draws its rule on its
+   leading and top edges, so the strip's clipped edge hides the rules of the first row and column. */
+.connection-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); overflow:hidden; }
+.connection-stats>div { display:flex; flex-direction:column; gap:var(--space-micro); min-width:0; padding:var(--space-content) var(--space-section); box-shadow:-1px 0 0 var(--color-line-soft),0 -1px 0 var(--color-line-soft); }
+.connection-stats strong { font-size:var(--size-metric); line-height:var(--leading-display); font-weight:var(--weight-black); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.connection-stats strong>a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:4px; }
+.connection-stats .caption a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+.connection-xai .caption { overflow-wrap:anywhere; }
 
-/* Impact: what it serves, then how to move it before disconnecting. */
-.connection-side .value-rows>li>.ui-icon { width:16px; height:16px; color:var(--color-muted-foreground); }
-.connection-names { overflow-wrap:anywhere; }
-.connection-exit { border-top:1px solid var(--color-line-soft); }
-.connection-exit p { margin:0; }
-.connection-exit .board-form { padding:0; }
-.connection-migration>summary { display:flex; align-items:center; min-height:var(--control-target); color:var(--color-ring); font-weight:var(--typography-label-font-weight); cursor:pointer; }
-.connection-migration>form { display:grid; gap:var(--space-compact); padding-top:var(--space-related); }
+/* The keys bound to it: the heading with migration and disconnect, then one row per key. An open
+   migration takes the head's full width below the heading. */
+.connection-keys-head { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); min-height:56px; padding:var(--space-related) var(--space-section); border-bottom:1px solid var(--color-line-soft); }
+.connection-keys-head h2 { margin:0 auto 0 0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
+.connection-keys-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:var(--space-related); min-width:0; }
+.connection-keys-actions>.inline-form { width:auto; margin:0; padding:0; }
+.connection-migration[open] { order:1; flex-basis:100%; }
+.connection-migration>summary { list-style:none; cursor:pointer; }
+.connection-migration>summary::-webkit-details-marker { display:none; }
+.connection-migration[open]>summary { background:var(--color-accent); }
+.connection-migration>form { display:grid; gap:var(--space-compact); max-width:40rem; padding-top:var(--space-compact); }
 .connection-migration fieldset { min-width:0; margin:0; padding:var(--space-compact); border:1px solid var(--color-line-soft); border-radius:var(--rounded-control); }
 .connection-migration legend { font-weight:var(--typography-label-font-weight); }
 .connection-migration [data-slot=native-select-wrapper] { width:100%; }
 .connection-choice { display:flex; align-items:center; gap:var(--space-compact); min-height:var(--control-target); overflow-wrap:anywhere; cursor:pointer; }
 .connection-choice input { flex:none; width:var(--space-content); height:var(--space-content); accent-color:var(--color-primary); }
-.connection-side .sheet-foot>.inline-form { width:auto; margin:0; padding:0; }
-.connection-side .sheet-foot>.caption { flex:1 1 160px; }
+.connection-keys>.sheet-pad { margin:0; border-bottom:1px solid var(--color-line-soft); }
+.connection-keys>.connection-cleanup { padding:var(--space-content) var(--space-section); border-bottom:1px solid var(--color-line-soft); }
+.connection-keys>.connection-cleanup p { margin:0; }
+.connection-key-table { min-width:640px; }
+.connection-key-table :is(th,td) { padding:var(--space-related) var(--space-compact); vertical-align:middle; border-bottom:1px solid var(--color-line-soft); }
+.connection-key-table th { background:var(--color-secondary); color:var(--color-muted-foreground); font:var(--typography-caption); }
+.connection-key-table :is(th,td):first-child { padding-left:var(--space-section); }
+.connection-key-table :is(th,td):last-child { padding-right:var(--space-section); }
+.connection-key-table tbody tr:last-child td { border-bottom:0; }
+.connection-key-table .two-line>* { overflow-wrap:normal; white-space:nowrap; }
 .connection-disconnect:not(:disabled) { color:var(--color-destructive); }
 .connection-create .add-account { padding:0; border:0; }
 
+/* Records: one row per day of requests, sized against the busiest day, and one per change or test. */
+.connection-records { list-style:none; margin:0; padding:0; }
+.connection-records>li { display:grid; grid-template-columns:4.5rem minmax(0,1fr) var(--control-target); align-items:center; gap:var(--space-content); min-height:52px; padding:var(--space-micro) var(--space-related) var(--space-micro) var(--space-section); border-top:1px solid var(--color-line-soft); }
+.connection-records>li:first-child { border-top:0; }
+.connection-record-day { font-weight:var(--typography-label-font-weight); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.connection-record-body { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-micro) var(--space-content); min-width:0; }
+.connection-record-count { min-width:6.5rem; font-variant-numeric:tabular-nums; }
+.connection-record-title { font-weight:var(--typography-label-font-weight); overflow-wrap:anywhere; }
+.connection-record-bar { display:block; flex:0 1 10rem; height:8px; min-width:3rem; overflow:hidden; border-radius:var(--rounded-control); background:var(--color-line-soft); }
+.connection-record-bar>span { display:block; height:100%; background:var(--color-ring); }
+.connection-record-link { display:grid; place-items:center; width:var(--control-target); height:var(--control-target); color:var(--color-ring); }
+.connection-record-link .ui-icon { width:16px; height:16px; }
+
+/* Daily usage of a ChatGPT connection: today's state on one line, then the rules beside the dates. */
+.daily-usage-state { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-micro) var(--space-content); padding:var(--space-content) var(--space-section); }
+.daily-usage-state>p { margin:0; }
+.daily-usage-rules { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; border-top:1px solid var(--color-line-soft); }
+.daily-usage-fields { display:grid; align-content:start; gap:var(--space-content); min-width:0; margin:0; padding:0; border:0; }
+.daily-usage-rules .board-form { padding:0; }
+.daily-usage-rules>:is(.board-form,.daily-usage-fields) { min-width:0; margin:0; padding:var(--space-section); }
+.daily-usage-rules>*+* { border-left:1px solid var(--color-line-soft); }
+.daily-usage-fields>legend { padding:0 0 var(--space-related); font-weight:var(--typography-label-font-weight); }
+.daily-usage-rules .daily-usage-row { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-compact); min-width:0; margin:0; padding:0; border:0; }
+.daily-usage-row>.radix-field { flex:0 1 12rem; }
+.daily-usage-row [data-slot=native-select-wrapper] { width:100%; }
+.daily-usage-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:var(--space-related); }
+.daily-usage-week .radix-field>input { max-width:none; min-width:0; padding-inline:var(--space-related); }
+.daily-usage-legend { margin:0; padding:0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
+.daily-usage-dates { list-style:none; margin:0; padding:0; border-top:1px solid var(--color-line-soft); }
+.daily-usage-dates>li { border-bottom:1px solid var(--color-line-soft); }
+.daily-usage-dates>li:last-child { border-bottom:0; }
+.daily-usage-dates form { display:flex; align-items:center; gap:var(--space-compact); min-height:52px; }
+.daily-usage-dates time { flex:1 1 auto; font-variant-numeric:tabular-nums; }
+.daily-usage-dates strong { font-variant-numeric:tabular-nums; }
+
+/* The provider's usage: the strip of its windows and credits, then daily tokens beside reset credits. */
+.upstream-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(13rem,1fr)); overflow:hidden; }
+.upstream-stat { display:flex; flex-direction:column; gap:var(--space-micro); min-width:0; padding:var(--space-content) var(--space-section); box-shadow:-1px 0 0 var(--color-line-soft),0 -1px 0 var(--color-line-soft); }
+.upstream-stat [data-slot=progress] { margin-block:var(--space-micro); }
+.upstream-value,.upstream-figure>strong { font-size:var(--size-metric); line-height:var(--leading-display); font-weight:var(--weight-black); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.upstream-figure { display:flex; align-items:baseline; gap:var(--space-related); }
+.upstream-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); align-items:start; gap:var(--space-page); }
+.upstream-totals { display:flex; flex-wrap:wrap; gap:var(--space-related) var(--space-page); margin:0; padding:var(--space-compact) var(--space-section); border-bottom:1px solid var(--color-line-soft); }
+.upstream-totals>div { display:flex; gap:var(--space-control); }
+.upstream-totals dt { color:var(--color-muted-foreground); }
+.upstream-totals dd { margin:0; font-weight:var(--typography-label-font-weight); font-variant-numeric:tabular-nums; }
+.upstream-days { list-style:none; max-height:24rem; margin:0; padding:var(--space-related) 0; overflow-y:auto; }
+.upstream-days>li { display:grid; grid-template-columns:6.5rem minmax(0,1fr) 7rem; align-items:center; gap:var(--space-compact); min-height:32px; padding:0 var(--space-section); font-variant-numeric:tabular-nums; }
+.upstream-days .connection-record-bar { flex:none; width:100%; height:8px; }
+.upstream-day { color:var(--color-muted-foreground); }
+.upstream-day-tokens { text-align:right; }
+.upstream-reset-table :is(th,td) { padding:var(--space-related) var(--space-compact); vertical-align:middle; white-space:nowrap; border-bottom:1px solid var(--color-line-soft); }
+.upstream-reset-table time { white-space:normal; }
+.upstream-reset-table th { background:var(--color-secondary); color:var(--color-muted-foreground); font:var(--typography-caption); }
+.upstream-reset-table :is(th,td):first-child { padding-left:var(--space-section); }
+.upstream-reset-table tbody tr:last-child td { border-bottom:0; }
+
 @container console-main (max-width:900px) {
-  .connection-page .page-grid>:is(.connection-side,.connection-main) { grid-column:1/-1; }
   .connection-actions { justify-content:flex-start; }
-  .connection-actions>:is(.inline-form,[data-slot=button]) { flex:1 1 auto; }
-  .connection-actions>.inline-form [data-slot=button] { width:100%; }
-  .connection-row { grid-template-columns:minmax(0,1fr); padding-inline:var(--space-content); }
-  .connection-row-value,.connection-row>:is(p,.confirmation-prompt,a) { grid-column:1; }
   .connection-defaults>li { grid-template-columns:minmax(0,1fr) auto; padding-inline:var(--space-content); }
   .connection-defaults>.connection-defaults-head { display:none; }
   .connection-defaults>li>strong { grid-column:1/-1; }
@@ -113,6 +169,24 @@
   .connection-default-change>summary { justify-content:flex-start; }
   .connection-default-change[open]>summary { margin-left:0; }
   .connection-note { padding-inline:var(--space-content); }
-  .daily-usage-rules { grid-template-columns:minmax(0,1fr); padding-inline:var(--space-content); }
-  .account-snapshot .account-grid { padding-inline:var(--space-content); }
+  .connection-stats>div,.upstream-stat { padding-inline:var(--space-content); }
+  .connection-keys-head { padding-inline:var(--space-content); }
+  .connection-keys-actions { justify-content:flex-start; }
+  .connection-keys>.connection-cleanup { padding-inline:var(--space-content); }
+  .connection-key-table :is(th,td):first-child { padding-left:var(--space-content); }
+  .connection-key-table :is(th,td):last-child { padding-right:var(--space-content); }
+  .connection-records>li { padding-left:var(--space-content); gap:var(--space-compact); }
+  .daily-usage-state { padding-inline:var(--space-content); }
+  .daily-usage-rules { grid-template-columns:minmax(0,1fr); }
+  .daily-usage-rules>:is(.board-form,.daily-usage-fields) { padding:var(--space-content); }
+  .daily-usage-rules>*+* { border-left:0; border-top:1px solid var(--color-line-soft); }
+  .upstream-totals,.upstream-days>li { padding-inline:var(--space-content); }
+  .upstream-reset-table :is(th,td):first-child { padding-left:var(--space-content); }
+}
+@container console-main (max-width:480px) {
+  .connection-facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-compact) var(--space-content); }
+  .connection-facts>[data-connection-test-row] { grid-column:1/-1; }
+  .daily-usage-week { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .connection-records>li { grid-template-columns:3rem minmax(0,1fr) var(--control-target); }
+  .upstream-days>li { grid-template-columns:5.75rem minmax(0,1fr) 5rem; gap:var(--space-related); }
 }

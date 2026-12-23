@@ -11,7 +11,7 @@ async function submit(page: Page, form: Locator, button: Locator, script: boolea
   }
 }
 
-test("paused connection keeps comparable dates and maintenance actions aligned, separate from disconnect", async ({page, worker}) => {
+test("paused connection keeps its date facts and maintenance actions in the head, separate from disconnect", async ({page, worker}) => {
   worker.setBoundCredentialTimes("2026-07-24T12:00:00Z", "2026-06-24T12:00:00Z");
   worker.setBoundCredentialAdmission("paused");
   await page.setViewportSize({width:857, height:820});
@@ -20,10 +20,11 @@ test("paused connection keeps comparable dates and maintenance actions aligned, 
   await expect(management.locator(".connection-status [data-credential-admission]")).toBeVisible();
   const refresh = management.getByRole("button", {name:"刷新连接", exact:true});
   const reconnect = management.getByRole("button", {name:"重新连接", exact:true});
-  const impact = page.getByRole("region", {name:"影响", exact:true});
-  // Disconnect sits with the impact that blocks it.
-  await expect(impact.getByRole("button", {name:"断开", exact:true})).toBeDisabled();
-  const block = impact.locator("[data-retirement-block]");
+  const keys = page.getByRole("region", {name:"绑定的密钥", exact:true});
+  // Disconnect sits with the bound keys that block it, not with the head's maintenance actions.
+  await expect(management.getByRole("button", {name:"断开", exact:true})).toHaveCount(0);
+  await expect(keys.getByRole("button", {name:"断开", exact:true})).toBeDisabled();
+  const block = keys.locator("[data-retirement-block]");
   await expect(block).toHaveAttribute("data-live-keys", /^[1-9]\d*$/);
   await expect(block).toHaveAttribute("data-default-connections", /^[1-9]\d*$/);
   await expect(management.locator("[data-confirmation-fallback]:visible")).toHaveCount(0);
@@ -35,8 +36,13 @@ test("paused connection keeps comparable dates and maintenance actions aligned, 
     expect(Math.abs(a!.y - b!.y)).toBeLessThan(1);
     expect(Math.abs(a!.y + a!.height - b!.y - b!.height)).toBeLessThan(1);
   };
-  await assertAligned(management.getByText("到期时间", {exact:true}), management.getByText("上次刷新", {exact:true}));
-  await assertAligned(management.getByText("2026-07-24 12:00 UTC", {exact:true}), management.getByText("2026-06-24 12:00 UTC", {exact:true}));
+  // Each date is a fact of the head's grid: its label directly above its value, starting at the same edge.
+  for (const [label, value] of [["到期", "2026-07-24 12:00 UTC"], ["上次刷新", "2026-06-24 12:00 UTC"]]) {
+    const [term, detail] = await Promise.all([management.getByText(label, {exact:true}).boundingBox(), management.getByText(value, {exact:true}).boundingBox()]);
+    expect(term).not.toBeNull(); expect(detail).not.toBeNull();
+    expect(Math.abs(term!.x - detail!.x)).toBeLessThan(1);
+    expect(detail!.y).toBeGreaterThanOrEqual(term!.y + term!.height - 1);
+  }
   await assertAligned(refresh, reconnect);
   await reconnect.click();
   await page.getByRole("alertdialog").getByRole("button", {name:"取消", exact:true}).click();
@@ -146,7 +152,8 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     expect(worker.credentialStatus('task-old')).toBe('revoked');
     expect(worker.credentialBindings()).toEqual(moved);
     await page.goto('/admin?view=credentials&credential=grok%3Atask-old');
-    await expect(page.locator('[data-retirement="true"] [data-token-cleanup="cleared"]')).toBeVisible();
+    await expect(page.locator('[data-retirement="true"]')).toBeVisible();
+    await expect(page.locator('#credential-keys [data-token-cleanup="cleared"]')).toBeVisible();
     await expect(page.locator('[data-action="credential-cleanup"]')).toHaveCount(0);
     expect(worker.requests.filter(request => request.method === 'POST' && request.path === '/admin/ui/credentials/task-old/logout')).toHaveLength(1);
     expect(await page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);

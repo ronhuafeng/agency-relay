@@ -78,7 +78,7 @@ for (const script of [true, false]) test.describe(`credential admission script $
     await page.goto(target);
     await expect(admission(page).getByRole("switch")).toBeVisible();
     // The state row links to the tab holding the rules.
-    await page.getByRole("link", {name:"调整每日用量"}).click();
+    await page.locator('[data-connection-fact="daily-limit"]').getByRole("link", {name:"设置", exact:true}).click();
     await expect(page).toHaveURL(/section=usage/);
     const section = page.getByRole("region", { name: "每日用量控制", exact: true });
     await expect(section).toBeInViewport();

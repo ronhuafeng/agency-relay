@@ -372,9 +372,9 @@ it('keeps an explicit subscription across shared, sole, multiple and stale choic
 it('shows connection ids on demand and separates identical labels',async()=>{
   const {open,db}=fixture();
   const path='/admin?view=credentials&credential=chatgpt%3Alayout-account';
-  const single=await open(path+'&section=facts');
+  const single=await open(path);
   expect(single.querySelector('#connection-title')?.textContent).not.toContain('layout-account');
-  expect(single.querySelector('.fact-list code')?.textContent).toBe('layout-account');
+  expect(single.querySelector('.object-head [data-connection-fact="id"] code')?.textContent).toBe('layout-account');
   seedCredential(db,{id:'another-sample',label:'Display only',at:'t'});
   const rows=[...(await open('/admin?view=credentials')).querySelectorAll('tr[data-credential-key] td:first-child')].map(row=>row.textContent);
   expect(rows).toHaveLength(2);

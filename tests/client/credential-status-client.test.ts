@@ -225,7 +225,7 @@ it("closes a departed credential scope and ignores its late authority result and
 
 it("updates stored expiry and refresh dates with the state, retaining email, rows and pending OAuth facts", async () => {
   const root = element("#detail", HTMLElement);
-  root.insertAdjacentHTML("beforeend", '<dl data-credential-dates><div id="credential-email"><dt>邮箱</dt><dd>fixture@example.test</dd></div><div data-credential-expiry><dt>已过期</dt><dd>old expiry</dd></div><div data-credential-last-refresh><dt>上次刷新</dt><dd>old refresh</dd></div></dl>');
+  root.insertAdjacentHTML("beforeend", '<dl><div id="credential-email"><dt>邮箱</dt><dd>fixture@example.test</dd></div><div data-credential-expiry><dt>已过期</dt><dd>old expiry</dd></div><div data-credential-last-refresh><dt>上次刷新</dt><dd>old refresh</dd></div></dl>');
   const expiry = element("[data-credential-expiry]", HTMLElement); const refreshed = element("[data-credential-last-refresh]", HTMLElement); const email = element("#credential-email", HTMLElement);
   const past = "2026-06-23T12:00:00.000Z"; const future = "2026-07-24T12:00:00.000Z"; const last = "2026-06-24T12:00:00.000Z";
   fetchMock.mockResolvedValueOnce(Response.json(model([{...status("expired"), expiresAt: past, lastRefreshAt: past}])));
@@ -233,11 +233,10 @@ it("updates stored expiry and refresh dates with the state, retaining email, row
   expect(expiry.querySelector("dt")?.textContent).toBe("已过期"); expect(expiry.querySelector("dd")?.textContent).toBe(formatOperatorInstant(past));
   fetchMock.mockResolvedValueOnce(Response.json(model([{...status(), expiresAt: future, lastRefreshAt: last}])));
   connection().message("credentials-changed"); await settle();
-  expect(expiry.querySelector("dt")?.textContent).toBe("到期时间"); expect(expiry.querySelector("dd")?.textContent).toBe(formatOperatorInstant(future)); expect(refreshed.querySelector("dd")?.textContent).toBe(formatOperatorInstant(last));
+  expect(expiry.querySelector("dt")?.textContent).toBe("到期"); expect(expiry.querySelector("dd")?.textContent).toBe(formatOperatorInstant(future)); expect(refreshed.querySelector("dd")?.textContent).toBe(formatOperatorInstant(last));
   expect(element("[data-credential-expiry]", HTMLElement)).toBe(expiry); expect(element("#credential-email", HTMLElement)).toBe(email);
   connection().message("credentials-changed"); await settle();
-  expect(expiry.hidden).toBe(true); expect(refreshed.hidden).toBe(true); expect(element("[data-credential-dates]", HTMLElement).hidden).toBe(false);
-  email.remove(); connection().message("credentials-changed"); await settle(); expect(element("[data-credential-dates]", HTMLElement).hidden).toBe(true);
+  expect(expiry.hidden).toBe(true); expect(refreshed.hidden).toBe(true); expect(email.hidden).toBe(false);
   fetchMock.mockResolvedValueOnce(Response.json(model([{...status(), expiresAt: "legacy date unavailable"}])));
   connection().message("credentials-changed"); await settle(); expect(expiry.querySelector("dd")?.textContent).toBe("legacy date unavailable"); expect(expiry.hidden).toBe(false);
   root.dataset.oauthPending = "true"; root.dataset.mgmtState = "authorizing";
