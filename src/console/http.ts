@@ -175,15 +175,15 @@ async function routeOwnConsole(request: Request, env: Env, url: URL, principal: 
   if (credential) {
     const deps = { fetch: fetcher, now: currentTime };
     const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
-    const done = () => new Response(null, { status: 303, headers: { ...headers, Location: memberHref("credentials") } });
+    // A changed connection's card is the result: the list opens on it.
+    const done = (id?: string) => new Response(null, { status: 303, headers: { ...headers, Location: memberHref("credentials") + (id ? `#${id}` : "") } });
     if (credential.action === "list") {
       return finishRead(jsonResponse(await readPersonalSubscriptions(env, principal, currentTime()), { headers }));
     }
     if (credential.action === "complete") {
       const callbackUrl = nullableStringField(await readOwnBody(request), "callback_url");
       if (!callbackUrl) throw new HttpError(400, "Submit the Codex callback address.", "invalid_request_error", "missing_oauth_code");
-      await completePersonalSignIn(env, deps, principal, request, callbackUrl, requestContext.requestId);
-      return done();
+      return done(await completePersonalSignIn(env, deps, principal, request, callbackUrl, requestContext.requestId));
     }
     if (credential.action === "cancel") {
       const state = nullableStringField(await readOwnBody(request), "state");
@@ -196,7 +196,7 @@ async function routeOwnConsole(request: Request, env: Env, url: URL, principal: 
         throw new HttpError(400, "Confirm disconnecting the connection and its bound keys.", "invalid_request_error", "confirmation_required");
       }
       await disconnectPersonal(env, principal, request, credential.id!, currentTime(), requestContext.requestId);
-      return done();
+      return done(credential.id);
     }
     const pending = await startPersonalSignIn(env, principal, request, credential.id ?? null, currentTime());
     if (wantsHtml(request)) return finishRead(personalSubscriptionAuthorizationPage(principal, requestContext.requestId, pending));

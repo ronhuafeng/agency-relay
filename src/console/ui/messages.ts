@@ -80,6 +80,8 @@ const errors: Readonly<Record<string, string>> = {
   chatgpt_oauth_exchange_failed: exchangeFailed,
   grok_oauth_exchange_failed: exchangeFailed,
   personal_connection_changed: "回调地址不匹配，或登录、连接已变化。请返回个人订阅重新操作。",
+  personal_account_connected: "这个 ChatGPT 账号已经连接过，没有重复添加。要恢复它，请在个人订阅中对原来的连接重新授权；要添加另一个账号，请先在 ChatGPT 切换登录。",
+  personal_account_mismatch: "这次登录的是另一个 ChatGPT 账号，连接没有恢复。请先在 ChatGPT 切换到原来的账号，再重新授权。",
   personal_codex_identity_required: "授权没有完成：ChatGPT 没有返回可核对的账号。请重新授权。",
   confirm_required: "请先确认这次操作。"
 };
