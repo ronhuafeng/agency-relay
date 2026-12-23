@@ -163,12 +163,13 @@ interface CredentialRow {
 }
 
 /**
- * Shared connections for an administrator; a member's own personal connections for a member.
+ * Shared connections for an administrator; a member's own personal connections for a member, without
+ * those they disconnected themselves, which keep no grant (`vault_id`).
  * A member learns about a shared connection only as a service that stopped working for them.
  */
 async function connectionItems(env: Env, member: readonly string[] | null, now: Date) {
   const scope = member
-    ? { sql: "c.kind = 'personal' AND c.id IN (SELECT credential_id FROM personal_codex_connections WHERE owner_user_id IN (SELECT value FROM json_each(?)))", values: [JSON.stringify(member)] }
+    ? { sql: "c.kind = 'personal' AND c.id IN (SELECT credential_id FROM personal_codex_connections WHERE vault_id IS NOT NULL AND owner_user_id IN (SELECT value FROM json_each(?)))", values: [JSON.stringify(member)] }
     : { sql: "c.kind = 'shared'", values: [] };
   const rows = (await env.DB.prepare(`SELECT c.id, c.label, c.kind, c.capability_source, c.status, c.admission_state, c.expires_at, c.updated_at,
       c.kind = 'personal' AND c.status = 'active' AND NOT EXISTS (SELECT 1 FROM usable_personal_codex_connections p WHERE p.credential_id = c.id) AS signed_out,
@@ -208,15 +209,15 @@ export function boundKeyImpactSql(credential: string, now: string): string {
 }
 
 async function connectionItem(env: Env, row: CredentialRow, condition: AttentionCondition, member: boolean, now: Date): Promise<AttentionItem> {
-  // No change of the connection itself records when a sign-in change stopped it.
-  const actions = row.signed_out ? undefined : CAUSES[condition];
+  // Nothing records when a personal connection stopped.
+  const personal = row.kind === "personal", actions = personal ? undefined : CAUSES[condition];
   const cause = actions
     ? await env.DB.prepare(`SELECT x.id, x.action, x.actor_kind, x.at FROM control_change_subjects s JOIN control_changes x ON x.id = s.change_id
         WHERE s.subject_type = 'credential' AND s.subject_id = ? AND x.action IN (SELECT value FROM json_each(?))
         ORDER BY s.at DESC, x.rowid DESC LIMIT 1`).bind(row.id, JSON.stringify(actions))
       .first<{ id: string; action: string; actor_kind: string; at: string }>()
     : null;
-  const since = cause?.at ?? (row.signed_out ? null : condition === "expired" ? row.expires_at : row.updated_at);
+  const since = personal ? null : cause?.at ?? (condition === "expired" ? row.expires_at : row.updated_at);
   // An expired key still has to be migrated or revoked before a retiring connection can be disconnected,
   // so there every unrevoked key counts: no expiry is before the empty instant.
   const liveAt = condition === "retiring" ? "" : now.toISOString();
@@ -225,7 +226,7 @@ async function connectionItem(env: Env, row: CredentialRow, condition: Attention
     .bind(row.id, since ?? "", liveAt).first<{ keys: number; users: number; denials: number }>();
   return {
     id: `credential:${row.id}:${condition}`,
-    object: { type: "credential", id: row.id, label: row.label, personal: row.kind === "personal", source: row.capability_source },
+    object: { type: "credential", id: row.id, label: row.label, personal, source: row.capability_source },
     condition, since,
     ...(cause ? { cause: { changeId: cause.id, action: cause.action, actorKind: cause.actor_kind } } : {}),
     impact: impact ? { keys: impact.keys, users: impact.users, denials: impact.denials } : {}
