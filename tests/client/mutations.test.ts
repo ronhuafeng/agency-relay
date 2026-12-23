@@ -105,6 +105,13 @@ describe("bounded mutation outcomes", () => {
     vi.stubGlobal("fetch", fetch); const navigation = start(); submit(element("form", HTMLFormElement)); element("[data-stop-waiting]", HTMLButtonElement).click();
     await vi.waitFor(() => expect(navigation.notice).toHaveBeenCalledWith(expect.stringContaining("尚未确认"), "error", expect.any(URL), "查看当前状态")); expect(fetch).toHaveBeenCalledTimes(1);
   });
+  // A result left beside a later rejection reads as the later write's outcome; a one-time key cannot be shown again.
+  it("clears the previous result when a new write starts, but never an unsaved one-time key", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {}))); start();
+    element("main", HTMLElement).insertAdjacentHTML("afterbegin", '<p data-mutation-flash="credential_daily_usage"></p><section data-mutation-flash="key_created" data-one-time-key="true"></section>');
+    submit(element("form", HTMLFormElement));
+    expect(Array.from(document.querySelectorAll<HTMLElement>("[data-mutation-flash]"), node => node.dataset.mutationFlash)).toEqual(["key_created"]);
+  });
   it.each(["查看当前连接", "查看默认连接"])("uses the owning input-error GET label: %s", async label => {
     const target = "/admin?view=credentials&credential=chatgpt%3Acurrent";
     const html = dashboardHtml("credentials", `<section data-mutation-input-error><p>请检查连接选择。</p><a data-rejected-read href="${target}">${label}</a></section>`)

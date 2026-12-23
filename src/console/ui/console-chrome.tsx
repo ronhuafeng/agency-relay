@@ -16,16 +16,20 @@ export function ConsoleHeader({email}: {readonly email?: string}) {
   return email ? <header className="site-header console-status-header"><span className="console-page-status" data-console-status="" role="status" aria-live="polite" hidden/></header> : <header className="site-header"><ConsoleBrand/></header>;
 }
 export function ConsoleBrand() { return <a className="brand" href="/" aria-label="Agency Relay 首页"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="32" height="32" fill="currentColor"><path d="M4 26 14 6h5L9 26zm10 0 3-6h5l-3.5-7 2.5-5L30 26z"/></svg></span><strong>Agency Relay</strong></a>; }
+/** The lookup itself: the popover opens it empty, and the result page keeps it filled for the next try. */
+export function ObjectSearchForm({query}: {readonly query?: string}) {
+  return <form className="lookup-form" method="get" action="/admin" role="search" aria-label="跨类型查找">
+    <input type="hidden" name="view" value="search"/>
+    <Input type="search" name="q" aria-label="请求编号、账号或连接" placeholder="请求编号、账号或连接名称" defaultValue={query} required pattern=".*\S.*" title="请输入要查找的内容" maxLength={256} autoComplete="off" autoFocus={query === undefined}/>
+    <Button type="submit">搜索</Button>
+  </form>;
+}
 function ObjectFinder() {
   return <div className="object-finder">
     <Button variant="outline" popoverTarget="object-search" aria-label="快速查找"><Search aria-hidden="true" className="ui-icon"/><span>快速查找</span></Button>
     <div popover="auto" id="object-search" className="object-search" aria-label="快速查找">
       <header><h2>快速查找</h2><Button variant="ghost" popoverTarget="object-search" popoverTargetAction="hide">关闭</Button></header>
-      <form method="get" action="/admin" role="search" aria-label="跨类型查找">
-        <input type="hidden" name="view" value="search"/>
-        <Input type="search" name="q" aria-label="请求编号、账号或连接" placeholder="请求编号、账号或连接名称" required maxLength={256} autoComplete="off"/>
-        <Button type="submit">搜索</Button>
-      </form>
+      <ObjectSearchForm/>
     </div>
   </div>;
 }

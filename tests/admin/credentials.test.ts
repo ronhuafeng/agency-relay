@@ -386,13 +386,12 @@ describe("ChatGPT admission presentation", () => {
     expect(failed.querySelector('[data-action="chatgpt-pause"] [data-confirmation-fallback]')).toBeNull();
   });
 
-  it("keeps the exact confirmed credential result metadata-only with read-only recovery", async () => {
+  it("keeps the exact confirmed credential result metadata-only and brief", async () => {
     const f = fixture();
     const {html} = await f.render("&credential=chatgpt%3Acollision", {kind:"credential_admission",capability_source:"chatgpt",credential_id:"collision",admission_state:"enabled"});
     const document = new JSDOM(html).window.document;
-    expect(document.querySelector<HTMLElement>('[data-mutation-flash="credential_admission"]')?.dataset).toMatchObject({capabilitySource: "chatgpt", admissionState: "enabled"});
+    expect(document.querySelector<HTMLElement>('[data-mutation-flash="credential_admission"]')?.dataset).toMatchObject({capabilitySource: "chatgpt", admissionState: "enabled", briefSuccess: "true"});
     expect(document.querySelector('[data-mutation-flash="credential_admission"]')?.textContent).toContain("恢复接收请求");
-    expect(document.querySelector('[data-mutation-flash="credential_admission"] a')?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Acollision");
     expect(f.load).not.toHaveBeenCalled();
   });
 });

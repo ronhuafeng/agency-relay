@@ -31,7 +31,7 @@ for (const identity of ['member', 'admin'] as const) test.describe(`${identity} 
     await page.getByRole('button', {name:'账号菜单',exact:true}).click();
     await page.getByRole('menuitem', {name: '退出登录', exact: true}).click();
     await page.waitForURL(ORIGIN + '/logout', {waitUntil: 'load'});
-    await expect(page.getByRole('heading', {name: '退出', exact: true})).toBeVisible();
+    await expect(page.getByRole('heading', {name: '退出登录', exact: true})).toBeVisible();
     if (identity === 'admin') worker.setRole('admin', 'user'); else worker.expireSessions();
     let targetReads = 0;
     let targetStatus: number | null = null;

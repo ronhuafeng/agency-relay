@@ -197,9 +197,9 @@ test('callback recovery identifies who can resolve the failure and preserves the
 test('logout confirmation links to the two personal access controls and can return without ending the session', async ({page, worker}) => {
   await page.goto('/logout');
   const confirmation = page.getByRole('main');
-  await expect(confirmation.getByRole('link', {name:'我的密钥', exact:true})).toHaveAttribute('href', '/admin?area=me&view=keys');
-  await expect(confirmation.getByRole('link', {name:'我的工具', exact:true})).toHaveAttribute('href', '/admin?area=me&view=integrations');
-  await confirmation.getByRole('link', {name:'返回工作台'}).click();
+  await expect(confirmation.getByRole('link', {name:'密钥与客户端', exact:true})).toHaveAttribute('href', '/admin?area=me&view=keys');
+  await expect(confirmation.getByRole('link', {name:'工具', exact:true})).toHaveAttribute('href', '/admin?area=me&view=integrations');
+  await confirmation.getByRole('link', {name:'返回首页'}).click();
   await expect(page.locator('[data-member-view="home"]')).toBeVisible();
   expect(worker.requests.filter(r => r.method === 'POST' && r.path === '/logout')).toHaveLength(0);
 });

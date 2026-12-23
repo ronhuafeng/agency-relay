@@ -33,20 +33,20 @@ export function TaskEditorView({control}: {readonly control: TaskEditorControl})
   const trigger = useRef<HTMLElement | null>(null);
   const form = useRef<HTMLFormElement | null>(null);
   useLayoutEffect(() => {
-    const current = form.current; if (!current || control.draftKind !== "person") return;
+    const current = form.current; if (!current) return;
     const listeners = new AbortController();
-    const update = (restore: boolean): void => queueMicrotask(() => {
-      if (listeners.signal.aborted || !current.isConnected) return;
-      const dirty = Boolean(current.querySelector('[data-draft-state]:not([hidden])'));
+    // The form's own fields against the values it was given decide the mark, whether or not a draft is kept across pages.
+    const given = [...control.fields, ...(control.select ? [control.select] : [])];
+    const update = (restore: boolean): void => {
+      const values = new FormData(current);
+      const dirty = given.some(field => values.get(field.name) !== (field.value ?? ""));
       setHasDraft(dirty); if (restore && dirty) setOpen(true);
-    });
-    // The draft owner updates its marker after the input/restore event. Read it
-    // at that event's end, without introducing another field or storage model.
+    };
     current.addEventListener("input", () => update(false), {signal:listeners.signal});
     current.addEventListener("change", () => update(false), {signal:listeners.signal});
     current.addEventListener("console:restore", () => update(true), {signal:listeners.signal});
     return () => listeners.abort();
-  }, [control.draftKind]);
+  }, [control]);
   return <details ref={disclosure} className="task-editor" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <Button asChild variant="ghost"><summary ref={trigger} role="button" aria-label={control.label} aria-expanded={enhanced ? open : undefined}><Icon name={control.icon ?? "edit"}/>{control.label}{!open && hasDraft ? <span className="caption" data-task-draft-indicator="" role="status">有未保存的修改</span> : null}</summary></Button>
     <div>

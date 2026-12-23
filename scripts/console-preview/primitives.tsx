@@ -28,7 +28,7 @@ export function renderPrimitiveGallery(): string {
         <main id="content" className="view-stack" data-primitive-gallery="">
           <h1>Primitives</h1>
           <Specimen title="Button">
-            <p>{(["default", "outline", "secondary", "ghost", "destructive", "link"] as const).map(variant => <Button key={variant} type="button" variant={variant}>{variant}</Button>)}</p>
+            <p>{(["default", "outline", "secondary", "ghost", "danger", "destructive", "link"] as const).map(variant => <Button key={variant} type="button" variant={variant}>{variant}</Button>)}</p>
             <p><Button type="button" size="sm">sm</Button><Button type="button" size="lg">lg</Button><Button type="button" disabled>disabled</Button></p>
           </Specimen>
           <Specimen title="Badge">
@@ -39,7 +39,7 @@ export function renderPrimitiveGallery(): string {
             <InfoPopover id="gallery-help-icon" label="说明" iconOnly><p>帮助内容。</p></InfoPopover>
           </Specimen>
           <Specimen title="ConfirmationFallback">
-            <form className="inline-form" data-confirmation="撤销此密钥？"><ConfirmationFallback message="撤销此密钥？此密钥立即且永久失效。" /><Button type="submit" variant="destructive">撤销</Button></form>
+            <form className="inline-form" data-confirmation="撤销此密钥？"><ConfirmationFallback message="撤销此密钥？此密钥立即且永久失效。" /><Button type="submit" variant="danger">撤销</Button></form>
             <form className="inline-form" data-confirmation="停用额度？"><ConfirmationFallback message="停用额度？新请求立即被拒绝。" /><Button type="submit" variant="outline">保存</Button></form>
           </Specimen>
           <Specimen title="Input">

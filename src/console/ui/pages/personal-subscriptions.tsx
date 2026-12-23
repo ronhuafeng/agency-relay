@@ -57,7 +57,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
             {!disconnected ? <form method="post" action={endpoint + "/disconnect"} {...confirmationAttributes(confirmation)}>
               <input type="hidden" name="confirm" value="1" />
               <ConfirmationFallback message={confirmation.primary} details={confirmation.details} />
-              <Button type="submit" variant="destructive" data-variant="destructive">断开连接</Button>
+              <Button type="submit" variant="danger">断开连接</Button>
             </form> : null}
           </div>
         </CardContent>

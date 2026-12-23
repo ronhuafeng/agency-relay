@@ -92,7 +92,7 @@ function ConfirmDialog() {
         })),
         items: confirmationItems(form),
         label: submitter?.dataset.confirmLabel || submitter?.textContent?.trim() || "确认",
-        destructive: submitter?.matches('[data-variant="destructive"],.danger-action,.connection-disconnect') ?? false
+        destructive: submitter?.dataset.variant === "danger"
       });
     };
     document.addEventListener("submit", onSubmit, true);

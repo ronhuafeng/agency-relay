@@ -61,6 +61,17 @@ it("makes a restored email task visible and labels a retained draft after cancel
   expect(mount.querySelector('[data-task-draft-indicator]')).toBeNull();
 });
 
+// A task whose input is not kept across pages still holds it after 取消, so the closed row must say so.
+it("marks kept input on a closed task that has no stored draft, and clears the mark when it is typed back", async () => {
+  const mount = document.createElement("div"); document.body.append(mount); root = createRoot(mount);
+  const rename: TaskEditorControl = {id:"rename", label:"重命名", action:"/me/keys/key/rename", submitLabel:"保存名称", fields:[{name:"name",label:"密钥名称",value:"Laptop"}], hidden:{}};
+  await act(() => root!.render(createElement(TaskEditorView, {control:rename})));
+  const name = mount.querySelector<HTMLInputElement>('[name="name"]')!;
+  const type = (value: string) => act(() => {name.value = value; name.dispatchEvent(new Event("input", {bubbles:true}));});
+  await type("Desktop"); expect(mount.querySelector("[data-task-draft-indicator]")).not.toBeNull();
+  await type("Laptop"); expect(mount.querySelector("[data-task-draft-indicator]")).toBeNull();
+});
+
 // Accept a native disclosure opened before scripting; reject hydration collapsing
 // it or discarding its input. Styling/primitive changes may preserve this contract.
 it("keeps native disclosure and input state through hydration", async () => {

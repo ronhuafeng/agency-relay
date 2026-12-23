@@ -28,7 +28,7 @@ export interface CreditTableRow {
 }
 
 function PolicyRow({row}: {readonly row: CreditTableRow}) {
-  const enhanced = useEnhanced(); const [editing, setEditing] = useState(false); const {control, state} = row;
+  const enhanced = useEnhanced(); const [editing, setEditing] = useState(false); const [hasDraft, setHasDraft] = useState(false); const {control, state} = row;
   const disclosure = useRef<HTMLDetailsElement | null>(null);
   useLayoutEffect(() => {if (disclosure.current) setEditing(disclosure.current.open);}, []);
   const trigger = useRef<HTMLElement | null>(null);
@@ -48,13 +48,14 @@ function PolicyRow({row}: {readonly row: CreditTableRow}) {
         ? <a key={connection.label} href={connection.href} data-dashboard-link="">{connection.label}</a> : <span key={connection.label}>{connection.label}</span>)}</span>
         : <span className="muted">{row.keyAccess === "none" ? "没有有效密钥" : row.keyAccess === "expired" ? "密钥已过期" : "没有绑定"}</span>}</TableCell>
       <TableCell data-label="今天"><StateWord tone={row.word.tone} label={row.word.label}/></TableCell>
-      <TableCell data-label="操作">{state ? <details ref={disclosure} id={`credit-${surface}`} className="credit-policy-disclosure" open={editing} onToggle={event => setEditing(event.currentTarget.open)}>
-        <summary ref={trigger} className="text-link" role="button" aria-expanded={enhanced ? editing : undefined} aria-label={`调整 ${control.clientLabel} 额度`} aria-controls={`${control.id}-editor`}>调整</summary></details>
+      <TableCell data-label="操作">{state ? <><details ref={disclosure} id={`credit-${surface}`} className="credit-policy-disclosure" open={editing} onToggle={event => setEditing(event.currentTarget.open)}>
+        <summary ref={trigger} className="text-link" role="button" aria-expanded={enhanced ? editing : undefined} aria-label={`调整 ${control.clientLabel} 额度`} aria-controls={`${control.id}-editor`}>调整</summary></details>{!editing && hasDraft ? <span className="caption" data-task-draft-indicator="" role="status">有未保存的修改</span> : null}</>
         : <span role="alert">读取失败</span>}</TableCell>
     </TableRow>
     {state ? <TableRow className="credit-editor-row"><TableCell colSpan={6}><div id={`${control.id}-editor`} className="credit-editor" data-credit-editor-state={editing ? "open" : "closed"}>
-      <CreditPolicyForm control={control} initialMode={control.mode === "disabled" ? "limited" : control.mode}/>
-      <div className="credit-editor-secondary">{state.source === "personal" ? <form className="inline-form" method="post" action={control.action} data-action="credit-inherit" {...confirmationAttributes(inherit)}><ConfirmationFallback message={inherit.primary} details={inherit.details}/><input type="hidden" name="action" value="inherit"/><input type="hidden" name="return" value={control.returnHref}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="outline">使用组织默认</Button></form> : null}{enhanced ? <Button type="button" variant="ghost" onClick={() => {setEditing(false); trigger.current?.focus({preventScroll: true});}}>取消</Button> : null}</div>
+      <CreditPolicyForm control={control} initialMode={control.mode === "disabled" ? "limited" : control.mode} onDraft={setHasDraft}
+        onCancel={() => {setEditing(false); trigger.current?.focus({preventScroll: true});}}/>
+      {state.source === "personal" ? <form className="inline-form" method="post" action={control.action} data-action="credit-inherit" {...confirmationAttributes(inherit)}><ConfirmationFallback message={inherit.primary} details={inherit.details}/><input type="hidden" name="action" value="inherit"/><input type="hidden" name="return" value={control.returnHref}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="outline">使用组织默认</Button></form> : null}
     </div></TableCell></TableRow> : null}
   </>;
 }

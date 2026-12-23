@@ -408,7 +408,7 @@ function BoundKeys({ model, connection }: { readonly model: CredentialsPageModel
           <ReturnField href={returnHref} />
           {block ? null : <ConfirmationFallback message={confirm} />}
           <input type="hidden" name="confirm" value="1" />
-          <Button type="submit" variant="outline" className="connection-disconnect" disabled={block !== null} title={block?.message} data-disconnect-block={block?.reason}>{actionButtonLabel("logout")}</Button>
+          <Button type="submit" variant="danger" disabled={block !== null} title={block?.message} data-disconnect-block={block?.reason}>{actionButtonLabel("logout")}</Button>
         </form>
         {block ? <span className="caption" {...(migrating ? { "data-retirement-block": "true", "data-live-keys": liveKeys, "data-default-connections": defaults.length } : {})}>{block.message}</span> : null}
       </div> : null}

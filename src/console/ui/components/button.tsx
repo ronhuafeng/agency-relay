@@ -9,6 +9,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "",
+        danger: "",
         destructive: "",
         outline: "",
         secondary: "",

@@ -13,11 +13,13 @@
   border:1px solid transparent; box-shadow:none;
 }
 /* Secondary controls share the field boundary. */
-:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])):is([data-variant=outline],[data-variant=secondary]) { border:1px solid var(--color-border); box-shadow:none; }
-:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])):is([data-variant=outline],[data-variant=secondary]):hover:not(:disabled) { background:var(--color-accent); border-color:var(--color-foreground); }
+:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])):is([data-variant=outline],[data-variant=danger],[data-variant=secondary]) { border:1px solid var(--color-border); box-shadow:none; }
+:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])):is([data-variant=outline],[data-variant=danger],[data-variant=secondary]):hover:not(:disabled) { background:var(--color-accent); border-color:var(--color-foreground); }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])):disabled { box-shadow:none; }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=default] { background:var(--color-primary); color:var(--color-primary-foreground); }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=outline] { background:var(--color-card); color:var(--color-foreground); }
+/* Danger marks an action that ends access. The filled destructive tone belongs to its confirmation. */
+:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=danger] { background:var(--color-card); color:var(--color-destructive); }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=secondary] { background:var(--color-secondary); color:var(--color-foreground); }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=destructive] { background:var(--color-destructive); color:var(--color-destructive-foreground); }
 [data-slot=button][data-variant=outline][aria-pressed=true] { background:var(--color-accent); border-color:var(--color-primary); color:var(--color-foreground); }
@@ -36,7 +38,10 @@
 [data-slot=field-label] { font:var(--typography-label); letter-spacing:var(--typography-label-letter-spacing); }
 [data-slot=avatar] { width:28px; height:28px; display:inline-grid; place-items:center; background:var(--color-secondary); border:0; border-radius:50%; color:var(--color-foreground); font:var(--weight-bold) var(--typography-caption-font-size)/var(--leading-solid) var(--font-mono); }
 [data-slot=avatar-fallback] { border-radius:50%; background:var(--color-accent); color:var(--color-foreground); }
-[data-slot=checkbox], [data-slot=radio-group-item] { border:2px solid var(--color-input); box-shadow:none; border-radius:var(--rounded-control); flex-shrink:0; }
+[data-slot=checkbox], [data-slot=radio-group-item] { width:20px; height:20px; border:2px solid var(--color-input); box-shadow:none; flex-shrink:0; }
+/* Square for any number of choices, round for one. */
+[data-slot=checkbox] { border-radius:var(--rounded-none); }
+[data-slot=radio-group-item] { border-radius:50%; }
 [data-slot=checkbox]:hover:not(:disabled), [data-slot=radio-group-item]:hover:not(:disabled) { background:var(--color-accent); }
 [data-slot=checkbox][data-state=checked]:hover:not(:disabled), [data-slot=radio-group-item][data-state=checked]:hover:not(:disabled) { background:var(--color-primary); }
 [data-slot=checkbox][data-state=checked], [data-slot=radio-group-item][data-state=checked] { background:var(--color-primary); color:var(--color-primary-foreground); border-color:var(--color-border); }
@@ -81,6 +86,7 @@
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=default]:active:not(:disabled),
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=destructive]:active:not(:disabled),
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=outline]:active:not(:disabled),
+:is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=danger]:active:not(:disabled),
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=secondary]:active:not(:disabled) { transform:translate(2px,2px); box-shadow:none; }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=ghost]:active,
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=link]:active { background:color-mix(in srgb, var(--color-accent) 70%, var(--color-border)); }
@@ -115,6 +121,8 @@
 [data-slot=alert-dialog-header]:has([data-slot=alert-dialog-media]) { grid-template-rows: auto auto 1fr; }
 [data-slot=sidebar-group-label] { transition-property: margin, opacity; }
 [data-slot=sidebar-menu-button] { transition-property: width, height, padding; }
+/* Forced colors drop the backgrounds that mark the current page, so system colors mark it. */
+@media (forced-colors:active) { :is(nav,[role=navigation]) a[aria-current] { background:Highlight !important; color:HighlightText !important; forced-color-adjust:none; } }
 /* ConfirmationFallback: the native acknowledgement and its consequence help share one
    row sized by their own controls. Enhanced forms hide the whole prompt because the
    confirmation dialog owns the consequence, so neither mode reserves space for the other. */

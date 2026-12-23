@@ -24,8 +24,6 @@
 .usage-period,.usage-chart-options { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-related); }
 .usage-dates { font:var(--typography-body); color:var(--color-muted-foreground); font-variant-numeric:tabular-nums; }
 .usage-dates time { white-space:nowrap; }
-.usage-period .ranges { width:auto; flex-wrap:nowrap; }
-.usage-period .ranges a { min-height:var(--control-target); min-width:var(--control-target); white-space:nowrap; }
 .usage-trends>.usage-plot { background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-control); padding:var(--space-content); }
 .usage-totals { border-bottom:var(--control-divider) solid var(--color-border); padding-bottom:var(--space-compact); margin-bottom:var(--space-compact); }
 .usage-totals dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; gap:var(--space-related); }
@@ -46,11 +44,11 @@
 .usage-breakdown dd { text-align:right; }
 .usage-breakdown dd span { display:block; margin-top:var(--space-micro); }
 @container usage-page (max-width:440px) {
-  .usage-period .ranges { width:100%; }
+  .usage-period .segmented { width:100%; }
   .usage-query { gap:var(--space-related); }
   .usage-chart-y,.usage-bar-plot { max-height:120px; }
   .usage-period .usage-dates { font:var(--typography-caption); }
-  .usage-period .ranges a { flex:1; }
+  .usage-period .segmented a { flex:1; justify-content:center; }
   .usage-trends>.usage-plot { padding:var(--space-compact); }
   .usage-breakdown>div { padding-inline:0; }
   .usage-chart-options { align-items:stretch; flex-direction:column; gap:0; }

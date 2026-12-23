@@ -30,6 +30,8 @@ export function organizationWrites(navigation: TaskController): WriteScope {
     begin(form, submitter, _body, context) {
       const controls = [...document.querySelectorAll('.shell form button,.shell form input[type="submit"]'), ...form.elements].filter(isControl);
       const disabled = new Map(controls.map(control => [control, control.disabled]));
+      // Only the latest write's result stays, except a one-time key that was not saved yet.
+      document.querySelectorAll("[data-mutation-flash]:not([data-one-time-key])").forEach(result => result.remove());
       navigation.setMutationPending(true); controls.forEach(control => { control.disabled = true; });
       form.setAttribute("aria-busy", "true"); const action = submitter?.textContent?.trim() || "提交"; navigation.notice(`正在${action}…`, "pending");
       const timer = setTimeout(() => { if (context.isPending()) navigation.notice(`仍在等待“${action}”的结果。停止等待不会撤销服务器上的操作。`, "pending"); }, 20000);

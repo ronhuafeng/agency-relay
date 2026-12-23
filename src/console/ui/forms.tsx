@@ -25,7 +25,7 @@ function creditPolicyText(mode: CreditPolicyMode, allowance: string): string {
   return mode === "unlimited" ? "不限" : mode === "disabled" ? "停用" : `每月 ${allowance || "0"}`;
 }
 
-export function CreditPolicyForm({control, initialMode = control.mode}: {readonly control: CreditPolicyControl; readonly initialMode?: CreditPolicyMode}) {
+export function CreditPolicyForm({control, initialMode = control.mode, onCancel, onDraft}: {readonly control: CreditPolicyControl; readonly initialMode?: CreditPolicyMode; readonly onCancel?: () => void; readonly onDraft?: (dirty: boolean) => void}) {
   const enhanced = useEnhanced(); const [mode,setMode] = useState<CreditPolicyMode>(initialMode); const [allowance,setAllowance] = useState(control.monthlyAllowance); const form = useRef<HTMLFormElement | null>(null);
   // Enhanced, the confirmation names the change being saved; without scripts it explains every choice.
   const warning: Confirmation = enhanced ? {
@@ -40,6 +40,7 @@ export function CreditPolicyForm({control, initialMode = control.mode}: {readonl
     const restore = (): void => {const field = current.elements.namedItem("mode"); if (field instanceof HTMLSelectElement && isCreditPolicyMode(field.value)) setMode(field.value); const amount = current.elements.namedItem("monthly_allowance"); if (amount instanceof HTMLInputElement) setAllowance(amount.value);};
     restore(); current.addEventListener("console:restore", restore); return () => current.removeEventListener("console:restore", restore);
   }, []);
+  useEffect(() => onDraft?.(mode !== initialMode || allowance !== control.monthlyAllowance), [onDraft, mode, initialMode, allowance, control.monthlyAllowance]);
   return (
     <form ref={form} className="inline-form" method="post" action={control.action} data-action="credit-set" autoComplete="off" data-dashboard-draft="credit" {...confirmationAttributes(warning)}>
       <SelectView
@@ -79,7 +80,7 @@ export function CreditPolicyForm({control, initialMode = control.mode}: {readonl
       <input type="hidden" name="return" value={control.returnHref} />
       <input type="hidden" name="confirm" value="1" />
       <ConfirmationFallback message={warning.primary} details={warning.details} />
-      <Button type="submit">保存</Button>
+      <div className="person-form-actions"><Button type="submit">保存</Button>{enhanced && onCancel ? <Button type="button" variant="ghost" onClick={onCancel}>取消</Button> : null}</div>
     </form>
   );
 }
@@ -94,7 +95,7 @@ export function AddAccountView(_: { readonly control: AddAccountControl }) {
       {CAPABILITY_SOURCES.map(source => <form key={source} className={`board-form add-${source}`} method="post" action="/admin/ui/credentials" aria-label={`添加 ${capabilitySourceLabel(source)} 连接`} autoComplete="off" data-dashboard-draft="credential">
         {!enhanced ? <h3>{capabilitySourceLabel(source)}</h3> : null}
         <input type="hidden" name="capability_source" value={source} />
-        <Label>名称 <Input name="label" required autoComplete="off" placeholder="团队或负责人" /></Label>
+        <Label>名称 <Input name="label" required pattern=".*\S.*" title="请填写连接名称" autoComplete="off" placeholder="团队或负责人" /></Label>
         <Button type="submit">添加上游连接</Button>
       </form>)}
     </section>

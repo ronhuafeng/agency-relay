@@ -38,13 +38,12 @@ function expiryControl(now:Date,id:string):SelectControl {
 }
 function ReturnField({keyId}: {keyId?:string}) {
   const scope = useMemberScope(); const memberHref = scope.href; return <input type="hidden" name="return" value={memberHref("keys",keyId)}/>; }
-/** Revocation names the owning account in its confirmation. Inside the key's action group it
- * reads like its siblings; as the only commit of the bulk popover it is that panel's primary action. */
-function RevokeForm({action,message,details,submitLabel,keyId,primary=false,ownerEmail}: {ownerEmail:string;action:string;message:string;details?:string;submitLabel:string;keyId?:string;primary?:boolean}) {
+/** Revocation names the owning account in its confirmation; `scopeLabel` names what a short label leaves out. */
+function RevokeForm({action,message,details,submitLabel,scopeLabel,keyId,ownerEmail}: {ownerEmail:string;action:string;message:string;details?:string;submitLabel:string;scopeLabel?:string;keyId?:string}) {
   const scope = useMemberScope();
   const owner = scope.service ? `服务账号 ${scope.service.display_name}（${scope.service.id}）` : `个人账号 ${ownerEmail}`;
   message = `${message} ${owner}。`;
-  return <form className="member-form" method="post" action={action} data-confirmation={message} data-confirmation-details={details}><ReturnField keyId={keyId}/><ConfirmationFallback message={message} details={details}/><Button type="submit" variant={primary ? "destructive" : "ghost"}>{primary ? null : <Icon name="revoke"/>}{submitLabel}</Button></form>;
+  return <form className="member-form" method="post" action={action} data-confirmation={message} data-confirmation-details={details}><ReturnField keyId={keyId}/><ConfirmationFallback message={message} details={details}/><Button type="submit" variant="danger" aria-label={scopeLabel} data-confirm-label={scopeLabel}><Icon name="revoke"/>{submitLabel}</Button></form>;
 }
 function TaskEvidence({item,requestsHref}: {item:MemberKeyFact;requestsHref:string}) {
   return <section className="key-task-evidence" aria-label="这个密钥的任务记录"><h3>最近任务请求结果</h3>
@@ -164,7 +163,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
         {selectedId && model.keys.known && !model.keys.value.some(item=>item.key.id===selectedId) ? <TableRow data-member-key-missing><TableCell colSpan={6}><p data-key-state="missing">没有这个密钥。<a href={memberHref("keys")}>查看密钥列表</a></p></TableCell></TableRow> : null}
         {selectedId && createRow}
       </TableBody></Table>
-      {model.keys.known && model.keys.value.length > 0 ? <div className="sheet-foot"><span/><div className="member-bulk-actions"><Button variant="ghost" aria-label={`撤销${scope.label("全部密钥")}`} title={`撤销${scope.label("全部密钥")}`} popoverTarget="key-bulk-actions"><Icon name="revoke"/>撤销全部</Button><div id="key-bulk-actions" popover="auto" className="key-action-popover"><RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke-all",scope.prefix)} message={`撤销${scope.label("全部密钥")}？`} details={`${live ? `${formatNumber(live)} 把有效密钥会立即失效，` : ""}撤销后不能恢复。其他账号的密钥不受影响。已开始的请求和外部任务可能继续。`} submitLabel={`撤销${scope.label("全部密钥")}`} primary/></div></div></div> : null}
+      {model.keys.known && model.keys.value.some(item => item.key.status !== "revoked") ? <div className="sheet-foot"><span/><div className="member-bulk-actions"><RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke-all",scope.prefix)} message={`撤销${scope.label("全部密钥")}？`} details={`${live ? `${formatNumber(live)} 把有效密钥会立即失效，` : ""}撤销后不能恢复。其他账号的密钥不受影响。已开始的请求和外部任务可能继续。`} submitLabel="撤销全部" scopeLabel={`撤销${scope.label("全部密钥")}`}/></div></div> : null}
     </section>
     </div>
     <section className="sheet span-12" id="member-client-setup" tabIndex={-1} aria-labelledby="member-client-title">

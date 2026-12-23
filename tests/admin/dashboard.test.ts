@@ -360,7 +360,7 @@ describe("Dashboard", () => {
     const selected = await render(`https://admin.example.test/admin?view=people&person=${encodeURIComponent(person)}&section=keys&task=give-access`);
     expect(selected).toContain(`<input type="hidden" name="user_id" value="${person.replaceAll("&", "&amp;")}"/>`);
     expect(selected).toContain(`data-dashboard-url="/admin?view=people&amp;person=${encodeURIComponent(person)}&amp;section=keys&amp;task=give-access"`);
-    expect(new JSDOM(selected).window.document.querySelector("a[data-discard-draft]")?.getAttribute("href")).toBe(`/admin?view=people&person=${encodeURIComponent(person)}&section=keys`);
+    expect(new JSDOM(selected).window.document.querySelector("#give-access .person-form-actions a")?.getAttribute("href")).toBe(`/admin?view=people&person=${encodeURIComponent(person)}&section=keys`);
     const missing = await render("https://admin.example.test/admin?view=people&person=missing&section=keys&task=give-access");
     expect(missing).toContain('data-person-missing=""');
     expect(missing).not.toContain('name="user_id"');
@@ -405,7 +405,7 @@ describe("Dashboard", () => {
     expect(task).toContain('name="user_id" value="Alex"');
     expect(task).toContain('data-dashboard-draft="access" data-draft-scope="Alex"');
     expect(new JSDOM(task).window.document.querySelector("a[aria-label=\"收起创建密钥\"]")?.getAttribute("href")).toContain("person=Alex");
-    expect(new JSDOM(task).window.document.querySelector("a[data-discard-draft]")?.textContent).toBe("取消");
+    expect(new JSDOM(task).window.document.querySelector("#give-access .person-form-actions a")?.textContent).toBe("取消");
     // The task opens on the keys tab, beside the keys it adds to, under the account's head.
     expect(new JSDOM(task).window.document.querySelector('[data-key-id="key-Alex"]')).not.toBeNull();
     expect(new JSDOM(task).window.document.querySelector('[data-action="credit-set"]')).toBeNull();

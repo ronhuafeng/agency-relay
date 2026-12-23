@@ -125,7 +125,7 @@ export function initializeBackgroundRefresh(apply: (doc: Document) => void): () 
         if (document.querySelector<HTMLElement>("[data-console-status]")?.dataset.state !== "pending") setConsoleStatus("");
         return;
       }
-      if (defer(root)) { setConsoleStatus("有新数据", "stale"); return; }
+      if (defer(root)) { setConsoleStatus("有新数据，刷新页面查看", "stale"); return; }
       const active = document.activeElement;
       const focusId = active instanceof HTMLElement && root.contains(active) ? active.id : "";
       const focusHeading = active instanceof HTMLElement && root.contains(active) && /^H[1-6]$/.test(active.tagName) ? active.tagName.toLowerCase() : null;

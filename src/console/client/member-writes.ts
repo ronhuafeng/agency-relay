@@ -29,10 +29,11 @@ export function memberWrites(): WriteScope {
   /** Stable hooks describe the outcome so tests and styling do not depend on the copy. */
   const feedback = (message: string, state: "pending" | "error" | "success", focus = false, recoveryHref?: string, hooks: {errorCode?: string; refresh?: "current" | "stale"; recoveryLabel?: string} = {}): void => {
     const main = document.querySelector<HTMLElement>("main#content"); if (!main) return;
-    let notice = main.querySelector<HTMLElement>("[data-member-feedback]");
-    if (!notice) { notice = document.createElement("div"); notice.dataset.memberFeedback = ""; main.prepend(notice); }
-    notice.className = "member-feedback"; notice.dataset.state = state; notice.setAttribute("role", state === "error" ? "alert" : "status"); notice.setAttribute("aria-live", "polite"); notice.replaceChildren();
-    delete notice.dataset.errorCode; delete notice.dataset.refresh;
+    main.querySelector("[data-member-feedback]")?.remove();
+    const notice = document.createElement("div"); notice.dataset.memberFeedback = "";
+    notice.className = "member-feedback"; notice.dataset.state = state; notice.setAttribute("role", state === "error" ? "alert" : "status"); notice.setAttribute("aria-live", "polite");
+    // The refreshed list shows the result itself, so its confirmation is brief.
+    if (hooks.refresh === "current") notice.dataset.briefSuccess = "true";
     if (hooks.errorCode) notice.dataset.errorCode = hooks.errorCode;
     if (hooks.refresh) notice.dataset.refresh = hooks.refresh;
     const text = document.createElement("p"); text.textContent = message; notice.append(text);
@@ -40,6 +41,7 @@ export function memberWrites(): WriteScope {
       const stop = document.createElement("button"); stop.type = "button"; stop.dataset.slot = "button"; stop.dataset.stopWaiting = ""; stop.className = buttonVariants({variant: "outline"}); stop.textContent = "停止等待"; notice.append(stop);
     }
     if (recoveryHref) { const link = document.createElement("a"); link.href = recoveryHref; link.textContent = hooks.recoveryLabel ?? "查看当前密钥"; notice.append(link); }
+    main.prepend(notice);
     if (focus) { notice.tabIndex = -1; notice.focus(); notice.scrollIntoView({block: "nearest"}); }
   };
   const show = (result: {document: Document; main: HTMLElement}, href = memberHref("keys")): void => {
@@ -79,7 +81,7 @@ export function memberWrites(): WriteScope {
         if (context.isDisposed()) return false;
         if (result && !retainConsoleActor(result.document, acknowledged ? "confirmed" : "read")) return false;
         if (!result?.main.querySelector('[data-member-view="keys"]') || result.main.querySelector('[data-read-state="unknown"],[data-read-state="unavailable"]')) return false;
-        show(result, href); recordConsoleOutcome("confirmed"); feedback(`${acknowledged} 当前列表已更新。`, "success", true, undefined, {refresh: "current"}); return true;
+        show(result, href); recordConsoleOutcome("confirmed"); feedback(acknowledged!, "success", false, undefined, {refresh: "current"}); return true;
       };
       return {
         async document(response, doc, request) {
@@ -106,7 +108,7 @@ export function memberWrites(): WriteScope {
           }
           const outcome = result?.main.querySelector<HTMLElement>("[data-member-result]");
           if (outcome?.dataset.memberResult === "rejected" && [400,403,404,409,422,503].includes(response.status)) {
-            feedback(outcome.querySelector("p")?.textContent ?? "操作未执行，请查看当前状态。", "error", true, href, {errorCode: outcome.querySelector<HTMLElement>("[data-error-code]")?.dataset.errorCode}); return "known";
+            feedback(outcome.querySelector("p")?.textContent ?? "操作未执行，请查看当前状态。", "error", true, response.status === 400 ? undefined : href, {errorCode: outcome.querySelector<HTMLElement>("[data-error-code]")?.dataset.errorCode}); return "known";
           }
           if (response.ok && outcome?.dataset.memberResult === "confirmed" && result && matchesOperation) {
             acknowledged = outcome.querySelector("p")?.textContent ?? "操作已完成。";

@@ -106,7 +106,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       const actionsBracketInventory = await page.locator('[data-member-key-collection]').evaluate(table => {
         const header = table.querySelector('header')!.getBoundingClientRect();
         const firstKey = table.querySelector('tr[data-key-id]')!.getBoundingClientRect();
-        const actions = table.querySelectorAll('header [data-member-create-toggle],button[popovertarget="key-bulk-actions"]');
+        const actions = table.querySelectorAll('header [data-member-create-toggle],form[action$="/revoke-all"] button[type=submit]');
         return actions.length===2 && actions[0]!.getBoundingClientRect().bottom <= header.bottom + 1
           && actions[1]!.getBoundingClientRect().top >= table.querySelector("table")!.getBoundingClientRect().bottom - 1
           && header.bottom <= firstKey.top + 1;
@@ -126,8 +126,7 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       const reachablePath = testInfo.outputPath('safe-member-primary-reachable.png');
       await page.screenshot({ path: reachablePath, animations: 'disabled' });
       await testInfo.attach('member primary action viewport', { path: reachablePath, contentType: 'image/png' });
-      await page.locator('button[popovertarget=key-bulk-actions]').click();
-      await reachable(page.locator('#key-bulk-actions').getByRole('button', { name: '撤销我的全部密钥', exact: true }));
+      await reachable(page.getByRole('button', { name: '撤销我的全部密钥', exact: true }));
       await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
       await openKeyEditor(page, 'rename');
       await expect(page.locator('[data-key-detail="member-key"] input[name="name"]')).toBeVisible();
