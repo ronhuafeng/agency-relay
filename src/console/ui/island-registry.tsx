@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
-import { AddAccountView, AccessChoiceView, MemberKeyForm } from "./forms";
+import { AccessChoiceView, MemberKeyForm } from "./forms";
 import { CopySecretView, DisclosureView } from "./secrets";
-import type { AddAccountControl, AccessChoiceControl, MemberKeyFormModel, CopySecretControl, DisclosureControl } from "./models";
+import type { AccessChoiceControl, MemberKeyFormModel, CopySecretControl, DisclosureControl } from "./models";
 import { AccountMenuView, type AccountMenuControl } from "./account-menu";
 import { TaskEditorView, type TaskEditorControl } from "./task-editor";
 import { CreditTableView, type CreditTableRow } from "./credit-table";
@@ -22,7 +22,6 @@ export interface IslandProps {
   "request-filters": RequestFiltersControl;
   "account-menu": AccountMenuControl;
   "setup-workbench": SetupWorkbenchControl;
-  "add-account": AddAccountControl;
   "access-choice": AccessChoiceControl;
   "member-key-form": MemberKeyFormModel;
   "copy-secret": CopySecretControl;
@@ -46,7 +45,6 @@ const DEFINITIONS = {
   "request-filters": {root: () => "request-filters-root", view: "lazy"},
   "account-menu": {root: () => "account-menu-root", className: "account-menu-root", view: control => <AccountMenuView control={control}/>},
   "setup-workbench": {root: control => `${control.id}-root`, view: "lazy"},
-  "add-account": {root: () => "add-account-root", view: control => <AddAccountView control={control}/>},
   "access-choice": {root: choice => `access-choice-${choice.id}-root`, view: choice => <AccessChoiceView choice={choice}/>},
   "member-key-form": {root: () => SECTION.memberKeyForm, view: model => <MemberKeyForm model={model}/>},
   "copy-secret": {root: () => "copy-secret-root", view: control => <CopySecretView control={control}/>},

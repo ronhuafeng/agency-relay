@@ -188,12 +188,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .draft-state{display:flex;align-items:center;gap:var(--space-compact);flex:1 0 100%;font-size:var(--typography-technical-font-size);color:var(--color-muted-foreground)}
 .form-error{margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--color-destructive);font-size:var(--typography-body-font-size);line-height:var(--typography-label-line-height)}
 [data-slot=input][aria-invalid=true],[data-slot=native-select][aria-invalid=true]{border-color:var(--color-destructive);background:var(--color-card);color:var(--color-destructive)}
-.add-account{position:relative;display:grid;grid-template-columns:auto auto;gap:var(--space-related) var(--space-compact);justify-content:start;align-items:center}
-.add-account>h2,.add-account>.add-kind-group,.add-account>.board-form{grid-column:1/-1}
-
-.add-account[data-add-kind=chatgpt] .add-grok{display:none}
-.add-account[data-add-kind=grok] .add-chatgpt{display:none}
-@media (scripting: none){.add-account .add-chatgpt,.add-account .add-grok{display:grid}}
 .setup-verification p{margin:0}
 .setup-verification{display:grid;gap:0}
 .setup-verification [data-client-verification]{border-bottom:1px solid var(--color-line-soft);color:var(--color-foreground);font-size:var(--typography-body-font-size); padding:var(--space-compact) 0; gap:var(--space-related) var(--space-compact); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;}

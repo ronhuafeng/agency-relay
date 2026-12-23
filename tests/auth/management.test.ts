@@ -20,7 +20,7 @@ describe("credential management projection", () => {
 
   it("maps doc §4 action table for every steady state", () => {
     const table: Record<AuthManagementState, { primary: string[]; secondary: string[] }> = {
-      absent: { primary: ["connect"], secondary: [] },
+      absent: { primary: ["connect"], secondary: ["logout"] },
       revoked: { primary: ["connect"], secondary: [] },
       active: { primary: ["refresh"], secondary: ["reauth", "logout"] },
       expiring_soon: { primary: ["refresh"], secondary: ["reauth", "logout"] },
@@ -43,7 +43,7 @@ describe("credential management projection", () => {
     const p = projectCredential({ credential: chatgpt({ status: "pending_credential", expires_at: null, last_refresh_at: null }), nowMs });
     expect(p.state).toBe("absent");
     expect(p.primaryActions).toEqual(["connect"]);
-    expect(p.secondaryActions).toEqual([]);
+    expect(p.secondaryActions).toEqual(["logout"]);
     expect(p.authorizeUrl).toBeNull();
   });
 
@@ -203,7 +203,7 @@ describe("credential management projection", () => {
     expect(operatorHintForState("authorizing")).toBeNull();
     expect(operatorHintForState("expiring_soon")).toBeNull();
     expect(operatorHintForState("expired")).toBeNull();
-    expect(operatorHintForState("retiring")).toMatch(/断开旧连接/);
+    expect(operatorHintForState("retiring")).toBeNull();
     expect(operatorHintForState("reauth_required")).toMatch(/重新登录/);
   });
 

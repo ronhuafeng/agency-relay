@@ -45,6 +45,7 @@ export function initializeCredentialStatus(): () => void {
   if (!actor || !admin()) return () => {};
   const listeners = new AbortController();
   const disabledByStatus = new WeakSet<HTMLButtonElement | HTMLInputElement>();
+  const renderedStates = new WeakMap<HTMLElement, string | undefined>();
   const pendingHints = new WeakMap<HTMLElement, string>();
   let latest = new Map<string, CredentialStatus>();
   let observedMain = document.querySelector("main#content");
@@ -80,9 +81,14 @@ export function initializeCredentialStatus(): () => void {
         }
       });
     });
-    const missingRefresh = root.hasAttribute("data-mgmt-state") && root.dataset.oauthPending !== "true"
-      && !root.querySelector("form[data-credential-refresh]");
-    root.querySelectorAll<HTMLElement>("[data-credential-read-current]").forEach(link => { link.hidden = !blocked && !missingRefresh; });
+  };
+  // Reading the connection again is worth a link only when its actions no longer fit its state: a
+  // refresh this page offers is blocked, or the state that decided them changed. It would end a sign-in in progress.
+  const offerRead = (root: HTMLElement, status: CredentialStatus | undefined): void => {
+    const rendered = renderedStates.get(root) ?? root.dataset.mgmtState;
+    renderedStates.set(root, rendered);
+    const stale = root.querySelector("form[data-credential-refresh]") ? !status?.refreshable : status?.state !== rendered;
+    root.querySelectorAll<HTMLElement>("[data-credential-read-current]").forEach(link => { link.hidden = !stale || root.dataset.oauthPending === "true"; });
   };
   // A state word repeats its tone in color and glyph; the page's template holds each tone's glyph.
   const updateStateWord = (label: HTMLElement, tone: StatusTone): void => {
@@ -97,15 +103,9 @@ export function initializeCredentialStatus(): () => void {
   const updateAdmission = (root: HTMLElement, status: CredentialStatus | undefined): void => {
     if (status) root.querySelectorAll<HTMLElement>("[data-credential-admission]").forEach(badge => { badge.hidden = status.admissionState !== "paused"; });
     root.querySelectorAll<HTMLFormElement>("form[data-credential-admission-form]").forEach(form => {
-      if (status?.admissionState) form.querySelectorAll<HTMLElement>('[role="switch"]').forEach(control => {
-        const checked = status.admissionState === "enabled";
-        control.setAttribute("aria-checked", String(checked));
-        control.dataset.state = checked ? "checked" : "unchecked";
-        control.querySelectorAll<HTMLElement>('[data-slot="switch-thumb"]').forEach(thumb => { thumb.dataset.state = control.dataset.state; });
-      });
       if (!status || status.admissionState !== form.dataset.admissionState) {
         // A different server state invalidates this rendered action and its impact.
-        // Keep the original operation fixed; a fresh GET owns the next confirmation.
+        // Keep the switch and its words as rendered; a fresh GET owns the next confirmation.
         form.dataset.credentialAdmissionBlocked = "true";
         submits(form).forEach(button => { button.disabled = true; });
         form.querySelectorAll<HTMLElement>("[data-credential-admission-read],[data-credential-admission-changed]").forEach(element => { element.hidden = false; });
@@ -117,6 +117,7 @@ export function initializeCredentialStatus(): () => void {
     document.querySelectorAll<HTMLElement>("[data-credential-key]").forEach(root => {
       const status = credentials.get(root.dataset.credentialKey ?? "");
       restrictRefresh(root, !status?.refreshable);
+      offerRead(root, status);
       updateAdmission(root, status);
       if (!status) return;
       const authorizing = root.dataset.oauthPending === "true";

@@ -273,6 +273,25 @@ describe("credential defaults and retirement", () => {
     expect(JSON.stringify(member)).not.toContain("grok_a");
   });
 
+  it("discards a connection that never finished its first authorization, and never one that has served since", async () => {
+    let sql!: DatabaseSync;
+    let injected = false;
+    // The stale page's request: the first authorization commits, serves and ends its keys just before it.
+    const authorize = () => { if (!injected) { injected = true; sql.exec("UPDATE credentials SET status='active' WHERE id='served'"); } };
+    const { env, sqlite } = fixture({ onBatch: authorize });
+    sql = sqlite;
+    for (const id of ["served", "unfinished"]) seedCredential(sqlite, { id, status: "pending_credential", at: AT });
+    const cleared: string[] = [];
+    const discard = (id: string) => disconnectCredential(env, ACTOR, { capability_source: "chatgpt", credential_id: id, never_authorized: true }, async () => { cleared.push(id); }, NOW);
+    await expect(discard("served")).rejects.toMatchObject({ status: 409, code: "credential_disconnect_rejected" });
+    expect(sqlite.prepare("SELECT status FROM credentials WHERE id='served'").get()).toEqual({ status: "active" });
+    expect(sqlite.prepare("SELECT count(*) AS count FROM control_changes").get()).toEqual({ count: 0 });
+    expect(cleared).toEqual([]);
+    expect(await discard("unfinished")).toMatchObject({ completion: "complete", d1_status: "revoked" });
+    expect(sqlite.prepare("SELECT status FROM credentials WHERE id='unfinished'").get()).toEqual({ status: "revoked" });
+    expect(cleared).toEqual(["unfinished"]);
+  });
+
   it("migrates only the named bindings and recovers a failed token cleanup without restoring the old credential", async () => {
     const { env, sqlite } = fixture();
     seedCredential(sqlite, { id: "codex_old", expires_at: "2020-01-01T00:00:00.000Z", at: AT });

@@ -13,10 +13,11 @@ export interface Drafts {
   dispose(): void;
 }
 const fields: Readonly<Record<string, readonly string[]>> = {
-  person: ["id", "email"], service: ["display_name"], "service-name": ["display_name"], credential: ["label"],
+  person: ["id", "email"], service: ["display_name"], "service-name": ["display_name"], credential: ["capability_source", "label"],
   access: ["name", "clients", "expires_at_utc", "codex_credential_id", "grok_credential_id", "xai_credential_id"],
   "runtime-rename": ["label"], "runtime-path": ["path"], "runtime-tools": [],
-  binding: ["credential_id"], replacement: ["expires_at_utc"], credit: ["mode", "monthly_allowance"], "credit-defaults":["codex","grok","xai"], sync: ["client"]
+  binding: ["credential_id"], replacement: ["expires_at_utc"], credit: ["mode", "monthly_allowance"], "credit-defaults":["codex","grok","xai"], sync: ["client"],
+  "daily-usage": ["enabled", "default_percent", "mon", "tue", "wed", "thu", "fri", "sat", "sun"], "daily-usage-date": ["date", "date_percent"]
 };
 function forms(root: ParentNode): HTMLFormElement[] {
   return Array.from(root.querySelectorAll<HTMLFormElement>("form[data-dashboard-draft]"));
@@ -29,7 +30,7 @@ function controls(form: HTMLFormElement): DraftField[] {
   return Array.from(form.elements).filter((field): field is DraftField =>
     (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) && (allowed.includes(field.name)
       || form.dataset.dashboardDraft === "runtime-tools" && field.type === "checkbox" && field.name.startsWith("tool.")) &&
-    ["text", "email", "number", "datetime-local", "select-one", "checkbox"].includes(field.type) &&
+    ["text", "email", "number", "date", "datetime-local", "select-one", "checkbox"].includes(field.type) &&
     (!field.disabled || form.dataset.dashboardDraft === "credit" && field.name === "monthly_allowance"));
 }
 function snapshot(form: HTMLFormElement): Value[] {

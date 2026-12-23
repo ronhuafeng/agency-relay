@@ -114,13 +114,16 @@ export async function readDailyUsageSettings(
     ? await observationQuery(env, credential.id, day, allowance).first<Observation>()
     : null;
   const used = observedBps(observation);
+  const limit = effectiveLimit(policy, now);
   return {
     ...schedule,
     plan: allowance ? dailyUsagePlan(policy, observation, now, allowance) : null,
     revision: credential.daily_usage_revision,
     dates: Object.entries(dates).filter(([date]) => date >= day).sort(([a], [b]) => a.localeCompare(b)),
     day,
-    limit: effectiveLimit(policy, now),
+    limit,
+    /** Whether today's limit now refuses the requests that consume the subscription. */
+    reached: limit !== null && (limit.percent === 0 || used !== null && used >= limit.percent * 100),
     usedPercent: used === null ? null : used / 100,
     observedAt: allowance && used !== null ? now.toISOString() : observation?.observed_at ?? null,
     periodDays: observation?.min_window === observation?.max_window && observation?.min_window != null

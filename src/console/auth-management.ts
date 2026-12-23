@@ -87,6 +87,7 @@ export function actionsForState(state: AuthManagementState): {
 } {
   switch (state) {
     case "absent":
+      return { primaryActions: ["connect"], secondaryActions: ["logout"] };
     case "revoked":
       return { primaryActions: ["connect"], secondaryActions: [] };
     case "active":
@@ -236,10 +237,9 @@ export function operatorHintForState(state: AuthManagementState): string | null 
     case "active":
     case "expiring_soon":
     case "expired":
+    case "retiring":
     case "authorizing":
       return null;
-    case "retiring":
-      return "请核对剩余绑定和默认连接，再断开旧连接。";
     case "reauth_required":
       return "请重新登录。登录完成前，客户端不能使用这个连接。";
     default:

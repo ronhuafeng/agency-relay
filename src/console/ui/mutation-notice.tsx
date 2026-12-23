@@ -46,7 +46,7 @@ export function MutationNotice({flash, unread = false}: {readonly flash: Dashboa
   if (flash?.kind === "key_replacement_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><h2>密钥没有更换</h2><p data-error-code={flash.error_code}>{flash.message}</p><p className="panel-caption">请修改到期时间后重新确认。原密钥和绑定没有更改。</p></section>;
   if (flash?.kind === "credential_task_error") {
     const href = flash.capability_source && flash.credential_id ? credentialHref(flash.capability_source, flash.credential_id, flash.section) : adminHref("credentials");
-    return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href={href}>{flash.section === "usage" ? "查看每日限额" : flash.surface_grant && !flash.credential_id ? "查看默认连接" : "查看当前连接"}</a></section>;
+    return <section className="mutation-flash" role="alert" data-mutation-input-error=""><p data-error-code={flash.error_code}>{flash.message}</p><a data-rejected-read="" href={href}>{flash.section === "usage" ? "查看每日用量" : flash.surface_grant && !flash.credential_id ? "查看默认连接" : "查看当前连接"}</a></section>;
   }
   if (flash?.kind === "credential_refresh_error") return <section className="panel mutation-flash" role="alert" data-mutation-flash={flash.kind}><p data-error-code={flash.error_code}>{flash.message}</p></section>;
   if (flash?.kind === "xai_access_error") return <p className="mutation-flash" role="alert" data-mutation-flash={flash.kind} data-error-code={flash.error_code}>{flash.message} <a href={accountHref(flash.user_id, "access")}>查看连接权限</a></p>;
@@ -88,7 +88,7 @@ export function MutationNotice({flash, unread = false}: {readonly flash: Dashboa
     case "credential_created": title = `已添加 ${sourceLabel(flash.capability_source)} 连接`; break;
     case "credential_imported": title = `${sourceLabel(flash.capability_source)} 已连接`; break;
     case "credential_refreshed": title = `${sourceLabel(flash.capability_source)} 已刷新`; break;
-    case "credential_daily_usage": title = "每日用量设置已保存"; detail = flash.inactive ? "用量控制未启用，启用后这个日期的上限才生效。" : null; break;
+    case "credential_daily_usage": title = "每日用量设置已保存"; detail = flash.inactive ? "每日上限未启用，启用后这个日期的上限才生效。" : null; break;
     case "credential_admission": title = flash.admission_state === "paused" ? "ChatGPT 连接已暂停接收请求" : "ChatGPT 连接已恢复接收请求"; break;
   }
   const credentialTask = flash.kind.startsWith("credential_") && !["credential_created", "credential_imported", "credential_refreshed", "credential_admission"].includes(flash.kind);
@@ -99,5 +99,5 @@ export function MutationNotice({flash, unread = false}: {readonly flash: Dashboa
     data-brief-success={brief} data-token-cleanup={"token_cleanup" in flash ? flash.token_cleanup : undefined}
     data-admission-state={flash.kind === "credential_admission" ? flash.admission_state : undefined}
     data-migrated-bindings={flash.kind === "credential_migrated" ? flash.bindings : undefined} data-migrated-defaults={flash.kind === "credential_migrated" ? flash.defaults : undefined}>
-    <div className="panel-head"><h2>{title}</h2></div>{detail ? <p className="panel-caption">{detail}</p> : null}{readUrl ? <a className="action-link" data-dashboard-link="" data-task-link={flash.kind === "credential_daily_usage" ? "" : undefined} data-dashboard-refresh={flash.kind === "credential_daily_usage" ? "" : undefined} href={readUrl}>{flash.kind === "credential_daily_usage" ? "查看每日限额" : "查看当前连接"}</a> : null}</section>;
+    <div className="panel-head"><h2>{title}</h2></div>{detail ? <p className="panel-caption">{detail}</p> : null}{readUrl ? <a className="action-link" data-dashboard-link="" data-task-link={flash.kind === "credential_daily_usage" ? "" : undefined} data-dashboard-refresh={flash.kind === "credential_daily_usage" ? "" : undefined} href={readUrl}>{flash.kind === "credential_daily_usage" ? "查看每日用量" : "查看当前连接"}</a> : null}</section>;
 }

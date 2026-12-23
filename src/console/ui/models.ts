@@ -60,7 +60,6 @@ export interface CreditPolicyControl {
 }
 
 /** Adding a connection needs no server props; creation opens the new connection. */
-export type AddAccountControl = Readonly<Record<string, never>>;
 
 export interface AccessChoiceControl {
   readonly id: "codex" | "grok" | "xai";

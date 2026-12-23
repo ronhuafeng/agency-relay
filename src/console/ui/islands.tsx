@@ -1,5 +1,5 @@
 import { buildClientSetupTemplates, CLIENT_SETUP_TOKEN_PLACEHOLDER } from "../client-setup";
-import type { AddAccountControl, AccessChoiceControl, MemberKeyFormModel, CopySecretControl, DisclosureControl } from "./models";
+import type { AccessChoiceControl, MemberKeyFormModel, CopySecretControl, DisclosureControl } from "./models";
 import type { AccountMenuControl } from "./account-menu";
 import type { SetupWorkbenchControl } from "./setup-workbench";
 import type { RequestFiltersControl } from "./request-filters";
@@ -31,7 +31,6 @@ export function AccountMenuIsland({control}: {readonly control: AccountMenuContr
 export function SetupWorkbenchIsland({control}: {readonly control: SetupWorkbenchControl}) {
   return <><script type="application/json" id="console-setup-config" dangerouslySetInnerHTML={{__html: JSON.stringify({templates: buildClientSetupTemplates(), placeholder: CLIENT_SETUP_TOKEN_PLACEHOLDER}).replaceAll("<", "\\u003c")}} /><Island kind="setup-workbench" value={control}/></>;
 }
-export function AddAccountIsland({control}: {readonly control: AddAccountControl}) { return <Island kind="add-account" value={control}/>; }
 export function AccessChoiceIsland({choice}: {readonly choice: AccessChoiceControl}) { return <Island kind="access-choice" value={choice}/>; }
 export function MemberKeyFormIsland({model}: {readonly model: MemberKeyFormModel}) { return <Island kind="member-key-form" value={model}/>; }
 export function CopySecretIsland({control}: {readonly control: CopySecretControl}) { return <Island kind="copy-secret" value={control}/>; }

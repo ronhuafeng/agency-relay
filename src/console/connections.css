@@ -11,8 +11,9 @@
 .connection-table { table-layout:fixed; min-width:760px; }
 .connection-table :is(th,td) { padding:var(--space-compact); vertical-align:top; border-bottom:1px solid var(--color-line-soft); }
 .connection-table th { padding-block:var(--space-related); background:var(--color-secondary); color:var(--color-muted-foreground); font:var(--typography-caption); }
-.connection-table :is(th,td):first-child { padding-left:var(--space-section); width:24%; }
-.connection-table :is(th,td):last-child { padding-right:var(--space-section); }
+.connection-table :is(th,td):first-child { padding-left:var(--space-section); width:22%; }
+/* The longest test word, 未通过（已过时）, with the card's inset beside it. */
+.connection-table :is(th,td):last-child { padding-right:var(--space-section); width:12.5rem; }
 .connection-table :is(th,td):nth-child(2) { width:20%; }
 .connection-table :is(th,td):nth-child(3) { width:12%; }
 .connection-table tbody tr:last-child td { border-bottom:0; }
@@ -86,7 +87,8 @@
 .connection-key-table :is(th,td):last-child { padding-right:var(--space-section); }
 .connection-key-table tbody tr:last-child td { border-bottom:0; }
 .connection-key-table .two-line>* { overflow-wrap:normal; white-space:nowrap; }
-.connection-create .add-account { padding:0; border:0; }
+
+.connection-create { max-width:40rem; }
 
 /* Records: one row per day of requests, sized against the busiest day, and one per change or test. */
 .connection-records { list-style:none; margin:0; padding:0; }

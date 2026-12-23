@@ -1,6 +1,5 @@
 /** Section ids the console pages render. Each page takes its section's id from here,
  * links name a section by this type, and login recovery restores exactly these. */
-import { CAPABILITY_SOURCES, type CapabilitySource } from "../auth/credential-policy";
 
 export const SECTION = {
   content: "content",
@@ -21,14 +20,6 @@ export const SECTION = {
   memberKeyForm: "member-key-form", memberKeyInventory: "member-key-inventory"
 } as const;
 
-/** The add-credential choice for one provider. */
-export function credentialSourceSection(source: CapabilitySource) {
-  return `add-${source}` as const;
-}
+export type ConsoleSection = typeof SECTION[keyof typeof SECTION];
 
-export type ConsoleSection = typeof SECTION[keyof typeof SECTION] | ReturnType<typeof credentialSourceSection>;
-
-export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
-  ...Object.values(SECTION),
-  ...CAPABILITY_SOURCES.map(credentialSourceSection)
-];
+export const CONSOLE_SECTIONS: readonly ConsoleSection[] = Object.values(SECTION);

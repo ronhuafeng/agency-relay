@@ -17,7 +17,7 @@ import { commitHumanUser, commitUserEmail, commitUserRole, commitUserStatus, use
 import { commitServiceAccount, commitServiceName } from "../auth/service-accounts";
 import { commitServiceOwner } from "../auth/service-delegation";
 import { commitCredentialAdmission } from "../auth/credential-admission";
-import { commitCredentialDefault, migrateCredentialBindings, disconnectCredential, retryCredentialCleanup } from "../auth/credential-defaults";
+import { commitCredentialDefault, migrateCredentialBindings, MigrationRefused, disconnectCredential, retryCredentialCleanup } from "../auth/credential-defaults";
 import { sharedCredentialSource } from "../auth/credentials";
 import { isCodeExchangeFailure } from "../auth/oauth";
 import { memberHref } from "./member-href";
@@ -35,6 +35,7 @@ import { DailyUsagePlanExceedsAllowance, saveDailyUsageSettings } from "../codex
 import { getApiKeyById } from "../auth/access-store";
 import { readPerson } from "./inventory";
 import { personLabel } from "./format";
+import { productAccessLabels } from "./client-setup";
 import { type SurfaceCredentialSelection } from "../auth/bindings";
 import { headerMediaType } from "../records";
 import { HttpError, adminAuthRequired, credentialNotFound, methodNotAllowed, requiredTrimmedString } from "../errors";
@@ -177,7 +178,7 @@ export async function routeConsoleUiMutation(
       if (!(error instanceof HttpError && error.code === "xai_access_denied")) {
         assertHtmlMutationError(error, [400, 409, 422]);
       }
-      return afterMutation({kind:"credential_task_error",capability_source:source,credential_id:credentialId,surface_grant:grant,...consoleError(error.code)},error.status);
+      return afterMutation({kind:"credential_task_error",capability_source:source,credential_id:credentialId,surface_grant:grant,...consoleError(error.code),...(error instanceof MigrationRefused ? {message:migrationRefusal(error)} : {})},error.status);
     }
   }
 
@@ -494,7 +495,7 @@ export async function routeConsoleUiMutation(
 
   requireConfirmation(body, "Logout");
   let result: Awaited<ReturnType<typeof disconnectCredential>>;
-  try { result = await disconnectCredential(env,admin,{capability_source:source,credential_id:credentialId},() => tokenAuthority(env, credentialId).revoke(),operator.now); }
+  try { result = await disconnectCredential(env,admin,{capability_source:source,credential_id:credentialId,never_authorized:body.never_authorized === "1"},() => tokenAuthority(env, credentialId).revoke(),operator.now); }
   catch(error) {
     if (error instanceof HttpError && error.status === 403) return consoleUnknownOutcome(credentialHref(source, credentialId));
     throw error;
@@ -573,7 +574,7 @@ async function dashboardAfterMutation(
     mutationFlash: flash,
     loadCodexAccount: async (credentialId) => {
       // Rendering a known refresh failure must not retry the provider operation.
-      if (flash.kind === "credential_refresh_error" || flash.kind === "credential_admission") return unavailableCodexAccountSnapshot();
+      if (flash.kind === "credential_refresh_error") return unavailableCodexAccountSnapshot();
       try {
         const freshToken = readTokenResult(await tokenAuthority(env, credentialId).fresh());
         return await readCodexAccountSnapshot(deps.fetch, freshToken);
@@ -583,6 +584,16 @@ async function dashboardAfterMutation(
     }
   });
   return status === 200 ? response : new Response(response.body, { status, headers: response.headers });
+}
+
+/** Why a migration moved nothing, naming the selected items it refused when they can be named. */
+function migrationRefusal(error: MigrationRefused): string {
+  const accounts = [...new Set(error.keys.map(personLabel))];
+  if (error.code === "xai_access_denied") return accounts.length
+    ? `这次没有迁移任何项目。以下账号尚未获准使用替代连接的 xAI API：${accounts.join("、")}。请先在「成员与服务」授予权限，或不选它们的密钥。`
+    : consoleError(error.code).message;
+  const items = [...error.keys.map(key => `密钥「${key.name}」（${personLabel(key)}）`), ...error.defaults.map(surface => `${productAccessLabels([surface])[0]} 的新密钥默认连接`)];
+  return items.length ? `这次没有迁移任何项目。以下项目已不再使用这条连接：${items.join("、")}。请重新选择。` : consoleError(error.code).message;
 }
 
 /** The account a key belongs to; a key that a command just changed exists. */

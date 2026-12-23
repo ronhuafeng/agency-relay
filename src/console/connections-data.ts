@@ -1,4 +1,5 @@
 import type { CredentialRow } from "../auth/credentials";
+import { readDailyUsageSettings } from "../codex/daily-usage";
 import { credentialServes, surfaceSource, type CapabilitySource, type CredentialStatus } from "../auth/credential-policy";
 import { CATALOG_OPERATIONS } from "../catalog/catalog";
 import { connectionTestCurrent, readConnectionTest, type ConnectionTest } from "../catalog/records";
@@ -76,11 +77,18 @@ export interface ConnectionListFacts {
   connections: Readonly<Record<string, ConnectionSummary>>;
   /** Services whose new-key default cannot serve. */
   unservedDefaults: readonly string[];
+  /** ChatGPT connections whose daily limit now refuses requests. */
+  dailyLimitReached: readonly string[];
 }
 
 export async function loadConnectionList(env: Env, credentials: readonly CredentialRow[], now: Date): Promise<ConnectionListFacts> {
-  const [connections, services] = await Promise.all([summaries(env, credentials, now), readServiceAttention(env)]);
-  return { connections, unservedDefaults: services.flatMap(item => item.object.type === "service" ? [item.object.id] : []) };
+  const chatgpt = credentials.filter(credential => credential.capability_source === "chatgpt");
+  const [connections, services, reached] = await Promise.all([
+    summaries(env, credentials, now), readServiceAttention(env),
+    // Settings that cannot be read are reported on the connection's own page.
+    Promise.all(chatgpt.map(credential => readDailyUsageSettings(env, credential, now).then(settings => settings.reached, () => false)))
+  ]);
+  return { connections, dailyLimitReached: chatgpt.flatMap((credential, index) => reached[index] ? [credential.id] : []), unservedDefaults: services.flatMap(item => item.object.type === "service" ? [item.object.id] : []) };
 }
 
 async function summaries(env: Env, credentials: readonly CredentialRow[], now: Date): Promise<Record<string, ConnectionSummary>> {

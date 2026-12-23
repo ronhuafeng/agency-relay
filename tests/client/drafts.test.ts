@@ -26,6 +26,20 @@ describe("non-secret in-document drafts", () => {
     document.body.innerHTML = markup; drafts.restore(document);
     expect(element("select", HTMLSelectElement).value).toBe("unlimited"); expect(element("input", HTMLInputElement).value).toBe("30");
   });
+  it("keeps both daily usage forms when the connection's page is replaced, each on its own", () => {
+    // The two forms of the 每日用量 tab post to one address, so only their draft names tell them apart.
+    const show = () => { document.body.innerHTML = '<form action="/daily-usage" data-dashboard-draft="daily-usage"><select name="enabled"><option value="0">停用</option><option value="1">启用</option></select><input type="number" name="default_percent"><input type="number" name="sun"></form>'
+      + '<form action="/daily-usage" data-dashboard-draft="daily-usage-date"><input type="date" name="date" value="2026-12-21"><input type="number" name="date_percent"></form>'; };
+    show(); drafts = createDrafts(); drafts.restore(document);
+    const typed = { enabled: "1", default_percent: "20", sun: "5", date: "2026-12-25", date_percent: "0" };
+    for (const [name, value] of Object.entries(typed)) (document.querySelector(`form[data-dashboard-draft] [name="${name}"]`) as HTMLInputElement).value = value;
+    drafts.capture(document); show(); expect(drafts.restore(document)).toBe(false);
+    expect(Object.fromEntries(Object.keys(typed).map(name => [name, (document.querySelector(`form[data-dashboard-draft] [name="${name}"]`) as HTMLInputElement).value]))).toEqual(typed);
+    // Saving one form leaves the other's typed values.
+    drafts.discard(document.querySelector<HTMLFormElement>('[data-dashboard-draft="daily-usage"]')!);
+    show(); drafts.restore(document);
+    expect(["default_percent", "date"].map(name => (document.querySelector(`form[data-dashboard-draft] [name="${name}"]`) as HTMLInputElement).value)).toEqual(["", "2026-12-25"]);
+  });
   it("discards a draft and restores the baseline without storing history or secrets", () => {
     form(); drafts = createDrafts(); drafts.restore(document); const input = element('[name="id"]', HTMLInputElement); input.value = "Edited"; input.dispatchEvent(new Event("input", {bubbles: true}));
     element("[data-discard-draft]", HTMLButtonElement).click(); expect(input.value).toBe("Alex"); form(); expect(drafts.restore(document)).toBe(false); expect(element('[name="id"]', HTMLInputElement).value).toBe("Alex");
