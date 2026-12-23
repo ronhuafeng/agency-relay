@@ -155,7 +155,7 @@ export function SetupWorkbenchView({control}: {readonly control: SetupWorkbenchC
     </Tabs>
     <noscript><span className="setup-native-fallback"/><p className="caption">要在这台设备上生成文件或切换客户端，请启用 JavaScript。{otherFiles.length ? "其他客户端的安装位置和模板：" : ""}</p>{otherFiles.map(file=><SetupFileTargetView key={file.client} file={file} enhanced={false} showTemplate={!key?.hideTemplates}/>)}</noscript>
     {key && mode === "selected" ? <footer className="setup-workbench-footer">
-      <section className="setup-verification" aria-label="所选密钥的任务记录"><h3>任务记录</h3>{key.verifications.map(row=><p hidden={row.client!==activeFile?.client} key={row.client} data-client-verification={row.client} data-result={row.result} data-recorded-at={row.at ?? undefined} data-read-state={row.readState ?? undefined}><strong>{files.find(file=>file.client===row.client)?.clientLabel}</strong><Badge data-tone={row.result==="works"?"ok":row.result==="failed"?"bad":undefined}>{row.text}</Badge></p>)}</section>
+      <section className="setup-verification" aria-label="所选密钥的任务记录"><h3>最近任务结果</h3>{key.verifications.map(row=><p hidden={row.client!==activeFile?.client} key={row.client} data-client-verification={row.client} data-result={row.result} data-recorded-at={row.at ?? undefined} data-read-state={row.readState ?? undefined}><strong>{files.find(file=>file.client===row.client)?.clientLabel}</strong><Badge data-tone={row.result==="works"?"ok":row.result==="failed"?"bad":undefined}>{row.text}</Badge></p>)}</section>
       <ConfigurationInstructions recoveryHref={control.recovery ? view=>control.recovery![view] : undefined}/>
     </footer> : null}
   </Card>;

@@ -214,9 +214,11 @@ function RuntimeMemberConfiguration({installation, ready, memberEmail}: {readonl
     <p>如果已配置此服务，可以从 Codex 配置文件中移除 <code>[mcp_servers.{installation.id}]</code> 条目。</p>
     <p className="caption">原服务地址 <code>{installation.resource}</code></p>
   </section>;
+  // Until an administrator configures its Feishu app, the service has nothing to log in to.
+  const connectable = ready && installation.personal_feishu !== "app_required";
   return <>
     {ready ? <FeishuAccountActions installation={installation} memberEmail={memberEmail} /> : null}
-    {ready && installation.personal_feishu!=="app_required" && <section className="runtime-member-panel" aria-label="MCP 服务地址">
+    {connectable && <section className="runtime-member-panel" aria-label="MCP 服务地址">
       <h2>接入支持远程 MCP 的客户端</h2>
       <p>在客户端添加这个地址并登录；已添加过的，核对地址后重新连接。</p>
       <div data-runtime-snippet="">
@@ -235,7 +237,7 @@ function RuntimeMemberConfiguration({installation, ready, memberEmail}: {readonl
           <RuntimeSnippet label="复制配置" text={`[mcp_servers.${installation.id}]\nurl = ${JSON.stringify(installation.resource)}\n`} />
         </li>
         <li><strong>在终端授权</strong>
-          <p data-login-ready={ready ? "true" : "false"}>{ready ? "在授权页核对客户端、服务和权限。" : "服务恢复可用后，再在终端授权。"}</p>
+          <p data-login-ready={connectable ? "true" : "false"}>{connectable ? "在授权页核对客户端、服务和权限。" : "服务恢复可用后，再在终端授权。"}</p>
           <RuntimeSnippet label="复制命令" text={`codex mcp login ${installation.id}`} />
         </li>
       </ol>

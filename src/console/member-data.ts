@@ -23,7 +23,7 @@ import type { MemberCatalogService } from "./catalog-data";
 import { listDelegatedServices, type ServiceContext } from "../auth/service-delegation";
 import type { ConsolePrincipal } from "../auth/principal";
 import { verificationSurface } from "./member-access";
-import { surfaceOf } from "../plans/execution-plans";
+import { surfaceGrant, surfaceOf } from "../plans/execution-plans";
 import { HttpError } from "../errors";
 
 /** This month's used allowance against its cap, as every member page states it. */
@@ -48,18 +48,23 @@ export interface MemberSpace {
 }
 const href = <V extends MemberView>(space: MemberSpace, view: V, fields?: Parameters<typeof memberLocationHref<V>>[1]) => memberLocationHref(view, fields, space.service?.id);
 
-/** Connected operations per service: the catalog the member's keys can reach. */
-function operationCount(surface: string): number {
-  return CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === surface).length;
+/** Connected operations per service, as this space's catalog lists them: a service account has none that only a personal subscription serves. */
+function operationCount(space: MemberSpace, surface: string): number {
+  return CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === surface && !(space.service && operation.personalOnly)).length;
 }
 
 interface MemberAttentionItem extends AttentionItem { copy: AttentionCopy; action: { label: string; href: string; primary: boolean } | null }
 
 /** The one action a member can take on an attention item in their own space. */
-function memberAction(space: MemberSpace, item: AttentionItem, now: Date): MemberAttentionItem["action"] {
+function memberAction(space: MemberSpace, item: AttentionItem, keys: MemberAccessModel["keys"], now: Date): MemberAttentionItem["action"] {
   const object = item.object;
-  if (object.type === "credential") return space.service ? null : { label: "重新连接订阅", href: href(space, "credentials"), primary: true };
-  if (object.type === "api_keys" && item.condition === "expiring_in_use") return { label: "更换密钥", href: href(space, "keys", { key: object.ids[0] ?? null }), primary: false };
+  if (object.type === "credential") return space.service ? null : { label: "重新授权", href: href(space, "credentials"), primary: true };
+  if (object.type === "api_keys" && item.condition === "expiring_in_use") {
+    const [first] = object.ids;
+    // A key that cannot be replaced says on its own row what blocks it.
+    const replaceable = keys.known && keys.value.find(fact => fact.key.id === first)?.replacement.allowed;
+    return { label: replaceable ? "更换密钥" : "查看密钥", href: href(space, "keys", { key: first ?? null }), primary: false };
+  }
   // The keys page marks which of the keys are affected.
   if (object.type === "api_keys" || object.type === "service" && item.impact.keys !== item.impact.liveKeys) return { label: "查看密钥", href: href(space, "keys"), primary: false };
   const today = now.toISOString().slice(0, 10);
@@ -112,7 +117,7 @@ const SERVICE_STATE: Readonly<Record<SpaceReason, { tone: Tone; label: string; c
   exhausted: { tone: "warn", label: "额度用完", cause: null },
   capacity: { tone: "warn", label: "密钥已达上限", cause: KEY_CAP_RULE },
   "no-key": { tone: "no", label: "还没有密钥", cause: "创建一把含这个服务的密钥后即可使用" },
-  expired: { tone: "warn", label: "密钥已失效", cause: "创建一把新密钥后继续使用" },
+  expired: { tone: "warn", label: "密钥已过期", cause: null },
   "default-unavailable": { tone: "no", label: "暂不可用", cause: "新密钥没有可用的连接，需要管理员处理" },
   unknown: { tone: "no", label: "状态无法读取", cause: null },
   "default-unknown": { tone: "no", label: "状态无法读取", cause: null },
@@ -140,7 +145,7 @@ function latestResult(model: MemberAccessModel, surface: string, now: Date): Lat
   }
   if (failed && (!ok || failed > ok)) return { state: "failure", text: `最近失败 ${formatRecentInstant(failed, now)}` };
   if (ok) return accepted ? { state: "accepted", text: `HTTP 已接受 ${formatRecentInstant(ok, now)}` } : { state: "success", text: `最近成功 ${formatRecentInstant(ok, now)}` };
-  return unknown ? { state: "unknown", text: "最近结果无法读取" } : { state: "none", text: "尚无请求" };
+  return unknown ? { state: "unknown", text: "最近结果无法读取" } : { state: "none", text: "尚无记录" };
 }
 
 /** Where the owner's unexpired keys reach one service: a team connection, which is never named to a
@@ -175,10 +180,14 @@ function serviceRows(space: MemberSpace, model: MemberAccessModel, now: Date): M
     const latest = latestResult(model, fact.id, now);
     const why = reason === "zero" && !reach ? "需要管理员开通额度后才能创建密钥" : reason === "exhausted" && quota ? `${quota.reset_at.slice(0, 10)} 重置` : cause;
     const usable = reach !== null && reason !== "owner-disabled";
+    // The newest expired key that can be replaced keeps its name and services; without one, a new key does.
+    const expired = reason === "expired" && model.keys.known
+      ? model.keys.value.filter(item => item.key.lifecycle.state === "expired" && item.replacement.allowed && item.key.grants.includes(surfaceGrant(fact.id))).at(-1) : undefined;
     const next = reason === "personal-reauth" ? { label: "重新授权", href: href(space, "credentials"), primary: true }
+      : expired ? { label: "更换密钥", href: href(space, "keys", { key: expired.key.id }), primary: true }
       : reason === "no-key" || reason === "expired" ? { label: "创建密钥", href: `${href(space, "keys", { client: fact.id })}#member-key-form`, primary: true }
       : reach === "unknown" || reason === "unknown" || reason === "default-unknown" || reason === "binding-unknown" ? { label: "重新读取", href: href(space, "home"), primary: false }
-      : usable ? { label: `${formatNumber(operationCount(fact.id))} 个操作`, href: href(space, "catalog", { surface: fact.id }), primary: false } : null;
+      : usable ? { label: `${formatNumber(operationCount(space, fact.id))} 个操作`, href: href(space, "catalog", { surface: fact.id }), primary: false } : null;
     return { id: fact.id, reason, via: viaText(reason === "owner-disabled" ? null : reach), state, caption: [why, usable ? latest.text : null].filter(Boolean).join(" · "), latest: latest.state, quota, next };
   });
 }
@@ -214,7 +223,7 @@ export async function loadMemberHome(env: Env, space: MemberSpace, now: Date, de
     space.service ? Promise.resolve([]) : listDelegatedServices(env, space.principal).catch((error: unknown) => { degraded("delegated_services", error); return null; })
   ]);
   const items = attention ? attention.items.map(item => ({ ...item, copy: attentionCopy(item, now, true) })).sort(attentionOrder)
-    .map(item => ({ ...item, action: memberAction(space, item, now) })) : null;
+    .map(item => ({ ...item, action: memberAction(space, item, model.keys, now) })) : null;
   return {
     attention: items,
     services: serviceRows(space, model, now),

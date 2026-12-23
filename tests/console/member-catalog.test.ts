@@ -165,6 +165,8 @@ describe("member catalog", () => {
     expect(operations(codex)).toContain("codex.responses");
     expect(operations(codex)).not.toContain(personalOnly);
     expect(codex.querySelector("[data-selected-operation]")).toBeNull();
+    const home = (await open(`${prefix}?view=home`)).doc;
+    expect(parseInt(home.querySelector('[data-surface="codex"] a')!.textContent!)).toBe(operations(codex).length);
     // Another person cannot open it.
     await open(`${prefix}?view=catalog`, "other", 404);
   });

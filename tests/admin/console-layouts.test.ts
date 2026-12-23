@@ -54,7 +54,7 @@ describe('task-oriented console layouts',()=>{
     const caption=async()=>(await row()).textContent ?? '';
     const observe=f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,status,created_at) VALUES (?,'codex.responses',?,?,?,?)");
     observe.run('foreign','other','first','error',at);
-    expect(await caption()).toContain('尚无请求');
+    expect(await caption()).toContain('尚无记录');
     observe.run('fail','member','second','error','2026-06-23T00:00:00.000Z');
     expect(await caption()).toContain('最近失败');
     observe.run('succeed','member','first','ok',at);

@@ -2,7 +2,7 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { consoleResponse } from "../../src/console/dashboard";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
+import { seedCredential, seedKey, seedPersonalConnection, seedUser, setAllowance } from "../support/rows";
 
 // Members and services as an administrator reads them: the account list ordered by today's refusals,
 // the organization default allowance beside it, one account's state above its tabs (allowance, keys,
@@ -168,6 +168,15 @@ describe("one account", () => {
     expect(text(timeline)).not.toContain("70");
     expect(Object.fromEntries(href(timeline.querySelector(".sheet-foot a")).searchParams)).toEqual({ view: "timeline", subject: "user:wang", window: "30d" });
     expect(text((await open(env, "&person=wang&section=identity")).querySelector("#identity-title")?.closest("section")?.querySelector(".fact-list"))).toContain("最近请求");
+  });
+
+  it("keeps today's refusals as a plain fact once the allowance is raised", async () => {
+    const { db, env } = setup();
+    setAllowance(db, 100, { user_id: "wang", surface_grant: "surface:codex" });
+    const head = (await open(env, "&person=wang")).querySelector(".object-head")!;
+    expect(head.querySelector<HTMLElement>("[data-denied-today]")?.dataset).toMatchObject({ deniedToday: "17" });
+    expect(head.querySelector("[data-denied-today]")?.hasAttribute("data-tone")).toBe(false);
+    expect([...head.querySelectorAll(".object-actions > a")].map(text)).toEqual(["创建密钥"]);
   });
 
   it("rejects a tab that is not the account's, and a key search outside its keys tab", async () => {
