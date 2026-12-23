@@ -81,10 +81,9 @@
 @container runtime-admin (max-width:600px) {
   .runtime-member-search { flex-wrap:wrap; }
   .runtime-member-search .radix-field { flex-basis:100%; }
-  .runtime-member-table th:nth-child(2) { width:20%; }
-  .runtime-member-table th:nth-child(3) { width:26%; }
-  .runtime-member-table th:nth-child(4) { width:22%; }
-  .runtime-member-table td:last-child [data-slot=button] { white-space:normal; }
+}
+@container console-main (max-width:640px) {
+  .tool-members .runtime-member-table tbody tr { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto; align-items:end; }
 }
 
 /* Settings: what each group changes on the left, its forms on the right; retirement stands apart. */
@@ -172,7 +171,7 @@ label.feishu-tool-identity { cursor:pointer; }
 .feishu-empty-results { padding:var(--space-section); text-align:center; color:var(--color-muted-foreground); background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-container); }
 .feishu-tool-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-compact) var(--space-content); padding:var(--space-compact) var(--space-content); background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-container); }
 /* Pin pending changes only. An inactive footer must not cover search or filters. */
-.feishu-tool-actions[data-dirty] { position:sticky; z-index:2; inset-block-end:var(--space-related); max-block-size:40dvh; overflow:auto; border-color:var(--color-ring); }
+.feishu-tool-actions[data-draft-state] { position:sticky; z-index:2; inset-block-end:var(--space-related); max-block-size:40dvh; overflow:auto; border-color:var(--color-ring); }
 .feishu-tool-actions>div { display:flex; flex-wrap:wrap; gap:var(--space-related); margin-inline-start:auto; }
 
 @container runtime-admin (max-width:760px) {

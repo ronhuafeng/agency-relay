@@ -37,14 +37,14 @@ function snapshot(form: HTMLFormElement): Value[] {
 }
 function equal(a: readonly Value[], b: readonly Value[]): boolean { return JSON.stringify(a) === JSON.stringify(b); }
 function showState(form: HTMLFormElement, dirty: boolean): void {
+  // The tool editor's own bar is its draft state.
+  if (form.dataset.dashboardDraft === "runtime-tools") return;
   let state = form.querySelector<HTMLElement>("[data-draft-state]");
   if (!state && dirty) {
     state = document.createElement("div"); state.dataset.draftState = ""; state.className = "draft-state";
     const label = document.createElement("span"); label.textContent = "有未保存的修改"; label.setAttribute("role", "status"); state.append(label);
-    if (!form.querySelector("[data-discard-draft]")) {
-      const discard = document.createElement("button"); discard.type = "button"; discard.dataset.discardDraft = "";
-      discard.className = buttonVariants({variant: "outline"}); discard.dataset.slot = "button"; discard.textContent = "放弃修改"; state.append(discard);
-    }
+    const discard = document.createElement("button"); discard.type = "button"; discard.dataset.discardDraft = "";
+    discard.className = buttonVariants({variant: "outline"}); discard.dataset.slot = "button"; discard.textContent = "放弃修改"; state.append(discard);
     form.append(state);
   }
   if (state) state.hidden = !dirty;

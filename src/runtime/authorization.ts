@@ -2,9 +2,10 @@ import {runtimeInstallations,runtimeResources,RUNTIME_SCOPE} from "./profiles";
 import {base64UrlEncode,runtimeOAuthMaterialHash} from "../crypto";
 import {runtimeBrowserSessionHash as browserSessionHash} from "./member";
 import {assertConsoleBrowserWrite} from "../console/browser-write";
+import {isConsoleNavigation} from "../console/request";
 import {consoleDocument} from "../console/console-shell";
-import {RuntimeConsent,RuntimeConsentFailure,type CurrentClientReview} from "../console/ui/pages/runtime-consent";
-import {createElement} from "react";
+import {RuntimeConsent,RuntimeConsentFailure} from "../console/ui/pages/runtime-consent";
+import {createElement,type ComponentProps} from "react";
 import type {RuntimeAdmission} from "./oauth";
 import {HttpError} from "../errors";
 import {httpOnlyLaxCookie} from "../auth/console-session";
@@ -76,8 +77,7 @@ export async function runtimeAuthorizationResponse(request:Request,env:Env):Prom
       const binding=base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
       const reply=await env.RUNTIME_OAUTH.getByName("organization").begin(query,await oauthHash(env,binding),await browserSessionHash(env,request));
       logOAuth("authorize",reply);
-      // A person, not the client, reads a refused start: explain it on a page.
-      if(!reply.location)return reply.status===403?consentFailure(403,undefined,undefined,true):protocolResponse(reply.body,reply.status);
+      if(!reply.location)return refusedStart(request,env,reply);
       return new Response(null,{status:303,headers:{Location:reply.location,"Set-Cookie":httpOnlyLaxCookie(BINDING_COOKIE, binding, 600),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
     }
     if(CONSENT_PATH.test(url.pathname)&&!url.search&&(request.method==="GET"||request.method==="POST")) {
@@ -101,13 +101,13 @@ export async function runtimeAuthorizationResponse(request:Request,env:Env):Prom
       if(reply.location)return new Response(null,{status:303,headers:{Location:reply.location,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
       if(reply.status!==200) {
         if(reply.body.error==="client_consent_limit") {
-          const {client_id,client_name,resource,email}=reply.body;
-          if(typeof client_id==="string"&&typeof client_name==="string"&&typeof resource==="string"&&typeof email==="string")
-            return consentFailure(reply.status,url.pathname,{client_id,client_name,resource,email});
+          const {client_id,client_name,label,resource,email}=reply.body;
+          if(typeof client_id==="string"&&typeof client_name==="string"&&typeof label==="string"&&typeof resource==="string"&&typeof email==="string")
+            return consentFailure(reply.status,{retryPath:url.pathname,review:{client_id,client_name,label,resource,email}});
         }
         return consentFailure(reply.status);
       }
-      const data=reply.body as {id:string;client_id:string;client_name:string;resource:string;scope:string;email:string;redirect_uri:string;reconnect?:number;
+      const data=reply.body as {id:string;client_id:string;client_name:string;label:string;resource:string;scope:string;email:string;redirect_uri:string;reconnect?:number;
         feishu_installation?:string;feishu_tools?:string[];feishu_service_tag?:string};
       return new Response(consoleDocument({title:"授权客户端 · Agency Relay",email:data.email,
         main:createElement(RuntimeConsent,{...data,callbackOrigin:new URL(data.redirect_uri).origin,action:url.pathname})}),{headers:{
@@ -144,12 +144,17 @@ export async function runtimeAuthorizationResponse(request:Request,env:Env):Prom
         ?{status:400,body:{error:"invalid_request"},reason:"request_invalid"}:{status:503,body:{error:"temporarily_unavailable"},reason:"unavailable"};
     const step=oauthStep(url);
     if(step)logOAuth(step,reply);
-    return protocolResponse(reply.body,reply.status);
+    return step==="authorize"?refusedStart(request,env,reply):protocolResponse(reply.body,reply.status);
   }
 }
 
-function consentFailure(status:number,retryPath?:string,review?:CurrentClientReview,noAccess=false):Response {
-  return new Response(consoleDocument({title:"授权未完成 · Agency Relay",main:createElement(RuntimeConsentFailure,{status,retryPath,review,noAccess})}),{
+/** A person's browser opens the authorization start, so its refusal is a page; any other request keeps the protocol answer. */
+function refusedStart(request:Request,env:Env,reply:OAuthOutcome):Response {
+  return isConsoleNavigation(request,env)?consentFailure(reply.status,{reason:reply.reason}):protocolResponse(reply.body,reply.status);
+}
+
+function consentFailure(status:number,failure:Omit<ComponentProps<typeof RuntimeConsentFailure>,"status">={}):Response {
+  return new Response(consoleDocument({title:"授权未完成 · Agency Relay",main:createElement(RuntimeConsentFailure,{status,...failure})}),{
     status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer",
       "Content-Security-Policy":"default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow"}

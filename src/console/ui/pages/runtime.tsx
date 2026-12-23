@@ -40,6 +40,7 @@ const CONSENT_WARNINGS = {
   retired: "服务已退役，此授权无法调用服务",
   disabled: "服务已停用，此授权当前无法调用服务",
   unavailable: "服务暂不可调用，请联系管理员",
+  "address-changed": "服务地址已更改，请在客户端换成新地址后重新授权",
   reauthorize: "服务权限已变更，需要重新授权",
   "feishu-required": "请先连接飞书账号",
   "feishu-app-required": "等待管理员配置飞书应用"
@@ -51,6 +52,7 @@ function consentWarning(client: MemberConsent, tool?: MemberInstallation): keyof
   if (tool.state === "retired") return "retired";
   if (tool.state === "disabled") return "disabled";
   if (!readyForLogin(tool)) return "unavailable";
+  if (client.resource !== tool.resource) return "address-changed";
   if (!currentConsent(client, tool)) return "reauthorize";
   if (tool.personal_feishu === "required") return "feishu-required";
   if (tool.personal_feishu === "app_required") return "feishu-app-required";
@@ -213,10 +215,10 @@ function RuntimeMemberConfiguration({installation, ready, memberEmail}: {readonl
     <p className="caption">原服务地址 <code>{installation.resource}</code></p>
   </section>;
   return <>
-    {ready && installation.personal_feishu !== "connected" ? <FeishuAccountActions installation={installation} memberEmail={memberEmail} /> : null}
+    {ready ? <FeishuAccountActions installation={installation} memberEmail={memberEmail} /> : null}
     {ready && installation.personal_feishu!=="app_required" && <section className="runtime-member-panel" aria-label="MCP 服务地址">
       <h2>接入支持远程 MCP 的客户端</h2>
-      <p>在客户端添加这个地址并登录；已添加过的，选择重新连接。</p>
+      <p>在客户端添加这个地址并登录；已添加过的，核对地址后重新连接。</p>
       <div data-runtime-snippet="">
         <div className="runtime-member-snippet">
           <code>{installation.resource}</code>
@@ -240,36 +242,38 @@ function RuntimeMemberConfiguration({installation, ready, memberEmail}: {readonl
       <p className="caption">本地 OAuth token 由客户端保存，请勿提交或共享。</p>
       <p className="caption">{installation.personal_feishu ? "管理员调整工具后，请在客户端刷新工具列表。" : "使用的是组织共享上游账号。工具可能读取或修改共享资源，Agency Relay 不提供工具级只读或对象隔离。"}</p>
     </section>
-    {ready && installation.personal_feishu === "connected" ? <FeishuAccountActions installation={installation} memberEmail={memberEmail} /> : null}
   </>;
 }
 
 type MemberRejection = RuntimeMemberModel["rejections"][number];
 const clientLabel = (rejection: MemberRejection) => rejection.client_name ? `客户端「${rejection.client_name}」` : "客户端";
-const RECONNECT_STEP = "在客户端中打开这个连接，选择重新连接，按提示登录并在授权确认页选择允许。";
-/** Each refusal Relay records, in the member's words: what happened and what to do next. */
-function rejectionCopy(rejection: MemberRejection): {readonly title: string; readonly detail: string; readonly next: string} {
+/** Each refusal Relay records, in the member's words. How to authorize again is the page's own notice. */
+function rejectionCopy(rejection: MemberRejection): {readonly title: string; readonly detail: string} {
   switch (rejection.reason) {
-  case "family_ended": return {title: "授权已满 30 天到期。", detail: `${clientLabel(rejection)}的旧授权不能再使用，也不会自动续期。`, next: RECONNECT_STEP};
-  case "authority_changed": return {title: "使用权限已变更。", detail: `你的使用资格或这项服务的配置已变更，${clientLabel(rejection)}的旧授权已失效。`, next: RECONNECT_STEP};
-  case "authority_missing": return {title: "你目前没有这项服务的使用权限。", detail: `${clientLabel(rejection)}的授权已失效。`, next: "请联系组织管理员开通后，再在客户端重新连接。"};
-  case "capacity_reached": return {title: "同时进行的请求超过上限。", detail: "每位成员在这项服务上最多同时进行 4 个请求，整个服务最多 16 个。", next: "等正在进行的请求结束后再试。授权仍然有效，不需要重新连接。"};
+  case "family_ended": return {title: "授权已满 30 天到期。", detail: `${clientLabel(rejection)}的旧授权不能再使用，也不会自动续期。`};
+  case "authority_changed": return {title: "使用权限已变更。", detail: `你的使用资格或这项服务的配置已变更，${clientLabel(rejection)}的旧授权已失效。`};
+  case "authority_missing": return {title: "当时没有这项服务的使用权限。", detail: `${clientLabel(rejection)}的旧授权已失效。`};
+  case "capacity_reached": return {title: "同时进行的请求超过上限。", detail: "每位成员在这项服务上最多同时进行 4 个请求，整个服务最多 16 个。等正在进行的请求结束后再试。授权仍然有效，不需要重新连接。"};
   }
 }
 /** A refusal that only a new authorization in the client can clear. */
 const needsReconnect = (rejection: MemberRejection) => rejection.reason !== "capacity_reached";
 
-function RuntimeReconnect({installation, rejection, section}: {readonly installation: MemberInstallation; readonly rejection: MemberRejection; readonly section: RuntimeMemberSection}) {
+/** A client that registers again under the same name replaces the authorization that was refused. */
+const replaced = (rejection: MemberRejection, tool: MemberInstallation, clients: readonly MemberConsent[]) =>
+  clients.some(client => client.client_name === rejection.client_name && client.created_at >= rejection.rejected_at && currentConsent(client, tool));
+
+function RuntimeReconnect({installation, rejection, section, moved}: {readonly installation: MemberInstallation; readonly rejection: MemberRejection; readonly section: RuntimeMemberSection; readonly moved: boolean}) {
   return <section className="runtime-recovery" aria-labelledby="runtime-reconnect-title" data-runtime-reconnect={rejection.reason}>
     <p id="runtime-reconnect-title" className="runtime-recovery-title"><Icon name="refresh" />需要重新连接</p>
-    <p>{rejection.reason === "family_ended" ? `${clientLabel(rejection)}的授权已到期。` : `你的使用权限或这项服务的配置已变更，${clientLabel(rejection)}的旧授权已失效。`}在客户端里重新连接即可，不需要删除后重新添加。</p>
+    <p>{rejection.reason === "family_ended" ? `${clientLabel(rejection)}的授权已到期。` : `你的使用权限或这项服务的配置已变更，${clientLabel(rejection)}的旧授权已失效。`}{installation.personal_feishu === "required" ? "先连接飞书账号，再" : "请"}{moved ? "在客户端换成接入配置里的新地址并重新授权。" : "在客户端里重新连接，不需要删除后重新添加。"}</p>
     {section !== "diagnostics" ? <a className="text-link" href={runtimeMemberHref(installation.id, "diagnostics")}>查看诊断</a> : null}
   </section>;
 }
 
-function RuntimeMemberDiagnostics({model, installation}: {readonly model: RuntimeMemberModel; readonly installation: MemberInstallation}) {
+function RuntimeMemberDiagnostics({model, installation, rejections}: {readonly model: RuntimeMemberModel; readonly installation: MemberInstallation; readonly rejections: readonly MemberRejection[]}) {
   const fact = model.activity.find(row => row.installation === installation.id);
-  const rejection = model.rejections.find(row => row.installation === installation.id && (!fact || row.rejected_at >= fact.finished_at));
+  const rejection = rejections.find(row => !fact || row.rejected_at >= fact.finished_at);
   const copy = rejection ? rejectionCopy(rejection) : null;
   const retired = installation.state === "retired";
   return <>
@@ -288,7 +292,6 @@ function RuntimeMemberDiagnostics({model, installation}: {readonly model: Runtim
     {rejection && copy ? <div className="runtime-rejection" data-runtime-rejection={rejection.reason}>
       <p><StateWord tone="warn" label="Relay 已拒绝" /> <time dateTime={rejection.rejected_at}>{formatOperatorInstant(rejection.rejected_at,"second")}</time> · 未向上游发送</p>
       <p><strong>{copy.title}</strong>{copy.detail}</p>
-      <p>{copy.next}</p>
     </div> : null}
     {fact && rejection ? <div className="runtime-previous-transfer">
       <p className="caption" data-upstream-status={fact.attempted ? fact.upstream_status ?? "unrecorded" : "not-sent"} data-transfer-terminal={fact.terminal}>上一次传输 · <time dateTime={fact.finished_at}>{formatOperatorInstant(fact.finished_at,"second")}</time> · {fact.attempted ? `上游 HTTP ${fact.upstream_status ?? "未记录"}` : "未向上游发送"} · {fact.terminal === "completed" ? "传输结束" : fact.terminal === "cancelled" ? "传输取消" : "传输异常"}</p>
@@ -311,14 +314,16 @@ export function RuntimeMemberPage({model,selectedId,section,memberEmail}: {reado
   if (!selectedId) return <RuntimeServiceList model={model} memberEmail={memberEmail} />;
   const selected = model.installations.find(row => row.id === selectedId);
   if (!selected) return <section className="gate" role="alert">
-    <h1>没有这个工具服务</h1><p>该服务不存在或你目前无使用权限。</p><Button asChild variant="outline"><a href={runtimeMemberHref()}>查看我的工具</a></Button>
+    <h1>没有这个工具服务</h1><p>该服务不存在或你目前无使用权限。</p><Button asChild variant="outline"><a href={runtimeMemberHref()}>查看工具</a></Button>
   </section>;
   const ready = readyForLogin(selected);
   const connect = ready && selected.personal_feishu === "required";
-  const reconnect = ready ? model.rejections.find(row => row.installation === selected.id && needsReconnect(row)) : undefined;
+  const clients = model.consents.filter(client => client.installation === selected.id);
+  const rejections = model.rejections.filter(row => row.installation === selected.id && !replaced(row, selected, clients));
+  const reconnect = ready ? rejections.find(needsReconnect) : undefined;
   return <section className="runtime-detail" id="runtime-detail" aria-labelledby="runtime-detail-title">
     <header className="runtime-member-heading">
-      <a className="runtime-back" href={runtimeMemberHref()}><Icon name="back" />返回我的工具</a>
+      <a className="runtime-back" href={runtimeMemberHref()}><Icon name="back" />工具</a>
       <h1 id="runtime-detail-title">{selected.label}</h1>
       {selected.access_expires_at && <span className="caption">使用资格于 {formatOperatorInstant(selected.access_expires_at,"second")} 到期</span>}
       {section !== "configuration" && connect && <a className="text-link" href={runtimeMemberHref(selected.id)}>连接飞书账号</a>}
@@ -327,26 +332,30 @@ export function RuntimeMemberPage({model,selectedId,section,memberEmail}: {reado
       ? "此服务已永久退役，客户端无法再调用。可查看已记录的授权和最近传输。"
       : "当前服务不可调用，请由管理员处理。重新做 OAuth 登录不能修复上游连接。"}
       {selected.personal_feishu && selected.state !== "retired" && "当前未读取账号状态。"}</p> : null}
-    {reconnect ? <RuntimeReconnect installation={selected} rejection={reconnect} section={section} /> : null}
+    {reconnect ? <RuntimeReconnect installation={selected} rejection={reconnect} section={section} moved={clients.some(client => client.resource !== selected.resource)} /> : null}
     <PageTabs label="工具服务详情" current={section} tabs={memberSections.map(([id, label]) => ({id, label, href: runtimeMemberHref(selected.id, id)}))} />
     {section === "configuration" ? <RuntimeMemberConfiguration installation={selected} ready={ready} memberEmail={memberEmail} /> : null}
-    {section === "clients" ? <ClientConsents clients={model.consents.filter(client => client.installation === selected.id)} installation={selected} memberEmail={memberEmail} /> : null}
-    {section === "diagnostics" ? <RuntimeMemberDiagnostics model={model} installation={selected} /> : null}
+    {section === "clients" ? <ClientConsents clients={clients} installation={selected} memberEmail={memberEmail} /> : null}
+    {section === "diagnostics" ? <RuntimeMemberDiagnostics model={model} installation={selected} rejections={rejections} /> : null}
   </section>;
 }
 
 type Installation=RuntimeAdminModel["installations"][number];
 function RuntimeAction({installation,action,label,message,details,children,className,variant="outline"}:{readonly installation:Installation;readonly action:string;readonly label?:string;readonly message:string;readonly details?:string;readonly children?:import("react").ReactNode;readonly className?:string;readonly variant?:"outline"|"default"|"danger"}) {
-  const confirmation=`${installation.label}：${message}`;const confirmationDetails=`${installation.resource}。${details??""}`;
+  const confirmation=`${installation.label}：${message}`;const configuring=action==="configure";
+  // The path field names the address a new configuration gets, not the suggested one.
+  const confirmationDetails=`${configuring?"":`${installation.resource}。`}${details??""}`;
   const draft=action==="rename"||action==="path"||action==="tools";
   return <form className={className} autoComplete={draft?"off":undefined} data-dashboard-draft={draft?`runtime-${action}`:undefined}
-    data-reconcile-label={action==="tools"?"查看当前配置":undefined} data-confirm-path={action==="path"?"":undefined} data-draft-scope={draft?String(installation.revision):undefined} method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(installation.id)}`} data-confirmation={confirmation} data-confirmation-details={confirmationDetails}>
+    data-reconcile-label={action==="tools"?"查看当前配置":undefined} data-confirm-path={configuring||action==="path"?"":undefined} method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(installation.id)}`} data-confirmation={confirmation} data-confirmation-details={confirmationDetails}>
     <input type="hidden" name="action" value={action}/><input type="hidden" name="confirm" value="1"/>
-    {action!=="configure"?<><input type="hidden" name="expectedRevision" value={installation.revision}/><input type="hidden" name="operationId" value={action==="recover"?installation.operation_id??"":crypto.randomUUID()}/></>:null}
+    {!configuring?<><input type="hidden" name="expectedRevision" value={installation.revision}/><input type="hidden" name="operationId" value={action==="recover"?installation.operation_id??"":crypto.randomUUID()}/></>:null}
     {label ? <>{children}<ConfirmationFallback message={confirmation} details={confirmationDetails}/><Button type="submit" variant={variant}>{label}</Button></>
       : <>{action==="tools"?null:<ConfirmationFallback message={confirmation} details={confirmationDetails}/>}{children}</>}
   </form>;
 }
+/** What a change of the service's authority also ends: every member's own Feishu connection. */
+const feishuReconnect=(installation:Installation)=>installation.profile==="lark.doc"?"成员需要重新连接飞书账号。":"";
 function RuntimePathField({installation}:{readonly installation:Installation}) {
   const description=`runtime-path-${installation.id}`;
   return <><Field control={{label:"服务路径",name:"path",value:new URL(installation.resource).pathname,maxLength:65,
@@ -456,7 +465,7 @@ function ToolHead({model,selected,tool,editable}:{readonly model:RuntimeAdminMod
   const latest=tool?.timeline?.flatMap(day=>day.rows).find(row=>row.action!=="runtime.cleanup.completed");
   return <ObjectHead className="tool-head" name={selected.label} state={<StateWord {...state}/>}
     meta={state.attention&&selected.state!=="unconfigured"?installationState[selected.state]:undefined}
-    actions={editable&&selected.state==="enabled"?<RuntimeAction installation={selected} action="disable" label="停用服务" variant="danger" message="停用此服务？后续调用被拒绝，旧客户端授权失效。" details="凭据与成员资格保留。重新启用后客户端需要重新授权。"/>:editable&&selected.credential_ready?<RuntimeAction installation={selected} action="enable" label="启用服务" variant="default" message={feishu?"启用此服务？获准成员可允许客户端访问此服务。":"启用此服务？获准成员可使用团队共享上游账号的工具。"} details="成员通过 OAuth 授权使用。启用不是上游健康或任务成功证明。"/>:null}>
+    actions={editable&&selected.state==="enabled"?<RuntimeAction installation={selected} action="disable" label="停用服务" variant="danger" message="停用此服务？后续调用被拒绝，旧客户端授权失效。" details={`凭据与成员资格保留。重新启用后客户端需要重新授权。${feishuReconnect(selected)}`}/>:editable&&selected.credential_ready?<RuntimeAction installation={selected} action="enable" label="启用服务" variant="default" message={feishu?"启用此服务？获准成员可允许客户端访问此服务。":"启用此服务？获准成员可使用团队共享上游账号的工具。"} details="成员通过 OAuth 授权使用。启用不是上游健康或任务成功证明。"/>:null}>
     {selected.phase!=="ready"?<section className="runtime-recovery tool-head-note" aria-label="服务恢复" data-runtime-recovery={selected.phase}><p role="alert">{selected.phase==="writing"?"凭据写入结果未确认。不要重新提交凭据。当前无法调用服务。":"权限变更已记录，但旧凭据清理待完成。当前无法调用服务。"}</p><RuntimeAction installation={selected} action="recover" label={selected.phase==="writing"?"放弃未确认凭据并停用":"重试清理"} message={selected.phase==="writing"?"放弃这次凭据写入？服务将停用，旧客户端授权失效。":"继续当前版本的凭据清理？"} details={selected.phase==="writing"?"全部凭据会被清除；不会重复写入候选凭据。":"不重新写入凭据，不恢复旧授权。"}/></section>
       :selected.state==="unconfigured"?<section className="runtime-recovery tool-head-note" aria-label="建立服务配置"><p>建立配置后，再绑定上游凭据并授予成员资格。</p><RuntimeAction installation={selected} action="configure" label="建立配置" message="建立此已审查服务的配置？" details="初始状态为停用，尚无上游凭据和成员资格。"><RuntimePathField installation={selected}/></RuntimeAction></section>
       :selected.state==="retired"?<p className="tool-head-note" role="status" data-runtime-blocker="retired">服务已退役。此服务的路径仍保留，无法再次启用。</p>
@@ -464,7 +473,7 @@ function ToolHead({model,selected,tool,editable}:{readonly model:RuntimeAdminMod
     <dl className="tool-facts">
       <div><dt>{selected.state==="unconfigured"?"建议地址":"服务地址"}</dt><dd data-runtime-snippet=""><code className="technical">{selected.resource}</code><Button type="button" variant="ghost" size="icon" data-runtime-copy="" aria-label="复制服务地址" hidden><Icon name="copy"/></Button><span role="status" className="caption"/></dd></div>
       <div><dt>上游凭据</dt><dd>{selected.phase==="writing"?"写入结果未确认":selected.phase!=="ready"?"旧凭据清理未完成":selected.credential_ready?"已保存 · 未探测":"未保存"}</dd></div>
-      <div><dt>获准账号</dt><dd data-tool-delegated={tool?.delegated??"unavailable"}>{selected.state==="unconfigured"?"还没有成员资格":<TaskLink href={runtimeAdminHref(selected.id,"members")}>{accounts(tool?.delegated)}</TaskLink>}{selected.state!=="unconfigured"&&!callable(selected)?<span className="caption">恢复可用前无法调用</span>:null}</dd></div>
+      <div><dt>获准账号</dt><dd data-tool-delegated={tool?.delegated??"unavailable"}>{selected.state==="unconfigured"?"还没有成员资格":<TaskLink href={runtimeAdminHref(selected.id,"members")}>{accounts(tool?.delegated)}</TaskLink>}{selected.state!=="unconfigured"&&selected.state!=="retired"&&!callable(selected)?<span className="caption">恢复可用前无法调用</span>:null}</dd></div>
       <div><dt>最近变更</dt><dd>{tool?.timeline===null?"暂时无法读取":latest?<><time dateTime={latest.at}>{latest.when}</time> <TaskLink href={runtimeAdminHref(selected.id,"timeline")}>{latest.title}</TaskLink></>:"还没有记录"}</dd></div>
     </dl>
   </ObjectHead>;
@@ -488,8 +497,8 @@ function ToolMembers({model,selected}:{readonly model:RuntimeAdminModel;readonly
       const confirmationDetails = `${selected.resource}。${revoke ? "保留记录，不影响其他成员和浏览器登录。" : feishu ? "成员允许客户端访问整个服务。管理员以后新增的工具对已有客户端生效，调用时仍要检查飞书权限。" : "通过 OAuth 使用，不保证资源隔离。"}`;
       return <TableRow key={member.id}>
         <TableCell>{subject}{member.status !== "active" ? <span className="record-subline">成员已停用</span> : null}</TableCell>
-        <TableCell><Badge data-access-state={member.state ?? "absent"}>{accessLabel}</Badge></TableCell>
-        <TableCell>{member.state === "granted" || expired
+        <TableCell data-label="服务使用资格"><Badge data-access-state={member.state ?? "absent"}>{accessLabel}</Badge></TableCell>
+        <TableCell data-label="到期（UTC）">{member.state === "granted" || expired
           ? (member.expires_at ? <time dateTime={member.expires_at}>{formatOperatorInstant(member.expires_at,"second")}</time> : "不设期限") : "—"}</TableCell>
         <TableCell>{selected.state !== "retired" && selected.phase === "ready" && (revoke || member.canGrant) ?
           <form method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(selected.id)}`}
@@ -523,10 +532,10 @@ function ToolSettings({selected}:{readonly selected:Installation}) {
   return <div className="tool-settings">
     <ToolSetting title="名称与地址" description="名称只在控制台和授权页显示。更改路径后旧地址关闭，已有客户端授权失效。">
       <RuntimeAction className="tool-setting-row" installation={selected} action="rename" label="保存名称" message="更改显示名称？" details="服务地址和上游权限不变。"><Field control={{label:"服务名称",name:"label",value:selected.label,maxLength:64,required:true,width:"short"}}/></RuntimeAction>
-      <RuntimeAction className="tool-setting-row" installation={selected} action="path" label="保存路径" message="更改服务路径？旧地址将关闭，已有客户端授权失效。" details="获准成员需要在客户端更新地址并重新授权。旧路径不会分配给其他服务。"><div className="tool-setting-field"><RuntimePathField installation={selected}/></div></RuntimeAction>
+      <RuntimeAction className="tool-setting-row" installation={selected} action="path" label="保存路径" message="更改服务路径？旧地址将关闭，已有客户端授权失效。" details={`获准成员需要在客户端更新地址并重新授权。${feishuReconnect(selected)}旧路径不会分配给其他服务。`}><div className="tool-setting-field"><RuntimePathField installation={selected}/></div></RuntimeAction>
     </ToolSetting>
     {feishu?<ToolSetting title="飞书应用凭据" description="凭据只写不读。保存会重新绑定服务，已有客户端需要重新授权；成员和应用令牌自动续期不影响授权。">
-      <RuntimeAction installation={selected} action="supply" label="保存飞书应用" variant="default" message="保存飞书应用凭据？已有客户端授权将失效。" details="成员保留工具服务使用资格，客户端需要重新授权。">
+      <RuntimeAction installation={selected} action="supply" label="保存飞书应用" variant="default" message="保存飞书应用凭据？已有客户端授权将失效。" details={`成员保留工具服务使用资格，客户端需要重新授权。${feishuReconnect(selected)}`}>
         <input type="hidden" name="authority" value="rebind"/>
         <Field control={{label:"凭据请求头名",name:"credentialHeader",value:selected.credential_header,required:true,maxLength:64,width:"short"}}/>
         <div className="tool-setting-pair">

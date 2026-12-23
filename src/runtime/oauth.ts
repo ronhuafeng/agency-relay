@@ -180,7 +180,7 @@ export class RuntimeOAuth extends DurableObject<Env> {
       }
       const serviceTag=authority.feishu_tools&&decision!=="deny"
         ?await this.hash(`feishu-service-consent:${id}`):undefined;
-      const review={client_id:client.id,client_name:client.name,resource:authority.resource,email:principal.email};
+      const review={client_id:client.id,client_name:client.name,label:authority.label,resource:authority.resource,email:principal.email};
       if(!decision)return {status:200,body:{id,...review,scope:RUNTIME_SCOPE,redirect_uri:pending.query.redirect_uri!,...(reconnect?{reconnect:1}:{}),
         ...(authority.feishu_tools&&serviceTag?{feishu_installation:authority.installation_id,feishu_tools:authority.feishu_tools,feishu_service_tag:serviceTag}:{})},connector};
       if(decision==="allow"&&authority.feishu_tools&&(!authority.feishu_tools.length||

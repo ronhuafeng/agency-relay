@@ -68,7 +68,7 @@ current access, and `grant_revoked` for a refresh of a revoked or replaced
 grant. Admission rejections carry the same `reason`. A client that
 reports only "Internal error" can be placed by the last failed step. The member
 sees the latest refusal per client under 诊断 > 最近传输 until that client
-authorizes again or is admitted: an ended family or changed authority, which
+authorizes again, also under a new registration of the same name, or is admitted: an ended family or changed authority, which
 also asks for a reconnect on every tab, and a concurrency refusal, which does
 not. Routine access-token expiry and unknown tokens are not shown. Feishu discovery records
 `initialize` and `tools/list`, including the negotiated protocol version,

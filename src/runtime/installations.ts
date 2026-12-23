@@ -248,7 +248,7 @@ export function runtimeAccessState(grant: { state: "granted" | "revoked"; expire
  * The OAuth owner compares captured revisions while holding its own short gate. */
 export async function readRuntimeAuthority(env:Env,subject:string,id:string,now=new Date(),browser?:{hash:string;email:string;epoch:number}) {
   const declared=requireRuntimeInstallation(env,id);
-  const row=await env.DB.prepare(`SELECT i.id AS installation_id,i.resource,i.authority_revision,
+  const row=await env.DB.prepare(`SELECT i.id AS installation_id,i.label,i.resource,i.authority_revision,
       i.credential_ref,i.credential_revision,i.credential_header,i.profile,i.profile_revision,a.revision AS access_revision,u.id AS subject
       ,u.console_session_epoch AS subject_epoch,i.feishu_tools
     FROM runtime_installations i JOIN runtime_installation_access a ON a.installation_id=i.id
@@ -261,7 +261,7 @@ export async function readRuntimeAuthority(env:Env,subject:string,id:string,now=
           AND s.session_epoch=u.console_session_epoch AND s.expires_at>?)`:""}`)
     .bind(id,declared.profile,RUNTIME_PROFILES[declared.profile].revision,subject,now.toISOString(),organizationDomainBinding(env),
       ...(browser?[browser.email,browser.epoch,browser.hash,now.toISOString()]:[]))
-    .first<{installation_id:string;resource:string;authority_revision:number;credential_ref:string;credential_revision:number;credential_header:string|null;profile:string;profile_revision:number;access_revision:number;subject:string;subject_epoch:number;feishu_tools:string|null}>();
+    .first<{installation_id:string;label:string;resource:string;authority_revision:number;credential_ref:string;credential_revision:number;credential_header:string|null;profile:string;profile_revision:number;access_revision:number;subject:string;subject_epoch:number;feishu_tools:string|null}>();
   if(!row||!resourceMatches(declared,row.resource))return null;
   const {feishu_tools,...authority}=row;
   return {...authority,...(row.profile==="lark.doc"?{feishu_tools:larkToolSelection(feishu_tools)}:{})};

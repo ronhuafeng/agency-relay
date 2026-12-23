@@ -85,3 +85,20 @@ it("shows the latest refusal and asks for a reconnect only when the client must 
   expect(older.querySelector("[data-runtime-rejection]")).toBeNull();
   expect(older.querySelector(".runtime-previous-transfer")).toBeNull();
 });
+
+// Reconnecting to the address in the client cannot work once the service moved. A client that
+// registers again keeps its name, not its ID, so the old refusal must not outlive the new authorization.
+it("asks for the new address after a move and stops asking once the client is authorized again",()=>{
+  const rejection={installation:tool.id,client_name:client.client_name,rejected_at:"2026-12-10T00:00:00.000Z",reason:"authority_changed"} as const;
+  const page=(consents:RuntimeMemberModel["consents"])=>JSDOM.fragment(renderToStaticMarkup(createElement(RuntimeMemberPage,{
+    model:{installations:[tool],consents,activity:[],rejections:[rejection]},memberEmail:"member@example.test",selectedId:tool.id,section:"clients"})));
+  const former={...client,resource:"https://tools.example.test/former",authority_revision:1};
+  const moved=page([former]);
+  expect(moved.querySelector("[data-consent-warning]")?.getAttribute("data-consent-warning")).toBe("address-changed");
+  expect(moved.querySelector("[data-runtime-reconnect]")?.textContent).toContain("新地址");
+  expect(page([{...client,authority_revision:1}]).querySelector("[data-runtime-reconnect]")?.textContent).not.toContain("新地址");
+  const again={...client,id:"again",client_id:"bbbbbbbb-new",created_at:"2026-12-11T00:00:00.000Z"};
+  expect(page([again]).querySelector("[data-runtime-reconnect]")).toBeNull();
+  expect(page([{...again,client_name:"Another client"}]).querySelector("[data-runtime-reconnect]")).not.toBeNull();
+  expect(page([{...again,authority_revision:1}]).querySelector("[data-runtime-reconnect]")).not.toBeNull();
+});

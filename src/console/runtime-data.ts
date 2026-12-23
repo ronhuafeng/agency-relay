@@ -90,7 +90,7 @@ export async function readRuntimeAdmin(env:Env,actor:Actor,selectedId:string|nul
         COALESCE(a.revision,0) AS revision,a.expires_at
         FROM users u LEFT JOIN runtime_installation_access a ON a.user_id=u.id AND a.installation_id=?
         WHERE (${organizationHumanSql("u")} OR a.state='granted') AND (u.email LIKE ? ESCAPE '\\' OR u.id LIKE ? ESCAPE '\\')
-        ORDER BY u.email,u.id LIMIT 21 OFFSET ?`)
+        ORDER BY (a.state IS 'granted') DESC,u.email,u.id LIMIT 21 OFFSET ?`)
         .bind(selected.id,organizationDomainBinding(env),`%${escaped}%`,`%${escaped}%`,(page-1)*20).all<MemberRow>();
       more=result.results.length>20;
       members=result.results.slice(0,20).map(row=>({

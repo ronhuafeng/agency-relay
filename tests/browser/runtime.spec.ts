@@ -48,6 +48,8 @@ test.describe("Feishu tool selection",()=>{
     await page.getByRole("link",{name:"飞书工具",exact:true}).click();
     await expect(search).toBeVisible();
     await expect(fetchDoc).not.toBeChecked();
+    // The restored choice is still a change to save, not the saved configuration.
+    await expect(save).toBeEnabled();
     await search.fill("add-comments");
     await expect(addComment).not.toBeChecked();
     await addComment.check();
@@ -371,7 +373,7 @@ for(const script of [true,false])test.describe(`Runtime personal native form, sc
     await confirm(page,revoke,"撤销授权",script);
     await expect(page.getByRole("status").filter({hasText:"客户端授权已撤销"})).toBeVisible();
     await expect(page.getByRole("link",{name:"客户端授权",exact:true})).toHaveAttribute("aria-current","page");
-    await page.getByRole("link",{name:"返回我的工具",exact:true}).click();
+    await page.getByRole("link",{name:"工具",exact:true}).click();
     await expect(page.getByRole("link",{name:/Google Stitch.*1 项客户端授权.*管理授权/})).toBeVisible();
     const denied=await resourceRequest(f,auth.tokens.access_token);expect(denied.status).toBe(401);await denied.body?.cancel();
     const kept=await resourceRequest(f,sibling.tokens.access_token);expect(kept.status).toBe(200);await kept.body?.cancel();
@@ -444,7 +446,7 @@ test("the same client needs fresh member consent after an administrator rebinds 
     });
     try {
       await page.goto(pending.target.pathname);
-      await expect(page.getByRole("heading",{name:"允许这个客户端使用服务？",exact:true})).toBeVisible();
+      await expect(page.getByRole("heading",{name:"允许这个客户端使用「Google Stitch」？",exact:true})).toBeVisible();
       await expect(page.locator("main [data-consent-scope]")).toHaveAttribute("data-consent-scope", "all-tools");
       await page.getByRole("button",{name:"允许",exact:true}).click();
       await expect(page.getByRole("heading",{name:"Google Stitch",exact:true})).toBeVisible();
@@ -539,6 +541,22 @@ test("uncertain credential write clears input and recovers without repeating sup
   const final=await f.db.prepare("SELECT phase,state,credential_ref IS NULL AS empty FROM runtime_installations WHERE id='google-stitch'").first();
   expect(final).toEqual({phase:"ready",state:"disabled",empty:1});
   expect(worker.requests.filter(r=>r.method==="POST"&&r.path==="/admin/ui/runtime-installations/google-stitch").length).toBe(2);
+});
+
+test("saving one setting keeps the unsaved edit of another",async({page,worker})=>{
+  await page.goto("/admin?view=runtime&installation=google-stitch");
+  const name=page.getByRole("textbox",{name:"服务名称",exact:true});
+  await name.fill("Design tools");
+  const path=page.locator('form:has(input[name="action"][value="path"])');
+  await path.getByRole("textbox",{name:"服务路径",exact:true}).fill("/moved-stitch");
+  await confirm(page,path,"保存路径");
+  await expect(page.locator('[data-mutation-flash="runtime_changed"]')).toBeVisible();
+  await expect(name).toHaveValue("Design tools");
+  const rename=page.locator('form:has(input[name="action"][value="rename"])');
+  await confirm(page,rename,"保存名称");
+  await expect(page.getByRole("heading",{name:"Design tools",exact:true})).toBeVisible();
+  expect(await worker.runtimeFixture!.db.prepare("SELECT label,resource FROM runtime_installations WHERE id='google-stitch'").first())
+    .toEqual({label:"Design tools",resource:"https://design.example.test/moved-stitch"});
 });
 
 for (const script of [true,false]) test.describe(`Runtime workspace script ${script}`,()=>{
