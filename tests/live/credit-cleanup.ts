@@ -59,6 +59,15 @@ export async function withCreditCleanup(
       if (!isRecord(state) || state.source !== "organization") throw new Error();
     }
   });
+  // The run's service account ends disabled: its records stay, and it leaves the active account list.
+  await check("owned service account disable failed", async () => {
+    const result = await deps.admin("POST", `/admin/users/${userId}/status`, { status: "disabled" });
+    if (result.status !== 200) throw new Error();
+  });
+  await check("owned service account disable readback failed", async () => {
+    const result = await deps.admin("GET", `/admin/users/${userId}`);
+    if (result.status !== 200 || !isRecord(result.json) || !isRecord(result.json.user) || result.json.user.status !== "disabled") throw new Error();
+  });
   if (failures.length > 0) {
     throw new AggregateError(failures, "live credit task or owned cleanup failed");
   }

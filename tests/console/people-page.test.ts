@@ -71,12 +71,28 @@ describe("account list", () => {
     const { env } = setup();
     const doc = await open(env, "");
     const chips = Object.fromEntries([...doc.querySelectorAll(".chip-group a")].map(chip => [chip.firstChild?.textContent, chip.querySelector("b")?.textContent]));
-    expect(chips).toEqual({ 全部: "5", 成员: "3", 管理员: "1", 服务账号: "1", 今天被拒: "1" });
+    expect(chips).toEqual({ 全部: "5", 成员: "3", 管理员: "1", 服务账号: "1", 今天被拒: "1", 没有有效密钥: "3", 已停用: "0" });
     const denied = await open(env, "&kind=denied");
     expect(rows(denied)).toEqual(["wang"]);
     expect(denied.querySelector('.chip-group [aria-current="true"]')?.firstChild?.textContent).toBe("今天被拒");
     expect(rows(await open(env, "&kind=service"))).toEqual(["build"]);
     expect(text(denied.querySelector(".people-tabs [aria-current=page]"))).toBe("账号");
+  });
+
+  it("lists every account under 全部 and finds those without a live key or disabled", async () => {
+    const { db, env } = setup();
+    // A revoked key and an expired key leave their accounts without a live key.
+    db.sqlite.prepare("UPDATE api_keys SET revoked_at = ? WHERE id = 'k-li'").run("2026-12-20T00:00:00.000Z");
+    db.sqlite.prepare("UPDATE api_keys SET expires_at = ? WHERE id = 'k-wang'").run("2026-12-21T11:07:00.000Z");
+    db.sqlite.prepare("UPDATE users SET status = 'disabled' WHERE id = 'build'").run();
+    const all = await open(env, "");
+    expect(rows(all).sort()).toEqual(["admin", "build", "li", "wang", "zhao"]);
+    expect(rows(await open(env, "&kind=keyless")).sort()).toEqual(["admin", "build", "li", "wang", "zhao"]);
+    expect(rows(await open(env, "&kind=disabled"))).toEqual(["build"]);
+    db.sqlite.prepare("UPDATE api_keys SET expires_at = ? WHERE id = 'k-wang'").run("2027-01-21T00:00:00.000Z");
+    const keyless = await open(env, "&kind=keyless");
+    expect(rows(keyless).sort()).toEqual(["admin", "build", "li", "zhao"]);
+    expect(keyless.querySelector('.chip-group [aria-current="true"] b')?.textContent).toBe("4");
   });
 
   it("edits the organization default allowance on its own tab with each service's reach", async () => {

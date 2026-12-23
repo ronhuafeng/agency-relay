@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import { withCreditCleanup } from "../live/credit-cleanup";
 
+// The operator's account readback once the run's service account is disabled.
+const disabledAccount = (path: string) => path === "/admin/users/owned-user" ? { status: 200, json: { user: { id: "owned-user", status: "disabled" } } } : null;
+
 it("attempts every owned cleanup and preserves the primary failure when revocation fails", async () => {
   const actions: string[] = [];
   const primary = new Error("primary assertion failed");
@@ -13,6 +16,7 @@ it("attempts every owned cleanup and preserves the primary failure when revocati
       admin: async (method, path) => {
         actions.push(`${method} ${path}`);
         if (path === "/admin/keys/first") throw new Error("private transport value");
+        const account = disabledAccount(path); if (account) return account;
         return { status: 200, json: { states: [
           { surface_grant: "surface:codex", source: "organization" },
           { surface_grant: "surface:grok", source: "organization" }
@@ -26,6 +30,7 @@ it("attempts every owned cleanup and preserves the primary failure when revocati
   expect(actions).toContain("DELETE /admin/keys/second");
   expect(actions).toContain("DELETE /admin/users/owned-user/credits/codex");
   expect(actions).toContain("DELETE /admin/users/owned-user/credits/grok");
+  expect(actions).toContain("POST /admin/users/owned-user/status");
   expect(caught).toBeInstanceOf(AggregateError);
   expect((caught as AggregateError).errors).toContain(primary);
   expect(String(caught)).not.toContain("private transport value");
@@ -35,12 +40,15 @@ it("attempts every owned cleanup and preserves the primary failure when revocati
 it("accepts verified revocation and inherited policy sources without removing retained usage", async () => {
   const keys: Array<{ id: string; token: string }> = [];
   const deleted: string[] = [];
+  const disabled: unknown[] = [];
   let readback = false;
   await withCreditCleanup("owned-user", keys, async () => {
     keys.push({ id: "created-during-task", token: "synthetic-token" });
   }, {
-    admin: async (method, path) => {
+    admin: async (method, path, body) => {
       if (method === "DELETE") deleted.push(path);
+      if (method === "POST" && path === "/admin/users/owned-user/status") disabled.push(body);
+      const account = disabledAccount(path); if (account) return account;
       if (method === "GET") readback = true;
       return { status: 200, json: { states: [
         { surface_grant: "surface:codex", source: "organization", consumed_credits: 1 },
@@ -60,13 +68,14 @@ it("accepts verified revocation and inherited policy sources without removing re
     "/admin/users/owned-user/credits/grok"
   ]);
   expect(readback).toBe(true);
+  expect(disabled).toEqual([{ status: "disabled" }]);
 });
 
 it("rejects successful mutation responses when key or credit readback does not confirm cleanup", async () => {
   let caught: unknown;
   try {
     await withCreditCleanup("owned-user", [{ id: "owned-key", token: "synthetic-token" }], async () => {}, {
-      admin: async () => ({ status: 200, json: { states: [
+      admin: async (_method, path) => disabledAccount(path) ?? ({ status: 200, json: { states: [
         { surface_grant: "surface:codex", source: "organization" },
         { surface_grant: "surface:grok", source: "personal" }
       ] } }),
@@ -88,7 +97,7 @@ it("continues after a credit removal failure and reports missing policy readback
       admin: async (method, path) => {
         if (method === "DELETE") deletes.push(path);
         if (path.endsWith("/codex")) throw new Error("private upstream body");
-        return { status: 200, json: { states: [] } };
+        return disabledAccount(path) ?? { status: 200, json: { states: [] } };
       },
       call: async () => { throw new Error("no owned key expected"); }
     });
@@ -99,4 +108,20 @@ it("continues after a credit removal failure and reports missing policy readback
     "owned codex credit policy removal failed",
     "owned credit policy readback failed"
   ]);
+});
+
+it("fails when the run's service account is not confirmed disabled", async () => {
+  let caught: unknown;
+  try {
+    await withCreditCleanup("owned-user", [], async () => {}, {
+      admin: async (_method, path) => path === "/admin/users/owned-user"
+        ? { status: 200, json: { user: { id: "owned-user", status: "active" } } }
+        : { status: 200, json: { states: [
+          { surface_grant: "surface:codex", source: "organization" },
+          { surface_grant: "surface:grok", source: "organization" }
+        ] } },
+      call: async () => { throw new Error("no owned key expected"); }
+    });
+  } catch (error) { caught = error; }
+  expect((caught as AggregateError).errors.map((error: Error) => error.message)).toEqual(["owned service account disable readback failed"]);
 });

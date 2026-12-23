@@ -25,7 +25,7 @@ import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, type TimelinePageModel } from 
  * account or key the address names.
  */
 
-const PEOPLE_KINDS = ["everyone", "human", "admin", "service", "denied"] as const;
+const PEOPLE_KINDS = ["everyone", "human", "admin", "service", "denied", "keyless", "disabled"] as const;
 type PeopleKind = typeof PEOPLE_KINDS[number];
 
 /** One account in the list, with what it did today (UTC). */
@@ -36,7 +36,7 @@ export interface PeopleRow {
   requests: number; failed: number; denied: number; denial_reasons: number; top_reason: string | null; keys: number;
 }
 
-interface PeopleCounts { everyone: number; human: number; admin: number; service: number; denied: number }
+interface PeopleCounts { everyone: number; human: number; admin: number; service: number; denied: number; keyless: number; disabled: number }
 
 /** What one account or one key did today through one service, and the connections it uses there. */
 export interface SurfaceToday {
@@ -102,12 +102,16 @@ export interface PeopleModel {
 const SURFACE_OF_PLAN = new Map(listExecutionPlans().map(plan => [plan.id, surfaceOf(plan.surfaceGrant)]));
 const day = (now: Date) => now.toISOString().slice(0, 10);
 
+/** Every account, whatever its state, is under 全部; 没有有效密钥 and 已停用 find the ones to review. */
+const keyless = (now: string) => `NOT EXISTS (SELECT 1 FROM api_keys k WHERE k.user_id = u.id AND ${liveKeySql("k", now)})`;
 const KIND_FILTER: Record<PeopleKind, string> = {
   everyone: "1",
   human: "u.account_kind = 'human' AND u.role = 'user'",
   admin: "u.account_kind = 'human' AND u.role = 'admin'",
   service: "u.account_kind = 'service'",
-  denied: "u.id IN (SELECT user_id FROM admission_denials WHERE day = ?1)"
+  denied: "u.id IN (SELECT user_id FROM admission_denials WHERE day = ?1)",
+  keyless: keyless("?3"),
+  disabled: "u.status = 'disabled'"
 };
 
 /** The list, most refused first, then busiest; each row with today's totals. */
@@ -148,8 +152,10 @@ async function peopleCounts(env: Env, now: Date): Promise<PeopleCounts> {
       COALESCE(SUM(account_kind = 'human' AND role = 'user'), 0) AS human,
       COALESCE(SUM(account_kind = 'human' AND role = 'admin'), 0) AS admin,
       COALESCE(SUM(account_kind = 'service'), 0) AS service,
-      (SELECT COUNT(DISTINCT user_id) FROM admission_denials WHERE day = ?) AS denied
-    FROM users`).bind(day(now)).first<PeopleCounts>();
+      (SELECT COUNT(DISTINCT user_id) FROM admission_denials WHERE day = ?1) AS denied,
+      COALESCE(SUM(${keyless("?2")}), 0) AS keyless,
+      COALESCE(SUM(status = 'disabled'), 0) AS disabled
+    FROM users AS u`).bind(day(now), now.toISOString()).first<PeopleCounts>();
   if (!row) throw new Error("People counts unavailable");
   return row;
 }

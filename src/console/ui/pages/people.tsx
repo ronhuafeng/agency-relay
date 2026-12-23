@@ -40,7 +40,7 @@ function deniedWord(denied: number, reasons: number, topReason: string | null) {
 
 /* ---------- The list: accounts and the organization default allowance ---------- */
 
-const KIND_CHIPS = [["everyone", "全部"], ["human", "成员"], ["admin", "管理员"], ["service", "服务账号"], ["denied", "今天被拒"]] as const;
+const KIND_CHIPS = [["everyone", "全部"], ["human", "成员"], ["admin", "管理员"], ["service", "服务账号"], ["denied", "今天被拒"], ["keyless", "没有有效密钥"], ["disabled", "已停用"]] as const;
 
 function PeopleListRow({ model, user }: { readonly model: ConsolePeopleModel; readonly user: PeopleRow }) {
   const services = clientAccess(model, user).filter(item => item.state === "granted" || item.state === "paused").map(item => item.label);

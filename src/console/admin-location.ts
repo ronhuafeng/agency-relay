@@ -179,7 +179,7 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
     || section !== undefined && (!isPageSection(view, section) || view === "runtime" && raw("installation") === undefined
       || view === "people" && (person === undefined || key !== undefined) || view === "credentials" && credential === undefined)
     || view === "runtime" && raw("installation") === undefined && (params.has("q") || params.has("page"))
-    || raw("kind") !== undefined && !["everyone", "human", "admin", "service", "denied"].includes(raw("kind")!)
+    || raw("kind") !== undefined && !["everyone", "human", "admin", "service", "denied", "keyless", "disabled"].includes(raw("kind")!)
     || raw("tab") !== undefined && (raw("tab") !== "defaults" || person !== undefined)
     || raw("page_size") !== undefined && !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => String(size) === raw("page_size"))
     || raw("group") !== undefined && !["credential", "user", "model"].includes(raw("group")!)
