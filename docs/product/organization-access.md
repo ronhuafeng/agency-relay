@@ -229,7 +229,8 @@ user and ChatGPT account/workspace, not an email address. Authorization complete
 current login that started the flow. Both ordinary members and administrators
 have owner-only authority for their own connection. Organization and delegated
 operations cannot inspect it, make it the default, change its binding, or mint
-a key against it. Deny foreign and missing personal connection IDs alike.
+a key against it. Only its owner reads the ChatGPT account email its sign-in
+reported. Deny foreign and missing personal connection IDs alike.
 
 Check ownership and current authorization in the same SQL commit as issuance
 or replacement. Require the exact key binding and authorized generation before

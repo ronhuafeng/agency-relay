@@ -2,7 +2,8 @@ import { planOkEvidence } from "../../plan-labels";
 import { Fragment } from "react";
 import { generateId } from "../../../crypto";
 import { memberKeyAction } from "../../member-routes";
-import { formatNumber, formatOperatorInstant, formatRecentInstant } from "../../format";
+import { formatNumber, formatOperatorInstant, formatRecentInstant, personalConnectionLabel } from "../../format";
+import type { PersonalAccount } from "../../../codex/personal-subscriptions";
 import { keyStateWord } from "../../key-label";
 import { PRODUCT_ACCESS, type ClientSetupFile, type ProductAccessId } from "../../client-setup";
 import { surfaceOf, type SurfaceId } from "../../../plans/execution-plans";
@@ -105,7 +106,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     </div>
   </section>;
 }
-export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCodex = [], client, connection}: {connection?:string|null;client?:string;model:MemberAccessModel;now:Date;selectedId:string|null;ownerEmail:string;personalCodex?: readonly {id:string;label:string}[]}) {
+export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCodex = [], client, connection}: {connection?:string|null;client?:string;model:MemberAccessModel;now:Date;selectedId:string|null;ownerEmail:string;personalCodex?: readonly (PersonalAccount & {id:string})[]}) {
   const scope = useMemberScope(); const memberHref = scope.href;
   // A row toggle opens its key; on the open row the same control closes to the collection.
   const toggleHref = (id: string) => memberHref("keys", selectedId === id ? undefined : id);
@@ -118,7 +119,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
     id: "member-key-codex-connection", name: "personal_codex_id", label: "Codex 使用的连接", value: connection || automatic, required: !sharedCodex,
     options: [
       {value: "", label: sharedCodex ? "组织共享连接（默认）" : "请选择个人连接", disabled: false},
-      ...personalCodex.map(({id, label}) => ({value: id, label, disabled: false}))
+      ...personalCodex.map(account => ({value: account.id, label: personalConnectionLabel(account), disabled: false}))
     ]
   } : undefined;
   const surfaces:CheckControl[] = model.surfaces.map(fact=>

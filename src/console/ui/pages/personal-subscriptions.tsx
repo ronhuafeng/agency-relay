@@ -1,14 +1,16 @@
 import type { readPersonalSubscriptions, startPersonalSignIn } from "../../../codex/personal-subscriptions";
-import { formatNumber } from "../../format";
+import { formatNumber, personalConnectionLabel } from "../../format";
 import { memberHref, memberLocationHref } from "../../member-href";
-import { Badge } from "../components/badge";
 import { Button } from "../components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/card";
 import { ConfirmationFallback, Field, confirmationAttributes } from "../fields";
+import { StateWord } from "../state-word";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 
 type Model = Awaited<ReturnType<typeof readPersonalSubscriptions>>;
-const statusLabel = { active: "已连接", disconnected: "已断开", reauth_required: "需要重新授权" } as const;
+const STATUS = {
+  active: { tone: "ok", label: "已连接" }, disconnected: { tone: "no", label: "已断开" }, reauth_required: { tone: "bad", label: "需要重新授权" }
+} as const;
 
 export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) {
   const connected = model.connections.length > 0;
@@ -28,17 +30,18 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
       const live = new Set(connection.activeKeys.map(key => key.id));
       const rows = [...connection.activeKeys.map(key => ({id: key.id, name: key.name, prefix: key.key_prefix, usage: recorded.get(key.id)})),
         ...connection.usage.filter(row => !live.has(row.keyId)).map(row => ({id: row.keyId, name: row.keyName, prefix: null, usage: row}))];
+      const name = personalConnectionLabel(connection);
       const confirmation = {
-        primary: `断开「${connection.label}」？`,
+        primary: `断开「${name}」？`,
         details: "Relay 会停止接受所列密钥的新请求。已开始的请求可能继续。你可以重新授权同一账号，或在 ChatGPT 设置中撤销授权。"
       };
-      return <Card key={connection.id}>
-        <CardHeader><CardTitle><h2>{connection.label}</h2></CardTitle><Badge data-tone={connection.status === "active" ? "ok" : undefined}>{statusLabel[connection.status]}</Badge></CardHeader>
+      return <Card key={connection.id} id={connection.id} tabIndex={-1}>
+        <CardHeader><CardTitle><h2>{name}</h2></CardTitle><StateWord {...STATUS[connection.status]} /></CardHeader>
         <CardContent>
           {connection.status==="active" &&
             <Button asChild variant="outline"><a href={memberLocationHref("keys", {client: "codex", connection: connection.id})+"#member-key-form"}>创建 Codex 密钥</a></Button>}
           {rows.length ? <Table aria-label="使用此连接的密钥">
-            <TableHeader><TableRow><TableHead>密钥</TableHead><TableHead>已记录请求</TableHead><TableHead>已记录 token</TableHead><TableHead>计量覆盖</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>密钥</TableHead><TableHead>已记录请求</TableHead><TableHead>已记录令牌</TableHead><TableHead>计量覆盖</TableHead></TableRow></TableHeader>
             <TableBody>{rows.map(({id, name, prefix, usage}) => <TableRow key={id}>
               <TableCell><a href={memberHref("keys", id)}>{name}</a>{prefix ? <> <code>{prefix}</code></> : <span className="caption"> · 已失效</span>}</TableCell>
               <TableCell>{usage ? formatNumber(usage.requests) : "—"}</TableCell>
@@ -53,7 +56,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
             登录信息变化或授权失效后，Relay 不会用此连接处理请求，所列密钥也不会改用组织连接。重新授权同一 ChatGPT 账号即可恢复；授权其他账号不会接管这些密钥。
           </p> : null}
           <div className="person-form-actions">
-            <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant="outline">重新授权</Button></form>
+            <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant={connection.status === "reauth_required" ? "default" : "outline"}>重新授权</Button></form>
             {!disconnected ? <form method="post" action={endpoint + "/disconnect"} {...confirmationAttributes(confirmation)}>
               <input type="hidden" name="confirm" value="1" />
               <ConfirmationFallback message={confirmation.primary} details={confirmation.details} />
@@ -71,10 +74,11 @@ export function PersonalSubscriptionAuthorization({ pending }: {
   readonly pending: Awaited<ReturnType<typeof startPersonalSignIn>>;
 }) {
   return <>
-    <h1 className="sr-only">我的订阅</h1>
+    <h1 className="sr-only">个人订阅</h1>
     <Card>
-      <CardHeader><CardTitle><h2>授权 ChatGPT</h2></CardTitle></CardHeader>
+      <CardHeader><CardTitle><h2>{pending.reconnects ? `重新授权 ${personalConnectionLabel(pending.reconnects)}` : "授权 ChatGPT"}</h2></CardTitle></CardHeader>
       <CardContent>
+        {pending.reconnects ? <p>请登录这条连接原来的 ChatGPT 账号。授权其他账号不能恢复它。</p> : null}
         <Button asChild><a href={pending.authorizeUrl} target="_blank" rel="noopener noreferrer">打开 ChatGPT 授权</a></Button>
         <p>授权完成后，复制浏览器地址栏中的完整回调地址。本机页面无法打开时，也请复制该地址。</p>
         <form className="board-form" method="post" action="/me/credentials/complete">

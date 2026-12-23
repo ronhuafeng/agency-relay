@@ -29,6 +29,8 @@ async function journey() {
     return authority;
   } } });
   const codes = new Map<string, string>();
+  /** The email ChatGPT reports for an account; an account without one reports none. */
+  const emails = new Map<string, string>();
   const provider: string[] = [];
   /** Runs inside the authorization-code exchange, before ChatGPT answers. */
   let duringExchange: (() => Promise<void>) | null = null;
@@ -38,7 +40,7 @@ async function journey() {
       const account = codes.get(new URLSearchParams(String(init.body)).get("code") ?? "")!;
       const hook = duringExchange; duringExchange = null;
       await hook?.();
-      const claims = Buffer.from(JSON.stringify({ sub: "opaque", "https://api.openai.com/auth": { chatgpt_user_id: "subject-" + account, chatgpt_account_id: account } })).toString("base64url");
+      const claims = Buffer.from(JSON.stringify({ sub: "opaque", email: emails.get(account), "https://api.openai.com/auth": { chatgpt_user_id: "subject-" + account, chatgpt_account_id: account } })).toString("base64url");
       return Response.json({ access_token: "access-" + account, expires_in: 3600, refresh_token: "refresh-" + account, id_token: `synthetic.${claims}.synthetic` });
     }
     if (url === "https://chatgpt.com/backend-api/codex/responses") {
@@ -50,7 +52,7 @@ async function journey() {
   };
   vi.stubGlobal("fetch", f.deps.fetch); onTestFinished(() => { vi.unstubAllGlobals(); });
   const cookies: Record<string, string> = {};
-  for (const id of ["ada", "admin"]) {
+  for (const id of ["ada", "bo", "admin"]) {
     seedUser(f.db, { id, email: `${id}@example.com`, role: id === "admin" ? "admin" : "user" });
     cookies[id] = await consoleCookie(f, `${id}@example.com`);
   }
@@ -74,7 +76,7 @@ async function journey() {
   const run = (key: string) => handleRequest(new Request("https://api.trustedtunnel.app/v1/responses", { method: "POST",
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
     body: JSON.stringify({ model: "fixture", store: false, stream: true, input: [{ role: "user", content: "synthetic turn" }] }) }), f.env, f.ctx, f.deps);
-  return { f, vaults, provider, cookies, web, begin, complete, connections, audits, run,
+  return { f, vaults, provider, cookies, emails, web, begin, complete, connections, audits, run,
     duringExchange: (hook: () => Promise<void>) => { duringExchange = hook; } };
 }
 
@@ -101,6 +103,72 @@ describe("personal ChatGPT sign-in boundaries", () => {
     expect((await j.complete("ada", state, "plan-ada")).status).toBe(409);
     expect(await j.connections("ada")).toEqual([before]);
     expect(await j.audits()).toEqual([{ action: "personal_codex.connect", actor_user_id: "ada" }]);
+  });
+
+  it("shows the ChatGPT account's email to the connection's owner and to nobody else", async () => {
+    const j = await journey();
+    const email = "ada-chatgpt@mail.example.test";
+    j.emails.set("plan-ada", email);
+    expect((await j.complete("ada", await j.begin("ada"), "plan-ada")).status).toBe(303);
+    const [{ credential_id: id }] = await j.connections("ada") as Array<{ credential_id: string }>;
+    const issued = await j.web("ada", "/me/keys", { name: "desktop", surfaces: ["codex"], personal_codex_id: id });
+    const { api_key: secret, key } = await issued.json() as { api_key: string; key: { id: string } };
+    await (await j.run(secret)).text(); await j.f.ctx.flush();
+    // Every page and API below has this connection to show, in a state that needs its owner.
+    j.f.db.sqlite.prepare("UPDATE credentials SET status = 'reauth_required' WHERE id = ?").run(id);
+    expect(j.f.db.sqlite.prepare("SELECT upstream_email, label FROM credentials WHERE id = ?").get(id)).toEqual({ upstream_email: email, label: expect.not.stringContaining(email) });
+    const page = async (user: string, path: string) => {
+      const response = await handleRequest(new Request(origin + path, { headers: { Cookie: "__Host-agency-console=" + j.cookies[user], Accept: "text/html", "Sec-Fetch-Dest": "document" } }), j.f.env, j.f.ctx, j.f.deps);
+      return { path, status: response.status, text: await response.text() };
+    };
+    const connection = `chatgpt:${id}`;
+    const pages = [
+      "", "?view=credentials", `?view=credentials&credential=${connection}`, `?view=credentials&credential=${connection}&section=timeline`,
+      "?view=people", ...["credits", "keys", "access", "identity", "timeline"].map(section => `?view=people&person=ada&section=${section}`), `?view=people&person=ada&key=${key.id}`,
+      "?view=timeline", `?view=timeline&subject=credential:${id}`, "?view=timeline&subject=user:ada", `?view=timeline&subject=api_key:${key.id}`,
+      "?view=requests", `?view=requests&audit_credential=${id}`, "?view=usage", "?view=usage&person=ada", "?view=catalog",
+      "?view=search&q=ada-chatgpt", `?view=search&q=${id}`, "?view=search&q=ada"
+    ];
+    const shown = await Promise.all(pages.map(query => page("admin", "/admin" + query)));
+    expect(shown.filter(item => item.text.includes(email)).map(item => item.path)).toEqual([]);
+    // The timeline names this connection to an administrator, so it is a place the email would have reached.
+    expect(shown.find(item => item.path.endsWith(`subject=credential:${id}`))).toMatchObject({ status: 200, text: expect.stringContaining(`ChatGPT · ${id.slice(-8)}`) });
+    // The operator API, on its own host, and the administrator session's reads of the same objects.
+    const read = async (path: string, response: Promise<Response>) => { const { status, text } = await response.then(async r => ({ status: r.status, text: await r.text() })); return { path, status, leaks: text.includes(email) }; };
+    const operatorApi = (path: string) => read(path, handleRequest(new Request("https://api.trustedtunnel.app" + path, { headers: { Authorization: "Bearer admin-secret" } }), j.f.env, j.f.ctx, j.f.deps));
+    const reads = await Promise.all([
+      ...["/admin/credentials", `/admin/credentials/${id}`, `/admin/credentials/${id}/retirement`, "/admin/credential-defaults", "/admin/users/ada", `/admin/keys/${key.id}/credential-bindings`, "/admin/usage?scope=all&limit=100"].map(operatorApi),
+      ...["/admin/credentials", "/admin/credential-status"].map(path => read(path, j.web("admin", path)))
+    ]);
+    expect(reads.filter(item => item.leaks)).toEqual([]);
+    // A personal connection is no object of the operator API; every other read answered.
+    expect(reads.filter(item => item.status !== 200).map(item => [item.path, item.status])).toEqual([[`/admin/credentials/${id}`, 404], [`/admin/credentials/${id}/retirement`, 404]]);
+    expect(JSON.stringify(j.f.db.sqlite.prepare("SELECT * FROM control_changes").all())).not.toContain(email);
+    // Another member sees neither it nor the connection; the owner sees which account to sign in with.
+    expect((await read("bo", j.web("bo", "/me/credentials"))).leaks).toBe(false);
+    expect((await read("ada", j.web("ada", "/me/credentials"))).leaks).toBe(true);
+    expect((await page("ada", "/admin?area=me&view=credentials")).text.includes(email)).toBe(true);
+    const again = await handleRequest(new Request(`${origin}/me/credentials/${id}/reconnect`, { method: "POST", headers: { Origin: origin, Cookie: "__Host-agency-console=" + j.cookies.ada, Accept: "text/html", "Sec-Fetch-Dest": "document" } }), j.f.env, j.f.ctx, j.f.deps);
+    expect((await again.text()).includes(email)).toBe(true);
+    // ChatGPT reports no email this time: the page names none rather than the earlier one.
+    j.emails.delete("plan-ada");
+    expect((await j.complete("ada", await j.begin("ada", id), "plan-ada")).headers.get("Location")).toBe(`/admin?area=me&view=credentials#${id}`);
+    expect(await (await j.web("ada", "/me/credentials")).json()).toMatchObject({ connections: [{ id, status: "active", email: null }] });
+  });
+
+  it("says which account case refused a sign-in, and changes nothing", async () => {
+    const j = await journey();
+    const code = async (response: Response) => ({ status: response.status, code: (await response.json() as { error: { code: string } }).error.code });
+    expect((await j.complete("ada", await j.begin("ada"), "plan-ada")).status).toBe(303);
+    const before = await j.connections("ada") as Array<{ credential_id: string }>;
+    // The browser is still signed in to the account that is already connected.
+    expect(await code(await j.complete("ada", await j.begin("ada"), "plan-ada"))).toEqual({ status: 409, code: "personal_account_connected" });
+    expect(await code(await j.complete("bo", await j.begin("bo"), "plan-ada"))).toEqual({ status: 409, code: "personal_account_connected" });
+    expect(await code(await j.complete("ada", await j.begin("ada", before[0]!.credential_id), "plan-other"))).toEqual({ status: 409, code: "personal_account_mismatch" });
+    expect(await j.connections("ada")).toEqual(before);
+    expect(await j.connections("bo")).toEqual([]);
+    // A refused sign-in keeps no grant: only the connected account's vault holds one.
+    expect([...j.vaults.entries()].filter(([name, kv]) => name.startsWith("personal-codex:") && kv.size > 0)).toHaveLength(1);
   });
 
   it("tells a native sign-in that ChatGPT refused that nothing was connected, and returns to the subscriptions", async () => {

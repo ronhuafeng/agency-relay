@@ -258,6 +258,24 @@ function initializeUsageRanges(root: ParentNode): void {
   }
 }
 
+// A personal subscription's forms are native navigations, some of which wait for the provider:
+// the pressed button shows that its request is running until the next document replaces it.
+function initializeSubscriptionForms(): void {
+  let pressed: HTMLButtonElement | null = null;
+  document.addEventListener("submit", event => {
+    if (event.defaultPrevented || !(event.target instanceof HTMLFormElement) || !event.target.matches('form[action^="/me/credentials/"]')) return;
+    if (!(event.submitter instanceof HTMLButtonElement)) return;
+    pressed = event.submitter;
+    pressed.disabled = true;
+    pressed.setAttribute("aria-busy", "true");
+  });
+  window.addEventListener("pageshow", event => {
+    if (!event.persisted || !pressed) return;
+    pressed.disabled = false;
+    pressed.removeAttribute("aria-busy");
+  });
+}
+
 function clearSecrets(): void {
   // An installed app or bfcache must not replay a one-time secret.
   for (const [element, reactRoot] of hydrated) if (element.closest("[data-one-time-key]")) { reactRoot.unmount(); hydrated.delete(element); }
@@ -286,7 +304,7 @@ if (mount) {
     const stopMutations = initializeMutations(organizationWrites(tasks));
     acceptBackground = tasks.acceptBackground;
     stop = () => { stopMutations(); tasks.dispose(); };
-  } else if (document.querySelector("[data-member-nav]")) stop = initializeMutations(memberWrites());
+  } else if (document.querySelector("[data-member-nav]")) { stop = initializeMutations(memberWrites()); initializeSubscriptionForms(); }
   const stopBackground = initializeBackgroundRefresh(doc => acceptBackground(doc));
   const stopCredentials = initializeCredentialStatus();
   initializeRecovery(() => { stopCredentials(); stopBackground(); stop(); disposeMemberKeyRows(); clearSecrets(); unmount(); });

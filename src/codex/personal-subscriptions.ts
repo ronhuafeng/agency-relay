@@ -12,8 +12,10 @@ import type { AppDependencies } from "../types";
 import { CODEX_OAUTH, createOAuthChallenge } from "../auth/oauth";
 import { exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenExpiry } from "./oauth";
 
-interface PersonalConnectionView {
-  id: string; label: string; status: "active" | "disconnected" | "reauth_required";
+/** Which ChatGPT account a personal connection is. The email is the one its last sign-in reported, or null; only its owner's reads return it. */
+export interface PersonalAccount { label: string; email: string | null }
+interface PersonalConnectionView extends PersonalAccount {
+  id: string; status: "active" | "disconnected" | "reauth_required";
   activeKeys: { id: string; name: string; key_prefix: string }[];
   usage: { keyId: string; keyName: string; requests: number; measured: number; totalTokens: number | null }[];
 }
@@ -21,29 +23,32 @@ interface PersonalConnectionView {
 const liveSession = `EXISTS(SELECT 1 FROM console_sessions s JOIN users u ON u.id=s.user_id
   WHERE s.token_hash=? AND s.user_id=? AND s.session_epoch=? AND s.expires_at>?
   AND s.session_epoch=u.console_session_epoch AND ${organizationHumanSql("u")})`;
-const conflict = () => new HttpError(409, "The subscription or login changed. Reopen My subscriptions.", "invalid_request_error", "personal_connection_changed");
+const conflict = () => new HttpError(409, "The subscription or login changed. Reopen personal subscriptions.", "invalid_request_error", "personal_connection_changed");
+const accountConnected = () => new HttpError(409, "This ChatGPT account already has a personal connection.", "invalid_request_error", "personal_account_connected");
+const accountMismatch = () => new HttpError(409, "The sign-in used another ChatGPT account.", "invalid_request_error", "personal_account_mismatch");
 const missing = () => new HttpError(404, "Subscription not found.", "invalid_request_error", "not_found");
-const unknown = () => new HttpError(502, "The subscription change has not been confirmed. Reopen My subscriptions before retrying.", "upstream_error", "personal_change_unconfirmed");
-type Target = {vault_id:string|null; credential_generation:number; subject:string;upstream_account_id:string};
+const unknown = () => new HttpError(502, "The subscription change has not been confirmed. Reopen personal subscriptions before retrying.", "upstream_error", "personal_change_unconfirmed");
+type Target = PersonalAccount & {vault_id:string|null; credential_generation:number; subject:string;upstream_account_id:string};
 async function login(env:Env, user:ConsolePrincipal, request:Request, now:Date) {
   const cookie=consoleCookieToken(request);
   if (!cookie) throw conflict();
   return [await hmacSha256Hex(env.API_KEY_HASH_PEPPER,cookie),user.id,user.sessionEpoch,nowIso(now),organizationDomainBinding(env)] as const;
 }
 function getTarget(env:Env,id:string,owner:string) {
-  return env.DB.prepare("SELECT vault_id, credential_generation, subject, upstream_account_id FROM personal_codex_connections WHERE credential_id=? AND owner_user_id=?").bind(id,owner).first<Target>();
+  return env.DB.prepare(`SELECT c.vault_id, c.credential_generation, c.subject, c.upstream_account_id, a.label, a.upstream_email AS email
+    FROM personal_codex_connections c JOIN credentials a ON a.id=c.credential_id WHERE c.credential_id=? AND c.owner_user_id=?`).bind(id,owner).first<Target>();
 }
 /** The principal's own connections and their state, in creation order. */
-const connectionsSql = `SELECT c.credential_id AS id, a.label, CASE
+const connectionsSql = `SELECT c.credential_id AS id, a.label, a.upstream_email AS email, CASE
       WHEN c.vault_id IS NULL THEN 'disconnected'
       WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' THEN 'reauth_required' ELSE 'active' END AS status
       FROM personal_codex_connections c JOIN credentials a ON a.id=c.credential_id JOIN users u ON c.owner_user_id=u.id
       WHERE u.id=? AND u.status='active' AND u.console_session_epoch=? ORDER BY a.created_at, a.id`;
 
 /** Only the active connections a new key can name: one statement, without the usage aggregate. */
-export async function readActivePersonalConnections(env:Env, principal:ConsolePrincipal): Promise<{id:string; label:string}[]> {
-  const rows=await env.DB.prepare(`SELECT id, label FROM (${connectionsSql}) WHERE status='active'`)
-    .bind(principal.id,principal.sessionEpoch).all<{id:string; label:string}>();
+export async function readActivePersonalConnections(env:Env, principal:ConsolePrincipal): Promise<(PersonalAccount & {id:string})[]> {
+  const rows=await env.DB.prepare(`SELECT id, label, email FROM (${connectionsSql}) WHERE status='active'`)
+    .bind(principal.id,principal.sessionEpoch).all<PersonalAccount & {id:string}>();
   return rows.results ?? [];
 }
 
@@ -87,7 +92,9 @@ export async function startPersonalSignIn(env:Env, principal:ConsolePrincipal,re
       SELECT ?,?,?,?,?,?,?,? WHERE ${liveSession}`).bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER,pending.state), ...session.slice(0,3),targetId,target?.credential_generation??null,
       challenge, pending.expires_at, ...session)]);
   if(d1ChangeCount(results[1])!==1) throw conflict();
-  return { authorizeUrl: pending.authorize_url, redirectUri: pending.redirect_uri, state: pending.state };
+  return { authorizeUrl: pending.authorize_url, redirectUri: pending.redirect_uri, state: pending.state,
+    /** The connection being restored: only the same account restores it. */
+    reconnects: target ? { label: target.label, email: target.email } : null };
 }
 export async function cancelPersonalSignIn(
   env: Env, principal: ConsolePrincipal, request: Request, state: string, now: Date
@@ -98,9 +105,10 @@ export async function cancelPersonalSignIn(
     .bind(await hmacSha256Hex(env.API_KEY_HASH_PEPPER, state), ...session.slice(0, 3), ...session).run();
 }
 
+/** Stores the sign-in and returns the connection it created or restored. */
 export async function completePersonalSignIn(
   env: Env, deps: AppDependencies, principal: ConsolePrincipal, request: Request, callbackUrl: string, requestId: string
-) {
+): Promise<string> {
   const callback = URL.canParse(callbackUrl) ? new URL(callbackUrl) : null;
   const params = callback?.searchParams;
   const state = params?.get("state"), code = params?.get("code");
@@ -123,15 +131,14 @@ export async function completePersonalSignIn(
   if (!identity) throw new HttpError(403, "The Codex grant does not identify a ChatGPT account.",
     "authentication_error", "personal_codex_identity_required");
   const target = pending.target_id ? await getTarget(env, pending.target_id, principal.id) : null;
-  if (pending.target_id && (!target || target.credential_generation !== pending.target_generation ||
-      target.subject !== identity.subject ||
-      target.upstream_account_id !== identity.upstreamAccountId)) throw conflict();
+  if (pending.target_id && (!target || target.credential_generation !== pending.target_generation)) throw conflict();
+  if (target && (target.subject !== identity.subject || target.upstream_account_id !== identity.upstreamAccountId)) throw accountMismatch();
   const vaultId = generateId("generation");
   const candidate=personalGrantVault(env,vaultId);
   // Stage separately: D1 can publish only this new vault generation. A lost
   // acknowledgement does not authorize deleting a potentially published token.
   readTokenResult(await candidate.stagePersonalGrant({connection:id,vaultId,token}));
-  const at=nowIso(deps.now());
+  const at=nowIso(deps.now()), email=token.upstream_email ?? null;
   if (pending.expires_at<=at || !(personalCodexTokenExpiry(token)>Date.parse(at))) {
     await candidate.discardPersonalGrant().catch(()=>{});
     throw conflict();
@@ -141,12 +148,12 @@ export async function completePersonalSignIn(
     env.DB.prepare(`UPDATE personal_codex_connections SET session_epoch=?,credential_generation=credential_generation+1,vault_id=?
       WHERE credential_id=? AND owner_user_id=? AND credential_generation=? AND ${liveSession}`)
       .bind(principal.sessionEpoch,vaultId,id,principal.id,pending.target_generation,...currentSession),
-    env.DB.prepare("UPDATE credentials SET status='active',updated_at=? WHERE id=? AND changes()=1").bind(at,id)
+    env.DB.prepare("UPDATE credentials SET status='active',upstream_email=?,updated_at=? WHERE id=? AND changes()=1").bind(email,at,id)
   ]:[
-    env.DB.prepare(`INSERT INTO credentials (id,capability_source,kind,label,status,created_at,updated_at)
-      SELECT ?,'chatgpt','personal',?,'active',?,? WHERE ${liveSession}
+    env.DB.prepare(`INSERT INTO credentials (id,capability_source,kind,label,upstream_email,status,created_at,updated_at)
+      SELECT ?,'chatgpt','personal',?,?,'active',?,? WHERE ${liveSession}
         AND NOT EXISTS(SELECT 1 FROM personal_codex_connections WHERE subject=? AND upstream_account_id=?)`)
-      .bind(id,"ChatGPT · "+id.slice(-8),at,at,...currentSession,identity.subject,identity.upstreamAccountId),
+      .bind(id,"ChatGPT · "+id.slice(-8),email,at,at,...currentSession,identity.subject,identity.upstreamAccountId),
     env.DB.prepare(`INSERT INTO personal_codex_connections(credential_id,owner_user_id,session_epoch,subject,upstream_account_id,credential_generation,vault_id)
       SELECT ?,?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM credentials WHERE id=?)`)
       .bind(id,principal.id,principal.sessionEpoch,identity.subject,identity.upstreamAccountId,vaultId,id)
@@ -160,11 +167,15 @@ export async function completePersonalSignIn(
     if (observed?.vault_id!==vaultId) throw unknown(); // alarm reconciles the candidate
   } else if (d1ChangeCount(result[0])!==1) {
     await candidate.discardPersonalGrant().catch(()=>{});
-    throw conflict();
+    // A new connection is refused by its account being connected, or by the login having ended.
+    const connected=!target && await env.DB.prepare("SELECT 1 FROM personal_codex_connections WHERE subject=? AND upstream_account_id=?")
+      .bind(identity.subject,identity.upstreamAccountId).first();
+    throw connected ? accountConnected() : conflict();
   }
   // Reauthorization is not revocation. Clearing a superseded local generation
   // must not send a provider request against the successor's authorization.
   if (target?.vault_id) await personalGrantVault(env,target.vault_id).discardPersonalGrant().catch(()=>{});
+  return id;
 }
 
 type PersonalConnectionAction = "personal_codex.connect" | "personal_codex.reconnect" | "personal_codex.disconnect";

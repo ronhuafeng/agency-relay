@@ -285,13 +285,19 @@ The operator seam `POST /admin/users/:userId/keys` takes the key's exact surface
 ## Personal ChatGPT connections
 
 Members use the existing Codex OAuth client and fixed loopback redirect
-`http://localhost:1455/auth/callback`. Start in **我的订阅**, authorize in
+`http://localhost:1455/auth/callback`. Start in **个人订阅**, authorize in
 ChatGPT, then paste the returned callback address into the active Relay task.
 The original Relay login and one-use PKCE challenge must still match.
 The verified upstream user and account/workspace from the token exchange
 identify the selected authorization. Reconnect with the same identity to
 restore eligible bindings. A different identity needs a new connection and
-an explicit selection on a new key.
+an explicit selection on a new key. Relay names the two refusals apart:
+`personal_account_mismatch` when a reconnection returns another account, and
+`personal_account_connected` when a new connection returns one already added.
+
+The connection's name carries the account email its last sign-in reported, or
+none when ChatGPT reported none. Only the owner's own pages and `/me` reads
+return it; no organization page or operator read does.
 
 Before disconnect, review the member's affected Codex keys. Relay withdraws
 and clears the local grant. Existing bindings and history stay available for
