@@ -175,6 +175,7 @@ const acknowledgements = new WeakMap<HTMLElement,number>();
 function acknowledge(status:HTMLElement) {
   window.clearTimeout(acknowledgements.get(status));
   status.hidden=false;
+  status.classList.remove("panel");
   status.classList.add("console-toast");
   acknowledgements.set(status,window.setTimeout(()=>{
     status.classList.remove("console-toast");

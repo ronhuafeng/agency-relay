@@ -73,8 +73,6 @@
 
 /* Key: one row per service with its connection and the choice of another. */
 .key-bindings>li { align-items:start; padding-block:var(--space-compact); }
-.key-bindings>li>div:has(>.task-editor) { justify-self:end; min-width:0; }
-.key-bindings>li>div:has(>.task-editor[open]) { grid-column:1/-1; justify-self:stretch; }
 .key-configure>.setup-workbench { border-radius:var(--rounded-container); }
 
 @container console-main (max-width:900px) {

@@ -211,7 +211,7 @@ describe("one account", () => {
     const doc = await open(env, "&person=wang&section=keys&task=give-access");
     const task = doc.querySelector("#give-access")!;
     expect(task.querySelector('form[action="/admin/ui/keys"] input[name="user_id"]')?.getAttribute("value")).toBe("wang");
-    expect(href(task.querySelector("#give-access .person-form-actions a")).search).toBe("?view=people&person=wang&section=keys");
+    expect(href(task.querySelector(".person-form-actions a")).search).toBe("?view=people&person=wang&section=keys");
     expect(doc.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute("data-page-tab")).toBe("keys");
     expect(doc.querySelector('.object-actions a[href*="task=give-access"]')).toBeNull();
   });

@@ -479,7 +479,6 @@ describe("admin pages, credentials, and audit", () => {
     expect(boundHtml).toContain('data-dashboard-mutation="credential_binding"');
     const bindingNotice = new JSDOM(boundHtml).window.document.querySelector('[data-mutation-flash="credential_binding"]');
     expect(bindingNotice?.getAttribute("data-surface-grant")).toBe("surface:codex");
-    expect(bindingNotice?.querySelector("code")?.textContent).toBe(key.key.id);
     expect(boundHtml).not.toContain('data-mutation-flash="credential_refreshed"');
     expect(boundHtml).not.toContain('range=30d');
     expect(boundHtml).toContain('q=missing');

@@ -86,12 +86,12 @@ body { max-width:100%; margin:0; min-width:0; background:var(--color-background)
 .console-nav-group [data-slot=sidebar-menu] { gap:var(--space-micro); }
 .console-simple h1 { margin:0; }
 .console-simple h1 { font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); }
-.member-feedback { box-shadow:none; display:grid; gap:var(--space-compact); }
 /* The one notice for a pending, rejected or unconfirmed write stays in view at the top of the content, so the task below it keeps its place. */
-.dashboard-notice:not([hidden]),.member-feedback { position:sticky; top:var(--space-related); z-index:4; background:var(--color-secondary); border:1px solid var(--color-border); padding:var(--space-related) var(--space-compact); border-radius:var(--rounded-control); min-width:0; }
-.dashboard-notice[data-state=error] { color:var(--color-destructive); }
+.dashboard-notice:not([hidden]),.member-feedback { position:sticky; top:var(--space-related); z-index:4; display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-micro) var(--space-compact); background:var(--color-secondary); border:1px solid var(--color-border); padding:var(--space-related) var(--space-compact); border-radius:var(--rounded-control); min-width:0; }
+:is(.dashboard-notice,.member-feedback) a:not([hidden]) { display:inline-flex; align-items:center; min-height:var(--control-target); }
+.member-feedback p { margin:0; }
 /* A tone owns the whole outline, never one accent edge. */
-.dashboard-notice[data-state=error],.member-feedback[data-state=error] { border-color:var(--color-destructive); }
+:is(.dashboard-notice,.member-feedback)[data-state=error] { color:var(--color-destructive); border-color:var(--color-destructive); }
 .dashboard-notice[data-state=stale] { color:var(--color-warn); border-color:var(--color-warn); }
 .panel-head { display:flex; justify-content:flex-start; flex-wrap:wrap; min-width:0; padding:var(--space-compact) var(--space-content); align-items:center; gap:var(--space-related) var(--space-compact); border-bottom:1px solid var(--color-line-soft); }
 .panel-head h3 { display:flex; align-items:center; gap:var(--space-related); }
@@ -234,7 +234,7 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
  * The root also owns native scroll padding, so its header inset must agree. */
 :root:has(.console-nav-account) { --header-h:0px; }
 .console-status-header { display:none; }
-.console-status-header:has([data-console-status]:not([hidden])) { display:flex; position:fixed; top:8px; right:16px; z-index:40; min-height:36px; max-width:calc(100vw - 32px); padding:var(--space-related) var(--space-compact); border:1px solid var(--color-border); border-radius:var(--rounded-control); box-shadow:var(--shadow-pixel); pointer-events:none; }
+.console-status-header:has([data-console-status]:not([hidden])) { display:flex; position:fixed; top:8px; right:16px; z-index:40; width:fit-content; min-height:36px; max-width:calc(100vw - 32px); padding:var(--space-related) var(--space-compact); border:1px solid var(--color-border); border-radius:var(--rounded-control); box-shadow:var(--shadow-pixel); pointer-events:none; }
 /* Below the navigation line, so the status never hides the account menu. */
 @media(max-width:999px) { .console-status-header:has([data-console-status]:not([hidden])) { top:calc(var(--control-target) + var(--space-section)); } }
 .shell:has(.console-nav-account) { min-height:100svh; }
@@ -251,6 +251,10 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 
 .task-editor { min-width:0; }
 .task-editor-form { padding-top:var(--space-compact); }
+/* A row's editor opens across the row while its trigger stays where it was pressed. */
+:is(.connection-defaults,.key-bindings)>li>div:has(>.task-editor) { justify-self:end; min-width:0; }
+:is(.connection-defaults,.key-bindings)>li>div:has(>.task-editor[open]) { grid-column:1/-1; justify-self:stretch; }
+:is(.connection-defaults,.key-bindings) .task-editor[open]>summary { display:flex; width:max-content; margin-left:auto; }
 .member-key-workspace { display:block; min-width:0; }
 .member-key-workspace>* { width:100%; min-width:0; }
 .member-create-editor { width:min(560px,100%); }
@@ -421,8 +425,7 @@ summary[data-slot=button]::-webkit-details-marker { display:none; }
 
 
 .console-toast:not([hidden]) { position:fixed; z-index:50; inset:auto 0 calc(var(--space-page) + env(safe-area-inset-bottom)); width:fit-content; max-width:90vw; margin:auto; padding:var(--space-compact) var(--space-page); pointer-events:none; border-radius:var(--rounded-container); background:var(--color-code-surface); color:var(--color-code-foreground); box-shadow:none; }
-.console-toast .panel-head { padding:0; border:0; }
-.console-toast h2 { font:var(--typography-label); margin:0; color:inherit; }
+.console-toast :is(.panel-head,h2,p) { padding:0; border:0; margin:0; font:var(--typography-label); color:inherit; }
 /* The page already shows the result; its link serves only a page that has no script. */
 .console-toast a { display:none; }
 

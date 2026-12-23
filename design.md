@@ -637,7 +637,8 @@ reads, stale retained facts, expired login and unconfirmed results. One write no
 carries the pending, rejected or unconfirmed state. It stays in view at the top of the
 content while the form keeps its place and its input, and a new write replaces the
 previous result except an unsaved one-time key. A routine change that the page already
-shows gets a brief status; a lasting notice means something remains to do.
+shows gets a brief status; a lasting notice means something remains to do or the page
+could not be read.
 
 ## Do's and Don'ts
 
