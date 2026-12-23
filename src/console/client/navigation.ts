@@ -116,7 +116,8 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
   const save = (source: HTMLAnchorElement | null = null): void => {
     drafts.capture(shell());
     const link = source ?? document.activeElement?.closest<HTMLAnchorElement>("a[data-dashboard-link]") ?? null;
-    const url = link ? new URL(link.href, location.href) : null;
+    // Closing leaves from the detail, not from the link: Back returns to the detail.
+    const url = link && !link.hasAttribute("data-task-close") ? new URL(link.href, location.href) : null;
     contexts.set(entry, { url: currentUrl.href, scroll: scrollY, focusLink: url && url.origin === currentUrl.origin && url.pathname === currentUrl.pathname && !link?.hasAttribute("download") ? url.href : null });
   };
   /** The page's link to an address. One in a closed group is revealed, because focus cannot enter the group. */

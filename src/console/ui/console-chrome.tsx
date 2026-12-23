@@ -27,8 +27,8 @@ export function ObjectSearchForm({query}: {readonly query?: string}) {
 function ObjectFinder() {
   return <div className="object-finder">
     <Button variant="outline" popoverTarget="object-search" aria-label="快速查找"><Search aria-hidden="true" className="ui-icon"/><span>快速查找</span></Button>
-    <div popover="auto" id="object-search" className="object-search" aria-label="快速查找">
-      <header><h2>快速查找</h2><Button variant="ghost" popoverTarget="object-search" popoverTargetAction="hide">关闭</Button></header>
+    <div popover="auto" id="object-search" className="object-search" role="dialog" aria-labelledby="object-search-title">
+      <header><h2 id="object-search-title">快速查找</h2><Button variant="ghost" popoverTarget="object-search" popoverTargetAction="hide">关闭</Button></header>
       <ObjectSearchForm/>
     </div>
   </div>;
