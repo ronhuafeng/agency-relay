@@ -32,8 +32,7 @@ function RemainingAllowance({ allowance, remainingPercent }: { readonly allowanc
 
 /**
  * The daily usage plan of one ChatGPT connection: what remains upstream, today's limit and the rules
- * that set it. Its region keeps the name 每日用量控制 and the address #daily-usage on the connection's 用量与限制 tab,
- * below the provider's limits it is set against.
+ * that set it. Its region keeps the name 每日用量控制 and is the connection's 每日用量 tab.
  */
 export function CredentialDailyUsage({ credentialId, settings, allowance, returnHref }: {
   readonly credentialId: string;
@@ -42,7 +41,7 @@ export function CredentialDailyUsage({ credentialId, settings, allowance, return
   readonly returnHref: string;
 }) {
   const head = <div className="sheet-head"><h2 id="daily-usage-title">每日用量控制</h2></div>;
-  if (!settings) return <section className="sheet" id="daily-usage" tabIndex={-1} aria-labelledby="daily-usage-title">
+  if (!settings) return <section className="sheet" aria-labelledby="daily-usage-title">
     {head}
     <div className="sheet-pad">
       <RemainingAllowance allowance={allowance}/>
@@ -58,7 +57,7 @@ export function CredentialDailyUsage({ credentialId, settings, allowance, return
   const period = settings.periodDays === null ? "订阅周期" : settings.periodDays === 7 ? "周额度" : `${settings.periodDays} 天额度`;
   const observed = settings.usedPercent === null ? "今日用量待观测" : `今日已观测用量 ${settings.usedPercent}%`;
   const plan = settings.plan;
-  return <section className="sheet" id="daily-usage" tabIndex={-1} aria-labelledby="daily-usage-title">
+  return <section className="sheet" aria-labelledby="daily-usage-title">
     {head}
     <div className="sheet-pad daily-usage-state">
       <p role="status" data-daily-usage-state={limit === null ? "off" : reached ? "reached" : "enabled"}>

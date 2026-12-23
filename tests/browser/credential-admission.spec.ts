@@ -140,7 +140,7 @@ for (const script of [true, false]) test.describe(`credential admission script $
     await expectNoPageOverflow(page);
 
     worker.stubCodexAllowance(71, "2026-06-26T00:00:00Z");
-    // Reading the connection's 用量与限制 tab again picks up the new allowance.
+    // Reading the connection's 每日用量 tab again picks up the new allowance.
     await page.goto(target + "&section=usage");
     await page.reload();
     await expect(section.locator('[data-daily-usage-plan="exceeds"]')).toContainText("30%");

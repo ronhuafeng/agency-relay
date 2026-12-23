@@ -127,7 +127,7 @@ describe("上游连接 list", () => {
 });
 
 describe("one connection", () => {
-  it("shows its state and actions above tabs for impact, usage, facts and timeline", async () => {
+  it("shows its state and actions above tabs for impact, daily usage, limits, facts and timeline", async () => {
     const { render } = await setup();
     const tab = async (section: string) => (await render(`&credential=chatgpt%3Ateam${section ? `&section=${section}` : ""}`)).querySelector('[data-credential-detail="chatgpt:team"]')!;
     const page = await tab("");
@@ -144,10 +144,11 @@ describe("one connection", () => {
     // Each tab is an address; the default one, impact, is not written in it.
     expect([...page.querySelectorAll<HTMLElement>("[data-page-tab]")].map(link => [link.dataset.pageTab, link.getAttribute("href")])).toEqual([
       ["impact", "/admin?view=credentials&credential=chatgpt%3Ateam"], ["usage", "/admin?view=credentials&credential=chatgpt%3Ateam&section=usage"],
+      ["limits", "/admin?view=credentials&credential=chatgpt%3Ateam&section=limits"],
       ["facts", "/admin?view=credentials&credential=chatgpt%3Ateam&section=facts"], ["timeline", "/admin?view=credentials&credential=chatgpt%3Ateam&section=timeline"]]);
     expect(page.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute("data-page-tab")).toBe("impact");
-    // The head's daily usage fact opens the tab that controls it, at the control below the provider's limits.
-    expect(page.querySelector('.object-head a[href*="section=usage"]')?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&section=usage#daily-usage");
+    // The head's daily usage fact opens the tab that controls it.
+    expect(page.querySelector('.object-head a[href*="section=usage"]')?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&section=usage");
 
     // 2 动作: every task posts to its existing endpoint, each on the tab that holds its region.
     const actions = async (section: string) => [...(await tab(section)).querySelectorAll("form[data-action]")].map(form => [form.getAttribute("data-action"), form.getAttribute("action")]);
@@ -162,6 +163,11 @@ describe("one connection", () => {
     // A daily usage change returns to this tab.
     expect(usage.querySelector('form[data-action="chatgpt-daily-usage-schedule"] input[name="return"]')?.getAttribute("value")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&section=usage");
     expect(usage.querySelector("[aria-labelledby='impact-title']")).toBeNull();
+    // Daily usage and the provider's limits are separate tabs: each holds one of the two regions.
+    expect(usage.querySelector("[data-chatgpt-upstream]")).toBeNull();
+    const limits = await tab("limits");
+    expect(limits.querySelector("[data-chatgpt-upstream]")).not.toBeNull();
+    expect(limits.querySelector('[aria-labelledby="daily-usage-title"]')).toBeNull();
     // Disconnect stays with the impact it ends: it waits until its three live keys move; the
     // replacement offered is the other ChatGPT connection.
     expect(page.querySelector('[aria-labelledby="impact-title"] form[data-action="logout-chatgpt"]')?.getAttribute("action")).toBe("/admin/ui/credentials/team/logout");

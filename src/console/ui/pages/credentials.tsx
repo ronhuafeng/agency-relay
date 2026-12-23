@@ -269,7 +269,7 @@ function Admission({ connection, retirement, returnHref, canonicalUrl }: { reado
   </form>;
 }
 
-/** Today's daily usage limit in one line; the rules live in 每日用量控制 on the 用量与限制 tab. */
+/** Today's daily usage limit in one line; the rules live on the 每日用量 tab. */
 function DailyUsageRow({ usage, href }: { readonly usage: NonNullable<CredentialsPageModel["dailyUsage"]>; readonly href: string }) {
   const limit = usage.settings?.limit;
   const used = usage.settings?.usedPercent;
@@ -330,7 +330,7 @@ function ConnectionHead({ model, connection, facts, now }: { readonly model: Cre
       </div>
     {authorizing ? <AuthorizingStrip connection={connection} routes={routes} cancelUrl={cancelUrl} returnHref={returnHref} /> : <div className="connection-facts">
       <Admission connection={connection} retirement={model.retirement} returnHref={returnHref} canonicalUrl={cancelUrl} />
-      {connection.capability_source === "chatgpt" && model.dailyUsage !== undefined ? <DailyUsageRow usage={model.dailyUsage} href={`${credentialHref(connection.capability_source, connection.id, "usage")}#daily-usage`} /> : null}
+      {connection.capability_source === "chatgpt" && model.dailyUsage !== undefined ? <DailyUsageRow usage={model.dailyUsage} href={credentialHref(connection.capability_source, connection.id, "usage")} /> : null}
       {facts ? <ConnectionTest connection={connection} facts={facts} now={now} /> : null}
     </div>}
     {connection.capability_source === "grok" ? <p className="connection-note"><Icon name="attention" /><span>这条连接同时用于 xAI。xAI 的请求由团队内所有获授权的账号共用同一个上游身份，账号之间不隔离。</span></p> : null}
@@ -476,11 +476,12 @@ function ConnectionPage({ model, connection, now }: { readonly model: Credential
   const returnHref = model.canonicalUrl;
   const projection = connection.projection;
   const authorizing = projection.state === "authorizing";
-  const usage = !authorizing && connection.capability_source === "chatgpt" && (model.dailyUsage !== undefined || model.snapshot !== null);
-  const tabs = ([["impact", "影响范围"], ["usage", "用量与限制"], ["facts", "连接信息"], ["timeline", "时间线"]] as const)
-    .filter(([id]) => id !== "usage" || usage)
+  const chatgpt = !authorizing && connection.capability_source === "chatgpt";
+  const present = { usage: chatgpt && model.dailyUsage !== undefined, limits: chatgpt && model.snapshot !== null } as const;
+  const tabs = ([["impact", "影响范围"], ["usage", "每日用量"], ["limits", "上游用量与限制"], ["facts", "连接信息"], ["timeline", "时间线"]] as const)
+    .filter(([id]) => id !== "usage" && id !== "limits" || present[id])
     .map(([id, label]) => ({ id, label, href: credentialHref(connection.capability_source, connection.id, id) }));
-  // A tab this connection does not have now (usage while authorizing) opens its default tab.
+  // A tab this connection does not have now (daily usage or limits while authorizing) opens its default tab.
   const section: PageSection<"credentials"> = tabs.some(tab => tab.id === model.section) ? model.section : "impact";
   return <div className="connection-page object-page" id={SECTION.credentialDetail} tabIndex={-1}
     data-credential-detail={connection.key} data-credential-key={connection.key} data-capability-source={connection.capability_source}
@@ -492,10 +493,8 @@ function ConnectionPage({ model, connection, now }: { readonly model: Credential
         <div className="page-stack span-4 connection-side"><Impact model={model} connection={connection} facts={facts} /></div>
         <div className="page-stack span-8 connection-main"><BoundKeys model={model} /></div>
       </div> : null}
-      {section === "usage" ? <div className="page-stack">
-        {model.snapshot ? <AccountDossier credentialId={connection.id} snapshot={model.snapshot} /> : null}
-        {model.dailyUsage !== undefined ? <CredentialDailyUsage credentialId={connection.id} {...model.dailyUsage} returnHref={returnHref} /> : null}
-      </div> : null}
+      {section === "usage" && model.dailyUsage !== undefined ? <CredentialDailyUsage credentialId={connection.id} {...model.dailyUsage} returnHref={returnHref} /> : null}
+      {section === "limits" && model.snapshot ? <AccountDossier credentialId={connection.id} snapshot={model.snapshot} /> : null}
       {section === "facts" ? <Facts connection={connection} facts={facts} now={now} /> : null}
       {section === "timeline" && facts.timeline ? <Timeline connection={connection} timeline={facts.timeline} /> : null}
     </PageTabs> : null}

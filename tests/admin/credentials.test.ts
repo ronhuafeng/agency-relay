@@ -262,8 +262,8 @@ describe("exact credential tasks", () => {
     expect(new JSDOM(html).window.document.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials");
     if (source === "chatgpt") {
       expect(f.load.mock.calls).toEqual([["collision"]]);
-      // The provider's limits are on the connection's 用量与限制 tab.
-      const dossier = new JSDOM(detail((await f.render(`&credential=chatgpt%3Acollision&section=usage`)).html)).window.document.querySelector('[data-chatgpt-dossier]')!;
+      // The provider's limits are on the connection's 上游用量与限制 tab.
+      const dossier = new JSDOM(detail((await f.render(`&credential=chatgpt%3Acollision&section=limits`)).html)).window.document.querySelector('[data-chatgpt-dossier]')!;
       expect(dossier.getAttribute('data-upstream-read')).toBe('unavailable');
       expect(dossier.querySelector('[data-slot="badge"]')).not.toBeNull();
     } else expect(f.load).not.toHaveBeenCalled();

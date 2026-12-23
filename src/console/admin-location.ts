@@ -32,7 +32,7 @@ export type AdminField = typeof ADMIN_FIELDS[number];
 export const PAGE_SECTIONS = {
   runtime: ["settings", "members", "tools", "timeline"],
   people: ["credits", "keys", "access", "identity", "timeline"],
-  credentials: ["impact", "usage", "facts", "timeline"],
+  credentials: ["impact", "usage", "limits", "facts", "timeline"],
   usage: ["services", "details"]
 } as const;
 export type PageSectionView = keyof typeof PAGE_SECTIONS;

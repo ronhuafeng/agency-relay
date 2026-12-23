@@ -738,9 +738,9 @@ describe("admin pages, credentials, and audit", () => {
     expect(html).toContain('data-mgmt-state="absent"');
     expect(html).toContain('data-action="oauth-chatgpt-start"');
     expect(html).toContain(">连接<");
-    // Limits belong to the exact selected ChatGPT credential, on its 用量与限制 tab.
+    // Limits belong to the exact selected ChatGPT credential, on its 上游用量与限制 tab.
     expect(html).toContain('data-capability-source="chatgpt"');
-    const limits = await (await admin(fixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default&section=usage", { method: "GET" })).text();
+    const limits = await (await admin(fixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default&section=limits", { method: "GET" })).text();
     expect(limits).toContain(`data-chatgpt-upstream="true" data-credential-id="${SHARED_CREDENTIAL_ID}"`);
     expect(limits).toMatch(/data-credential-detail="chatgpt:shared_default"[\s\S]*data-chatgpt-upstream="true"/);
     expect(html).not.toMatch(/sk-[a-zA-Z0-9]{10,}/);

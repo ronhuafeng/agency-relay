@@ -1007,7 +1007,7 @@ describe("Dashboard", () => {
     const load = vi.fn(async () => softFailAccount);
     const response = await consoleResponse({
       env,
-      url: new URL("https://admin.example.test/admin?view=credentials&credential=chatgpt%3Aauth_dashboard&section=usage"),
+      url: new URL("https://admin.example.test/admin?view=credentials&credential=chatgpt%3Aauth_dashboard&section=limits"),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"),
       requestId: "req_soft",
