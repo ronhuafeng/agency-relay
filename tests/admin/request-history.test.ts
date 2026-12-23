@@ -89,6 +89,9 @@ describe("retained request SQL projection", () => {
     }
     f.seed('no-receipt',{status:'error',upstream_status:null});
     expect(await facts('no-receipt')).toMatchObject({admission: 'none', 'upstream-status': 'unrecorded', 'relay-result': 'error'});
+    // An operation that never charges writes no receipt, so none is missing.
+    f.seed('free',{plan_id:'codex.models'});
+    expect((await facts('free')).admission).toBe('free');
     f.db.sqlite.exec('ALTER TABLE credit_admissions RENAME TO unavailable_admissions');
     expect(await facts('match')).toMatchObject({admission: 'unavailable', 'upstream-status': '200'});
   });

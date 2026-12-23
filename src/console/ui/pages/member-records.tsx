@@ -4,9 +4,11 @@ import { MEMBER_TIMELINE_KINDS, MEMBER_TIMELINE_WINDOWS, TIMELINE_KIND_LABEL as 
 import type { MemberDenialDetail, MemberTimelineModel } from "../../member-data";
 import { allowanceStop, allowanceUsed } from "../../member-data";
 import { serviceLabel } from "../../client-setup";
-import type { RequestCharge, RequestRecordPage } from "../../request-records";
+import type { RequestRecordPage } from "../../request-records";
+import { chargeText, requestResult } from "../../request-outcome";
+import { denialWords } from "../../denial-reasons";
 import { useMemberScope } from "../../member-scope";
-import { formatNumber, formatOperatorInstant, formatRecentInstant } from "../../format";
+import { formatLatency, formatNumber, formatOperatorInstant, formatRecentInstant } from "../../format";
 import type { ReadFact } from "../../member-access";
 import type { SurfaceCreditState } from "../../../auth/credits";
 import { Button } from "../components/button";
@@ -15,7 +17,7 @@ import { Input } from "../components/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 import { Icon } from "../icon";
 import { StateWord } from "../state-word";
-import { TimelineList } from "../timeline-list";
+import { TimelineEntryMissing, TimelineList, timelineCut } from "../timeline-list";
 import { UsagePage, type UsagePageModel } from "./usage";
 import { MemberPageHead } from "./member-home";
 import { surfaceOf } from "../../../plans/execution-plans";
@@ -38,32 +40,19 @@ function KeyFilter({ keys, selected, view, hidden }: { readonly keys: readonly {
   </form>;
 }
 
-const DENIAL_HELP: Readonly<Record<string, string>> = {
-  surface_credit_exhausted: "本月这个服务的额度已用完。之后的请求在到达上游前被 Relay 拒绝，不计额度。",
-  surface_disabled: "这个服务没有对你开放。请求在到达上游前被 Relay 拒绝。",
-  scope_denied: "这把密钥不含这个服务。换用含这个服务的密钥，或创建一把新密钥。",
-  api_key_expired: "这把密钥已过期。更换密钥后，在使用它的地方换上新密钥。",
-  invalid_api_key: "这把密钥已撤销，不会恢复。创建一把新密钥。",
-  user_inactive: "账号已停用。只有管理员能重新启用。",
-  reauth_required: "密钥使用的团队连接需要管理员重新连接。这不是你的密钥或客户端的问题。",
-  credential_inactive: "密钥使用的连接现在不可用，需要管理员处理。",
-  credential_paused: "密钥使用的连接已暂停接收请求，需要管理员恢复。",
-  personal_connection_unavailable: "你的个人订阅现在不可用，重新授权后恢复。",
-  personal_codex_unavailable: "你的个人订阅现在不可用，重新授权后恢复。",
-  personal_connection_required: "这个操作只能经你自己的个人订阅调用。"
-};
-
 function DenialAside({ denial, now }: { readonly denial: MemberDenialDetail; readonly now: Date }) {
   const scope = useMemberScope();
+  const { help, next } = denialWords(denial.code);
   const credit = denial.code === "surface_credit_exhausted";
   const resets = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
-  const action = denial.code === "api_key_expired" || denial.code === "invalid_api_key" || denial.code === "scope_denied" ? { label: "密钥与客户端", href: scope.href("keys") }
-    : !scope.service && denial.code.startsWith("personal_") ? { label: "重新授权个人订阅", href: scope.href("credentials") } : null;
+  const action = next?.action;
+  // A service account has no personal subscription to repair.
+  const applicable = next && !(scope.service && action?.view === "credentials");
   return <aside className="sheet span-4 timeline-selection" aria-labelledby="member-denial" data-denial-reason={denial.code}>
     <div className="sheet-head"><h2 id="member-denial">为什么被拒</h2></div>
     <div className="sheet-pad">
       <p><strong>{denial.services}：{denial.reason}。</strong></p>
-      <p className="caption">{DENIAL_HELP[denial.code] ?? "请求在到达上游前被 Relay 拒绝。需要帮助时，把时间和原因告诉管理员。"}</p>
+      <p className="caption">{help ?? "请求在到达上游前被 Relay 拒绝。需要帮助时，把时间和原因告诉管理员。"}</p>
       <dl className="fact-list">
         <dt>客户端看到</dt><dd className="technical">{denial.code}</dd>
         <dt>次数</dt><dd>至少 {formatNumber(denial.count)} 次</dd>
@@ -73,12 +62,13 @@ function DenialAside({ denial, now }: { readonly denial: MemberDenialDetail; rea
         {credit ? <><dt>额度重置</dt><dd>{resets} 00:00 UTC</dd></> : null}
       </dl>
     </div>
-    <div className="sheet-head"><h3>你可以</h3></div>
-    <div className="sheet-pad">
-      {action ? <Button asChild><a href={action.href}>{action.label}</a></Button> : null}
-      <p className="caption">{credit ? "额度对这个服务的所有连接都计，个人订阅也一样。请管理员提高额度；提高后立即生效。"
-        : action ? "处理后，新的请求不再因为这个原因被拒。" : "由管理员处理后自动恢复，不需要更换密钥。"}</p>
-    </div>
+    {applicable ? <>
+      <div className="sheet-head"><h3>你可以</h3></div>
+      <div className="sheet-pad" data-denial-next={action?.view ?? "administrator"}>
+        {action ? <Button asChild><a href={scope.href(action.view)}>{action.label}</a></Button> : null}
+        <p className="caption">{next.text}</p>
+      </div>
+    </> : null}
   </aside>;
 }
 
@@ -91,7 +81,7 @@ export function MemberTimelinePage({ model, query, now }: { readonly model: Memb
     window: (changes.window ?? window) === "7d" ? null : changes.window ?? window, entry: changes.entry ?? null
   });
   const counts: Record<MemberTimelineKind, string> = {
-    requests: formatNumber(timeline.totals.requests), change: formatNumber(timeline.totals.change),
+    requests: formatNumber(timeline.totals.requests), change: `${formatNumber(timeline.totals.change)}${timeline.more.change ? "+" : ""}`,
     denials: timeline.totals.denials ? `至少 ${formatNumber(timeline.totals.denials)}` : "0"
   };
   const selection = timeline.selection;
@@ -108,10 +98,11 @@ export function MemberTimelinePage({ model, query, now }: { readonly model: Memb
         </nav>
         <nav className="segmented" aria-label="时段">{MEMBER_TIMELINE_WINDOWS.map(candidate => <a key={candidate} href={href({ window: candidate })} aria-current={window === candidate ? "true" : undefined}>{WINDOW_LABEL[candidate]}</a>)}</nav>
       </div>
+      {query.entry && !denial && !selection ? <TimelineEntryMissing widerHref={wider ? href({ kind: null, window: wider, entry: query.entry }) : null} /> : null}
       <section className={`sheet ${denial || selection ? "span-8" : "span-12"}`} aria-label="记录">
         <TimelineList days={timeline.days} selectedId={selected} entryHref={id => href({ entry: id })} empty={`${WINDOW_LABEL[window]}内没有记录。`} />
         <div className="sheet-foot">
-          <span className="caption">{`请求与被拒保留 ${timeline.retentionDays} 天。被拒次数按时段合并，显示为“至少”。`}</span>
+          <span className="caption">{timelineCut(timeline)}{`请求与被拒保留 ${timeline.retentionDays} 天。被拒次数按时段合并，显示为“至少”。`}</span>
           {wider ? <a className="text-link" href={href({ window: wider })}>更早的记录<Icon name="arrow" /></a> : null}
         </div>
       </section>
@@ -125,16 +116,6 @@ export function MemberTimelinePage({ model, query, now }: { readonly model: Memb
 }
 
 const RESULT_LABEL = { ok: "成功", error: "失败" } as const;
-
-function RequestState({ status }: { readonly status: "ok" | "error" }) {
-  return status === "ok" ? <StateWord tone="ok" label="成功" /> : <StateWord tone="bad" label="失败" />;
-}
-
-function chargeText(charge: RequestCharge): string {
-  if (charge === "unavailable") return "暂时无法读取";
-  if (!charge) return "不计次：这次请求没有扣减额度";
-  return `计次：扣减 ${formatNumber(charge.credits)} 次额度${charge.confirmed ? "" : "（尚未确认上游结果）"}`;
-}
 
 /** An owner's request list: the records, its key filter and the operation it is narrowed to. */
 export interface MemberRequestsModel extends RequestRecordPage {
@@ -161,17 +142,17 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
           <a href={href({ result: null, before: null })} aria-current={query.result === undefined ? "true" : undefined}>全部</a>
           {(["ok", "error"] as const).map(result => <a key={result} href={href({ result, before: null })} aria-current={query.result === result ? "true" : undefined}>{RESULT_LABEL[result]}</a>)}
         </nav>
-        <form className="member-request-search" method="get" action={scope.service ? scope.prefix : "/admin"} role="search" aria-label="按请求编号查找">
+        <form className="member-request-search" method="get" action={scope.service ? scope.prefix : "/admin"} role="search" aria-label="按请求 ID 查找">
           {scope.service ? null : <input type="hidden" name="area" value="me" />}
           <input type="hidden" name="view" value="requests" />
           {query.key ? <input type="hidden" name="key" value={query.key} /> : null}
-          <label htmlFor="member-request-id">请求编号</label>
-          <div className="member-key-filter-row"><Input id="member-request-id" name="request" type="search" defaultValue={query.request ?? ""} placeholder="客户端的请求编号或记录 ID" maxLength={128} autoComplete="off" /><Button type="submit" variant="outline">查找</Button></div>
+          <label htmlFor="member-request-id">请求 ID</label>
+          <div className="member-key-filter-row"><Input id="member-request-id" name="request" type="search" defaultValue={query.request ?? ""} placeholder="请求 ID 或记录 ID" maxLength={128} autoComplete="off" /><Button type="submit" variant="outline">查找</Button></div>
         </form>
       </div>
       {query.record && !detail ? <p className="span-12 member-filter-note" role="status" data-request-detail="missing">没有找到这条请求记录，可能已过保留期。<a className="text-link" href={href({})}>查看全部请求</a></p> : null}
       {query.day || query.request || model.operation ? <p className="span-12 member-filter-note" data-request-filter={query.op}>
-        {model.operation ? <>只看「{model.operation}」的请求。</> : null}{query.day ? <>只看 {query.day} UTC 的请求。</> : null}{query.request ? <>只看请求编号 <code>{query.request}</code>。</> : null}
+        {model.operation ? <>只看「{model.operation}」的请求。</> : null}{query.day ? <>只看 {query.day} UTC 的请求。</> : null}{query.request ? <>只看 ID 为 <code>{query.request}</code> 的请求。</> : null}
         <a className="text-link" href={scope.location("requests", { key: query.key, result: query.result })}>清除</a></p> : null}
       <section className={`sheet ${detail ? "span-8" : "span-12"}`} aria-labelledby="member-requests">
         <h2 className="sr-only" id="member-requests">{scope.service ? "请求" : "我的请求"}</h2>
@@ -181,8 +162,8 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
             <TableCell><a href={href({ record: row.id })}><time dateTime={row.at}>{formatRecentInstant(row.at, now)}</time></a></TableCell>
             <TableCell><span className="two-line"><span>{row.operation}</span><span className="caption">{serviceLabel(row.surface)} · {row.method} {row.path}</span></span></TableCell>
             <TableCell>{row.keyName}</TableCell>
-            <TableCell><RequestState status={row.status} />{row.status !== "ok" ? <span className="caption member-request-reason">{row.reason}</span> : null}</TableCell>
-            <TableCell className="numeric">{row.latencyMs === null ? "—" : `${formatNumber(row.latencyMs)} ms`}</TableCell>
+            <TableCell><StateWord {...requestResult(row)} />{row.status !== "ok" ? <span className="caption member-request-reason">{row.reason}</span> : null}</TableCell>
+            <TableCell className="numeric">{formatLatency(row.latencyMs)}</TableCell>
           </TableRow>)}</TableBody>
         </Table> : <p className="sheet-pad">{filtered || query.before ? "没有符合条件的请求。" : `最近 ${model.retentionDays} 天没有放行的请求。`}</p>}
         <div className="sheet-foot">
@@ -195,15 +176,15 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
         <div className="sheet-head"><h2 id="member-request-detail">{detail.operation}</h2><a className="text-link" href={href({})}>关闭</a></div>
         <div className="sheet-pad"><dl className="fact-list">
           <dt>时间</dt><dd>{formatOperatorInstant(detail.at)}</dd>
-          <dt>结果</dt><dd><RequestState status={detail.status} />{detail.status !== "ok" ? <span className="caption"> · {detail.reason}</span> : null}</dd>
-          <dt>是否计次</dt><dd data-request-charge={model.charge === "unavailable" ? "unknown" : model.charge ? "counted" : "not-counted"}>{chargeText(model.charge)}</dd>
+          <dt>结果</dt><dd><StateWord {...requestResult(detail)} />{detail.status !== "ok" ? <span className="caption"> · {detail.reason}</span> : null}</dd>
+          <dt>计额度</dt><dd data-request-charge={model.charge === "free" ? "not-counted" : model.charge && model.charge !== "unavailable" ? "counted" : "unknown"}>{chargeText(model.charge)}</dd>
           <dt>服务</dt><dd>{serviceLabel(detail.surface)} · 经{detail.via === "personal" ? "个人订阅" : "团队连接"}</dd>
           <dt>路径</dt><dd className="technical">{detail.method} {detail.path}</dd>
           <dt>密钥</dt><dd>{detail.keyName}</dd>
           {detail.upstreamStatus !== null ? <><dt>上游状态</dt><dd>HTTP {detail.upstreamStatus}</dd></> : null}
-          <dt>耗时</dt><dd>{detail.latencyMs === null ? "未记录" : `${formatNumber(detail.latencyMs)} ms`}</dd>
+          <dt>耗时</dt><dd>{formatLatency(detail.latencyMs)}</dd>
           <dt>令牌</dt><dd>{detail.tokens === null ? "未记录" : `${formatNumber(detail.tokens)}${detail.inputTokens !== null && detail.outputTokens !== null ? `（输入 ${formatNumber(detail.inputTokens)}，输出 ${formatNumber(detail.outputTokens)}）` : ""}`}</dd>
-          {detail.requestId ? <><dt>请求编号</dt><dd className="technical">{detail.requestId}</dd></> : null}
+          {detail.requestId ? <><dt>请求 ID</dt><dd className="technical">{detail.requestId}</dd></> : null}
           <dt>记录 ID</dt><dd className="technical">{detail.id}</dd>
         </dl></div>
         <div className="sheet-foot"><span className="caption">不保存请求和响应的内容。</span></div>

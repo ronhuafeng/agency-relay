@@ -73,7 +73,7 @@ describe("inherited surface allowances", () => {
     await assign(env, { mode: "limited", monthly_allowance: 2 });
     await consume(env, NOW);
     await consume(env, LATER);
-    expect((await clearPersonalCreditPolicy(env, ACTOR, { user_id: "sop-plus", surface_grant: GRANT, previous_monthly_allowance: 2 }, LATER)).deleted).toBe(true);
+    expect((await clearPersonalCreditPolicy(env, ACTOR, { user_id: "sop-plus", surface_grant: GRANT, previous_mode: "limited", previous_monthly_allowance: 2 }, LATER)).deleted).toBe(true);
     const inherited = (await listSurfaceCreditStates(env, LATER, "sop-plus"))
       .find((state) => state.surface_grant === GRANT);
     expect(inherited).toMatchObject({

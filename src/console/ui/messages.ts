@@ -1,3 +1,4 @@
+import { KEY_CAP_RULE } from "../key-label";
 const callbackMismatch = "回调地址与这次登录不匹配。请重新打开登录，完成后粘贴新的回调地址。";
 const exchangeFailed = "授权没有完成，请重新打开登录。";
 const errors: Readonly<Record<string, string>> = {
@@ -24,7 +25,7 @@ const errors: Readonly<Record<string, string>> = {
   key_submission_required: "请重新打开密钥表单后提交。",
   key_submission_mismatch: "这次提交已用于其他内容。请先查看当前密钥，再重新打开表单。",
   key_inventory_changed: "密钥状态已变化，这次没有创建密钥。请先查看当前密钥，再重新填写。",
-  key_family_cap: "有效密钥已达 5 组上限。过期密钥不占名额。更换前后的密钥算一组。请选一组不再使用的密钥，撤销该组所有仍有效的版本。",
+  key_family_cap: `已达上限：${KEY_CAP_RULE}。过期密钥不占名额。请选一个不再使用的密钥，撤销它所有仍有效的版本。`,
   key_family_overlap: "这个密钥正在更换，新旧两个密钥都还有效。请先撤销其中一个，再继续更换。",
   surface_not_entitled: "所选服务当前没有可用额度（需要大于 0 或不限），暂时不能创建密钥。",
   invalid_key_name: "请填写 1 至 64 个字符的密钥名称。",

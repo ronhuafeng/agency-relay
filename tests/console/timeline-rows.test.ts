@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Subject } from "../../src/auth/changes";
 import type { TimelineChange, TimelineEntry } from "../../src/timeline/timeline";
-import { describeActor, describeChange, timelineDays } from "../../src/console/timeline-rows";
+import { changeValues, describeActor, describeChange, timelineDays } from "../../src/console/timeline-rows";
 
 // On an object's own page its records do not name the object: the page already does. The full
 // timeline names every object, and a change of the object's name keeps the name it changed.
@@ -50,5 +50,47 @@ describe("a timeline scoped to one object", () => {
     expect(caption(["user", "wang"])).toBe("Team Codex · 1 把密钥");
     expect(caption(["api_key", "k1"])).toBe("Team Codex");
     expect(caption(["credential", "team"])).toBe("1 个账号、1 把密钥");
+  });
+});
+
+describe("what a change recorded", () => {
+  const values = (action: string, meta: Record<string, unknown>, member = false) => changeValues(change(action, [], meta), labels, member);
+
+  it("reads a stopped or unlimited allowance as what it is, and an organization default as a number", () => {
+    const set = (mode: string, monthly: number | null) => describeChange(change("credit_policy.set", [["user", "wang"]], { surface_grant: "surface:codex", mode, monthly_allowance: monthly }), labels);
+    expect(set("disabled", null)).toBe("wang@example.test 的 Codex 额度改为停用");
+    expect(set("unlimited", null)).toBe("wang@example.test 的 Codex 额度改为不限");
+    expect(describeChange(change("credit_default.set", [], { surface_grant: "surface:codex", monthly_allowance: 80 }), labels)).toBe("Codex 组织默认额度改为每月 80");
+  });
+
+  it("states the value before and after an email, manager, xAI permission or allowance change", () => {
+    expect(values("user.email", { previous_email: "old@example.test", email: "wang@example.test" })).toEqual([["变化", "old@example.test → wang@example.test"]]);
+    expect(values("service.owner.change", { previous_owner_user_id: null, owner_user_id: "wang" })).toEqual([["变化", "未分配 → wang@example.test"]]);
+    expect(values("xai_access.grant", { previous_granted: false, granted: true, revision: 4 })).toEqual([["变化", "未授予 → 已授予"], ["权限版本", "4"]]);
+    expect(values("credit_policy.set", { previous_mode: null, previous_monthly_allowance: null, mode: "limited", monthly_allowance: 50 })).toEqual([["变化", "组织默认 → 每月 50"]]);
+    expect(values("credit_policy.delete", { previous_mode: "disabled", previous_monthly_allowance: null })).toEqual([["变化", "停用 → 组织默认"]]);
+    expect(values("credit_default.set", { previous_monthly_allowance: 80, monthly_allowance: 60 })).toEqual([["变化", "每月 80 → 每月 60"]]);
+    // A record that did not keep the earlier value states none.
+    expect(values("credit_policy.set", { monthly_allowance: 50 })).toEqual([]);
+  });
+
+  it("does not tell a member who else managed their service account", () => {
+    expect(values("service.owner.change", { previous_owner_user_id: "admin", owner_user_id: "wang" }, true)).toEqual([]);
+  });
+});
+
+describe("a day's requests", () => {
+  const requests: TimelineEntry = { kind: "requests", day: at.slice(0, 10), at, from: at, to: at, total: 2, failed: 0, bySurface: { codex: 2 } };
+  const link = (subject?: Subject, member = false) => timelineDays([requests], { labels, now: new Date(at), member, subject })[0]!.rows[0]!.link?.href ?? null;
+
+  it("link to the requests the row counted, or nowhere when no filter lists them", () => {
+    const day = "/admin?view=requests&audit_from=2026-12-20&audit_to=2026-12-20";
+    expect(link()).toBe(day);
+    expect(link(["user", "wang"])).toBe(`${day}&audit_user=wang`);
+    expect(link(["api_key", "k1"])).toBe(`${day}&audit_key=k1`);
+    expect(link(["credential", "team"])).toBe(`${day}&audit_credential=team`);
+    // An upstream serves many plans; the request list filters by one.
+    expect(link(["upstream", "chatgpt"])).toBeNull();
+    expect(link(["user", "wang"], true)).toBeNull();
   });
 });

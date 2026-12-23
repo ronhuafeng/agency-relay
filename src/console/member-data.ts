@@ -13,8 +13,9 @@ import type { MemberQuery } from "./member-location";
 import { serviceLabel } from "./client-setup";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant } from "./format";
-import { keyStateWord, type KeyStateWord } from "./key-label";
-import { KEY_FAMILY_CAP } from "../auth/bindings";
+import { KEY_CAP_RULE, keyStateWord, type KeyStateWord } from "./key-label";
+import { planOkEvidence } from "./plan-labels";
+import { KEY_FAMILY_CAP } from "../auth/key-state";
 import type { SurfaceCreditState } from "../auth/credits";
 import { CATALOG_OPERATIONS } from "../catalog/catalog";
 import type { MemberCatalogService } from "./catalog-data";
@@ -108,7 +109,7 @@ const SERVICE_STATE: Readonly<Record<SpaceReason, { tone: Tone; label: string; c
   disabled: { tone: "no", label: "未开放", cause: "这个服务没有对你开放" },
   zero: { tone: "no", label: "额度为 0", cause: "只能使用不计额度的操作" },
   exhausted: { tone: "warn", label: "额度用完", cause: null },
-  capacity: { tone: "warn", label: "密钥已达上限", cause: `最多 ${KEY_FAMILY_CAP} 把有效密钥` },
+  capacity: { tone: "warn", label: "密钥已达上限", cause: KEY_CAP_RULE },
   "no-key": { tone: "no", label: "还没有密钥", cause: "创建一把含这个服务的密钥后即可使用" },
   expired: { tone: "warn", label: "密钥已失效", cause: "创建一把新密钥后继续使用" },
   "default-unavailable": { tone: "no", label: "暂不可用", cause: "新密钥没有可用的连接，需要管理员处理" },
@@ -122,22 +123,22 @@ function serviceReason(space: MemberSpace, fact: MemberAccessModel["surfaces"][n
   return space.service && space.service.status !== "active" ? "owner-disabled" : fact.reason;
 }
 
-interface LatestResult { state: "failure" | "success" | "unknown" | "none"; text: string }
+interface LatestResult { state: "failure" | "success" | "accepted" | "unknown" | "none"; text: string }
 
 /** The latest recorded result of the owner's keys on one service, or why it cannot be told. */
 function latestResult(model: MemberAccessModel, surface: string, now: Date): LatestResult {
-  let ok: string | null = null, failed: string | null = null, unknown = !model.keys.known;
+  let ok: string | null = null, accepted = false, failed: string | null = null, unknown = !model.keys.known;
   // A revoked key's results describe a credential that no longer works: only live keys count.
   for (const item of model.keys.known ? model.keys.value.filter(fact => fact.key.status === "active") : []) {
     if (!item.tasks.known) { unknown = true; continue; }
     for (const task of item.tasks.value) {
       if (verificationSurface(task.plan_id) !== surface) continue;
-      if (task.last_success_at && (!ok || task.last_success_at > ok)) ok = task.last_success_at;
+      if (task.last_success_at && (!ok || task.last_success_at > ok)) { ok = task.last_success_at; accepted = planOkEvidence(task.plan_id) === "http_acceptance"; }
       if (task.last_failure_at && (!failed || task.last_failure_at > failed)) failed = task.last_failure_at;
     }
   }
   if (failed && (!ok || failed > ok)) return { state: "failure", text: `最近失败 ${formatRecentInstant(failed, now)}` };
-  if (ok) return { state: "success", text: `最近成功 ${formatRecentInstant(ok, now)}` };
+  if (ok) return accepted ? { state: "accepted", text: `HTTP 已接受 ${formatRecentInstant(ok, now)}` } : { state: "success", text: `最近成功 ${formatRecentInstant(ok, now)}` };
   return unknown ? { state: "unknown", text: "最近结果无法读取" } : { state: "none", text: "尚无请求" };
 }
 

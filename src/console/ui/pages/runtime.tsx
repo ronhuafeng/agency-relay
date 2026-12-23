@@ -452,7 +452,8 @@ function RuntimeList({installations,tools}:{readonly installations:readonly Inst
 function ToolHead({model,selected,tool,editable}:{readonly model:RuntimeAdminModel;readonly selected:Installation;readonly tool:ToolObjectModel|null|undefined;readonly editable:boolean}) {
   const state=toolState(selected);
   const feishu=selected.profile==="lark.doc";
-  const latest=tool?.timeline?.flatMap(day=>day.rows)[0];
+  // A finished cleanup ends the change before it; that change is the news.
+  const latest=tool?.timeline?.flatMap(day=>day.rows).find(row=>row.action!=="runtime.cleanup.completed");
   return <ObjectHead className="tool-head" name={selected.label} state={<StateWord {...state}/>}
     meta={state.attention&&selected.state!=="unconfigured"?installationState[selected.state]:undefined}
     actions={editable&&selected.state==="enabled"?<RuntimeAction installation={selected} action="disable" label="停用服务" variant="danger" message="停用此服务？后续调用被拒绝，旧客户端授权失效。" details="凭据与成员资格保留。重新启用后客户端需要重新授权。"/>:editable&&selected.credential_ready?<RuntimeAction installation={selected} action="enable" label="启用服务" variant="default" message={feishu?"启用此服务？获准成员可允许客户端访问此服务。":"启用此服务？获准成员可使用团队共享上游账号的工具。"} details="成员通过 OAuth 授权使用。启用不是上游健康或任务成功证明。"/>:null}>

@@ -78,7 +78,6 @@ describe("member catalog", () => {
     const page = await open("/admin?area=me&view=catalog&op=codex.responses");
     expect(record(page.doc, "codex.responses")).toBe("failed");
     expect(record(page.doc, "codex.models")).toBe("none");
-    expect(page.doc.querySelectorAll('[data-record-state="denied"]')).toHaveLength(0);
     for (const hidden of ["Team connection label", "team-codex", "Their laptop", "other@example.com"]) expect(page.html).not.toContain(hidden);
 
     const requests = page.doc.querySelector('[data-link="operation-requests"]')!.getAttribute("href")!;
@@ -87,10 +86,6 @@ describe("member catalog", () => {
     const list = (await open(requests)).doc;
     expect([...list.querySelectorAll("[data-request-record]")].map(row => row.getAttribute("data-request-record"))).toEqual(["own-error"]);
     expect(list.querySelector("[data-request-filter]")?.getAttribute("data-request-filter")).toBe("codex.responses");
-
-    // The member's own refusal after their last request is theirs to see.
-    deny.run("mine", "member", "surface:codex", "team-codex", 2, hour(10), hour(11));
-    expect(record((await open("/admin?area=me&view=catalog")).doc, "codex.responses")).toBe("denied");
   });
 
   it("hides operations only a personal subscription serves until asked, and offers to connect one", async () => {

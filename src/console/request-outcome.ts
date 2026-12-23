@@ -1,5 +1,6 @@
-/** The one owner of how the console reads a retained request's outcome and explains its failure. */
+/** The one owner of how the console words a retained request: its result, its charge and why it failed. */
 import type { ProviderAttemptErrorCode } from "../proxy/provider-attempt";
+import { formatNumber } from "./format";
 
 /** One reason per code a Provider Attempt records; the type admits exactly the writers' codes. */
 const reasons: Readonly<Record<ProviderAttemptErrorCode, string>> = {
@@ -38,4 +39,26 @@ export function outcomeReason(row: StoredOutcome): { kind: OutcomeReasonKind; te
   const rejection = row.status === "error" ? upstreamRejection(row.upstream_status) : null;
   if (rejection) return {kind: "upstream-status", text: rejection};
   return {kind: "unrecorded", text: row.status === "error" ? "Relay 记录为失败；具体原因未记录" : "没有记录可确认的失败原因"};
+}
+
+/**
+ * A request's result in one word. `accepted`: the plan settles at the response headers, so an ok
+ * outcome shows only that the upstream accepted it.
+ */
+export function requestResult(row: { readonly status: "ok" | "error"; readonly accepted: boolean }): { tone: "ok" | "bad" | "no"; label: string } {
+  if (row.status === "error") return { tone: "bad", label: "失败" };
+  return row.accepted ? { tone: "no", label: "HTTP 已接受" } : { tone: "ok", label: "成功" };
+}
+
+/**
+ * What a request took from the allowance: nothing (its plan never charges), the recorded receipt,
+ * or unknown, because no receipt was found (null) or it could not be read.
+ */
+export type RequestCharge = { credits: number; confirmed: boolean } | "free" | null | "unavailable";
+
+export function chargeText(charge: RequestCharge): string {
+  if (charge === "unavailable") return "暂时无法读取回执";
+  if (charge === "free") return "不计额度";
+  if (!charge) return "未读到计次回执";
+  return `${formatNumber(charge.credits)} credits · 放行即计${charge.confirmed ? "" : "，上游结果未确认"}`;
 }

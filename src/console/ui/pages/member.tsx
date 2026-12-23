@@ -9,7 +9,7 @@ import { surfaceOf, type SurfaceId } from "../../../plans/execution-plans";
 import { activeKeyFamilies, type MemberAccessModel, type MemberKeyFact, verificationSurface } from "../../member-access";
 import { CONNECTION_CAUSE } from "../../attention-copy";
 import { useMemberScope } from "../../member-scope";
-import { KEY_FAMILY_CAP } from "../../../auth/bindings";
+import { KEY_FAMILY_CAP } from "../../../auth/key-state";
 import { Button } from "../components/button";
 import { ConfirmationFallback } from "../fields";
 import { CopySecretIsland, MemberKeyFormIsland, TaskEditorIsland } from "../islands";
@@ -53,7 +53,7 @@ function TaskEvidence({item,requestsHref}: {item:MemberKeyFact;requestsHref:stri
       const success=rows.map(row=>row.last_success_at).filter((value):value is string=>value!==null).sort().at(-1);
       const accepted=rows.some(row=>row.last_success_at===success && planOkEvidence(row.plan_id)==="http_acceptance");
       const failure=rows.map(row=>row.last_failure_at).filter((value):value is string=>value!==null).sort().at(-1);
-      return <div className="key-task-row" key={surface} data-key-task={surface}><strong>{label(surface)}</strong><div className="key-task-times">{success ? <time dateTime={success} data-tone={accepted?undefined:"ok"}>{accepted?"请求已接受 ":"请求记录成功 "}{instant(success)}</time> : <span data-task-success="none">未记录成功请求</span>}{failure ? <time dateTime={failure} data-tone="bad">请求记录失败 {instant(failure)}</time> : null}</div></div>;
+      return <div className="key-task-row" key={surface} data-key-task={surface}><strong>{label(surface)}</strong><div className="key-task-times">{success ? <time dateTime={success} data-tone={accepted?undefined:"ok"}>{accepted?"HTTP 已接受 ":"请求记录成功 "}{instant(success)}</time> : <span data-task-success="none">未记录成功请求</span>}{failure ? <time dateTime={failure} data-tone="bad">请求记录失败 {instant(failure)}</time> : null}</div></div>;
     })}
     <a className="action-link" href={requestsHref}>查看这把密钥的请求<Icon name="arrow"/></a>
   </section>;

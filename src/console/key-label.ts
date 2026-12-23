@@ -1,7 +1,10 @@
-import { KEY_EXPIRY_HORIZON_DAYS, type KeyLifecycle } from "../auth/key-state";
+import { KEY_EXPIRY_HORIZON_DAYS, KEY_FAMILY_CAP, type KeyLifecycle } from "../auth/key-state";
 import { formatNumber } from "./format";
 
 const DAY_MS = 86_400_000;
+
+/** How many live keys an account may hold, and how a replacement counts. */
+export const KEY_CAP_RULE = `最多 ${KEY_FAMILY_CAP} 个有效密钥（更换期间的新旧密钥算一个）`;
 
 export interface KeyStateWord {
   readonly tone: "ok" | "warn" | "bad" | "no";

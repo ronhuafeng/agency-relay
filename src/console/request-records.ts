@@ -11,7 +11,7 @@ import { executionPlanById, surfaceOf, type SurfaceId } from "../plans/execution
 import { operationOfPlan } from "../catalog/catalog";
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
 import { planOkEvidence } from "./plan-labels";
-import { outcomeReason, type OutcomeReasonKind } from "./request-outcome";
+import { outcomeReason, type OutcomeReasonKind, type RequestCharge } from "./request-outcome";
 import { isSafePublicId } from "./public-id";
 import { personLabel } from "./format";
 import type { AccountKind } from "../auth/types";
@@ -60,13 +60,10 @@ export interface RequestRecord {
   reason: string; reasonKind: OutcomeReasonKind;
 }
 
-/** The selected record's allowance admission: null when none was recorded. A failed receipt read is
- * its own state; the record's endpoint evidence stays shown. */
-export type RequestCharge = { credits: number; confirmed: boolean } | null | "unavailable";
-
 export interface RequestRecordPage {
   rows: RequestRecord[];
   detail: RequestRecord | null;
+  /** The selected record's charge; null without a selection too. */
   charge: RequestCharge;
   /** The cursors of the adjacent pages: the last and the first listed record. */
   older: string | null;
@@ -114,8 +111,10 @@ function project(row: StoredRequest): RequestRecord {
   };
 }
 
-/** A receipt counts only for the same attempt, account, key and plan as the selected record. */
+/** A receipt counts only for the same attempt, account, key and plan as the selected record. A plan
+ * that never charges writes none. */
 async function readCharge(env: Pick<Env, "DB">, selected: StoredRequest): Promise<RequestCharge> {
+  if (executionPlanById(selected.plan_id)!.creditCharge === 0) return "free";
   try {
     const row = await env.DB.prepare(`SELECT credit_charge, terminal_confirmed FROM credit_admissions
       WHERE attempt_id = ? AND user_id = ? AND key_id IS ? AND plan_id = ? LIMIT 1`)

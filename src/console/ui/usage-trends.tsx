@@ -57,7 +57,7 @@ function CoverageNotice({model}: {model: UsageTrendsModel}) {
 
 function RangeTotals({daily, className = "usage-totals", children}: {daily: UsageDailyResult; className?: string; children?: ReactNode}) {
   const {requests, error_requests, total_tokens, token_measurements} = sum(zeroResponses, daily.responses);
-  const {started_jobs, completed_jobs,failed_jobs} = sum(zeroMedia, daily.media);
+  const {started_jobs, completed_jobs, failed_jobs, expired_jobs} = sum(zeroMedia, daily.media);
   return <section className={className} aria-label="范围合计">
     <dl>
       {daily.responses.length > 0 && <>
@@ -68,7 +68,7 @@ function RangeTotals({daily, className = "usage-totals", children}: {daily: Usag
       {daily.media.length > 0 && <>
         <div data-metric="starts"><dt>媒体开始</dt><dd>{number(started_jobs)}</dd></div>
         <div data-metric="completions"><dt>媒体完成</dt><dd>{number(completed_jobs)}</dd></div>
-        <div data-metric="media_failures"><dt>媒体失败</dt><dd>{number(failed_jobs)}</dd></div>
+        <div data-metric="media_failures"><dt>媒体失败或过期</dt><dd>{number(failed_jobs + expired_jobs)}</dd></div>
       </>}
     </dl>
     {children}
@@ -107,12 +107,13 @@ const capabilityLabels = {image_generation: "生成图像", image_edit: "编辑�
 function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"], source: readonly MediaUsageDailyPoint[], range: UsageTrendRange): ReportSeries {
   const presentation = planLabels(plan);
   const video = capability.startsWith("video");
-  const opportunities = (row: typeof zeroMedia) => video ? row.completed_jobs + row.failed_jobs + row.expired_jobs : row.started_jobs;
   const rows = range.days.map(day => source.find(row => row.day === day) ?? {...zeroMedia, day, plan_id: plan, capability});
-  const totals = sum(zeroMedia, source); const denominator = opportunities(totals);
-  const measurement = (value: number, coverage: number, count: number, money = false, unit = "") => measured(value, coverage, count, money, unit, video ? "次终态" : "次请求");
+  const totals = sum(zeroMedia, source);
+  // Only a completed task has output or duration to measure.
+  const denominator = totals.completed_jobs;
+  const measurement = (value: number, coverage: number, count: number, money = false, unit = "") => measured(value, coverage, count, money, unit, "次完成");
   return {
-    summary: {count: totals.started_jobs, value: totals.outputs, recorded: totals.output_measurements, opportunities: denominator, unit: video ? "次终态" : "次请求"},
+    summary: {count: totals.started_jobs, value: totals.outputs, recorded: totals.output_measurements, opportunities: denominator, unit: "次完成"},
     id: `trend-data-${plan}-${capability}`, plan, capability, title: `${presentation.clientLabel} · ${capabilityLabels[capability]}`,
     metrics: [
       {key: "starts", label: "开始", value: number(totals.started_jobs)},
@@ -121,7 +122,7 @@ function mediaSeries(plan: string, capability: MediaUsageDailyPoint["capability"
       ...(video ? [{key: "duration", label: "时长", value: measurement(totals.video_seconds, totals.duration_measurements, denominator, false, " 秒"), coverage: {recorded: totals.duration_measurements, total: denominator}}] : [])
     ],
     columns: ["开始", "完成 / 失败 / 过期", "输出 · 覆盖", ...(video ? ["秒 · 覆盖"] : [])],
-    rows: rows.map(row => ({day: row.day, current: row.day === range.to, count: row.started_jobs, failure: row.failed_jobs, values: [number(row.started_jobs), `${number(row.completed_jobs)} / ${number(row.failed_jobs)} / ${number(row.expired_jobs)}`, measurement(row.outputs, row.output_measurements, opportunities(row)), ...(video ? [measurement(row.video_seconds, row.duration_measurements, opportunities(row), false, " 秒")] : [])]}))
+    rows: rows.map(row => ({day: row.day, current: row.day === range.to, count: row.started_jobs, failure: row.failed_jobs, values: [number(row.started_jobs), `${number(row.completed_jobs)} / ${number(row.failed_jobs)} / ${number(row.expired_jobs)}`, measurement(row.outputs, row.output_measurements, row.completed_jobs), ...(video ? [measurement(row.video_seconds, row.duration_measurements, row.completed_jobs, false, " 秒")] : [])]}))
   };
 }
 /** What every tab of the organization report shares: how completely the range was measured, and its

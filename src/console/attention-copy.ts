@@ -1,4 +1,5 @@
 import type { AttentionItem } from "./attention";
+import type { ConnectionTestFact } from "./connections-data";
 import { capabilitySourceLabel } from "../auth/credential-policy";
 import { KEY_EXPIRY_HORIZON_DAYS } from "../auth/key-state";
 import { UPSTREAMS } from "../plans/upstreams";
@@ -29,6 +30,15 @@ export const PROBE_OUTCOME: Readonly<Record<string, string>> = {
   edge: "被上游的边缘网络拦截", denied: "上游拒绝", conditions: "需要条件", invalid: "返回内容不可用",
   timeout: "超时", transport: "连接失败", reached: "可达"
 };
+
+/** A connection test in one word of the design's connection-test family. */
+export function connectionTestWord(test: Pick<ConnectionTestFact, "outcome" | "current">): { tone: "ok" | "bad" | "warn" | "no"; label: string } {
+  if (test.outcome === "running") return { tone: "no", label: "测试中" };
+  if (!test.current) return { tone: "no", label: test.outcome === "success" ? "通过（已过时）" : "未通过（已过时）" };
+  if (test.outcome === "success") return { tone: "ok", label: "通过" };
+  if (test.outcome === "conditions") return { tone: "warn", label: "需要条件" };
+  return { tone: "bad", label: "未通过" };
+}
 
 function impactLine(impact: AttentionItem["impact"]): string | null {
   const parts = [impact.keys ? `${formatNumber(impact.keys)} 把密钥` : "", impact.users ? `${formatNumber(impact.users)} 个账号` : ""].filter(Boolean);

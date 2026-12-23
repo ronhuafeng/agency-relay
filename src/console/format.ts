@@ -1,5 +1,6 @@
 import { parseIsoMillis } from "../crypto";
 import type { AccountKind } from "../auth/types";
+import type { CreditPolicyMode } from "./ui/models";
 
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const PRESENTATION_CODE_POINT_LIMIT = 256;
@@ -67,6 +68,17 @@ export function formatUsdColumn(ticks: number): string {
 
 const USAGE_SECONDS_FORMAT = new Intl.NumberFormat("en-US", {maximumFractionDigits: 3});
 export function formatUsageSeconds(value: number): string { return `${USAGE_SECONDS_FORMAT.format(value)} 秒`; }
+
+/** How long a recorded request took. */
+export function formatLatency(ms: number | null): string {
+  if (ms === null) return "未记录";
+  return ms < 1000 ? `${formatNumber(ms)} ms` : `${(ms / 1000).toFixed(1)} 秒`;
+}
+
+/** An allowance policy in words. */
+export function creditPolicyText(mode: CreditPolicyMode, allowance: number | string | null): string {
+  return mode === "unlimited" ? "不限" : mode === "disabled" ? "停用" : `每月 ${formatNumber(Number(allowance ?? 0))}`;
+}
 
 /**
  * A recent instant as a reader scans it: the time alone today, month-day and time this year,

@@ -74,9 +74,9 @@ describe("catalog by capability", () => {
     const { env } = setup();
     const team = await open(env, "&credential=chatgpt:team");
     expect(state(team, "codex.responses")).toBe("ok");
-    // Its own latest request came before the service's latest refusal through Team.
-    expect(state(team, "codex.models")).toBe("denied");
-    expect(text(row(team, "codex.models")?.querySelector("[data-record-state]"))).toContain("额度用完");
+    // Refusals are counted for the service, so the later one does not stand in for this operation's own record.
+    expect(state(team, "codex.models")).toBe("ok");
+    expect(text(team.querySelector(".catalog-denials"))).toContain("额度用完");
     expect(text(row(team, "codex.responses_websocket")?.querySelector("[data-record-state]"))).toContain("HTTP 已接受");
     expect(state(team, "codex.audio_speech")).toBe("none");
     // A ChatGPT connection serves Codex only, and a shared one never an operation that needs a personal connection.
@@ -114,9 +114,6 @@ describe("catalog by capability", () => {
     expect(Number(text(chip(failed, "all")?.querySelector("b")))).toBeGreaterThan(1);
     // The state chips keep the connection.
     expect(chip(failed, "ok")?.getAttribute("href")).toContain("credential=chatgpt%3Aspare");
-
-    const denied = await open(env, "&credential=chatgpt:team&state=denied");
-    expect(operations(denied)).toEqual(["codex.models"]);
   });
 
   it("shows the chosen connection's test only while it still speaks for the connection, and who can repeat it", async () => {
@@ -126,6 +123,11 @@ describe("catalog by capability", () => {
     // The administrator has no key bound to Team, so a test cannot go through real admission.
     expect(page.querySelector('[data-retest="blocked"]')).not.toBeNull();
     expect(page.querySelector('form[data-action="connection-test"]')).toBeNull();
+    // An authorization past its expiry is stated even while the stored status is active.
+    const head = (document: Document) => document.querySelector("[data-connection-status]");
+    expect(head(page)).toBeNull();
+    db.sqlite.prepare("UPDATE credentials SET expires_at = ? WHERE id = 'team'").run(ago(120));
+    expect(text(head(await open(env, "&credential=chatgpt:team")))).toContain("授权已到期");
 
     db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
       VALUES ('p1', 'admin', 'L2', 'chatgpt', 'team', 'stale-generation', '1', 'proxy', ?, ?, 200, 'success')`).run(ago(5), ago(5));

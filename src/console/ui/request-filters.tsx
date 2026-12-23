@@ -105,11 +105,11 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
         {filtered ? <Button asChild variant="ghost"><a data-dashboard-link="" href="?view=requests#request-history">清除筛选</a></Button> : null}
       </div>
       <div id="request-exact-filters" className="request-exact-filters" onInvalid={() => setExpanded(true)}>
-        <Field><FieldLabel htmlFor="request-record-number">Relay 记录编号</FieldLabel><Input id="request-record-number" name="audit_record_id" placeholder="成员回执中的完整记录编号" defaultValue={q.recordId ?? ""} maxLength={128} autoComplete="off"
+        <Field><FieldLabel htmlFor="request-record-number">记录 ID</FieldLabel><Input id="request-record-number" name="audit_record_id" placeholder="成员提供的完整记录 ID" defaultValue={q.recordId ?? ""} maxLength={128} autoComplete="off"
           pattern={`\\s*(?:${PUBLIC_ID_PATTERN})?\\s*`} /></Field>
         <input type="hidden" name="audit_request_type" value="correlation"/>
-        <Field><FieldLabel htmlFor="request-correlation">请求关联编号</FieldLabel><Input id="request-correlation" name="audit_request" placeholder="同一编号可对应多次尝试" defaultValue={q.request} maxLength={128} autoComplete="off"
-          pattern={`\\s*(?:${PUBLIC_ID_PATTERN})?\\s*`} title="请输入公开请求 ID，以字母或数字开头，可包含点、冒号、下划线和连字符。" /></Field>
+        <Field><FieldLabel htmlFor="request-correlation">请求 ID</FieldLabel><Input id="request-correlation" name="audit_request" placeholder="同一请求 ID 可对应多条记录" defaultValue={q.request} maxLength={128} autoComplete="off"
+          pattern={`\\s*(?:${PUBLIC_ID_PATTERN})?\\s*`} title="请输入请求 ID，以字母或数字开头，可包含点、冒号、下划线和连字符。" /></Field>
       </div>
     </div>
   </form>;

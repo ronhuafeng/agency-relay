@@ -3,9 +3,9 @@ import { ObjectCrumb, ObjectHead } from "../object-head";
 import type { ConsoleCredentialsModel } from "../../dashboard-data";
 import type { AuthManagementAction, AuthManagementProjection, StatusTone } from "../../auth-management";
 import { actionButtonLabel, operatorHintForState, statusToneForState } from "../../auth-management";
-import { attentionCopy, PROBE_OUTCOME } from "../../attention-copy";
+import { attentionCopy, connectionTestWord, PROBE_OUTCOME } from "../../attention-copy";
 import { PRODUCT_ACCESS, productAccessLabels, type ProductAccessId } from "../../client-setup";
-import { connectionServices, connectionTestWord, type ConnectionDetailFacts, type ConnectionSummary, type ConnectionTestFact } from "../../connections-data";
+import { connectionServices, type ConnectionDetailFacts, type ConnectionSummary, type ConnectionTestFact } from "../../connections-data";
 import { formatNumber, formatOperatorInstant, formatRecentInstant, personLabel, presentText } from "../../format";
 import { TIMELINE_WINDOW_LABEL } from "../../timeline-location";
 import { keyStateWord } from "../../key-label";
@@ -272,13 +272,13 @@ function ConnectionTest({ connection, facts, now }: { readonly connection: Conne
   const target = facts.testTarget;
   if (!target && !test) return null;
   const note = !target ? null
-    : !facts.testable ? "需要条件：你自己绑定这条连接的有效密钥"
+    : facts.testBlocked ? facts.testBlocked
     : connection.capability_source === "chatgpt" && target.egress === "direct" ? "直连测试可能被上游记为异常登录" : null;
   return <div data-connection-test-row="">
     <dt>连接测试</dt>
     <dd className="connection-test">
       <TestResult test={test} now={now} />
-      {target && facts.testable ? <Button type="button" variant="outline" hidden data-connection-test="" data-connection={connection.id} data-capability-source={connection.capability_source}>测试<span className="sr-only">连接</span></Button> : null}
+      {target && !facts.testBlocked ? <Button type="button" variant="outline" hidden data-connection-test="" data-connection={connection.id} data-capability-source={connection.capability_source}>测试<span className="sr-only">连接</span></Button> : null}
       {note ? <span className="caption connection-test-note">{note}</span> : null}
       <span className="caption connection-test-note" role="status" data-connection-test-status="" hidden />
     </dd>

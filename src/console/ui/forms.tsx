@@ -8,6 +8,7 @@ import { Switch } from "./components/switch";
 import { RadioGroup, RadioGroupItem } from "./components/radio-group";
 import { useEnhanced } from "./use-enhanced";
 import { CAPABILITY_SOURCES, capabilitySourceLabel, isCapabilitySource, type CapabilitySource } from "../../auth/credential-policy";
+import { creditPolicyText } from "../format";
 import { ConfirmationFallback, confirmationAttributes, type Confirmation } from "./fields";
 import { isCreditPolicyMode, type SelectControl, type CreditPolicyControl, type CreditPolicyMode, type AddAccountControl, type CheckControl, type AccessChoiceControl, type MemberKeyFormModel } from "./models";
 import { credentialSourceSection } from "../sections";
@@ -19,10 +20,6 @@ export function SelectView({ control, onValueChange }: { readonly control: Selec
       {control.options.map((option) => <NativeSelectOption key={option.value} value={option.value} disabled={option.disabled} data-option-state={option.state}>{option.label}</NativeSelectOption>)}
     </NativeSelect>
   </div>;
-}
-
-function creditPolicyText(mode: CreditPolicyMode, allowance: string): string {
-  return mode === "unlimited" ? "不限" : mode === "disabled" ? "停用" : `每月 ${allowance || "0"}`;
 }
 
 export function CreditPolicyForm({control, initialMode = control.mode, onCancel, onDraft}: {readonly control: CreditPolicyControl; readonly initialMode?: CreditPolicyMode; readonly onCancel?: () => void; readonly onDraft?: (dirty: boolean) => void}) {

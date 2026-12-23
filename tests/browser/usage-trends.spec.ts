@@ -297,7 +297,7 @@ for (const identity of ["admin", "member"] as const) test.describe(`Compare ${id
     await details.evaluate(element=>element.scrollIntoView());
     const groups = page.getByRole("navigation",{name:"用量明细分组"});
     if (identity === "admin") {
-      await groups.getByRole("link", {name:"按使用者"}).click();
+      await groups.getByRole("link", {name:"按账号"}).click();
       await expect(page.locator("details>summary").filter({hasText:"Nightly build"})).toBeVisible();
       // Grouping is a native document load of the same tab; scroll away only after the
       // reader has arrived.
@@ -312,7 +312,7 @@ for (const identity of ["admin", "member"] as const) test.describe(`Compare ${id
       await expect(range).toBeInViewport({ratio:1});
       await range.getByRole("link", {name:"30 天",exact:true}).click();
       await expect(page).toHaveURL(url => url.searchParams.get("range") === "30d" && url.searchParams.get("group") === "user" && url.searchParams.get("section") === "details");
-      await expect(groups.getByRole("link", {name:"按使用者"})).toHaveAttribute("aria-current","true");
+      await expect(groups.getByRole("link", {name:"按账号"})).toHaveAttribute("aria-current","true");
       await expect(page.locator("[data-usage-plan]").filter({hasText:"older-observation"})).toBeVisible();
       return;
     }

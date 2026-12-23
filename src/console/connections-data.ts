@@ -1,11 +1,14 @@
 import type { CredentialRow } from "../auth/credentials";
-import { surfaceSource, type CapabilitySource } from "../auth/credential-policy";
+import { credentialServes, surfaceSource, type CapabilitySource, type CredentialStatus } from "../auth/credential-policy";
 import { CATALOG_OPERATIONS } from "../catalog/catalog";
 import { connectionTestCurrent, readConnectionTest, type ConnectionTest } from "../catalog/records";
 import { policySnapshot, type Policy } from "../egress/settings";
 import type { UpstreamEgress } from "../plans/upstreams";
 import { probeOutcomeAt } from "../verification/attempt";
-import { connectionTestTargets } from "../verification/catalog";
+import { connectionTestPlan, connectionTestTargets } from "../verification/catalog";
+import { probeConnections } from "../verification/service";
+import type { SurfaceId } from "../plans/execution-plans";
+import { humanStatusLabel, projectStoredState } from "./auth-management";
 import { boundKeyImpactSql, readConnectionAttention, readServiceAttention, type AttentionItem } from "./attention";
 import { liveKeySql } from "../auth/key-state";
 import { personLabel, type PersonIdentity } from "./format";
@@ -38,13 +41,25 @@ export function connectionTestFact(test: ConnectionTest | null, connection: { so
   return { at: test.at, outcome: probeOutcomeAt(test, now), status: test.status, current: connectionTestCurrent(test, connection, policy) };
 }
 
-/** A connection test in one word of the design's connection-test family. */
-export function connectionTestWord(test: Pick<ConnectionTestFact, "outcome" | "current">): { tone: "ok" | "bad" | "warn" | "no"; label: string } {
-  if (test.outcome === "running") return { tone: "no", label: "测试中" };
-  if (!test.current) return { tone: "no", label: test.outcome === "success" ? "通过（已过时）" : "未通过（已过时）" };
-  if (test.outcome === "success") return { tone: "ok", label: "通过" };
-  if (test.outcome === "conditions") return { tone: "warn", label: "需要条件" };
-  return { tone: "bad", label: "未通过" };
+/** The surface the reader's connection test reads through, or why they cannot run one. */
+export type ConnectionTestAccess = { surface: SurfaceId } | { blocked: string };
+
+/**
+ * Whether the reader can test a connection now: the one rule of the connection page and the
+ * catalog. `choices` are the bindings the test service admits for the reader (`probeConnections`).
+ */
+export function connectionTestAccess(
+  connection: { id: string; source: CapabilitySource; status: CredentialStatus; admission: "enabled" | "paused" }, choices: readonly { connection: string; grant: string }[]
+): ConnectionTestAccess {
+  const surface = connectionServices(connection.source).find(id => {
+    const plan = connectionTestPlan(id);
+    return plan && choices.some(choice => choice.connection === connection.id && choice.grant === plan.surfaceGrant);
+  });
+  if (surface) return { surface };
+  // A test goes through real admission: the connection must serve first, then the reader needs their own key.
+  if (!credentialServes(connection.status)) return { blocked: `${humanStatusLabel(projectStoredState(connection.status, null, 0))}，恢复后才能测试` };
+  if (connection.admission === "paused") return { blocked: "已暂停接收请求，恢复后才能测试" };
+  return { blocked: "测试需要你自己的、绑定到这条连接的有效密钥" };
 }
 
 export interface ConnectionSummary {
@@ -102,15 +117,15 @@ export interface ConnectionDetailFacts {
   operations: Array<{ service: ProductAccessId; count: number }>;
   /** Where the connection test reads, or null when this source has no test. */
   testTarget: { egress: UpstreamEgress } | null;
-  /** Whether the viewer holds a live key bound to the connection, which the test service requires. */
-  testable: boolean;
+  /** Why the viewer cannot run the test now; null when they can. */
+  testBlocked: string | null;
   /** The latest records; read only for the page's 时间线 tab. */
   timeline: TimelinePageModel | null;
 }
 
 export async function loadConnectionDetail(env: Env, credential: CredentialRow, viewerId: string | null, now: Date, withTimeline: boolean): Promise<ConnectionDetailFacts> {
   const id = credential.id;
-  const [connections, accounts, xai, testable, timeline, policy] = await Promise.all([
+  const [connections, accounts, xai, choices, timeline, policy] = await Promise.all([
     summaries(env, [credential], now),
     env.DB.prepare(`SELECT COALESCE(SUM(u.account_kind = 'human'), 0) AS members, COALESCE(SUM(u.account_kind = 'service'), 0) AS services
       FROM users u WHERE u.id IN (SELECT k.user_id FROM api_key_surface_credentials b JOIN api_keys k ON k.id = b.api_key_id
@@ -121,12 +136,12 @@ export async function loadConnectionDetail(env: Env, credential: CredentialRow, 
           .then(result => result.results.map(row => ({ id: row.id, label: personLabel(row) }))
             .sort((a, b) => a.label === b.label ? (a.id < b.id ? -1 : 1) : a.label < b.label ? -1 : 1))
       : null,
-    viewerId ? env.DB.prepare(`SELECT 1 AS ok FROM api_key_surface_credentials b JOIN api_keys k ON k.id = b.api_key_id
-      WHERE b.credential_id = ? AND k.user_id = ? AND ${liveKeySql("k")} LIMIT 1`).bind(id, viewerId, now.toISOString()).first<{ ok: number }>() : null,
+    viewerId ? probeConnections(env, { id: viewerId, role: "admin" }, now) : [],
     withTimeline ? loadTimelinePage(env, { role: "admin" }, { subject: ["credential", id], limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now) : null,
     policySnapshot(env.DB, true)
   ]);
   const target = connectionTestTargets(policy, credential.capability_source)[0];
+  const test = connectionTestAccess({ id, source: credential.capability_source, status: credential.status, admission: credential.admission_state }, choices);
   return {
     summary: connections[id]!,
     accounts: { members: accounts?.members ?? 0, services: accounts?.services ?? 0 },
@@ -134,7 +149,7 @@ export async function loadConnectionDetail(env: Env, credential: CredentialRow, 
     operations: connectionServices(credential.capability_source).map(service => ({ service,
       count: CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === service && !operation.personalOnly).length })),
     testTarget: target ? { egress: target.egress } : null,
-    testable: Boolean(testable),
+    testBlocked: "blocked" in test ? test.blocked : null,
     timeline
   };
 }

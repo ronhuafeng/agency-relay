@@ -529,6 +529,18 @@ describe("admin pages, credentials, and audit", () => {
     expect([...fixture.db.apiKeys.values()].filter(candidate=>candidate.user_id===user.user.id)).toHaveLength(2);
   });
 
+  it("reads the result page after the write, so it lists the change just made", async () => {
+    const fixture = makeFixture();
+    const user = await createUser(fixture, "slow-replacement@example.com");
+    const key = await createKey(fixture, user.user.id, ["surface:codex"]);
+    await importSharedCredential(fixture);
+    let tick = fixture.deps.now().getTime();
+    fixture.deps.now = () => new Date(tick += 10);
+    const response = await adminForm(fixture, `https://admin.example.test/admin/ui/keys/${key.key.id}/replace`, new URLSearchParams({confirm:"1"}));
+    expect(response.status).toBe(200);
+    expect((await response.text()).includes('data-action="key.replace.create"')).toBe(true);
+  });
+
   it("keeps a rejected replacement on the configure task it was submitted from", async () => {
     const fixture = makeFixture();
     const user = await createUser(fixture, "rejected-replacement@example.com");

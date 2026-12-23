@@ -83,9 +83,11 @@ export interface ServiceDenial { surfaceGrant: string; reason: string; at: strin
 export async function readServiceDenials(env: Pick<Env, "DB">, scope: RecordScope, now: Date, days: number): Promise<ServiceDenial[]> {
   const filter = scopeSql(scope);
   const today = now.toISOString().slice(0, 10);
-  return (await env.DB.prepare(`SELECT surface_grant AS surfaceGrant, reason, MAX(last_at) AS at,
-      SUM(CASE WHEN day = ? THEN denials ELSE 0 END) AS today
-    FROM admission_denials WHERE ${filter.sql} AND last_at >= ? GROUP BY surface_grant`)
+  // SQLite returns the other columns of the row that holds MAX(at) in each group.
+  return (await env.DB.prepare(`SELECT surfaceGrant, reason, MAX(at) AS at, today FROM (
+      SELECT surface_grant AS surfaceGrant, reason, MAX(last_at) AS at, SUM(CASE WHEN day = ? THEN denials ELSE 0 END) AS today
+      FROM admission_denials WHERE ${filter.sql} AND last_at >= ? GROUP BY surface_grant, reason
+    ) GROUP BY surfaceGrant`)
     .bind(today, ...filter.values, windowStart(now, days).toISOString())
     .all<ServiceDenial>()).results;
 }

@@ -82,7 +82,8 @@ function responseRecord(row: UsageSummaryRow, index: number): UsageRecord {
 function mediaRecord(row: MediaUsageSummaryRow, index: number): UsageRecord {
   const source = service(row.plan_id);
   const titles = {image_generation: "生成图像", image_edit: "编辑图像", video_generation: "生成视频", video_edit: "编辑视频", video_extension: "延长视频"};
-  const opportunities = row.capability === "image_generation" || row.capability === "image_edit" ? row.started_jobs : row.completed_jobs + row.failed_jobs + row.expired_jobs;
+  // Only a completed task has output, duration or cost to measure.
+  const opportunities = row.completed_jobs;
   const metrics: UsageFact[] = [{metric:"count",label: "已开始", value: formatNumber(row.started_jobs)}, {metric:"measurement",coverage:{recorded:row.output_measurements,total:opportunities},label: "已记录输出", value: row.output_measurements > 0 ? formatNumber(row.outputs) : "未记录"}];
   if (row.capability.startsWith("video")) metrics.push({label: "已记录时长", value: row.duration_measurements > 0 ? formatUsageSeconds(row.video_seconds) : "未记录"});
   const cost = usageCost(row.plan_id, row);
@@ -93,13 +94,13 @@ function mediaRecord(row: MediaUsageSummaryRow, index: number): UsageRecord {
     details: [
       ...(row.capability.startsWith("video") ? [{metric:"duration" as const,label:"已记录时长",value:row.duration_measurements > 0 ? formatUsageSeconds(row.video_seconds) : "未记录",coverage:{recorded:row.duration_measurements,total:opportunities}}] : []),
       {label: "已完成", value: formatNumber(row.completed_jobs)}, {metric:"failure",label: "失败", value: formatNumber(row.failed_jobs)}, {label: "已过期", value: formatNumber(row.expired_jobs)},
-      {label: "输出记录覆盖", value: `${formatNumber(row.output_measurements)} / ${formatNumber(opportunities)} 次${row.capability.startsWith("video") ? "终态" : "请求"}`}, ...(row.capability.startsWith("video") ? [{label: "时长记录覆盖", value: `${formatNumber(row.duration_measurements)} / ${formatNumber(opportunities)} 次终态`}] : []),
-      {label: "费用记录覆盖", value: `${formatNumber(row.cost_measurements)} / ${formatNumber(opportunities)} 次${row.capability.startsWith("video") ? "终态" : "请求"}`},
+      {label: "输出记录覆盖", value: `${formatNumber(row.output_measurements)} / ${formatNumber(opportunities)} 次完成`}, ...(row.capability.startsWith("video") ? [{label: "时长记录覆盖", value: `${formatNumber(row.duration_measurements)} / ${formatNumber(opportunities)} 次完成`}] : []),
+      {label: "费用记录覆盖", value: `${formatNumber(row.cost_measurements)} / ${formatNumber(opportunities)} 次完成`},
       ...recentService(row)
     ]
   };
 }
-const groupOptions = [["credential", "按上游连接"], ["user", "按使用者"], ["model", "按模型"]] as const;
+const groupOptions = [["credential", "按上游连接"], ["user", "按账号"], ["model", "按模型"]] as const;
 type GroupBy = (typeof groupOptions)[number][0];
 
 function groupUsage(lines: {row: UsageRow; record: UsageRecord}[], by: GroupBy): UsageGroup[] {
@@ -135,17 +136,17 @@ function groupUsage(lines: {row: UsageRow; record: UsageRecord}[], by: GroupBy):
     } else {
       group.media = true;
       group.starts += row.started_jobs;
-      group.mediaFailures += row.failed_jobs;
+      group.mediaFailures += row.failed_jobs + row.expired_jobs;
     }
     group.records.push({...record, upstream, note: by === "credential" ? null : upstream,
-      details: [{label: "上游连接", value: upstream}, {label: "使用者 ID", value: row.user_id}, ...record.details]});
+      details: [{label: "上游连接", value: upstream}, {label: "账号 ID", value: row.user_id}, ...record.details]});
   }
   return [...groups.values()].sort((a,b) => b.requests - a.requests || b.starts - a.starts).map(group => {
     const summary: string[] = [];
     if (group.requests) {
       summary.push(`${formatNumber(group.requests)} 次请求`, group.measured ? `已记录 ${formatNumber(group.tokens)} 令牌` : "令牌未记录", `${formatNumber(group.errors)} 次失败`);
     }
-    if (group.media) summary.push(`媒体开始 ${formatNumber(group.starts)}`, `媒体失败 ${formatNumber(group.mediaFailures)}`);
+    if (group.media) summary.push(`媒体开始 ${formatNumber(group.starts)}`, `媒体失败或过期 ${formatNumber(group.mediaFailures)}`);
     return {...group, totals: summary.join(" · ")};
   });
 }

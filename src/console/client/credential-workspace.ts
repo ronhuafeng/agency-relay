@@ -36,7 +36,7 @@ export function initializeCredentialWorkspace(root: ParentNode): void {
         const models = (grant: string) => data.items.find(item => item.connectionTest && item.grant === grant);
         const choice = data.choices.find(candidate => candidate.connection === button.dataset.connection && models(candidate.grant));
         const item = choice && models(choice.grant);
-        if (!choice || !item) { say("需要条件：用你自己的、绑定到这条连接的有效密钥才能测试。"); return; }
+        if (!choice || !item) { say("测试条件已变化，请刷新页面查看。"); return; }
         const result = await fetch("/me/verification", {
           method: "POST", redirect: "error", credentials: "same-origin", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "L2", upstream: item.upstream, egress: item.egress, operation: item.id, connection: choice.connection, generation: choice.generation, confirm: true })

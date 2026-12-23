@@ -113,6 +113,8 @@ async function readDenials(env: Env, query: RequestHistoryQuery, first: string, 
 }
 
 export interface RequestFilterChoices {
+  /** The filtered account by its ID, however the filter names it (or the filtered key's account). */
+  user: string | null;
   /** Shared connections; a personal connection is never offered. */
   connections: Array<{ id: string; label: string; name: string }>;
   /** The keys of the account the list is filtered to (or the filtered key's account); empty otherwise. */
@@ -129,5 +131,5 @@ export async function readRequestFilterChoices(env: Env, query: Pick<RequestHist
   const keys = owner ? ((await env.DB.prepare("SELECT id, name, revoked_at FROM api_keys WHERE user_id = ? ORDER BY revoked_at IS NOT NULL, created_at DESC LIMIT ?")
     .bind(owner.id, KEY_CHOICES).all<{ id: string; name: string; revoked_at: string | null }>().catch(() => ({ results: [] }))).results ?? [])
     .map(row => ({ id: row.id, label: `${row.name}${row.revoked_at ? "（已撤销）" : ""}` })) : [];
-  return { connections, keys };
+  return { user: owner?.id ?? null, connections, keys };
 }

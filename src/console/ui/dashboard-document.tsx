@@ -81,7 +81,7 @@ function SearchResults({model}:{model:Extract<ConsolePageModel,{view:"search"}>}
     {groups.map(group=><section key={group.label} aria-label={group.label}>
       <header className="section-task"><h2>{group.label}</h2>{group.all && <a href={group.all}>查看全部{group.label}<Icon name="arrow"/></a>}</header>
       {!group.rows || group.partial ? <p role="alert">部分结果暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p> :
-        !group.rows.length && <p className="caption" data-empty={group.all ? "none" : "needs-request-id"}>{group.all?"没有匹配项":"需要完整的请求编号"}</p>}
+        !group.rows.length && <p className="caption" data-empty={group.all ? "none" : "needs-request-id"}>{group.all?"没有匹配项":"需要完整的请求 ID"}</p>}
       {group.rows?.map(row=><a key={row.href} href={row.href}><span>{row.title}</span><small>{row.detail}</small><Icon name="arrow"/></a>)}
       {group.more && <p className="caption" data-search-more="">还有更多匹配项，这里只列出前 {group.rows?.length} 项。</p>}
     </section>)}
