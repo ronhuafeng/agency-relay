@@ -86,6 +86,12 @@ it('retains only the opaque Runtime consent return, never OAuth parameters or ca
   for(const invalid of [target+'?code=synthetic',target+'#content','/runtime/authorize?client_id=synthetic','/runtime/consent/anything','/runtime/consent/../admin'])expect(consoleReturnTarget(invalid)).toBeNull();
 });
 
+it("returns to a service whose older ID contains spaces, never to a secret-like one", () => {
+  const target = "/me/service-accounts/Build%20Admin%2001?view=keys";
+  expect(consoleReturnTarget(target)).toBe(target);
+  for (const id of ["cfwd_synthetic", "sk-synthetic", "Bearer%20synthetic", "a%09b"]) expect(consoleReturnTarget(`/me/service-accounts/${id}`)).toBeNull();
+});
+
 /** The envelope applies before any page grammar: these fail whatever the page would accept. */
 it.each([
   // Foreign origins, path normalization and encoded separators.

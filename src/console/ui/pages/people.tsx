@@ -42,14 +42,14 @@ function deniedWord(denied: number, reasons: number, topReason: string | null) {
 const KIND_CHIPS = [["everyone", "全部"], ["human", "成员"], ["admin", "管理员"], ["service", "服务账号"], ["denied", "今天被拒"], ["keyless", "没有有效密钥"], ["disabled", "已停用"]] as const;
 
 function PeopleListRow({ user }: { readonly user: PeopleRow }) {
-  const services = user.services.map(surface => PRODUCT_ACCESS[surface].label);
+  const services = user.services?.map(surface => PRODUCT_ACCESS[surface].label);
   const owner = user.owner_user_id ? `管理人 ${user.owner_name || user.owner_email || user.owner_user_id}${user.owner_status === "disabled" ? "（已停用）" : ""}` : "没有管理人";
   const caption = user.account_kind === "service" ? `服务账号 · ${owner}` : user.display_name && user.email ? `${accountRole(user)} · ${user.email}` : accountRole(user);
   return <TableRow data-user-id={user.id} data-denied={user.denied || undefined}>
     <TableCell><span className="two-line"><a href={adminHref("people", { person: user.id })} data-dashboard-link="" data-row-link="narrow">{personLabel(user)}</a>
       <span className="caption" data-owner-state={user.account_kind === "service" ? user.owner_user_id && user.owner_status !== "disabled" ? "assigned" : "missing" : undefined}>{caption}</span></span></TableCell>
     <TableCell data-label="状态">{user.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}</TableCell>
-    <TableCell data-label="服务">{services.length ? services.join("、") : <span className="muted">—</span>}</TableCell>
+    <TableCell data-label="服务">{services?.length ? services.join("、") : <span className="muted" data-read-state={services ? undefined : "unavailable"}>{services ? "—" : "暂时无法读取"}</span>}</TableCell>
     <TableCell className="number" data-label="密钥">{formatNumber(user.keys)}</TableCell>
     <TableCell data-label="今天的请求">{user.requests ? `${formatNumber(user.requests)} 次${user.failed ? `，${formatNumber(user.failed)} 次失败` : ""}` : <span className="muted">0</span>}</TableCell>
     <TableCell data-label="今天被拒">{deniedWord(user.denied, user.denial_reasons, user.top_reason)}</TableCell>

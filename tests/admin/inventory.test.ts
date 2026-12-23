@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { consoleResponse } from "../../src/console/dashboard";
-import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
+import { seedCredential, seedCreditUsage, seedKey, seedPersonalConnection, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { makeFixture } from "../router/fixture";
 import { CREDENTIAL_COLUMNS } from "../../src/auth/credentials";
@@ -108,6 +108,35 @@ describe("complete dashboard inventories", () => {
     expect(await services("person-100")).toBe("Codex、Grok、xAI API");
     f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0 WHERE user_id='person-100'");
     expect(await services("person-100")).toBe("Codex、Grok");
+    setAllowance(f.db, 20, codex);
+    seedCreditUsage(f.db, { ...codex, period_start: "2026-08-01", consumed_credits: 20 });
+    expect(await services("person-100")).toBe("Codex、Grok");
+    seedCreditUsage(f.db, { ...codex, period_start: "2026-09-01", consumed_credits: 20 });
+    expect(await services("person-100")).toBe("Grok");
+  });
+
+  it("lists a service only while a live key's connection serves it", async () => {
+    const f = inventoryFixture(false);
+    setAllowance(f.db, 20);
+    f.person("owner", "owner@example.test");
+    f.key("shared-key", "owner", "codex");
+    const services = async () => new JSDOM((await f.render("view=people&q=owner")).html).window.document
+      .querySelector('[data-user-id="owner"] [data-label="服务"]')?.textContent;
+    const shared = (change: string) => f.db.sqlite.exec(`UPDATE credentials SET ${change} WHERE id='seeded-codex'`);
+    expect(await services()).toBe("Codex");
+    shared("status='reauth_required'");
+    expect(await services()).toBe("—");
+    shared("status='active', admission_state='paused'");
+    expect(await services()).toBe("—");
+    // A second key on a connection that serves keeps the service, until that connection stops too.
+    seedCredential(f.db, { id: "own", kind: "personal", label: "Own", at: "2026-09-12T12:00:00.000Z" });
+    seedPersonalConnection(f.db, { credential_id: "own", owner_user_id: "owner" });
+    seedKey(f.db, { id: "own-key", user_id: "owner", key_hash: "private_hash_own", at: "2026-09-12T12:00:00.000Z", bindings: { "surface:codex": "own" } });
+    expect(await services()).toBe("Codex");
+    f.db.sqlite.exec("UPDATE users SET console_session_epoch = console_session_epoch + 1 WHERE id='owner'");
+    expect(await services()).toBe("—");
+    shared("admission_state='enabled'");
+    expect(await services()).toBe("Codex");
   });
 
   it("filters disjoint account categories before search and pagination and retains exact selection", async () => {
@@ -156,6 +185,9 @@ describe("complete dashboard inventories", () => {
       expect(result.status).toBe(200);
       expect(ids(result.html, "data-user-id")).toHaveLength(query.includes("person=") ? 0 : 20);
       expect(result.html).not.toContain("data-dashboard-unavailable");
+      // Services that were not read never look like none.
+      const cells = [...new JSDOM(result.html).window.document.querySelectorAll('[data-label="服务"] [data-read-state="unavailable"]')];
+      expect(cells).toHaveLength(query.includes("person=") ? 0 : 20);
       if (query.includes("person=person-000")) {
         const doc = new JSDOM(result.html).window.document;
         expect(doc.querySelector('[data-action="user-status"]')).not.toBeNull();

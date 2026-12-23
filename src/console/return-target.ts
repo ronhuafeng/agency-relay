@@ -4,7 +4,7 @@
  * Authority remains with the destination's current server-side role and object checks. */
 import { adminLocationSearch, dashboardViewObject, parseAdminLocation, type AdminQuery, type DashboardViewKey } from "./admin-location";
 import { parseMemberLocation } from "./member-location";
-import { isSafePublicId } from "./public-id";
+import { isAccountPathId } from "./public-id";
 import { CONSOLE_SECTIONS } from "./sections";
 /** The console's own HTML document paths. `/` is the role-neutral entry and the installed
  * app's start URL; `/admin` serves organization and (with `area=me`) personal pages. */
@@ -29,7 +29,7 @@ export function consoleReturnTarget(value: string): string | null {
   if (url.origin !== 'https://console.invalid' || !isConsoleDocumentPath(url.pathname) && service === null) return null;
   // Reject path normalization and encoded separators rather than reinterpreting an API path.
   if (url.pathname !== value.split(/[?#]/, 1)[0]) return null;
-  if (service !== null) { try { if (!isSafePublicId(decodeURIComponent(service))) return null; } catch { return null; } }
+  if (service !== null) { try { if (!isAccountPathId(decodeURIComponent(service))) return null; } catch { return null; } }
   if (url.hash && !CONSOLE_RETURN_SECTIONS.some(section => section === url.hash)) return null;
   const query = url.searchParams;
   for (const [field, content] of query) {

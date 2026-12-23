@@ -8,9 +8,10 @@ import { listXaiAccess, XAI_SURFACE, xaiGrantedSql, type XaiConnectionAccess } f
 import { listMemberKeys, type PublicApiKey } from "../auth/api-keys";
 import { isOrganizationLoginUser } from "../auth/principal";
 import { listCredentials, type CredentialRow } from "../auth/credentials";
-import type { CapabilitySource } from "../auth/credential-policy";
+import { servingCredentialSql, type CapabilitySource } from "../auth/credential-policy";
+import { personalCodexUsableSql } from "../auth/personal-codex-eligibility";
 import type { ApiKeySurfaceCredentialRow } from "../auth/bindings";
-import { listOrganizationCreditDefaults, listSurfaceCreditStates, sqlSurfaceEntitled, type SurfaceCreditState } from "../auth/credits";
+import { listOrganizationCreditDefaults, listSurfaceCreditStates, monthlyPeriodStart, sqlSurfaceEntitled, sqlSurfaceExhausted, type SurfaceCreditState } from "../auth/credits";
 import { listExecutionPlans, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { runtimeInstallations } from "../runtime/profiles";
 import { runtimeAccessState } from "../runtime/installations";
@@ -35,8 +36,8 @@ export interface PeopleRow {
   display_name: string | null; created_at: string; can_sign_in?: boolean;
   owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; owner_name?: string | null;
   requests: number; failed: number; denied: number; denial_reasons: number; top_reason: string | null; keys: number;
-  /** The services it can use now. */
-  services: SurfaceId[];
+  /** The services it can use now; null when unread. */
+  services: SurfaceId[] | null;
 }
 
 interface PeopleCounts { everyone: number; human: number; admin: number; service: number; denied: number; keyless: number; disabled: number }
@@ -120,14 +121,6 @@ const KIND_FILTER: Record<PeopleKind, string> = {
   disabled: "u.status = 'disabled'"
 };
 
-/** The services an account can use now: it is active, a live key holds the service, the allowance is
- * above zero and, for xAI, the key's connection is granted. A used-up allowance keeps the service,
- * and whether the connection serves is the connection's own state. */
-const OPEN_SERVICES = `(SELECT json_group_array(DISTINCT b.surface_grant) FROM api_keys k
-  JOIN api_key_surface_credentials b ON b.api_key_id = k.id
-  WHERE k.user_id = u.id AND u.status = 'active' AND ${liveKeySql("k", "?3")} AND ${sqlSurfaceEntitled("b.surface_grant", "u.id")}
-    AND (b.surface_grant <> '${XAI_SURFACE}' OR ${xaiGrantedSql("u.id", "b.credential_id")}))`;
-
 /** The list, most refused first, then busiest; each row with today's totals. */
 async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; page: number; pageSize: number }, now: Date): Promise<DashboardPage<PeopleRow>> {
   const result = await env.DB.prepare(`WITH requests AS (
@@ -145,8 +138,7 @@ async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; p
     SELECT u.id, u.email, u.role, u.status, u.account_kind, u.display_name, u.created_at,
       o.owner_user_id, m.email AS owner_email, m.status AS owner_status, m.display_name AS owner_name,
       COALESCE(r.requests, 0) AS requests, COALESCE(r.failed, 0) AS failed,
-      COALESCE(d.denied, 0) AS denied, COALESCE(d.reasons, 0) AS denial_reasons, d.top_reason, COALESCE(k.keys, 0) AS keys,
-      ${OPEN_SERVICES} AS services
+      COALESCE(d.denied, 0) AS denied, COALESCE(d.reasons, 0) AS denial_reasons, d.top_reason, COALESCE(k.keys, 0) AS keys
     FROM users AS u
     LEFT JOIN service_account_owners AS o ON o.service_user_id = u.id
     LEFT JOIN users AS m ON m.id = o.owner_user_id
@@ -158,12 +150,24 @@ async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; p
     ORDER BY COALESCE(d.denied, 0) DESC, COALESCE(r.requests, 0) DESC, u.created_at DESC, u.id ASC
     LIMIT ?5 OFFSET ?6`)
     .bind(day(now), `${day(now)}T00`, now.toISOString(), input.search, input.pageSize + 1, (input.page - 1) * input.pageSize)
-    .all<Omit<PeopleRow, "services"> & { services: string }>();
-  const rows = result.results.slice(0, input.pageSize).map(row => {
-    const open = new Set(JSON.parse(row.services) as string[]);
-    return { ...row, services: SURFACE_IDS.filter(surface => open.has(surfaceGrant(surface))) };
-  });
-  return { rows, page: input.page, hasNext: result.results.length > input.pageSize };
+    .all<Omit<PeopleRow, "services">>();
+  const rows = result.results.slice(0, input.pageSize);
+  const usable = rows.length ? await readUsableServices(env, rows.map(row => row.id), now).catch(() => null) : null;
+  return { rows: rows.map(row => ({ ...row, services: usable && SURFACE_IDS.filter(surface => usable.has(`${row.id} ${surfaceGrant(surface)}`)) })), page: input.page, hasNext: result.results.length > input.pageSize };
+}
+
+/** Each `account service` pair whose charged requests admission lets through now: the account is
+ * active with some allowance left, and a live key holds the service on a connection that serves and,
+ * for xAI, is granted to the account. */
+async function readUsableServices(env: Env, ids: readonly string[], now: Date): Promise<Set<string>> {
+  const rows = await env.DB.prepare(`SELECT DISTINCT u.id, b.surface_grant FROM users u
+    JOIN api_keys k ON k.user_id = u.id JOIN api_key_surface_credentials b ON b.api_key_id = k.id JOIN credentials c ON c.id = b.credential_id
+    WHERE u.id IN (SELECT value FROM json_each(?1)) AND u.status = 'active' AND ${liveKeySql("k", "?2")}
+      AND ${sqlSurfaceEntitled("b.surface_grant", "u.id")} AND NOT ${sqlSurfaceExhausted("u.id", "b.surface_grant", "?3")}
+      AND CASE c.kind WHEN 'personal' THEN ${personalCodexUsableSql("c.id", "u.id")} ELSE ${servingCredentialSql("c")} END
+      AND (b.surface_grant <> '${XAI_SURFACE}' OR ${xaiGrantedSql("u.id", "b.credential_id")})`)
+    .bind(JSON.stringify(ids), now.toISOString(), monthlyPeriodStart(now)).all<{ id: string; surface_grant: string }>();
+  return new Set(rows.results.map(row => `${row.id} ${row.surface_grant}`));
 }
 
 async function peopleCounts(env: Env, now: Date): Promise<PeopleCounts> {

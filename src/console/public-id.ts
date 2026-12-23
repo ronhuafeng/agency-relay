@@ -7,6 +7,10 @@ const publicId = new RegExp("^(?:" + PUBLIC_ID_PATTERN + ")$");
 export function isSafePublicId(value: string): boolean {
   return publicId.test(value);
 }
+/** An account ID as a page path names it. Older ones are free text, spaces included. */
+export function isAccountPathId(value: string): boolean {
+  return /^(?!cfwd_|sk-|bearer)[^\u0000-\u001f\u007f/\\%\ufffd]{1,128}$/i.test(value);
+}
 export function isUtcDay(value: string): boolean {
   return isUtcCalendarDay(value) && value <= "9998-12-31";
 }
