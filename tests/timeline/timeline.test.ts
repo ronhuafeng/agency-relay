@@ -59,6 +59,8 @@ describe("timeline", () => {
     const changes = await readTimeline(env, { role: "admin" }, { ...WINDOW, kinds: new Set(["change"]) });
     // chg_before is one millisecond before the window.
     expect(changes.entries.map(entry => entry.kind === "change" && entry.id)).toEqual(["chg_reauth", "chg_li", "chg_key"]);
+    // A kind that was not read has no total; zero would say that nothing was recorded.
+    expect(changes.totals).toEqual({ change: 3, probe: null, requests: null, denials: null });
     // Each recorded actor reads as its own kind; a change stored without details reads as none.
     expect(changes.entries.map(entry => entry.kind === "change" && [entry.actor, entry.meta])).toEqual([
       [{ kind: "system" }, { capability_source: "chatgpt" }],
@@ -110,6 +112,6 @@ describe("timeline", () => {
       expect((await readTimeline(env, { role: "member", userIds: ["wang"] }, { subject, ...WINDOW })).entries).toEqual([]);
     }
     expect((await readTimeline(env, { role: "member", userIds: ["wang"] }, { subject: ["api_key", "k_wang"], ...WINDOW })).totals)
-      .toEqual({ change: 2, probe: 0, requests: 3, denials: 20 });
+      .toEqual({ change: 2, probe: null, requests: 3, denials: 20 });
   });
 });

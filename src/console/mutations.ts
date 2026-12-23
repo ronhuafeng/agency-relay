@@ -18,7 +18,7 @@ import { commitServiceAccount, commitServiceName } from "../auth/service-account
 import { commitServiceOwner } from "../auth/service-delegation";
 import { commitCredentialAdmission } from "../auth/credential-admission";
 import { commitCredentialDefault, migrateCredentialBindings, MigrationRefused, disconnectCredential, retryCredentialCleanup } from "../auth/credential-defaults";
-import { sharedCredentialSource } from "../auth/credentials";
+import { requireCredential, sharedCredentialSource } from "../auth/credentials";
 import { isCodeExchangeFailure } from "../auth/oauth";
 import { memberHref } from "./member-href";
 import { consoleResponse, consoleHtmlResponse, dashboardCredentialForMutation, consoleLifecycleOutcome, consoleUnknownOutcome } from "./dashboard";
@@ -358,6 +358,7 @@ export async function routeConsoleUiMutation(
     if (action !== "grant" && action !== "revoke") throw new HttpError(400, "Choose a permission action.", "invalid_request_error", "invalid_xai_access");
     const granted = action === "grant";
     const expectedRevision = requiredNonNegativeIntegerField(body, "expected_revision");
+    const { label } = await requireCredential(env, "grok", credentialId);
     try {
       await setXaiAccess(env, admin, {user_id: userId, credential_id: credentialId, granted, expected_granted: !granted, expected_revision: expectedRevision}, operator.now);
     } catch (error) {
@@ -367,7 +368,7 @@ export async function routeConsoleUiMutation(
       if (error instanceof HttpError && error.status === 403) throw error;
       return consoleUnknownOutcome(target, "xAI 访问权限的保存结果尚未确认。请重新读取这个账号的连接权限。");
     }
-    return afterMutation({kind:"xai_access", user_id:userId, credential_id:credentialId, granted}, 200);
+    return afterMutation({kind:"xai_access", user_id:userId, label, granted}, 200);
   }
 
   const userCreditMatch = new RegExp(`^/admin/ui/users/([^/]+)/credits/(${SURFACE_IDS.join("|")})$`).exec(url.pathname);

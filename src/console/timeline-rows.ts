@@ -80,11 +80,12 @@ export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | 
 }
 
 /**
- * The label of the first subject of a type the change names. Every action names the objects its
- * sentence reads. A tool the deployment no longer declares has no label; it reads as `unlabeled`.
+ * The label of the subject of a type the change's sentence is about. A migration also names the
+ * replacement connection, and stored subjects keep no order, so its recorded id tells them apart.
+ * A tool the deployment no longer declares has no label; it reads as `unlabeled`.
  */
 function named(change: TimelineChange, labels: SubjectLabels, type: Subject[0], unlabeled?: string, own?: Own): string {
-  const subject = change.subjects.find(s => s[0] === type);
+  const subject = change.subjects.find(s => s[0] === type && s[1] !== change.meta.replacement_credential_id);
   if (!subject) throw new Error(`A ${change.action} record names no ${type}.`);
   if (own && own.scope[0] === type && own.scope[1] === subject[1]) return `${OWN}${own.pronoun(type)}${OWN}`;
   const label = subjectLabel(labels, subject) ?? unlabeled;
@@ -263,13 +264,13 @@ export interface TimelineRow {
   title: string;
   caption: string;
   status: { tone: "ok" | "bad" | "warn" | "no"; label: string } | null;
-  /** The row's own link: to the requests it counts, or a member's refusals explained. */
+  /** A link beside the row, to the requests it counts. */
   link: { label: string; href: string } | null;
   /** A day's requests row: its counts, for a row that compares days. */
   requests?: { total: number; failed: number };
   /** Rows that merge many records are set apart from single records. */
   merged: boolean;
-  /** The change or test this row is, for selecting it. */
+  /** The change, test or member's refusal group this row is, for selecting it. */
   entryId: string | null;
   /** A change's action, as a stable hook; null for every other row. */
   action: string | null;

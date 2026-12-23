@@ -366,7 +366,7 @@ describe("ChatGPT credential admission", () => {
       }, NOW);
     const codes = {
       issue: "credential_not_selectable", replace: "replacement_bindings_unavailable",
-      rebind: "credential_not_selectable", default: "credential_default_unavailable", migration: "retirement_unchanged"
+      rebind: "credential_not_selectable", default: "credential_not_selectable", migration: "retirement_unchanged"
     };
     await expect(pending).rejects.toMatchObject({ status: 409, code: codes[operation] });
     expect(inject).toBe(false);

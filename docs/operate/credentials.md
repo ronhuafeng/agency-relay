@@ -138,7 +138,9 @@ Durable Object. The configured `state` is not readiness: check `phase` and
 clears it and cannot be undone.
 
 After a lost response, read the installation and operation stages; never resend
-secret supply blindly. `recover` requires the current revision and the pending
+secret supply blindly. `phase: ready` shows that an operation finished; the stage
+`runtime.cleanup.completed` appears only when a stored credential was removed.
+`recover` requires the current revision and the pending
 operation ID. After a `writing` recovery, supply a new credential.
 
 Runtime encryption uses a domain-separated HMAC subkey from

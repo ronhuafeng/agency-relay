@@ -10,7 +10,6 @@ import { loadTimelinePage, type TimelinePageModel } from "./timeline-data";
 import type { TimelineRow } from "./timeline-rows";
 import { memberLocationHref, type MemberView } from "./member-href";
 import type { MemberQuery } from "./member-location";
-import { SECTION } from "./sections";
 import { serviceLabel } from "./client-setup";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant } from "./format";
@@ -237,18 +236,14 @@ export async function loadMemberHome(env: Env, space: MemberSpace, now: Date, de
 }
 
 /** Member timeline rows carry member links: a day of requests opens that day in the request list,
- * a group of refusals opens its explanation. */
+ * a group of refusals opens its explanation like any other entry. */
 function memberRows(space: MemberSpace, rows: readonly TimelineRow[], query: MemberQuery = {}): TimelineRow[] {
   return rows.map(row => {
     if (row.kind === "requests") {
       const day = row.key.slice("requests:".length);
       return { ...row, link: { label: "在我的请求中查看", href: href(space, "requests", { key: query.key, day }) } };
     }
-    if (row.kind === "denials") {
-      const entry = row.key.replace(/:$/, "");
-      return { ...row, entryId: entry, link: { label: "为什么被拒", href: `${href(space, "timeline", { key: query.key, kind: query.kind, window: query.window, entry })}#${SECTION.timelineDetail}` } };
-    }
-    return row;
+    return row.kind === "denials" ? { ...row, entryId: row.key.replace(/:$/, "") } : row;
   });
 }
 

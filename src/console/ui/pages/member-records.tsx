@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type { MemberQuery } from "../../member-location";
-import { MEMBER_TIMELINE_KINDS, MEMBER_TIMELINE_WINDOWS, TIMELINE_KIND_LABEL as KIND_LABEL, TIMELINE_WINDOW_LABEL as WINDOW_LABEL, WIDER_TIMELINE_WINDOW, type MemberTimelineKind, type MemberTimelineWindow } from "../../timeline-location";
+import { MEMBER_TIMELINE_KINDS, MEMBER_TIMELINE_WINDOWS, TIMELINE_WINDOW_LABEL as WINDOW_LABEL, WIDER_TIMELINE_WINDOW, type MemberTimelineKind, type MemberTimelineWindow } from "../../timeline-location";
 import type { MemberDenialDetail, MemberTimelineModel } from "../../member-data";
 import { allowanceStop, allowanceUsed } from "../../member-data";
 import { serviceLabel } from "../../client-setup";
@@ -20,7 +20,7 @@ import { StateWord } from "../state-word";
 import { SECTION } from "../../sections";
 import { PUBLIC_ID_PATTERN } from "../../public-id";
 import { TaskClose } from "../task-workspace";
-import { entryAnchor, TimelineEntryMissing, TimelineList, timelineCut } from "../timeline-list";
+import { entryAnchor, TimelineEntryMissing, TimelineKindChip, TimelineList, timelineCut } from "../timeline-list";
 import { UsagePage, type UsagePageModel } from "./usage";
 import { MemberPageHead } from "./member-home";
 import { surfaceOf } from "../../../plans/execution-plans";
@@ -83,10 +83,6 @@ export function MemberTimelinePage({ model, query, now }: { readonly model: Memb
     key: query.key, kind: changes.kind === undefined ? query.kind : changes.kind,
     window: (changes.window ?? window) === "7d" ? null : changes.window ?? window, entry: changes.entry ?? null
   });
-  const counts: Record<MemberTimelineKind, string> = {
-    requests: formatNumber(timeline.totals.requests), change: `${formatNumber(timeline.totals.change)}${timeline.more.change ? "+" : ""}`,
-    denials: timeline.totals.denials ? `至少 ${formatNumber(timeline.totals.denials)}` : "0"
-  };
   const selection = timeline.selection;
   const selected = denial || selection ? query.entry! : null;
   const closeHref = `${href({ entry: null })}#${entryAnchor(query.entry ?? "")}`;
@@ -98,7 +94,7 @@ export function MemberTimelinePage({ model, query, now }: { readonly model: Memb
         <KeyFilter keys={model.keys} selected={query.key ?? null} view="timeline" hidden={{ kind: query.kind ?? null, window: query.window ?? null }} />
         <nav className="chip-group" aria-label="类型">
           <a href={href({ kind: null })} aria-current={query.kind === undefined ? "true" : undefined}>全部</a>
-          {MEMBER_TIMELINE_KINDS.map(kind => <a key={kind} href={href({ kind })} aria-current={query.kind === kind ? "true" : undefined}>{KIND_LABEL[kind]} <b>{counts[kind]}</b></a>)}
+          {MEMBER_TIMELINE_KINDS.map(kind => <TimelineKindChip key={kind} kind={kind} href={href({ kind })} current={query.kind === kind} timeline={timeline} />)}
         </nav>
         <nav className="segmented" aria-label="时段">{MEMBER_TIMELINE_WINDOWS.map(candidate => <a key={candidate} href={href({ window: candidate })} aria-current={window === candidate ? "true" : undefined}>{WINDOW_LABEL[candidate]}</a>)}</nav>
       </div>

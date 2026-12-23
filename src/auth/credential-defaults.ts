@@ -93,7 +93,7 @@ export async function commitCredentialDefault(
     }
   }, at);
   if (!changed) {
-    throw new HttpError(409, "The credential default is not a usable credential.", "invalid_request_error", "credential_default_unavailable");
+    throw new HttpError(409, "The credential default is not a usable credential.", "invalid_request_error", "credential_not_selectable");
   }
 }
 

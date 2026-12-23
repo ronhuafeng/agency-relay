@@ -47,6 +47,9 @@ describe('task-oriented console layouts',()=>{
     const request=await f.open(exact!);
     expect(request.querySelector('[data-request-detail] a[href*="credential=chatgpt%3Alayout-account"]')).not.toBeNull();
     expect(request.querySelector('[data-request-detail] a[href*="view=timeline"][href*="subject=user%3Amember"]')).not.toBeNull();
+    // The plan of an ok record can prove only that the upstream accepted it; search says no more than the record.
+    f.db.sqlite.prepare("INSERT INTO request_audit (id,plan_id,user_id,key_id,credential_id,status,created_at) VALUES ('trace-002','codex.models','member','first','layout-account','ok',?)").run(at);
+    expect((await search('trace-002')).querySelector('a[href*="record=trace-002"]')?.textContent).toContain('HTTP 已接受');
   });
   it('keeps the latest own result of live keys in its service row and never promotes another account’s activity',async()=>{
     const f=fixture();

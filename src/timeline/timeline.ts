@@ -53,7 +53,8 @@ export type TimelineEntry = TimelineChange | ProbeEntry | RequestsEntry | Denial
 
 export interface Timeline {
   entries: TimelineEntry[];
-  totals: { change: number; probe: number; requests: number; denials: number };
+  /** How many records each kind holds in the window; null for a kind that was not read. */
+  totals: Record<TimelineKind, number | null>;
   /** Whether more changes, or more probes, exist in the window than were listed: that total is then a listed count. */
   more: { change: boolean; probe: boolean };
 }
@@ -89,7 +90,7 @@ export async function readTimeline(env: Pick<Env, "DB">, viewer: TimelineViewer,
   const kinds = query.kinds ?? ALL_KINDS;
   const limit = query.limit ?? DEFAULT_LIMIT;
   const member = viewer.role === "member" ? viewer.userIds : null;
-  const empty: Timeline = { entries: [], totals: { change: 0, probe: 0, requests: 0, denials: 0 }, more: { change: false, probe: false } };
+  const empty: Timeline = { entries: [], totals: { change: null, probe: null, requests: null, denials: null }, more: { change: false, probe: false } };
   if (member && (!member.length || !await memberMayRead(env, member, query.subject))) return empty;
   // A member without a named object reads their accounts.
   const scope: { users?: readonly string[]; subject?: Subject } = member && !query.subject ? { users: member } : { subject: query.subject };
@@ -107,10 +108,10 @@ export async function readTimeline(env: Pick<Env, "DB">, viewer: TimelineViewer,
   return {
     entries,
     totals: {
-      change: (changes?.entries.length ?? 0) + (impacts?.entries.length ?? 0),
-      probe: probes?.entries.length ?? 0,
-      requests: (requests ?? []).reduce((sum, entry) => sum + entry.total, 0),
-      denials: (denials ?? []).reduce((sum, entry) => sum + entry.count, 0)
+      change: changes && changes.entries.length + (impacts?.entries.length ?? 0),
+      probe: probes && probes.entries.length,
+      requests: requests && requests.reduce((sum, entry) => sum + entry.total, 0),
+      denials: denials && denials.reduce((sum, entry) => sum + entry.count, 0)
     },
     more: { change: Boolean(changes?.more || impacts?.more), probe: Boolean(probes?.more) }
   };

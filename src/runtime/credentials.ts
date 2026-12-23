@@ -50,23 +50,25 @@ export class RuntimeCredentials extends DurableObject<Env> {
     });
   }
 
-  async clean(id:string,revision:number,keep:string|null):Promise<void> {
+  /** Removes every version up to `revision` but `keep`; whether there was one to remove. */
+  async clean(id:string,revision:number,keep:string|null):Promise<boolean> {
     if(!Number.isSafeInteger(revision)||revision<1) throw new Error("Invalid Runtime revision");
-    const cleaned=this.ctx.storage.transactionSync(()=>{
+    const removed=this.ctx.storage.transactionSync(()=>{
       const fence=this.identity(id);
-      if(revision<fence.revision) return false;
+      if(revision<fence.revision) return null;
       if(revision===fence.revision && keep!==fence.keep_ref) throw new Error("Conflicting Runtime cleanup");
-      this.ctx.storage.sql.exec("DELETE FROM versions WHERE revision<=? AND (? IS NULL OR ref<>?)",revision,keep,keep);
+      const deleted=this.ctx.storage.sql.exec("DELETE FROM versions WHERE revision<=? AND (? IS NULL OR ref<>?) RETURNING ref",revision,keep,keep).toArray().length;
       // Cleanup also fences callbacks and rotations for credentials that were removed.
       const version=this.ctx.storage.sql.exec<{revision:number}>("SELECT revision FROM versions WHERE ref=?",keep).toArray()[0];
       this.personal().clean(revision,version?.revision??null);
       this.ctx.storage.sql.exec("UPDATE fence SET revision=?,keep_ref=? WHERE singleton=1",revision,keep);
-      return true;
+      return deleted>0;
     });
-    if(!cleaned)return;
+    if(removed===null)return false;
     for(const [ref,entry] of this.larkTokens) {
       if(entry.revision<=revision&&ref!==keep)this.larkTokens.delete(ref);
     }
+    return removed;
   }
 
   protected fetchLarkToken(request:Request):Promise<Response> {

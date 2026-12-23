@@ -289,7 +289,10 @@ export async function operatorApiResponse(request: Request, env: Env, url: URL, 
       }, { status: 201 });
     }
     if (action === "retirement" && request.method === "GET") {
-      return jsonResponse(await previewCredentialRetirement(env, source, credentialId), { headers: { "Cache-Control": "no-store" } });
+      const preview = await previewCredentialRetirement(env, source, credentialId);
+      // The names and accounts of the bound keys are for the console's migration choices.
+      const live_keys = preview.live_keys.map(({id, key_prefix, family_id, surface_grant}) => ({id, key_prefix, family_id, surface_grant}));
+      return jsonResponse({...preview, live_keys}, { headers: { "Cache-Control": "no-store" } });
     }
     if (action === "migrate" && request.method === "POST") {
       const body = await readJsonObject(request);
