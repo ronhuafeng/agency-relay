@@ -1,3 +1,4 @@
+import type { ConsoleRead } from "./read-recovery";
 import { outcomeDayHours } from "../catalog/records";
 import { readAttention, type Attention } from "./attention";
 import type { DashboardRange } from "./admin-location";
@@ -16,11 +17,14 @@ export interface InboxModel {
 
 const RECENT_CHANGES = 4;
 
-export async function loadInbox(env: Env, range: DashboardRange, now: Date): Promise<InboxModel> {
+export async function loadInbox(env: Env, range: DashboardRange, now: Date, trace: ConsoleRead): Promise<InboxModel> {
+  // Each section stands alone: an overload gets the document's one retry, then only its section is unread.
+  const section = <T>(name: string, read: () => Promise<T>) =>
+    trace.readOnly("view", read).catch((error: unknown) => { trace.degraded(name, error); return null; });
   const [attention, requests, changes] = await Promise.all([
-    readAttention(env, { role: "admin" }, now).catch(() => null),
-    readRequestTotals(env, range).catch(() => null),
-    loadTimelinePage(env, { role: "admin" }, { window: "all", limit: RECENT_CHANGES }, now).then(page => page.days, () => null)
+    section("attention", () => readAttention(env, { role: "admin" }, now)),
+    section("request_totals", () => readRequestTotals(env, range)),
+    section("timeline", async () => (await loadTimelinePage(env, { role: "admin" }, { window: "all", limit: RECENT_CHANGES }, now)).days)
   ]);
   return { attention, requests, changes };
 }

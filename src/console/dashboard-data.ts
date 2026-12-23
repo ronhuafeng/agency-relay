@@ -221,7 +221,7 @@ async function readToolObject(env: Env, id: string, now: Date): Promise<ToolObje
   return { delegated, timeline };
 }
 
-export async function loadDashboard(input: ConsoleInput, base: DashboardLoadModel, location: AdminLocation, trace?: ConsoleRead): Promise<ConsolePageModel> {
+export async function loadDashboard(input: ConsoleInput, base: DashboardLoadModel, location: AdminLocation, trace: ConsoleRead): Promise<ConsolePageModel> {
   const view = base.view;
   const {query} = location;
   const requestedPerson = query.person ?? null, requestedCredential = query.credential ?? null, task = query.task ?? null;
@@ -232,7 +232,7 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
       break;
     }
     case "inbox": {
-      model = {...base, view, inbox: await loadInbox(input.env, base.range, input.now)};
+      model = {...base, view, inbox: await loadInbox(input.env, base.range, input.now, trace)};
       break;
     }
     case "catalog": {
@@ -311,7 +311,7 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
       selected ? readRetirement(input.env, selected.capability_source, selected.id) : null,
       selected?.capability_source === "chatgpt" && selected.projection.admissionState !== "paused" && input.mutationFlash?.kind !== "credential_admission" ? input.loadCodexAccount(selected.id) : null,
       // The list stays usable from the connection rows alone when its facts cannot be read.
-      listing ? loadConnectionList(input.env, rows, input.now).catch(error => { trace?.degraded("connection-list", error); return null; }) : null,
+      listing ? loadConnectionList(input.env, rows, input.now).catch(error => { trace.degraded("connection-list", error); return null; }) : null,
       selectedRow ? loadConnectionDetail(input.env, selectedRow, input.identity.userId, input.now, section === "timeline") : null
     ]);
     const allowance = snapshot?.usage.status === "available" ? readCodexLongAllowance(snapshot.usage.data, input.now) : null;
