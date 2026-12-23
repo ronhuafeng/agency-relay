@@ -268,7 +268,7 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .member-key-inventory tr[data-key-id]>td:nth-child(2) { width:22%; }
 .member-key-inventory .row-actions { text-align:center; }
 .member-key-inventory .key-manage-link { display:block; min-height:var(--control-target); }
-@container member-workspace (max-width:720px) {
+@container member-workspace (max-width:800px) {
   .member-key-inventory tr[data-key-id]>td:is(:first-child,:nth-child(2)) { width:auto; }
 }
 @container member-workspace (max-width:360px) {
@@ -362,7 +362,7 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .key-diagnosis { display:grid; gap:var(--space-related); border-top:1px solid var(--color-border); }
 .key-diagnosis a { margin-inline-start:var(--space-related); }
 
-@container member-workspace (max-width:720px) {
+@container member-workspace (max-width:800px) {
   .member-keys-table thead,.member-keys-table thead tr { display:block; }
   .member-keys-table thead th { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .member-keys-table,.member-keys-table tbody { display:block; }
