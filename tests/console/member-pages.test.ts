@@ -197,7 +197,7 @@ describe("member console pages", () => {
     expect((await own(f.env, "member", { cursor: "their-ok" })).rows).toEqual([]);
     expect((await own(f.env, "member", { cursor: "their-ok", direction: "newer" })).rows).toEqual([]);
     expect((await own(f.env, "member", { cursor: "own-later" })).rows.map(row => row.id)).toEqual(["own-ok"]);
-    // The charge is the owner's admission of this very request; an uncharged request says so.
+    // The charge is the owner's admission of this very request; one without a receipt is unknown.
     const counted = await own(f.env, "member", { record: "own-ok" });
     expect(counted.charge).toEqual({ credits: 2, confirmed: true });
     expect(counted.detail!.via).toBe("team");
@@ -231,6 +231,9 @@ describe("member console pages", () => {
     expect(html).toContain("client-correlation");
     for (const hidden of ["their-correlation", "Their laptop", "team-codex"]) expect(html).not.toContain(hidden);
     expect((await open("/admin?area=me&view=requests&record=their-ok")).doc.querySelector("[data-request-charge]")).toBeNull();
+    // A charged request without a receipt is unknown, never uncharged.
+    request.run("own-later", null, "member", "mine", "ok", 200, 640, hour(12));
+    expect((await open("/admin?area=me&view=requests&record=own-later")).doc.querySelector("[data-request-charge]")?.getAttribute("data-request-charge")).toBe("unknown");
   });
 
   it("keeps the timeline to the member's own subjects and explains a refusal of their own key", async () => {
@@ -248,6 +251,33 @@ describe("member console pages", () => {
     expect(aside.textContent).toContain("surface_credit_exhausted");
     expect(aside.textContent).toContain("至少 4 次");
     for (const hidden of ["Their laptop", "至少 9 次", "Team connection label"]) expect(html).not.toContain(hidden);
+  });
+
+  it("promises a repair by the administrator only for a refusal one resolves", async () => {
+    const { db, open } = fixture();
+    const next = async (reason: string) => {
+      db.sqlite.exec("DELETE FROM admission_denials");
+      db.sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at)
+        VALUES ('2026-06-24','mine','member','surface:codex','team-codex',?,1,?,?)`).run(reason, hour(9), hour(10));
+      return (await open("/admin?area=me&view=timeline&kind=denials")).doc.querySelector("[data-denial-next]")?.getAttribute("data-denial-next") ?? null;
+    };
+    expect(await next("credential_paused")).toBe("administrator");
+    expect(await next("api_key_expired")).toBe("keys");
+    // Only the client can correct its request method.
+    expect(await next("method_not_allowed")).toBeNull();
+  });
+
+  it("names a shared connection only as the team's in the member's own records", async () => {
+    const { db, open } = fixture();
+    seedUser(db, { id: "admin", email: "admin@example.com", role: "admin", at });
+    db.sqlite.prepare(`INSERT INTO control_changes (id,at,actor_kind,actor_user_id,actor_role,action,result,meta,subjects)
+      VALUES ('chg_xai',?,'console','admin','admin','xai_access.grant','ok','{"previous_granted":false,"granted":true,"revision":2}','[["user","member"],["credential","team-codex"]]')`).run(hour(8));
+    const { html, doc } = await open("/admin?area=me&view=timeline&entry=chg_xai");
+    expect(doc.querySelector("#member-entry")?.textContent).toContain("团队连接");
+    expect(html).not.toContain("Team connection label");
+    // An entry outside the window is said to be missing, and the wider window keeps asking for it.
+    const missing = (await open("/admin?area=me&view=timeline&window=1d&entry=chg_gone")).doc.querySelector('[data-timeline-entry="missing"]');
+    expect(missing?.querySelector("a")?.getAttribute("href")).toContain("entry=chg_gone");
   });
 
   it("states the 30-day request window", async () => {

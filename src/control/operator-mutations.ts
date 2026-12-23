@@ -74,6 +74,7 @@ export async function removeSurfaceCreditPolicy(
   return clearPersonalCreditPolicy(ctx.env, ctx.actor, {
     user_id: input.user_id,
     surface_grant: grant,
+    previous_mode: previous?.mode ?? null,
     previous_monthly_allowance: previous?.monthly_allowance ?? null
   }, ctx.now);
 }

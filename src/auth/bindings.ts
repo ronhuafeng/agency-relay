@@ -9,7 +9,7 @@ import { getApiKeyById } from "./access-store";
 import { sqlSurfaceEntitled, assertIssuanceEntitlement } from "./credits";
 import { keyActorAuthority, assertKeyActorAuthority } from "./key-authority";
 import type { ApiKeyRow } from "./types";
-import { liveKeySql } from "./key-state";
+import { KEY_FAMILY_CAP, liveKeySql } from "./key-state";
 import { PROVIDER_RELAY_PROFILES, type SurfaceGrant } from "../plans/execution-plans";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, type Actor } from "./actor";
 
@@ -224,8 +224,6 @@ export function replacementBindingsUnavailable(): HttpError {
   return new HttpError(409, "The source key needs complete, compatible and usable credential bindings.", "invalid_request_error", "replacement_bindings_unavailable");
 }
 
-/** An owner holds at most this many key families with a live secret. */
-export const KEY_FAMILY_CAP = 5;
 /** A family holds at most this many live secrets: the key and its pending replacement. */
 const FAMILY_LIVE_SECRET_CAP = 2;
 

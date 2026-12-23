@@ -206,7 +206,7 @@ describe("one connection", () => {
     const requests = timeline.querySelector('[data-record-kind="requests"]')!;
     expect(text(requests.querySelector(".connection-record-count"))).toBe("2 次请求");
     expect(text(requests.querySelector(".state-word"))).toBe("1 失败");
-    expect(requests.querySelector("a")?.getAttribute("href")).toBe("/admin?view=requests&audit_from=2026-12-21&audit_to=2026-12-21");
+    expect(requests.querySelector("a")?.getAttribute("href")).toBe("/admin?view=requests&audit_from=2026-12-21&audit_to=2026-12-21&audit_credential=team");
     expect(timeline.querySelector(".sheet-head a")?.getAttribute("href")).toBe("/admin?view=timeline&subject=credential%3Ateam");
   });
 
@@ -242,9 +242,9 @@ describe("one connection", () => {
     expect(page.querySelector('[data-mgmt-actions]')?.getAttribute("data-mgmt-actions")).toContain("reauth");
     const test = page.querySelector("[data-connection-test-row] [data-connection-test-outcome]");
     expect([test?.getAttribute("data-connection-test-outcome"), test?.getAttribute("data-connection-test-current")]).toEqual(["denied", "false"]);
-    // The viewer has no key bound to it.
+    // It must be reconnected before the viewer's own key matters.
     expect(page.querySelector("button[data-connection-test]")).toBeNull();
-    expect(page.querySelector("[data-connection-test-row]")?.textContent).toContain("需要条件");
+    expect(page.querySelector("[data-connection-test-row]")?.textContent).toContain("需要重新连接，恢复后才能测试");
     // Admission and the daily limit are ChatGPT facts: a Grok head has neither.
     expect(page.querySelector('[data-connection-fact="admission"]')).toBeNull();
     expect(page.querySelector('[data-connection-fact="daily-limit"]')).toBeNull();

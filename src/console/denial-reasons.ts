@@ -1,30 +1,54 @@
 /**
- * The words for a refusal before dispatch, keyed by the error code the client received. A code
- * outside this list still shows, as itself, so a new refusal is never silently merged into another.
+ * The words for a refusal before dispatch, keyed by the error code the client received: its reason,
+ * and for a member what it means and what they can do. A code outside this list still shows, as
+ * itself, so a new refusal is never silently merged into another.
  */
-const REASONS: Readonly<Record<string, string>> = {
-  invalid_api_key: "密钥已撤销",
-  api_key_expired: "密钥已过期",
-  scope_denied: "密钥不含这个服务",
-  user_inactive: "账号已停用",
-  surface_credit_exhausted: "额度用完",
-  surface_disabled: "服务未对账号开放",
-  credit_read_unavailable: "额度暂时无法读取",
-  credit_configuration_invalid: "额度暂时无法读取",
-  reauth_required: "连接需要重新连接",
-  credential_inactive: "连接不可用",
-  credential_paused: "连接已暂停接收请求",
-  credential_binding_unavailable: "密钥绑定的连接已变化",
-  personal_connection_required: "需要个人连接",
-  personal_connection_unavailable: "个人连接不可用",
-  personal_codex_unavailable: "个人连接不可用",
-  xai_access_denied: "没有这条连接的 xAI 权限",
-  method_not_allowed: "不支持的请求方法",
-  not_found: "路径或对象不存在",
-  query_credential_not_allowed: "地址里带有凭据",
-  server_error: "Relay 内部错误"
+interface DenialWords {
+  readonly reason: string;
+  readonly help?: string;
+  /** What changes it; absent when neither the member nor a pending administrator action does. */
+  readonly next?: { readonly text: string; readonly action?: { readonly label: string; readonly view: "keys" | "credentials" } };
+}
+
+const RESOLVED = "处理后，新的请求不再因为这个原因被拒。";
+const KEYS = { text: RESOLVED, action: { label: "密钥与客户端", view: "keys" } } as const;
+const ADMINISTRATOR = { text: "由管理员处理后自动恢复，不需要更换密钥。" } as const;
+const PERSONAL = {
+  reason: "个人连接不可用", help: "你的个人订阅现在不可用，重新授权后恢复。",
+  next: { text: RESOLVED, action: { label: "重新授权个人订阅", view: "credentials" } }
+} as const;
+
+const DENIALS: Readonly<Record<string, DenialWords>> = {
+  invalid_api_key: { reason: "密钥已撤销", help: "这把密钥已撤销，不会恢复。创建一把新密钥。", next: KEYS },
+  api_key_expired: { reason: "密钥已过期", help: "这把密钥已过期。更换密钥后，在使用它的地方换上新密钥。", next: KEYS },
+  scope_denied: { reason: "密钥不含这个服务", help: "这把密钥不含这个服务。换用含这个服务的密钥，或创建一把新密钥。", next: KEYS },
+  user_inactive: { reason: "账号已停用", help: "账号已停用。只有管理员能重新启用。", next: ADMINISTRATOR },
+  surface_credit_exhausted: {
+    reason: "额度用完", help: "本月这个服务的额度已用完。之后的请求在到达上游前被 Relay 拒绝，不计额度。",
+    next: { text: "额度对这个服务的所有连接都计，个人订阅也一样。请管理员提高额度；提高后立即生效。" }
+  },
+  surface_disabled: { reason: "服务未对账号开放", help: "这个服务没有对你开放。请求在到达上游前被 Relay 拒绝。", next: ADMINISTRATOR },
+  credit_read_unavailable: { reason: "额度暂时无法读取" },
+  credit_configuration_invalid: { reason: "额度暂时无法读取" },
+  reauth_required: { reason: "连接需要重新连接", help: "密钥使用的团队连接需要管理员重新连接。这不是你的密钥或客户端的问题。", next: ADMINISTRATOR },
+  credential_inactive: { reason: "连接不可用", help: "密钥使用的连接现在不可用，需要管理员处理。", next: ADMINISTRATOR },
+  credential_paused: { reason: "连接已暂停接收请求", help: "密钥使用的连接已暂停接收请求，需要管理员恢复。", next: ADMINISTRATOR },
+  credential_binding_unavailable: { reason: "密钥绑定的连接已变化" },
+  personal_connection_required: {
+    reason: "需要个人连接", help: "这个操作只能经你自己的个人订阅调用。",
+    next: { text: RESOLVED, action: { label: "个人订阅", view: "credentials" } }
+  },
+  personal_connection_unavailable: PERSONAL,
+  personal_codex_unavailable: PERSONAL,
+  xai_access_denied: { reason: "没有这条连接的 xAI 权限", help: "你的账号没有密钥所用 xAI 连接的权限，需要管理员授予。", next: ADMINISTRATOR },
+  method_not_allowed: { reason: "不支持的请求方法", help: "客户端对这个路径用了不支持的请求方法。请更正客户端的请求。" },
+  not_found: { reason: "路径或对象不存在" },
+  query_credential_not_allowed: { reason: "地址里带有凭据" },
+  server_error: { reason: "Relay 内部错误" }
 };
 
-export function denialReason(code: string): string {
-  return Object.hasOwn(REASONS, code) ? REASONS[code]! : code;
+export function denialWords(code: string): DenialWords {
+  return Object.hasOwn(DENIALS, code) ? DENIALS[code]! : { reason: code };
 }
+
+export const denialReason = (code: string): string => denialWords(code).reason;

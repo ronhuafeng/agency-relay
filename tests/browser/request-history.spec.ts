@@ -28,7 +28,7 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
     const form = page.getByRole("form", {name:"筛选请求记录"});
     const row = page.locator('[data-request-record="history-27"]');
     await expect(row).toBeVisible();
-    const request = form.getByRole("textbox", {name:"请求关联编号"});
+    const request = form.getByRole("textbox", {name:"请求 ID"});
     await request.fill("request shared");
     await form.getByRole("button", {name:/精确定位/}).click();
     const initialReads = worker.requests.filter(entry => entry.path === "/admin").length;
@@ -50,12 +50,12 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
     await expect(page.locator('[data-result-filter="error"]')).toHaveAttribute('aria-current','true');
     await page.getByRole('textbox',{name:'账号',exact:true}).fill('member');
     await page.getByRole('button',{name:'精确定位',exact:true}).click();
-    await page.getByRole('textbox',{name:'请求关联编号',exact:true}).fill('request-shared');
+    await page.getByRole('textbox',{name:'请求 ID',exact:true}).fill('request-shared');
     await page.getByRole('button',{name:'精确定位',exact:true}).click();
-    await expect(page.getByRole('textbox',{name:'请求关联编号',exact:true})).toBeHidden();
+    await expect(page.getByRole('textbox',{name:'请求 ID',exact:true})).toBeHidden();
     await page.getByRole('button',{name:'精确定位',exact:true}).click();
     await expect(page.getByRole('textbox',{name:'账号',exact:true})).toHaveValue('member');
-    await expect(page.getByRole('textbox',{name:'请求关联编号',exact:true})).toHaveValue('request-shared');
+    await expect(page.getByRole('textbox',{name:'请求 ID',exact:true})).toHaveValue('request-shared');
     await page.getByLabel('开始日期（UTC）').fill('2026-06-25');
     await page.getByLabel('结束日期（UTC）').fill('2026-06-24');
     await page.getByRole('button',{name:'筛选请求',exact:true}).click();
@@ -63,7 +63,7 @@ for (const script of [true, false]) test.describe(`request date correction ${scr
     await expect(form.getByRole('alert')).toHaveAttribute('id', 'request-date-error');
     await expect(form.getByLabel('结束日期（UTC）')).toHaveAttribute('aria-invalid', 'true');
     await expect(form.getByRole('textbox',{name:'账号',exact:true})).toHaveValue('member');
-    await expect(form.getByRole('textbox',{name:'请求关联编号',exact:true})).toHaveValue('request-shared');
+    await expect(form.getByRole('textbox',{name:'请求 ID',exact:true})).toHaveValue('request-shared');
     await expect(form.locator('input[name="audit_result"]')).toHaveValue('error');
     await expect(form.getByLabel('开始日期（UTC）')).toHaveValue('2026-06-25');
     await expect(form.getByLabel('结束日期（UTC）')).toHaveValue('2026-06-24');
@@ -140,7 +140,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
         && text.right <= box.right && text.top >= box.top && text.bottom <= box.bottom;
     }), "the whole selected route fits the picker").toBe(true);
     await page.getByRole("textbox", { name: "账号", exact: true }).fill('member');
-    await page.getByRole("textbox", { name: "请求关联编号" }).fill("request-shared");
+    await page.getByRole("textbox", { name: "请求 ID", exact: true }).fill("request-shared");
     await page.getByRole("button", { name: "筛选请求" }).click();
     await page.locator('[data-result-filter="error"]').click();
     await expect(page).toHaveURL(/audit_result=error/);
@@ -173,7 +173,7 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     await page.goBack();
     await expect(page).toHaveURL(filteredUrl);
     await expect(page.locator('html')).toHaveAttribute('data-task-document','filtered-requests');
-    await expect(page.getByRole("textbox", { name: "请求关联编号" })).toHaveValue("request-shared");
+    await expect(page.getByRole("textbox", { name: "请求 ID", exact: true })).toHaveValue("request-shared");
     await expect(page.getByRole("textbox", { name: "账号", exact: true })).toHaveValue("member");
     await expect(page.getByRole("combobox", { name: "服务与路由", exact: true })).toHaveValue("codex.responses");
     await expect(page.getByRole("link", { name: /查看请求.*history-27/ })).toHaveAttribute("href", recordHref!);

@@ -15,7 +15,7 @@ import { MemberPageHead } from "./member-home";
 import { useMemberScope } from "../../member-scope";
 
 const EGRESS_SETTLE_SECONDS = POLICY_BOUND_MS / 1000;
-const STATE_LABEL: Record<RecordState | "all", string> = { all: "全部", ok: "最近成功", failed: "最近失败", denied: "被拒", none: "尚无记录" };
+const STATE_LABEL: Record<RecordState | "all", string> = { all: "全部", ok: "最近成功", failed: "最近失败", none: "尚无记录" };
 
 function Record({ record }: { readonly record: RecordView }) {
   return <span data-record-state={record.state}><StateWord tone={record.tone} label={record.label} /></span>;
@@ -124,7 +124,7 @@ function Filters({ catalog }: { readonly catalog: CatalogPageModel }) {
       <Button type="submit" variant="outline">筛选</Button>
     </form>
     <nav className="chip-group" aria-label="最近记录">
-      {(["all", "ok", "failed", "denied", "none"] as const).map(state => <a key={state} href={catalog.stateHrefs[state]} data-dashboard-link="" data-state-filter={state}
+      {(["all", "ok", "failed", "none"] as const).map(state => <a key={state} href={catalog.stateHrefs[state]} data-dashboard-link="" data-state-filter={state}
         aria-current={(catalog.state ?? "all") === state ? "true" : undefined}>{STATE_LABEL[state]} <b>{formatNumber(catalog.counts[state])}</b></a>)}
     </nav>
   </div>;

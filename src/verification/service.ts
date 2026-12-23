@@ -36,7 +36,7 @@ const forbidden = () =>
  * stored metadata), and the xAI grant. A member probes only personal connections; an administrator
  * may also probe shared ones bound to their own keys.
  */
-export async function probeConnections(env: Env, user: ConsolePrincipal, now: Date): Promise<ProbeConnection[]> {
+export async function probeConnections(env: Env, user: Pick<ConsolePrincipal, "id" | "role">, now: Date): Promise<ProbeConnection[]> {
   const [owner, keys, bindings] = await Promise.all([
     getUser(env, user.id).then(row => row!),
     env.DB.prepare(`SELECT id,status,expires_at,${keyGrantsSql("api_keys.id")} AS grants FROM api_keys WHERE user_id=?`)

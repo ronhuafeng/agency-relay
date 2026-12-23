@@ -20,7 +20,7 @@ function isTimelineSubject(value: string): boolean {
     && value.length - colon - 1 >= 1 && value.length <= 256 && !CONTROL.test(value);
 }
 /** The catalog's record filter: the latest record through the chosen connection. */
-const CATALOG_RECORD_STATES = ["ok", "failed", "denied", "none"] as const;
+const CATALOG_RECORD_STATES = ["ok", "failed", "none"] as const;
 export const DASHBOARD_PEOPLE_PAGE_SIZES = [10, 20, 40] as const;
 
 /** Every page field, in the order a location is written after `view`. */

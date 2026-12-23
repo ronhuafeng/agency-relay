@@ -226,7 +226,7 @@ export async function commitPersonalCreditPolicy(
 export async function clearPersonalCreditPolicy(
   env: Env,
   actor: Actor,
-  input: { user_id: string; surface_grant: SurfaceGrant; previous_monthly_allowance: number | null },
+  input: { user_id: string; surface_grant: SurfaceGrant; previous_mode: CreditMode | null; previous_monthly_allowance: number | null },
   now = new Date()
 ): Promise<{ deleted: boolean; state: SurfaceCreditState }> {
   if (!await getUser(env, input.user_id)) {
@@ -241,6 +241,7 @@ export async function clearPersonalCreditPolicy(
     meta: {
       user_id: input.user_id,
       surface_grant: input.surface_grant,
+      previous_mode: input.previous_mode,
       previous_monthly_allowance: input.previous_monthly_allowance
     }
   }, at);

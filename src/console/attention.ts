@@ -270,8 +270,8 @@ async function memberServiceItems(env: Env, member: readonly string[], now: Date
 
 async function toolItems(env: Env) {
   const declared = runtimeInstallations(env);
-  const rows = new Map((await env.DB.prepare("SELECT id, state, phase, credential_ref, updated_at FROM runtime_installations")
-    .all<{ id: string; state: string; phase: string; credential_ref: string | null; updated_at: string }>()).results.map(row => [row.id, row]));
+  const rows = new Map((await env.DB.prepare("SELECT id, label, state, phase, credential_ref, updated_at FROM runtime_installations")
+    .all<{ id: string; label: string; state: string; phase: string; credential_ref: string | null; updated_at: string }>()).results.map(row => [row.id, row]));
   const items: AttentionItem[] = [];
   for (const tool of declared) {
     const row = rows.get(tool.id);
@@ -281,7 +281,7 @@ async function toolItems(env: Env) {
       : row.phase === "cleaning" ? "cleanup_incomplete"
       : row.state === "enabled" && !row.credential_ref ? "credential_not_ready" : null;
     if (condition) {
-      items.push({ id: `tool:${tool.id}:${condition}`, object: { type: "tool", id: tool.id, label: tool.label }, condition, since: row?.updated_at ?? null, impact: {} });
+      items.push({ id: `tool:${tool.id}:${condition}`, object: { type: "tool", id: tool.id, label: row?.label ?? tool.label }, condition, since: row?.updated_at ?? null, impact: {} });
     }
   }
   return { items, checked: declared.length };

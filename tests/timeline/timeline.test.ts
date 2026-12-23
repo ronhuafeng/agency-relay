@@ -35,7 +35,7 @@ function ledger() {
   denial.run("2026-12-21", "k_li", "li", "team", "reauth_required", 3, "2026-12-21T10:30:00.000Z", "2026-12-21T10:40:00.000Z");
   db.sqlite.prepare(`INSERT INTO probes (id, actor, operation, upstream, connection, generation, revision, egress, started, finished, status, outcome)
     VALUES ('p1', 'admin', 'L2', 'chatgpt', 'team', '1', 'r', 'proxy', '2026-12-21T10:02:00.000Z', '2026-12-21T10:02:01.000Z', 401, 'denied')`).run();
-  return { env: { DB: db.binding } };
+  return { env: { DB: db.binding }, db };
 }
 
 describe("timeline", () => {
@@ -66,7 +66,21 @@ describe("timeline", () => {
       [{ kind: "console", userId: "wang", role: "user" }, {}]
     ]);
     const limited = await readTimeline(env, { role: "admin" }, { ...WINDOW, kinds: new Set(["change"]), limit: 2 });
-    expect(limited).toMatchObject({ more: true, entries: [{ id: "chg_reauth" }, { id: "chg_li" }] });
+    expect(limited).toMatchObject({ more: { change: true, probe: false }, entries: [{ id: "chg_reauth" }, { id: "chg_li" }] });
+    // What a member reads can be cut by a connection's change as well as by their own.
+    const mine = await readTimeline(env, { role: "member", userIds: ["wang"] }, { ...WINDOW, since: "2026-12-21T00:00:00.000Z", kinds: new Set(["change"]), limit: 1 });
+    expect(mine.more).toEqual({ change: false, probe: false });
+  });
+
+  it("lists the records one operation wrote in one instant with the last written first", async () => {
+    const { env, db } = ledger();
+    const change = db.sqlite.prepare(`INSERT INTO control_changes (id, at, actor_kind, actor_user_id, actor_role, action, result, meta, subjects)
+      VALUES (?, '2026-12-21T11:30:00.000Z', 'console', 'admin', 'admin', ?, 'ok', '{}', '[["tool","docs"]]')`);
+    // The IDs are random in use, so they are seeded out of the order written.
+    for (const [id, action] of [["c", "runtime.credential.staged"], ["a", "runtime.credential.committed"], ["b", "runtime.cleanup.completed"]] as const) change.run(id, action);
+    const ids = async (query: Parameters<typeof readTimeline>[2]) => (await readTimeline(env, { role: "admin" }, query)).entries.map(entry => entry.kind === "change" && entry.id);
+    expect(await ids({ ...WINDOW, subject: ["tool", "docs"] })).toEqual(["b", "a", "c"]);
+    expect((await ids({ ...WINDOW, kinds: new Set(["change"]) })).slice(0, 3)).toEqual(["b", "a", "c"]);
   });
 
   it("adds the whole organization's requests per day and service", async () => {

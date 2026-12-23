@@ -3,21 +3,21 @@ import {
   readConnectionTest, readOperationRecords, readServiceDenials, readUpstreamSources,
   type ConnectionTest, type OperationRecord, type RecordScope, type ServiceDenial, type UpstreamSource
 } from "../catalog/records";
-import { capabilitySourceLabel, isCapabilitySource, type CapabilitySource, type CredentialStatus } from "../auth/credential-policy";
-import { humanStatusLabel, projectStoredState } from "./auth-management";
+import { capabilitySourceLabel, credentialServes, isCapabilitySource, type CapabilitySource, type CredentialStatus } from "../auth/credential-policy";
 import type { ConsolePrincipal } from "../auth/principal";
 import { effectiveEgress, policySnapshot, type Policy } from "../egress/settings";
 import { executionPlanById, PROVIDER_RELAY_PROFILES, surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamEgress, type UpstreamId } from "../plans/upstreams";
 import { readSubjects } from "./timeline-rows";
 import { serviceLabel } from "./client-setup";
-import { connectionTestPlan } from "../verification/catalog";
 import { probeConnections } from "../verification/service";
 import { REQUEST_RETENTION_DAYS } from "../usage/queries";
-import { PROBE_OUTCOME } from "./attention-copy";
-import { connectionTestFact, connectionTestWord } from "./connections-data";
+import { connectionTestWord, PROBE_OUTCOME } from "./attention-copy";
+import { connectionTestAccess, connectionTestFact, type ConnectionTestAccess } from "./connections-data";
 import { rowFilterMatches } from "./client/filters";
+import { humanStatusLabel, projectStoredState } from "./auth-management";
 import { denialReason } from "./denial-reasons";
+import { planOkEvidence } from "./plan-labels";
 import { formatNumber, formatRecentInstant } from "./format";
 import type { AdminQuery } from "./admin-location";
 
@@ -31,7 +31,7 @@ import type { AdminQuery } from "./admin-location";
 
 type CatalogBy = "capability" | "source";
 /** The latest-record states the page filters by; "HTTP 已接受" counts as a success. */
-export type RecordState = "ok" | "failed" | "denied" | "none";
+export type RecordState = "ok" | "failed" | "none";
 export type Tone = "ok" | "bad" | "warn" | "no";
 
 export interface RecordView { state: RecordState; tone: Tone; label: string; at: string | null }
@@ -101,12 +101,12 @@ interface ConnectionChoice { value: string; label: string }
 interface ConnectionHeader {
   value: string;
   label: string;
-  /** The connection's state when it does not serve requests now. */
+  /** An expired authorization or a retirement while the connection still serves; a state that stops it is the retest's reason. */
   status: string | null;
   /** `outcome` and `current` as the connection pages state them; `outcome` is null before any test. */
   test: { tone: Tone; label: string; detail: string; outcome: string | null; current: boolean };
   /** The surface the reader's retest reads through, or why the reader cannot run one. */
-  retest: { surface: SurfaceId } | { blocked: string };
+  retest: ConnectionTestAccess;
 }
 
 interface CatalogSelection {
@@ -215,17 +215,15 @@ function mergeRecords(operation: CatalogOperation, records: ReadonlyMap<string, 
 }
 
 /**
- * An operation's latest record. Refusals are counted per service, not per operation, so a refusal
- * speaks for an operation only when it came after that operation's own latest request; an
- * operation never requested has no record of its own.
+ * An operation's latest record. A refusal is counted per service, never per operation, so it is
+ * stated beside the service and not here.
  */
-function recordOf(operation: CatalogOperation, record: OperationRecord | null, denial: ServiceDenial | undefined, now: Date, reason = true): RecordView {
+function recordOf(operation: CatalogOperation, record: OperationRecord | null, now: Date): RecordView {
   if (!operation.connected || !record) return NO_RECORD;
   const ok = record.lastOk, error = record.lastError?.at ?? null;
-  const last = ok && (!error || ok >= error) ? ok : error!;
-  if (denial && denial.at > last) return { state: "denied", tone: "warn", label: `被拒 ${when(denial.at, now)}${reason ? ` · ${denialReason(denial.reason)}` : ""}`, at: denial.at };
-  if (error && last === error) return { state: "failed", tone: "bad", label: `最近失败 ${when(error, now)}`, at: error };
-  return operation.protocol === "websocket"
+  if (error && (!ok || error > ok)) return { state: "failed", tone: "bad", label: `最近失败 ${when(error, now)}`, at: error };
+  // An operation's plans all settle at the same point.
+  return planOkEvidence(operation.planIds[0]!) === "http_acceptance"
     ? { state: "ok", tone: "no", label: `HTTP 已接受 ${when(ok!, now)}`, at: ok }
     : { state: "ok", tone: "ok", label: `最近成功 ${when(ok!, now)}`, at: ok };
 }
@@ -275,12 +273,12 @@ function egressTest(test: UpstreamSource["tests"][UpstreamEgress], now: Date): E
 }
 
 interface SharedConnection {
-  id: string; source: CapabilitySource; label: string; status: CredentialStatus; admission: "enabled" | "paused"; updatedAt: string;
+  id: string; source: CapabilitySource; label: string; status: CredentialStatus; admission: "enabled" | "paused"; expiresAt: string | null; updatedAt: string;
 }
 
 /** The connections an administrator reads the catalog through: every shared one not disconnected. */
 async function readConnections(env: Env): Promise<SharedConnection[]> {
-  return (await env.DB.prepare(`SELECT id, capability_source AS source, label, status, admission_state AS admission, updated_at AS updatedAt
+  return (await env.DB.prepare(`SELECT id, capability_source AS source, label, status, admission_state AS admission, expires_at AS expiresAt, updated_at AS updatedAt
     FROM credentials WHERE kind = 'shared' AND status <> 'revoked' ORDER BY capability_source, label, id`).all<SharedConnection>()).results;
 }
 
@@ -308,7 +306,7 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
     chosen ? readConnectionTest(env, chosen.id) : null,
     policySnapshot(env.DB, true),
     by === "source" ? readUpstreamSources(env, now) : null,
-    chosen ? probeConnections(env, viewer.principal as ConsolePrincipal, now) : []
+    chosen ? probeConnections(env, viewer.principal, now) : []
   ]);
   const denialBy = new Map(denials.map(denial => [denial.surfaceGrant, denial]));
 
@@ -320,11 +318,11 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
   const inScope = CATALOG_OPERATIONS.filter(operation => (coverage || operation.connected) && servable(operation) && (!surfaces || surfaces.includes(operation.surface)));
   const needle = q.normalize("NFKC").toLocaleLowerCase();
   const rows = new Map<string, CatalogOperationRow>();
-  const counts: CatalogPageModel["counts"] = { all: 0, ok: 0, failed: 0, denied: 0, none: 0 };
+  const counts: CatalogPageModel["counts"] = { all: 0, ok: 0, failed: 0, none: 0 };
   for (const operation of inScope) {
     const capability = capabilityName.get(operation.capabilityId) ?? "";
     if (needle && !rowFilterMatches(filterText(operation, capability), operation.routes.map(route => route.path), needle)) continue;
-    const record = recordOf(operation, mergeRecords(operation, records), denialBy.get(surfaceGrant(operation.surface)), now);
+    const record = recordOf(operation, mergeRecords(operation, records), now);
     counts.all++;
     counts[record.state]++;
     if (state && record.state !== state) continue;
@@ -381,14 +379,14 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
   // The chosen connection: its latest test, whether that test still speaks for it, and the retest.
   let connection: ConnectionHeader | null = null;
   if (chosen) {
-    const candidates = surfacesOf(chosen.source).map(surface => ({ surface, plan: connectionTestPlan(surface)! }));
     const fact = connectionTestFact(test, { source: chosen.source, generation: chosen.updatedAt }, policy, now);
-    const probe = candidates.find(({ plan }) => choices.some(choice => choice.connection === chosen.id && choice.grant === plan.surfaceGrant));
+    const state = projectStoredState(chosen.status, chosen.expiresAt, now.getTime());
     connection = {
       value: `${chosen.source}:${chosen.id}`, label: chosen.label,
-      status: chosen.status !== "active" ? humanStatusLabel(projectStoredState(chosen.status, null, now.getTime())) : chosen.admission === "paused" ? "已暂停接收请求" : null,
+      // A connection that does not serve is named as the reason no test can run.
+      status: credentialServes(chosen.status) && state !== "active" && state !== "expiring_soon" ? humanStatusLabel(state) : null,
       test: testView(test, fact, now),
-      retest: probe ? { surface: probe.surface } : { blocked: "测试经你自己的密钥走真实准入；你还没有绑定这条连接的有效密钥。" }
+      retest: connectionTestAccess(chosen, choices)
     };
   }
 
@@ -426,7 +424,7 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
     recordScope: chosen?.label ?? "全部连接",
     denials: denials.map(denial => `${serviceLabel(surfaceOf(denial.surfaceGrant))} 最近被拒 ${when(denial.at, now)} · ${denialReason(denial.reason)}${denial.today ? ` · 今天至少 ${formatNumber(denial.today)} 次` : ""}`),
     counts,
-    stateHrefs: { all: here({ state: null, op: null }), ok: here({ state: "ok", op: null }), failed: here({ state: "failed", op: null }), denied: here({ state: "denied", op: null }), none: here({ state: "none", op: null }) },
+    stateHrefs: { all: here({ state: null, op: null }), ok: here({ state: "ok", op: null }), failed: here({ state: "failed", op: null }), none: here({ state: "none", op: null }) },
     byHrefs: { capability: here({ by: null }), source: here({ by: "source" }) },
     coverageHref: here({ coverage: coverage ? null : "all", state: null }),
     groups, sourceGroups, sources: sourceRows,
@@ -495,7 +493,7 @@ export interface MemberCatalogRow {
   /** What the member's live keys can do with it now. */
   now: { code: string; tone: Tone; label: string };
   record: RecordView;
-  /** A second line under the record: the earlier result behind a refusal, or the operation's cost. */
+  /** A second line under the record: that the operation charges nothing, or how often it was requested. */
   note: string | null;
   href: string;
   selected: boolean;
@@ -596,9 +594,7 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
   const showAll = query.show === "all";
   const fields = { surface: requested ? surface : null, q: q || null, show: showAll ? "all" : null, op: query.op };
   const here = (changes: Partial<typeof fields> = {}) => links.page({ ...fields, ...changes });
-  const scope: RecordScope = { userIds: [viewer.ownerId] };
-  const [records, denials] = service ? await Promise.all([readOperationRecords(env, scope, now, REQUEST_RETENTION_DAYS), readServiceDenials(env, scope, now, REQUEST_RETENTION_DAYS)]) : [new Map<string, OperationRecord>(), []];
-  const denial = denials.find(entry => entry.surfaceGrant === surfaceGrant(surface));
+  const records = service ? await readOperationRecords(env, { userIds: [viewer.ownerId] }, now, REQUEST_RETENTION_DAYS) : new Map<string, OperationRecord>();
 
   const ofService = CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === surface);
   const personalOnly = ofService.filter(operation => operation.personalOnly === true).length;
@@ -611,13 +607,11 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
     if (hides && !showAll && operation.personalOnly) continue;
     if (needle && !rowFilterMatches(filterText(operation, capabilityName.get(operation.capabilityId) ?? ""), operation.routes.map(route => route.path), needle)) continue;
     const merged = mergeRecords(operation, records);
-    const record = recordOf(operation, merged, denial, now, false);
-    const earlier = record.state === "denied" && merged ? recordOf(operation, merged, undefined, now) : null;
     rows.set(operation.id, {
       id: operation.id, name: operation.name, path: operationPath(operation),
       protocol: PROTOCOL[operation.protocol!], credit: operation.chargesCredit ? 1 : 0, personalOnly: operation.personalOnly === true,
-      now: pick(accessOf(operation, service!, links)), record,
-      note: earlier ? earlier.label : !operation.chargesCredit ? "不计额度" : merged ? `近 ${REQUEST_RETENTION_DAYS} 天 ${formatNumber(merged.total)} 次` : null,
+      now: pick(accessOf(operation, service!, links)), record: recordOf(operation, merged, now),
+      note: !operation.chargesCredit ? "不计额度" : merged ? `近 ${REQUEST_RETENTION_DAYS} 天 ${formatNumber(merged.total)} 次` : null,
       href: here({ op: operation.id }), selected: operation.id === query.op
     });
   }

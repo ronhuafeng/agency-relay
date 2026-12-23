@@ -174,9 +174,9 @@ function seedLedgers(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Dat
     created_at: ago(3000), updated_at: ago(3000) });
   const admin = { actor_kind: "console", actor_email: "admin@example.test", actor_user_id: "admin", actor_role: "admin" };
   for (const change of [
-    { id: "chg_preview_grant", at: ago(19 * 60), ...admin, action: "xai_access.grant", meta: JSON.stringify({ credential_id: "preview-xai", granted: true }), subjects: JSON.stringify([["user", "person-01"], ["credential", "preview-xai"]]) },
+    { id: "chg_preview_grant", at: ago(19 * 60), ...admin, action: "xai_access.grant", meta: JSON.stringify({ credential_id: "preview-xai", previous_granted: false, granted: true, revision: 1 }), subjects: JSON.stringify([["user", "person-01"], ["credential", "preview-xai"]]) },
     { id: "chg_preview_key", at: ago(21 * 60), actor_kind: "console", actor_email: "member@example.test", actor_user_id: "member", actor_role: "user", action: "key.replace.create", meta: "{}", subjects: JSON.stringify([["api_key", "member-key"], ["user", "member"]]) },
-    { id: "chg_preview_credit", at: ago(113), ...admin, action: "credit_policy.set", meta: JSON.stringify({ user_id: "person-02", surface_grant: "surface:grok", monthly_allowance: 50 }), subjects: JSON.stringify([["user", "person-02"]]) },
+    { id: "chg_preview_credit", at: ago(113), ...admin, action: "credit_policy.set", meta: JSON.stringify({ user_id: "person-02", surface_grant: "surface:grok", mode: "limited", monthly_allowance: 50, previous_mode: null, previous_monthly_allowance: null }), subjects: JSON.stringify([["user", "person-02"]]) },
     { id: "chg_preview_reauth", at: ago(68), actor_kind: "system", actor_email: null, actor_user_id: null, actor_role: null, action: "credential.reauth_required", meta: JSON.stringify({ capability_source: "grok" }), subjects: JSON.stringify([["credential", "preview-xai"]]) }
   ]) seedRow(sqlite, "control_changes", { ...change, result: "ok" });
   seedRow(sqlite, "admission_denials", { day, key_id: "person-01-key", user_id: "person-01", surface_grant: "surface:xai", credential_id: "preview-xai", reason: "reauth_required", denials: 23, first_at: ago(67), last_at: ago(4) });

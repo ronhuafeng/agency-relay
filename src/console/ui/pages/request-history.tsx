@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { formatNumber, formatRecentInstant } from "../../format";
+import { formatLatency, formatNumber, formatRecentInstant } from "../../format";
+import { chargeText, requestResult } from "../../request-outcome";
 import type { CompletionBucketPoint, CompletionTimeModel, CompletionWindow } from "../../completion-time";
 import { COMPLETION_BUCKETS, COMPLETION_SAMPLE_MINIMUM } from "../../completion-time";
 import type { RequestHistoryModel, RequestHistoryRecord } from "../../request-history";
@@ -23,15 +24,11 @@ import { SECTION } from "../../sections";
 const REQUEST_DIAGNOSIS_URL = "https://github.com/ronhuafeng/agency-relay/blob/main/docs/operate/debug-transport.md";
 const DAY_MS = 86_400_000;
 
-type Tone = "ok" | "bad" | "warn" | "no";
-/** A record's result in the recent-record words: success, HTTP accepted or failure. */
-function result(row: RequestHistoryRecord): { tone: Tone; label: string } {
-  if (row.status === "ok") return row.accepted
-    ? { tone: "no", label: `HTTP 已接受${row.upstreamStatus ? ` · ${row.upstreamStatus}` : ""}` }
-    : { tone: "ok", label: `成功${row.upstreamStatus ? ` · ${row.upstreamStatus}` : ""}` };
-  return { tone: "bad", label: `失败${row.upstreamStatus ? ` · 上游 ${row.upstreamStatus}` : ""}` };
+/** A record's result with the upstream status it was recorded with. */
+function resultWithStatus(row: RequestHistoryRecord) {
+  const result = requestResult(row);
+  return row.upstreamStatus ? { ...result, label: `${result.label} · ${row.status === "error" ? "上游 " : ""}${row.upstreamStatus}` } : result;
 }
-const duration = (ms: number | null) => ms === null ? "未记录" : ms < 1000 ? `${formatNumber(ms)} ms` : `${(ms / 1000).toFixed(1)} 秒`;
 
 /** `fact` and `state` are optional stable hooks (`data-fact`, `data-fact-state`); label and value are copy. */
 function Fact({ label, fact, state, children }: { readonly label: string; readonly fact?: string; readonly state?: string; readonly children: ReactNode }) {
@@ -39,9 +36,8 @@ function Fact({ label, fact, state, children }: { readonly label: string; readon
 }
 
 function RequestDetail({ row, model, connection }: { readonly row: RequestHistoryRecord; readonly model: RequestHistoryModel; readonly connection: string | null }) {
-  const outcome = result(row);
   return <aside className="sheet span-4 request-detail" id={SECTION.requestDetail} tabIndex={-1} data-request-detail={row.id} aria-labelledby="request-detail-title">
-    <div className="sheet-head"><h2 id="request-detail-title">{row.operation} · {outcome.label.split(" · ")[0]}</h2><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div>
+    <div className="sheet-head"><h2 id="request-detail-title">{row.operation} · {requestResult(row).label}</h2><TaskClose href={`${model.listUrl}#request-history`} label="收起请求详情"/></div>
     <div className="sheet-pad">
       <dl className="fact-list request-facts">
         <Fact label="记录 ID"><span className="technical">{row.id}</span></Fact>
@@ -50,8 +46,8 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
         <Fact label="密钥"><a href={adminHref("people",{kind:"everyone",person:row.userId,key:row.keyId},"key-detail")}>{row.keyName}</a></Fact>
         <Fact label="操作"><span className="two-line"><span>{row.operation}</span><code className="technical">{row.method} <PathSegments path={row.path}/></code></span></Fact>
         <Fact label="连接">{row.credentialKey ? <a href={adminHref("credentials",{credential:row.credentialKey})}>{connection ?? row.credentialId}</a> : row.credentialId ?? "个人订阅"}</Fact>
-        <Fact label="结果"><StateWord {...outcome} /></Fact>
-        <Fact label="耗时" fact="latency" state={row.latencyMs === null ? "unrecorded" : String(row.latencyMs)}>{duration(row.latencyMs)}</Fact>
+        <Fact label="结果"><StateWord {...resultWithStatus(row)} /></Fact>
+        <Fact label="耗时" fact="latency" state={row.latencyMs === null ? "unrecorded" : String(row.latencyMs)}>{formatLatency(row.latencyMs)}</Fact>
         <Fact label="总令牌">{row.tokens === null ? "未记录" : formatNumber(row.tokens)}</Fact>
       </dl>
       {row.status === "ok" ? null : <section aria-label="处理结果" className="request-outcome" data-error-code={row.errorCode ?? undefined} data-outcome-reason={row.reasonKind}>
@@ -60,7 +56,7 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
     </div>
     <div className="sheet-head"><h3>本次请求的证据</h3></div>
     <div className="sheet-pad"><dl className="fact-list request-facts" aria-label="本次请求的证据">
-      <Fact label="准入计次" fact="admission" state={model.charge === "unavailable" ? "unavailable" : model.charge ? `charged:${model.charge.credits}` : "none"}>{model.charge === "unavailable" ? "暂时无法读取回执" : model.charge ? `${formatNumber(model.charge.credits)} credits · 放行即计` : "未读到计次回执"}</Fact>
+      <Fact label="计额度" fact="admission" state={model.charge === null ? "none" : typeof model.charge === "string" ? model.charge : `charged:${model.charge.credits}`}>{chargeText(model.charge)}</Fact>
       <Fact label="上游 HTTP" fact="upstream-status" state={row.upstreamStatus === null ? "unrecorded" : String(row.upstreamStatus)}>{row.upstreamStatus ?? "未记录"}</Fact>
       <Fact label="Relay 终态" fact="relay-result" state={row.status}>{row.status === "ok" ? "记录成功" : "记录失败"}</Fact>
       <Fact label="客户端结果" fact="client-result" state="client-check">需在客户端核对</Fact>
@@ -70,7 +66,7 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
       {row.credentialId && row.credentialKey ? <li><a href={adminHref("timeline",{subject:`credential:${row.credentialId}`})} data-dashboard-link="">这条连接的时间线</a><Icon name="arrow"/></li> : null}
       <li><a href={adminHref("timeline",{subject:`user:${row.userId}`})} data-dashboard-link="">这个账号的时间线</a><Icon name="arrow"/></li>
       <li><a href={adminHref("requests",{audit_user:row.userId},"request-history")}>此账号的全部请求</a><Icon name="arrow"/></li>
-      {row.requestId ? <li><a href={adminHref("requests",{audit_request_type:"correlation",audit_request:row.requestId},"request-history")}>同一关联编号的请求</a><Icon name="arrow"/></li> : null}
+      {row.requestId ? <li><a href={adminHref("requests",{audit_request_type:"correlation",audit_request:row.requestId},"request-history")}>同一请求 ID 的请求</a><Icon name="arrow"/></li> : null}
     </ul>
     <div className="sheet-foot">
       <a className="text-link" href={REQUEST_DIAGNOSIS_URL}>只读诊断说明</a>
@@ -78,8 +74,7 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
       <p>HTTP 状态不单独证明 SSE 终止成功或 WebSocket 会话完成；未记录时也不能判断提供商是否被调用。计量缺失或观测失败不单独证明客户任务失败。</p>
       <p>检查入口显示当前状态。记录未保存阶段耗时、终止事件或完整账本，当前标签也不是历史快照。</p>
       <dl className="usage-facts">
-        <Fact label="内部审计记录 ID">{row.id}</Fact>
-        <Fact label="请求关联标识">{row.requestId ?? "未记录可安全展示的标识"}（不能当作唯一记录 ID）</Fact>
+        <Fact label="请求 ID">{row.requestId ?? "未记录可安全展示的标识"}（可对应多条记录）</Fact>
         <Fact label="Execution Plan">{row.plan}</Fact>
         <Fact label="规范路径（记录）"><PathSegments path={row.path}/></Fact>
         <Fact label="请求方法（记录）" fact="method" state="unrecorded">未记录</Fact>
@@ -150,13 +145,13 @@ function timelineWindow(first: string, now: Date): "1d" | "7d" | "30d" {
   return days <= 1 ? "1d" : days <= 7 ? "7d" : "30d";
 }
 
-function DenialSummary({ summary, query, now }: { readonly summary: RequestSummary; readonly query: RequestHistoryModel["query"]; readonly now: Date }) {
+function DenialSummary({ summary, query, user, now }: { readonly summary: RequestSummary; readonly query: RequestHistoryModel["query"]; readonly user: string | null; readonly now: Date }) {
   const { denials, period } = summary;
-  const subject = query.key ? `api_key:${query.key}` : query.credential ? `credential:${query.credential}` : null;
+  const subject = query.key ? `api_key:${query.key}` : user ? `user:${user}` : query.credential ? `credential:${query.credential}` : null;
   const timeline = adminHref("timeline", { subject, kind_filter: "denials", window: timelineWindow(period.days[0]!, now) });
   return <aside className="sheet span-4 request-denials" aria-labelledby="request-denials-title" data-denial-summary={!summary.denialsApplicable ? "not-applicable" : denials === null ? "unavailable" : denials.total ? "denied" : "none"}>
     <div className="sheet-head"><h2 id="request-denials-title">被拒</h2>{summary.denialsApplicable && denials?.total ? <a className="text-link" href={timeline} data-dashboard-link="">时间线<Icon name="arrow"/></a> : null}</div>
-    {!summary.denialsApplicable ? <p className="sheet-pad caption">被拒只按原因计数，没有记录编号；按编号查找时不汇总。</p>
+    {!summary.denialsApplicable ? <p className="sheet-pad caption">被拒只按原因计数，没有记录 ID；按 ID 查找时不汇总。</p>
       : denials === null ? <p className="sheet-pad" role="alert">被拒汇总暂时无法读取。</p>
       : <>
         <div className="sheet-pad">
@@ -218,11 +213,11 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
       </div>
       <TrendSheet summary={summary} href={({ from, to, failed }) => list({ audit_from: from, audit_to: to, audit_result: failed ? "error" : null })}
         failingHref={plan => list({ audit_plan: plan, audit_result: "error", audit_from: summary.period.days[0]!, audit_to: summary.period.days.at(-1)! })}/>
-      <DenialSummary summary={summary} query={q} now={now}/>
+      <DenialSummary summary={summary} query={q} user={choices.user} now={now}/>
       <div className="span-12 request-results">
         <nav className="chip-group" aria-label="结果">{RESULTS.map(([value, label, key]) =>
           <a key={key} href={list({ audit_result: value || null })} data-dashboard-link="" data-result-filter={key} aria-current={q.result === value ? "true" : undefined}>{label}{counts ? <b>{formatNumber(counts[key])}</b> : null}</a>)}</nav>
-        {counts ? null : <span className="caption">按账号、密钥、连接或编号筛选时不显示计数。</span>}
+        {counts ? null : <span className="caption">按账号、密钥、连接或 ID 筛选时不显示计数。</span>}
       </div>
       {q.result !== "error" && completion.state !== "needs-plan" ? <div className="span-12"><CompletionChart model={completion} retryHref={retryHref} /></div> : null}
       <section className={`sheet ${selected ? "span-8" : "span-12"} request-collection`} aria-label="请求">
@@ -234,8 +229,8 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
               <TableCell role="cell"><time dateTime={row.at} title={row.at}><span>{row.at.slice(11, 19)}</span><span>{row.at.slice(0, 10)}</span></time></TableCell>
               <TableCell role="cell"><span className="two-line"><span><a href={adminHref("people",{kind:"everyone",person:row.userId},"person-detail")}>{row.account}</a></span><span className="caption">{row.keyName}</span></span></TableCell>
               <TableCell role="cell"><span className="two-line"><span>{row.operation}</span><span className="caption">{[row.service, connection].filter(Boolean).join(" · ")}</span></span></TableCell>
-              <TableCell role="cell"><StateWord {...result(row)}/></TableCell>
-              <TableCell role="cell" className="number">{duration(row.latencyMs)}</TableCell>
+              <TableCell role="cell"><StateWord {...resultWithStatus(row)}/></TableCell>
+              <TableCell role="cell" className="number">{formatLatency(row.latencyMs)}</TableCell>
               <TableCell role="cell"><a className="text-link request-record-link" data-dashboard-link="" data-task-link="" href={row.href} aria-label={`查看请求 ${row.id}`}>查看</a></TableCell>
             </TableRow>;
           })}</TableBody></Table>

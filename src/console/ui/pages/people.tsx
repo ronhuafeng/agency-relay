@@ -1,12 +1,11 @@
 import { Fragment, type ReactNode } from "react";
-import { KEY_FAMILY_CAP } from "../../../auth/bindings";
 import { creditStateEntitlesIssuance } from "../../../auth/credits";
 import { SURFACE_IDS, surfaceOf } from "../../../plans/execution-plans";
 import { memberHref } from "../../member-href";
 import type { ConsolePeopleModel } from "../../dashboard-data";
 import type { PeopleRow, SurfaceToday } from "../../people-data";
 import { PRODUCT_ACCESS, productAccessLabels } from "../../client-setup";
-import { keyStateWord } from "../../key-label";
+import { KEY_CAP_RULE, keyStateWord } from "../../key-label";
 import { keyLifecycle } from "../../../auth/key-state";
 import { denialReason } from "../../denial-reasons";
 import { formatNumber, formatRecentInstant, personLabel } from "../../format";
@@ -230,7 +229,7 @@ function AccountKeys({ model }: { readonly model: ConsolePeopleModel }) {
       <InventoryPages base={model.canonicalUrl} page={model.keyPage.page} hasNext={model.keyPage.hasNext} field="key_page" label="密钥" anchor={SECTION.personDetail} />
     </>}
     <div className="sheet-foot">{user.status !== "active" ? <span className="caption" data-issuance-blocker="account-disabled">账号已停用，无法创建或更换密钥。</span>
-      : <span className="caption">最多 {formatNumber(KEY_FAMILY_CAP)} 个有效密钥。</span>}</div>
+      : <span className="caption">{KEY_CAP_RULE}。</span>}</div>
   </section>;
 }
 

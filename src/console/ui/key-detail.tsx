@@ -1,6 +1,6 @@
 import type { ConsolePeopleModel } from "../dashboard-data";
 import type { KeyClientVerificationRow } from "../../usage/queries";
-import { keyStateWord } from "../key-label";
+import { KEY_CAP_RULE, keyStateWord } from "../key-label";
 import { keyIsExpired, keyIsLive, keyLifecycle } from "../../auth/key-state";
 import { PRODUCT_ACCESS, type ProductAccessId } from "../client-setup";
 import { denialReason } from "../denial-reasons";
@@ -68,7 +68,7 @@ function verificationText(client: ProductAccessId, verifications: readonly KeyCl
   if (latestFailure && (!latestSuccess || latestFailure > latestSuccess)) return {result: "failed" as const, text: "请求记录失败 " + formatOperatorInstant(latestFailure), at: latestFailure, readState: null};
   if (latestSuccess) {
     const accepted = rows.some(row => row.last_success_at === latestSuccess && planOkEvidence(row.plan_id) === "http_acceptance");
-    return {result: accepted ? "not-verified" as const : "works" as const, text: (accepted ? "请求已接受 " : "请求记录成功 ") + formatOperatorInstant(latestSuccess), at: latestSuccess, readState: null};
+    return {result: accepted ? "not-verified" as const : "works" as const, text: (accepted ? "HTTP 已接受 " : "请求记录成功 ") + formatOperatorInstant(latestSuccess), at: latestSuccess, readState: null};
   }
   return {result: "not-verified" as const, text: "尚无任务请求记录", at: null, readState: null};
 }
@@ -87,7 +87,7 @@ function ConfigureClient({model, apiKey: key, person, keyUrl}: {readonly model: 
     policy: ["当前服务额度政策不允许更换这个密钥。", "核对额度", accountHref(person.id)],
     binding: ["原绑定连接当前无法用于更换。", "核对密钥绑定", `${keyUrl}#key-detail`],
     family: ["此密钥组已有两个有效密钥。", "核对同组密钥", keysUrl],
-    capacity: ["此账号已达到有效密钥组上限。", "核对账号密钥", keysUrl],
+    capacity: [`此账号已达上限：${KEY_CAP_RULE}。`, "核对账号密钥", keysUrl],
     unknown: ["暂时无法确认能否更换。", "重新读取", model.canonicalUrl]
   } as const;
   const blocked = reason ? blockers[reason] : null;

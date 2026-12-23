@@ -4,7 +4,8 @@ import { executionPlanById, listExecutionPlans } from "../plans/execution-plans"
 import { planLabels } from "./plan-labels";
 import { adminHref, inventoryUrl } from "./ui/href";
 import type { RequestHistoryQuery } from "./request-history-query";
-import { readRequestRecords, type RequestCharge, type RequestRecord, type RequestRecordFilters } from "./request-records";
+import type { RequestCharge } from "./request-outcome";
+import { readRequestRecords, type RequestRecord, type RequestRecordFilters } from "./request-records";
 
 const plans = listExecutionPlans();
 

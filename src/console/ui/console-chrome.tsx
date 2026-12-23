@@ -20,7 +20,7 @@ export function ConsoleHeader({email}: {readonly email?: string}) {
 export function ObjectSearchForm({query}: {readonly query?: string}) {
   return <form className="lookup-form" method="get" action="/admin" role="search" aria-label="跨类型查找">
     <input type="hidden" name="view" value="search"/>
-    <Input type="search" name="q" aria-label="请求编号、账号或连接" placeholder="请求编号、账号或连接名称" defaultValue={query} required pattern=".*\S.*" title="请输入要查找的内容" maxLength={256} autoComplete="off" autoFocus={query === undefined}/>
+    <Input type="search" name="q" aria-label="请求 ID、账号或连接" placeholder="请求 ID、账号或连接名称" defaultValue={query} required pattern=".*\S.*" title="请输入要查找的内容" maxLength={256} autoComplete="off" autoFocus={query === undefined}/>
     <Button type="submit">搜索</Button>
   </form>;
 }

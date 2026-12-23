@@ -4,21 +4,26 @@ import { subjectKindLabel, type TimelinePageModel } from "../../timeline-data";
 import { TIMELINE_KIND_LABEL as KIND_LABEL, TIMELINE_KINDS, TIMELINE_WINDOW_LABEL as WINDOW_LABEL, TIMELINE_WINDOWS, WIDER_TIMELINE_WINDOW as WIDER, type TimelineKind, type TimelineWindow } from "../../timeline-location";
 import { adminHref } from "../href";
 import { Icon } from "../icon";
-import { TimelineList } from "../timeline-list";
+import { TimelineEntryMissing, TimelineList, timelineCut } from "../timeline-list";
 
 
 export function TimelinePage({ timeline }: { readonly timeline: TimelinePageModel }) {
   const subject = timeline.subject ? `${timeline.subject[0]}:${timeline.subject[1]}` : null;
-  const href = (changes: { kind_filter?: string | null; window?: TimelineWindow; entry?: string | null; subject?: string | null }) => adminHref("timeline", {
-    subject: changes.subject === undefined ? subject : changes.subject,
-    kind_filter: changes.kind_filter === undefined ? timeline.kind : changes.kind_filter,
-    window: changes.window ?? (timeline.window === "7d" ? null : timeline.window) ?? undefined,
-    entry: changes.entry ?? null
-  });
+  const href = (changes: { kind_filter?: TimelineKind | null; window?: TimelineWindow; entry?: string | null; subject?: string | null }) => {
+    const window = changes.window ?? timeline.window;
+    const kind = changes.kind_filter === undefined ? timeline.kind : changes.kind_filter;
+    return adminHref("timeline", {
+      subject: changes.subject === undefined ? subject : changes.subject,
+      // 全部变更 lists changes only.
+      kind_filter: window === "all" && kind !== "change" ? null : kind,
+      window: window === "7d" ? null : window,
+      entry: changes.entry ?? null
+    });
+  };
   const allChanges = timeline.window === "all";
   const counts: Record<TimelineKind, string> = {
-    change: formatNumber(timeline.totals.change), requests: formatNumber(timeline.totals.requests),
-    denials: timeline.totals.denials ? `至少 ${formatNumber(timeline.totals.denials)}` : "0", probe: formatNumber(timeline.totals.probe)
+    change: `${formatNumber(timeline.totals.change)}${timeline.more.change ? "+" : ""}`, requests: formatNumber(timeline.totals.requests),
+    denials: timeline.totals.denials ? `至少 ${formatNumber(timeline.totals.denials)}` : "0", probe: `${formatNumber(timeline.totals.probe)}${timeline.more.probe ? "+" : ""}`
   };
   const wider = WIDER[timeline.window];
   const selection = timeline.selection;
@@ -36,12 +41,13 @@ export function TimelinePage({ timeline }: { readonly timeline: TimelinePageMode
         </nav>
         <nav className="segmented" aria-label="时段">{TIMELINE_WINDOWS.map(window => <a key={window} href={href({ window })} data-dashboard-link="" aria-current={timeline.window === window ? "true" : undefined}>{WINDOW_LABEL[window]}</a>)}</nav>
       </div>
+      {timeline.entry && !selection ? <TimelineEntryMissing widerHref={wider ? href({ kind_filter: null, window: wider, entry: timeline.entry }) : null} /> : null}
       <section className={`sheet ${selection ? "span-8" : "span-12"}`} aria-label="记录">
         <TimelineList days={timeline.days} selectedId={selection?.id ?? null} entryHref={id => href({ entry: id })}
           empty={allChanges ? "还没有记录到变更。" : `${WINDOW_LABEL[timeline.window]}内没有记录。`} />
         <div className="sheet-foot">
-          <span className="caption">{`变更长期保留；请求、被拒和连接测试保留 ${timeline.retentionDays} 天。`}</span>
-          {timeline.more || wider ? <a className="text-link" href={href({ window: wider ?? timeline.window })} data-dashboard-link="">更早的记录<Icon name="arrow" /></a> : null}
+          <span className="caption">{timelineCut(timeline)}{`变更长期保留；请求、被拒和连接测试保留 ${timeline.retentionDays} 天。`}</span>
+          {wider ? <a className="text-link" href={href({ window: wider })} data-dashboard-link="">更早的记录<Icon name="arrow" /></a> : null}
         </div>
       </section>
       {selection ? <aside className="sheet span-4 timeline-selection" aria-labelledby="timeline-entry">

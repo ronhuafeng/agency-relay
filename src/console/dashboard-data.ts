@@ -247,8 +247,7 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
     case "timeline": {
       model = {...base, view, timeline: await loadTimelinePage(input.env, {role: "admin"}, {
         subject: parseSubject(query.subject), kind: query.kind_filter as TimelinePageModel["kind"] ?? undefined,
-        window: query.window as TimelinePageModel["window"] | undefined, entry: query.entry,
-        entryHref: id => adminHref("timeline", {subject: query.subject, kind_filter: query.kind_filter, window: query.window, entry: id})
+        window: query.window as TimelinePageModel["window"] | undefined, entry: query.entry
       }, input.now)};
       break;
     }

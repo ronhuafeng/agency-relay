@@ -174,18 +174,19 @@ describe("daily SQL and honest projections", () => {
     const fixture = makeFixture();
     const base: UsageSeed<MediaUsageSummaryRow> = {user_id: "mine", email: null, first_day: "2026-06-23", last_day: "2026-06-23", plan_id: "xai.videos_generations", capability: "video_generation", started_jobs: 0, completed_jobs: 0, failed_jobs: 0, expired_jobs: 0, outputs: 0, video_seconds: 0, output_measurements: 0, duration_measurements: 0, provider_cost_usd_ticks: 0, cost_measurements: 0, last_seen_at: "2026-06-23T12:00:00Z"};
     fixture.db.seedMediaUsageSummary([
-      {...base, started_jobs: 3},
-      {...base, first_day: "2026-06-24", last_day: "2026-06-24", completed_jobs: 1, failed_jobs: 1, expired_jobs: 1, outputs: 0, output_measurements: 1, video_seconds: 1.5, duration_measurements: 1, cost_measurements: 1},
-      {...base, plan_id: "xai.images_generations", capability: "image_generation", started_jobs: 2, completed_jobs: 1, outputs: 1, output_measurements: 1},
+      {...base, started_jobs: 4},
+      {...base, first_day: "2026-06-24", last_day: "2026-06-24", completed_jobs: 2, failed_jobs: 1, expired_jobs: 1, outputs: 0, output_measurements: 1, video_seconds: 1.5, duration_measurements: 1, cost_measurements: 1},
+      {...base, plan_id: "xai.images_generations", capability: "image_generation", started_jobs: 3, completed_jobs: 2, outputs: 1, output_measurements: 1},
       {...base, user_id: "foreign", started_jobs: 99}
     ]);
     const daily = await queryUsageDaily(fixture.env, {mode: "range", from: "2026-06-18", to: "2026-06-24", user_id: "mine", response_model: "no-model", limit: 1});
     expect(daily.media).toHaveLength(3);
     const document = doc(renderToStaticMarkup(createElement(UsageTrends, {model: {range: parseUsageTrendRange(url(""), now), daily, scopeLabel: "我的用量"}})));
     const video = document.querySelector('[data-trend-capability="video_generation"]')!;
-    expect(textFor(video, "开始")).toBe("3");
-    expect(video.querySelector<HTMLElement>('[data-metric="outputs"]')?.dataset).toMatchObject({recorded: "1", opportunities: "3"});
-    expect(video.querySelector<HTMLElement>('[data-metric="duration"]')?.dataset).toMatchObject({recorded: "1", opportunities: "3"});
+    expect(textFor(video, "开始")).toBe("4");
+    // A failed or expired task has nothing to measure: only the completed ones are missing measurements.
+    expect(video.querySelector<HTMLElement>('[data-metric="outputs"]')?.dataset).toMatchObject({recorded: "1", opportunities: "2"});
+    expect(video.querySelector<HTMLElement>('[data-metric="duration"]')?.dataset).toMatchObject({recorded: "1", opportunities: "2"});
     expect(video.querySelector('[data-metric="duration"] dd')?.textContent).toMatch(/^1\.5\D/);
     expect(textFor(video, COST_LABELS.provider_reported)).toBeUndefined();
     const image = document.querySelector('[data-trend-capability="image_generation"]')!;
@@ -254,7 +255,7 @@ describe("usage router scope and failure boundaries", () => {
 });
 
 it('keeps video seconds and independent coverage in one record detail',()=>{
- const media:MediaUsageSummaryRow={user_id:'mine',email:'mine@example.com',account_kind:'human',display_name:null,first_day:'2026-06-24',last_day:'2026-06-24',plan_id:'xai.videos_generations',capability:'video_generation',started_jobs:3,completed_jobs:2,failed_jobs:1,expired_jobs:0,outputs:2,video_seconds:1.5,output_measurements:3,duration_measurements:1,provider_cost_usd_ticks:0,cost_measurements:0,last_seen_at:'2026-06-24T12:00:00Z'};
+ const media:MediaUsageSummaryRow={user_id:'mine',email:'mine@example.com',account_kind:'human',display_name:null,first_day:'2026-06-24',last_day:'2026-06-24',plan_id:'xai.videos_generations',capability:'video_generation',started_jobs:4,completed_jobs:3,failed_jobs:1,expired_jobs:0,outputs:3,video_seconds:1.5,output_measurements:3,duration_measurements:1,provider_cost_usd_ticks:0,cost_measurements:0,last_seen_at:'2026-06-24T12:00:00Z'};
  const document=doc(renderToStaticMarkup(createElement(UsagePage,{model:{rows:[],mediaRows:[media],rowsTruncated:false,mediaRowsTruncated:false,range:{emptyLabel:'empty',rawUsageUrl:'/admin/usage'}}})));
  const detail=document.querySelector('.usage-record [popover]')!;
  const duration=detail.querySelector<HTMLElement>('[data-metric="duration"]')!;

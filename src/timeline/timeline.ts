@@ -54,8 +54,8 @@ export type TimelineEntry = TimelineChange | ProbeEntry | RequestsEntry | Denial
 export interface Timeline {
   entries: TimelineEntry[];
   totals: { change: number; probe: number; requests: number; denials: number };
-  /** More changes or probes exist in the window than were listed. */
-  more: boolean;
+  /** Whether more changes, or more probes, exist in the window than were listed: that total is then a listed count. */
+  more: { change: boolean; probe: boolean };
 }
 
 const ALL_KINDS: ReadonlySet<TimelineKind> = new Set(TIMELINE_KINDS);
@@ -63,7 +63,7 @@ const DEFAULT_LIMIT = 200;
 
 
 /** The plans whose requests belong to an upstream origin or an operation. */
-function plansOf(subject: Subject): string[] | null {
+export function plansOf(subject: Subject): string[] | null {
   const [type, id] = subject;
   if (type === "upstream") return EXECUTION_PLANS.filter(plan => plan.upstream.id === id).map(plan => plan.id);
   if (type === "operation") return [...(operationById(id)?.planIds ?? [])];
@@ -89,7 +89,7 @@ export async function readTimeline(env: Pick<Env, "DB">, viewer: TimelineViewer,
   const kinds = query.kinds ?? ALL_KINDS;
   const limit = query.limit ?? DEFAULT_LIMIT;
   const member = viewer.role === "member" ? viewer.userIds : null;
-  const empty: Timeline = { entries: [], totals: { change: 0, probe: 0, requests: 0, denials: 0 }, more: false };
+  const empty: Timeline = { entries: [], totals: { change: 0, probe: 0, requests: 0, denials: 0 }, more: { change: false, probe: false } };
   if (member && (!member.length || !await memberMayRead(env, member, query.subject))) return empty;
   // A member without a named object reads their accounts.
   const scope: { users?: readonly string[]; subject?: Subject } = member && !query.subject ? { users: member } : { subject: query.subject };
@@ -102,17 +102,17 @@ export async function readTimeline(env: Pick<Env, "DB">, viewer: TimelineViewer,
     kinds.has("denials") ? readDenials(env, scope, query, Boolean(member)) : null
   ]);
   const entries: TimelineEntry[] = [
-    ...(changes?.entries ?? []), ...(impacts ?? []), ...(probes?.entries ?? []), ...(requests ?? []), ...(denials ?? [])
+    ...(changes?.entries ?? []), ...(impacts?.entries ?? []), ...(probes?.entries ?? []), ...(requests ?? []), ...(denials ?? [])
   ].sort((a, b) => b.at.localeCompare(a.at));
   return {
     entries,
     totals: {
-      change: (changes?.entries.length ?? 0) + (impacts?.length ?? 0),
+      change: (changes?.entries.length ?? 0) + (impacts?.entries.length ?? 0),
       probe: probes?.entries.length ?? 0,
       requests: (requests ?? []).reduce((sum, entry) => sum + entry.total, 0),
       denials: (denials ?? []).reduce((sum, entry) => sum + entry.count, 0)
     },
-    more: Boolean(changes?.more || probes?.more)
+    more: { change: Boolean(changes?.more || impacts?.more), probe: Boolean(probes?.more) }
   };
 }
 
@@ -132,17 +132,18 @@ function changeEntry(row: ChangeRow): TimelineChange {
 
 const CHANGE_COLUMNS = "c.id, c.at, c.action, c.result, c.actor_kind, c.actor_user_id, c.actor_role, c.meta, c.subjects";
 
+// One operation can write several records in one instant; the row order keeps them in the order written.
 async function readChanges(env: Pick<Env, "DB">, scope: { users?: readonly string[]; subject?: Subject }, query: TimelineQuery, limit: number) {
   const window = [query.since, query.until];
   const statement = scope.subject
     ? env.DB.prepare(`SELECT ${CHANGE_COLUMNS} FROM control_change_subjects s JOIN control_changes c ON c.id = s.change_id
-        WHERE s.subject_type = ? AND s.subject_id = ? AND s.at >= ? AND s.at < ? ORDER BY s.at DESC LIMIT ?`)
+        WHERE s.subject_type = ? AND s.subject_id = ? AND s.at >= ? AND s.at < ? ORDER BY s.at DESC, c.rowid DESC LIMIT ?`)
       .bind(scope.subject[0], scope.subject[1], ...window, limit + 1)
     : scope.users
       ? env.DB.prepare(`SELECT DISTINCT ${CHANGE_COLUMNS} FROM control_change_subjects s JOIN control_changes c ON c.id = s.change_id
           WHERE s.subject_type = 'user' AND s.subject_id IN (SELECT value FROM json_each(?)) AND s.at >= ? AND s.at < ?
-          ORDER BY c.at DESC LIMIT ?`).bind(JSON.stringify(scope.users), ...window, limit + 1)
-      : env.DB.prepare(`SELECT ${CHANGE_COLUMNS} FROM control_changes c WHERE c.at >= ? AND c.at < ? ORDER BY c.at DESC LIMIT ?`)
+          ORDER BY c.at DESC, c.rowid DESC LIMIT ?`).bind(JSON.stringify(scope.users), ...window, limit + 1)
+      : env.DB.prepare(`SELECT ${CHANGE_COLUMNS} FROM control_changes c WHERE c.at >= ? AND c.at < ? ORDER BY c.at DESC, c.rowid DESC LIMIT ?`)
         .bind(...window, limit + 1);
   const rows = (await statement.all<ChangeRow>()).results;
   return { entries: rows.slice(0, limit).map(changeEntry), more: rows.length > limit };
@@ -152,7 +153,7 @@ async function readChanges(env: Pick<Env, "DB">, scope: { users?: readonly strin
  * System events on the shared connections a member's keys are bound to, without the connection:
  * a member learns that a service was affected and when, not which team connection or why.
  */
-async function readServiceImpacts(env: Pick<Env, "DB">, userIds: readonly string[], query: TimelineQuery, limit: number): Promise<ServiceImpactEntry[]> {
+async function readServiceImpacts(env: Pick<Env, "DB">, userIds: readonly string[], query: TimelineQuery, limit: number) {
   const rows = (await env.DB.prepare(`
     WITH bound AS (
       SELECT DISTINCT b.credential_id, b.surface_grant FROM api_keys k
@@ -164,9 +165,12 @@ async function readServiceImpacts(env: Pick<Env, "DB">, userIds: readonly string
     FROM bound JOIN control_change_subjects s ON s.subject_type = 'credential' AND s.subject_id = bound.credential_id
     JOIN control_changes c ON c.id = s.change_id AND c.actor_kind = 'system'
     WHERE s.at >= ? AND s.at < ? GROUP BY c.id ORDER BY c.at DESC LIMIT ?`)
-    .bind(JSON.stringify(userIds), query.since, query.until, limit)
+    .bind(JSON.stringify(userIds), query.since, query.until, limit + 1)
     .all<{ id: string; at: string; action: string; surfaces: string }>()).results;
-  return rows.map(row => ({ kind: "service_impact", id: row.id, at: row.at, action: row.action, surfaceGrants: (JSON.parse(row.surfaces) as string[]).sort() }));
+  return {
+    entries: rows.slice(0, limit).map((row): ServiceImpactEntry => ({ kind: "service_impact", id: row.id, at: row.at, action: row.action, surfaceGrants: (JSON.parse(row.surfaces) as string[]).sort() })),
+    more: rows.length > limit
+  };
 }
 
 interface ProbeRow {

@@ -1,14 +1,15 @@
 import { probeOutcomeAt } from "../verification/attempt";
-import { connectionTestWord } from "./connections-data";
+import { connectionTestWord, PROBE_OUTCOME } from "./attention-copy";
 import type { Subject } from "../auth/changes";
-import type { TimelineChange, TimelineEntry } from "../timeline/timeline";
+import { plansOf, type TimelineChange, type TimelineEntry } from "../timeline/timeline";
 import { profileForSurfaceGrant, type SurfaceId } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 import { operationById } from "../catalog/catalog";
 import { runtimeInstallations } from "../runtime/profiles";
 import { serviceLabel } from "./client-setup";
 import { denialReason } from "./denial-reasons";
-import { formatNumber, formatRecentInstant, personLabel, presentText, spaceMixed, type PersonIdentity } from "./format";
+import type { CreditPolicyMode } from "./ui/models";
+import { creditPolicyText, formatNumber, formatRecentInstant, personLabel, presentText, spaceMixed, type PersonIdentity } from "./format";
 import type { IconName } from "./ui/icon";
 import { adminHref, credentialHref, runtimeAdminHref } from "./ui/href";
 
@@ -37,12 +38,14 @@ export function serviceName(surfaceGrant: unknown): string {
   return profile ? serviceLabel(profile.id) : "服务";
 }
 
-export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | "CONSOLE_HOST">, subjects: readonly Subject[]): Promise<{ labels: SubjectLabels; links: SubjectLinks }> {
+/** `member`: the reader is a member, who sees a shared connection as 团队连接, never by its name. */
+export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | "CONSOLE_HOST">, subjects: readonly Subject[], member = false): Promise<{ labels: SubjectLabels; links: SubjectLinks }> {
   const ids = (type: Subject[0]) => JSON.stringify([...new Set(subjects.filter(s => s[0] === type).map(s => s[1]))]);
-  const [users, keys, credentials] = await Promise.all([
+  const [users, keys, credentials, installations] = await Promise.all([
     env.DB.prepare(`SELECT id, account_kind, email, display_name FROM users WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("user")).all<PersonIdentity & { id: string }>(),
     env.DB.prepare(`SELECT id, user_id, name AS label FROM api_keys WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("api_key")).all<{ id: string; user_id: string; label: string }>(),
-    env.DB.prepare(`SELECT id, label, capability_source FROM credentials WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("credential")).all<{ id: string; label: string; capability_source: string }>()
+    env.DB.prepare(`SELECT id, label, kind, capability_source FROM credentials WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("credential")).all<{ id: string; label: string; kind: "shared" | "personal"; capability_source: string }>(),
+    env.DB.prepare(`SELECT id, label FROM runtime_installations WHERE id IN (SELECT value FROM json_each(?))`).bind(ids("tool")).all<{ id: string; label: string }>()
   ]);
   const labels = new Map<string, string>();
   const links = new Map<string, string>();
@@ -55,14 +58,16 @@ export async function readSubjects(env: Pick<Env, "DB" | "RUNTIME_MCP_ORIGIN" | 
     links.set(`api_key:${row.id}`, adminHref("people", { person: row.user_id, key: row.id }));
   }
   for (const row of credentials.results) {
-    labels.set(`credential:${row.id}`, row.label);
+    labels.set(`credential:${row.id}`, member && row.kind === "shared" ? "团队连接" : row.label);
     links.set(`credential:${row.id}`, credentialHref(row.capability_source, row.id));
   }
+  for (const row of installations.results) labels.set(`tool:${row.id}`, row.label);
+  // A declared service has a page; one not configured yet has only its declared name.
   let tools: { id: string; label: string }[] = [];
   try { tools = runtimeInstallations(env as Env); } catch { /* an invalid declaration names no tool */ }
   for (const subject of subjects) {
     const [type, id] = subject;
-    if (type === "tool") { const tool = tools.find(t => t.id === id); if (tool) { labels.set(key(subject), tool.label); links.set(key(subject), runtimeAdminHref(id)); } }
+    if (type === "tool") { const tool = tools.find(t => t.id === id); if (tool) { if (!labels.has(key(subject))) labels.set(key(subject), tool.label); links.set(key(subject), runtimeAdminHref(id)); } }
     if (type === "upstream" && Object.hasOwn(UPSTREAMS, id)) { labels.set(key(subject), UPSTREAMS[id as UpstreamId].label); links.set(key(subject), adminHref("catalog", { by: "source" })); }
     if (type === "operation") { const operation = operationById(id); if (operation) { labels.set(key(subject), operation.name); links.set(key(subject), adminHref("catalog", { op: id })); } }
     if (type === "policy") {
@@ -88,7 +93,8 @@ function named(change: TimelineChange, labels: SubjectLabels, type: Subject[0], 
 }
 
 const possessive = (name: string) => `${name}的`;
-const allowance = (value: unknown) => typeof value === "number" ? `每月 ${value}` : "不限";
+/** A recorded allowance policy; an organization default is a monthly number and records no mode. */
+const allowance = (mode: unknown, monthly: unknown) => creditPolicyText((mode ?? "limited") as CreditPolicyMode, monthly as number | null);
 
 /**
  * On an object's own page the object is implied, so its records do not name it: the mention becomes
@@ -151,9 +157,9 @@ function sentence(change: TimelineChange, labels: SubjectLabels, own?: Own): str
     case "key.revoke": return `撤销${apiKey()}`;
     case "key.revoke_all": return `撤销 ${user()} 的全部密钥`;
     case "key.credential_binding.set": return `${apiKey()}的 ${service} 改用 ${credential()}`;
-    case "credit_policy.set": return `${possessive(user())} ${service} 额度改为${allowance(meta.monthly_allowance)}`;
+    case "credit_policy.set": return `${possessive(user())} ${service} 额度改为${allowance(meta.mode, meta.monthly_allowance)}`;
     case "credit_policy.delete": return `${possessive(user())} ${service} 额度恢复组织默认`;
-    case "credit_default.set": return `${service} 组织默认额度改为${allowance(meta.monthly_allowance)}`;
+    case "credit_default.set": return `${service} 组织默认额度改为${allowance(null, meta.monthly_allowance)}`;
     case "credential_default.set": return `${service} 新密钥的默认连接改为 ${credential()}`;
     case "xai_access.grant": return `授予 ${user()} ${credential()} 的 xAI 连接权限`;
     case "xai_access.revoke": return `收回 ${user()} ${credential()} 的 xAI 连接权限`;
@@ -197,6 +203,34 @@ function sentence(change: TimelineChange, labels: SubjectLabels, own?: Own): str
   }
 }
 
+/**
+ * What an email, manager, xAI permission or allowance change recorded before and after it. A record
+ * without the earlier value states none, and a member is not told who else managed a service account.
+ */
+export function changeValues(change: TimelineChange, labels: SubjectLabels, member: boolean): Array<[string, string]> {
+  const { meta } = change;
+  const values = (before: string, after: string): Array<[string, string]> => [["变化", `${before} → ${after}`]];
+  switch (change.action) {
+    case "user.email": return meta.previous_email === undefined ? [] : values(String(meta.previous_email), String(meta.email));
+    case "service.owner.change": {
+      if (member || meta.previous_owner_user_id === undefined) return [];
+      const manager = (id: unknown) => typeof id === "string" ? subjectLabel(labels, ["user", id])! : "未分配";
+      return values(manager(meta.previous_owner_user_id), manager(meta.owner_user_id));
+    }
+    case "xai_access.grant": case "xai_access.revoke": {
+      if (meta.previous_granted === undefined) return [];
+      const access = (granted: unknown) => granted ? "已授予" : "未授予";
+      return [...values(access(meta.previous_granted), access(meta.granted)), ["权限版本", String(meta.revision)]];
+    }
+    case "credit_policy.set": return meta.previous_mode === undefined ? []
+      : values(meta.previous_mode === null ? "组织默认" : allowance(meta.previous_mode, meta.previous_monthly_allowance), allowance(meta.mode, meta.monthly_allowance));
+    // Without a personal policy there was nothing to change; an earlier record did not say which policy it removed.
+    case "credit_policy.delete": return meta.previous_mode == null ? [] : values(allowance(meta.previous_mode, meta.previous_monthly_allowance), "组织默认");
+    case "credit_default.set": return meta.previous_monthly_allowance === undefined ? [] : values(allowance(null, meta.previous_monthly_allowance), allowance(null, meta.monthly_allowance));
+    default: return [];
+  }
+}
+
 /** Who made the change, as the reader should see it. On the account's own page, its own changes read as 本人操作. */
 export function describeActor(change: Pick<TimelineChange, "actor" | "action">, labels: SubjectLabels, scope?: Subject): string {
   const { actor } = change;
@@ -229,7 +263,7 @@ export interface TimelineRow {
   title: string;
   caption: string;
   status: { tone: "ok" | "bad" | "warn" | "no"; label: string } | null;
-  /** The row's own link: to its detail, its requests or its refusals. */
+  /** The row's own link: to the requests it counts, or a member's refusals explained. */
   link: { label: string; href: string } | null;
   /** A day's requests row: its counts, for a row that compares days. */
   requests?: { total: number; failed: number };
@@ -250,10 +284,32 @@ interface TimelineRowContext {
   now: Date;
   /** A member reads their own records: no connection names, no organization links. */
   member: boolean;
-  /** The address that selects one change or test; null where rows are not selectable. */
-  entryHref?: (id: string) => string;
+  /** The object the records are about; none reads everything. */
+  subject?: Subject;
   /** The object whose own page this is: its rows do not name it. */
   scope?: Subject;
+}
+
+const REQUEST_FILTER: Partial<Record<Subject[0], string>> = { user: "audit_user", api_key: "audit_key", credential: "audit_credential" };
+/** The request list's filter that lists what an object's rows count, or null when it has none. */
+function requestFilter(subject: Subject | undefined): Record<string, string> | null {
+  if (!subject) return {};
+  const field = REQUEST_FILTER[subject[0]];
+  if (field) return { [field]: subject[1] };
+  const plans = plansOf(subject);
+  return plans?.length === 1 ? { audit_plan: plans[0]! } : null;
+}
+
+/** A recorded test's outcome as of now, in the word of the connection-test family. */
+function probeWord(entry: Extract<TimelineEntry, { kind: "probe" }>, now: Date) {
+  const outcome = probeOutcomeAt(entry, now);
+  return { outcome, word: connectionTestWord({ outcome: outcome === "reached" ? "success" : outcome, current: true }) };
+}
+
+/** A recorded test's result with the reason it did not pass. */
+export function probeResult(entry: Extract<TimelineEntry, { kind: "probe" }>, now: Date): string {
+  const { outcome, word } = probeWord(entry, now);
+  return word.tone === "bad" ? `${word.label} · ${PROBE_OUTCOME[outcome] ?? outcome}` : word.label;
 }
 
 const hm = (iso: string) => iso.slice(11, 16);
@@ -264,9 +320,7 @@ function changeStatus(entry: Extract<TimelineEntry, { kind: "change" }>): Timeli
   if (entry.actor.kind === "system") {
     return entry.action === "credential.refresh_recovered" ? null : { tone: "bad", label: "状态变化" };
   }
-  if (entry.result !== "ok") return { tone: "bad", label: "未生效" };
-  if (entry.action === "runtime.credential.staged") return { tone: "warn", label: "等待确认" };
-  return null;
+  return entry.result === "ok" ? null : { tone: "bad", label: "未生效" };
 }
 
 function timelineRow(entry: TimelineEntry, context: TimelineRowContext): TimelineRow {
@@ -301,8 +355,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
       const origin = entry.operation === "L1";
       const own = !origin && context.scope?.[0] === "credential" && context.scope[1] === entry.connection;
       const target = origin ? UPSTREAMS[entry.upstream as UpstreamId].label : own ? "" : label(["credential", entry.connection]);
-      const outcome = probeOutcomeAt(entry, context.now);
-      const status = connectionTestWord({ outcome: outcome === "reached" ? "success" : outcome, current: true });
+      const { outcome, word: status } = probeWord(entry, context.now);
       return {
         key: entry.id, at: entry.at, time: hm(entry.at), icon: "probe", kind: "probe",
         title: `${target}${origin ? "出口测试" : target.endsWith("连接") ? "测试" : "连接测试"}${status.label === "通过" ? "通过" : outcome === "running" ? "测试中" : "未通过"}`,
@@ -319,18 +372,17 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
         key: `denials:${entry.day}:${entry.reason}:${entry.credentialId}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "revoke", kind: "denials",
         title: `至少 ${formatNumber(entry.count)} 次请求被拒 · ${denialReason(entry.reason)}`,
         caption: [where, who.join("、")].filter(Boolean).join(" · ") || (scope === "api_key" ? "" : `${formatNumber(entry.keys)} 把密钥`),
-        status: null, merged: true, entryId: null,
-        // Without a connection there is no narrower page to open.
-        link: context.member || !entry.credentialId ? null : { label: "展开", href: adminHref("timeline", { kind_filter: "denials", window: "1d", subject: `credential:${entry.credentialId}` }) }
+        status: null, merged: true, entryId: null, link: null
       };
     }
     case "requests": {
       const bySurface = (Object.entries(entry.bySurface) as Array<[SurfaceId, number]>).sort((a, b) => b[1] - a[1]).map(([surface, n]) => `${serviceLabel(surface)} ${formatNumber(n)}`).join(" · ");
+      const filter = context.member ? null : requestFilter(context.subject);
       return {
         key: `requests:${entry.day}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "requests", kind: "requests",
         title: `${formatNumber(entry.total)} 次请求，${formatNumber(entry.failed)} 次失败`, caption: presentText(bySurface),
         status: null, merged: true, entryId: null, requests: { total: entry.total, failed: entry.failed },
-        link: context.member ? null : { label: "在请求记录中查看", href: adminHref("requests", { audit_from: entry.day, audit_to: entry.day }) }
+        link: filter && { label: "在请求记录中查看", href: adminHref("requests", { ...filter, audit_from: entry.day, audit_to: entry.day }) }
       };
     }
   }

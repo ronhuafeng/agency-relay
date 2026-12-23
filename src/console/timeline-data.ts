@@ -3,7 +3,7 @@ import type { SubjectType } from "../auth/types";
 import { REQUEST_RETENTION_DAYS } from "../usage/queries";
 import { readTimeline, type TimelineEntry, type TimelineViewer, type Timeline } from "../timeline/timeline";
 import type { TimelineKind, TimelineWindow } from "./timeline-location";
-import { describeActor, describeChange, labelSubjects, readSubjects, subjectLabel, timelineDays, type SubjectLabels, type SubjectLinks, type TimelineDay } from "./timeline-rows";
+import { changeValues, describeActor, describeChange, labelSubjects, probeResult, readSubjects, subjectLabel, timelineDays, type SubjectLabels, type SubjectLinks, type TimelineDay } from "./timeline-rows";
 import { formatOperatorInstant } from "./format";
 
 /**
@@ -42,7 +42,9 @@ export interface TimelinePageModel {
   window: TimelineWindow;
   days: TimelineDay[];
   totals: Timeline["totals"];
-  more: boolean;
+  more: Timeline["more"];
+  /** The requested entry; without a selection, the window does not hold it. */
+  entry: string | null;
   selection: TimelineSelection | null;
   /** How long requests, denials and connection tests are kept: the request window. */
   retentionDays: number;
@@ -55,8 +57,7 @@ function kindsFor(kind: TimelineKind | null, window: TimelineWindow): ReadonlySe
 }
 
 export async function loadTimelinePage(env: Env, viewer: TimelineViewer, input: {
-  subject?: Subject; kind?: TimelineKind; window?: TimelineWindow; entry?: string; limit?: number; member?: boolean;
-  entryHref?: (id: string) => string;
+  subject?: Subject; kind?: TimelineKind; window?: TimelineWindow; entry?: string; limit?: number;
   /** The subject's own page reads its records without naming it; the timeline page names it. */
   ownPage?: boolean;
 }, now: Date): Promise<TimelinePageModel> {
@@ -73,17 +74,18 @@ export async function loadTimelinePage(env: Env, viewer: TimelineViewer, input: 
       : entry.kind === "denials" && entry.credentialId ? [["credential", entry.credentialId]] : []),
     ...(input.subject ? [input.subject] : [])
   ];
-  const { labels, links } = await readSubjects(env, subjects);
-  const member = input.member ?? viewer.role === "member";
+  const member = viewer.role === "member";
+  const { labels, links } = await readSubjects(env, subjects, member);
   return {
     subject: input.subject ?? null,
     subjectLabel: input.subject ? labels.get(`${input.subject[0]}:${input.subject[1]}`) ?? null : null,
     kind: input.kind ?? null,
     window,
-    days: timelineDays(timeline.entries, { labels, now, member, entryHref: input.entryHref, scope: input.ownPage ? input.subject : undefined }),
+    days: timelineDays(timeline.entries, { labels, now, member, subject: input.subject, scope: input.ownPage ? input.subject : undefined }),
     totals: timeline.totals,
     more: timeline.more,
-    selection: input.entry ? selection(timeline.entries, input.entry, labels, links) : null,
+    entry: input.entry ?? null,
+    selection: input.entry ? selection(timeline.entries, input.entry, { labels, links, member, now }) : null,
     retentionDays: REQUEST_RETENTION_DAYS
   };
 }
@@ -93,7 +95,8 @@ const SUBJECT_KIND: Record<SubjectType, string> = {
 };
 export const subjectKindLabel = (type: SubjectType) => SUBJECT_KIND[type];
 
-function selection(entries: readonly TimelineEntry[], id: string, labels: SubjectLabels, links: SubjectLinks): TimelineSelection | null {
+function selection(entries: readonly TimelineEntry[], id: string,
+  { labels, links, member, now }: { labels: SubjectLabels; links: SubjectLinks; member: boolean; now: Date }): TimelineSelection | null {
   const entry = entries.find(candidate => (candidate.kind === "change" || candidate.kind === "probe") && candidate.id === id);
   if (!entry) return null;
   const object = (subject: Subject) => ({ type: subject[0], label: subjectLabel(labels, subject) ?? subjectKindLabel(subject[0]), href: links.get(`${subject[0]}:${subject[1]}`) ?? null });
@@ -102,7 +105,7 @@ function selection(entries: readonly TimelineEntry[], id: string, labels: Subjec
     return {
       id: entry.id, at: entry.at, title, kind: "change",
       facts: [["时间", formatOperatorInstant(entry.at, "second")], ["发起", describeActor(entry, labels)],
-        ["结果", entry.result === "ok" ? "已生效" : "未生效"], ["记录 ID", entry.id]],
+        ["结果", entry.result === "ok" ? "已生效" : "未生效"], ...changeValues(entry, labels, member), ["记录 ID", entry.id]],
       objects: entry.subjects.map(object)
     };
   }
@@ -110,7 +113,7 @@ function selection(entries: readonly TimelineEntry[], id: string, labels: Subjec
   return {
     id: entry.id, at: entry.at, title: entry.operation === "L1" ? "出口测试" : "连接测试", kind: "probe",
     facts: [["时间", formatOperatorInstant(entry.at, "second")], ["发起", subjectLabel(labels, ["user", entry.actor])!],
-      ["出口", entry.egress === "proxy" ? "代理" : "直连"], ["结果", entry.outcome], ...(entry.status === null ? [] : [["上游状态", String(entry.status)] as [string, string]]), ["记录 ID", entry.id]],
+      ["出口", entry.egress === "proxy" ? "代理" : "直连"], ["结果", probeResult(entry, now)], ...(entry.status === null ? [] : [["上游状态", String(entry.status)] as [string, string]]), ["记录 ID", entry.id]],
     objects: entry.operation === "L1" ? [] : [object(["credential", entry.connection])]
   };
 }

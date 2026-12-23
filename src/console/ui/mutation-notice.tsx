@@ -6,7 +6,7 @@ import { memberHref } from "../member-href";
 import { Icon } from "./icon";
 import { capabilitySourceLabel as sourceLabel, surfaceSource } from "../../auth/credential-policy";
 import { accountHref, adminHref, credentialHref } from "./href";
-import { formatNumber } from "../format";
+import { creditPolicyText } from "../format";
 
 type SetupResult = Extract<DashboardMutationFlash, {kind: "key_created" | "key_replacement_created"}>;
 function SetupPackage({result}: {readonly result: SetupResult}) {
@@ -84,7 +84,7 @@ export function MutationNotice({flash, unread = false}: {readonly flash: Dashboa
     case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access" data-brief-success={brief}>
       {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.credential_id}</code> 的 xAI 访问权限。 <a href={accountHref(flash.user_id, "access")}>查看当前权限</a>
     </p>;
-    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success={brief} data-mutation-flash="credit_policy" data-credit-surface={flash.surface}>{PRODUCT_ACCESS[flash.surface].label} 额度已更新为{flash.mode === "unlimited" ? "不限" : flash.mode === "disabled" ? "停用" : `每月 ${formatNumber(flash.monthly_allowance ?? 0)}`}{flash.source === "organization" ? "（组织默认）" : ""}</p>;
+    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success={brief} data-mutation-flash="credit_policy" data-credit-surface={flash.surface}>{PRODUCT_ACCESS[flash.surface].label} 额度已更新为{creditPolicyText(flash.mode, flash.monthly_allowance)}{flash.source === "organization" ? "（组织默认）" : ""}</p>;
     case "credential_created": title = `已添加 ${sourceLabel(flash.capability_source)} 连接`; break;
     case "credential_imported": title = `${sourceLabel(flash.capability_source)} 已连接`; break;
     case "credential_refreshed": title = `${sourceLabel(flash.capability_source)} 已刷新`; break;

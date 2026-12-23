@@ -1,4 +1,6 @@
+import type { TimelinePageModel } from "../timeline-data";
 import type { TimelineDay, TimelineRow } from "../timeline-rows";
+import { formatNumber } from "../format";
 import { Icon } from "./icon";
 import { StateWord } from "./state-word";
 
@@ -31,4 +33,15 @@ export function TimelineList({ days, selectedId, entryHref, flat = false, empty 
     <h3 className="timeline-day">{day.label}</h3>
     <ol className="timeline-list">{day.rows.map(row => <Row key={row.key} row={row} selected={row.entryId !== null && row.entryId === selectedId} entryHref={entryHref} />)}</ol>
   </section>)}</>;
+}
+
+/** Which ledgers were cut at the latest records, for the foot of a timeline; empty when none was. */
+export function timelineCut({ more, totals }: Pick<TimelinePageModel, "more" | "totals">): string {
+  const cut = [more.change ? `${formatNumber(totals.change)} 条变更` : "", more.probe ? `${formatNumber(totals.probe)} 次连接测试` : ""].filter(Boolean);
+  return cut.length ? `只列出最近 ${cut.join("、")}。` : "";
+}
+
+/** The address names an entry the filtered window does not hold; the wider one is searched without the kind filter. */
+export function TimelineEntryMissing({ widerHref }: { readonly widerHref: string | null }) {
+  return <p className="span-12 member-filter-note" role="status" data-timeline-entry="missing">当前筛选下没有所选记录。{widerHref ? <a className="text-link" href={widerHref} data-dashboard-link="">在更长时段里查找</a> : null}</p>;
 }

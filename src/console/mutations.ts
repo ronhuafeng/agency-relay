@@ -120,7 +120,7 @@ export async function routeConsoleUiMutation(
         if(!written||written.length) {
           return consoleUnknownOutcome(return_url,"工具服务的变更结果尚未确认。请核对当前配置。","查看当前配置");
         }
-        return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, {kind:"runtime_error",return_url,
+        return dashboardAfterMutation(env, deps, url, admin, requestContext, {kind:"runtime_error",return_url,
           error_code:"runtime_changed",message:"配置或成员资格已变化。请核对当前状态后重新确认。"},409);
       }
       // Actor/revision rejection can occur after staging across D1 and the DO.
@@ -131,7 +131,7 @@ export async function routeConsoleUiMutation(
       }
       status=error.status;flash={kind:"runtime_error",return_url,error_code:error.code ?? "unknown",message:error.code==="runtime_path_taken"?"此路径已被占用或保留。请使用其他路径。":"输入无效，请检查表单。"};
     }
-    return dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, flash,status);
+    return dashboardAfterMutation(env, deps, url, admin, requestContext, flash,status);
   }
   const {return: returnField, ...body} = await readFormObject(request, ["clients", "key_ids", "default_surfaces"]);
   const returnTo = typeof returnField === "string" ? returnField : undefined;
@@ -139,9 +139,9 @@ export async function routeConsoleUiMutation(
   if (catalogAction) {
     const return_url = consoleResultPage(returnTo, "catalog", {}, operator.now);
     const result = await catalogMutation(request, env, deps, admin, catalogAction[1] as CatalogAction, body, return_url);
-    return result instanceof Response ? result : dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, result.flash, result.status);
+    return result instanceof Response ? result : dashboardAfterMutation(env, deps, url, admin, requestContext, result.flash, result.status);
   }
-  const afterMutation = (flash: DashboardMutationFlash, status = 200) => dashboardAfterMutation(env, deps.fetch, url, admin, requestContext, flash, status, returnTo);
+  const afterMutation = (flash: DashboardMutationFlash, status = 200) => dashboardAfterMutation(env, deps, url, admin, requestContext, flash, status, returnTo);
 
   const credentialDefault = new RegExp(`^/admin/ui/credential-defaults/(${SURFACE_IDS.join("|")})$`).exec(url.pathname);
   const retirementTask = /^\/admin\/ui\/credentials\/([^/]+)\/(migrate|cleanup)$/.exec(url.pathname);
@@ -541,7 +541,7 @@ function mutationObject(flash: DashboardMutationFlash): AdminQuery {
 
 async function dashboardAfterMutation(
   env: Env,
-  upstreamFetch: typeof fetch,
+  deps: AppDependencies,
   url: URL,
   admin: Actor,
   requestContext: RequestContext,
@@ -549,7 +549,8 @@ async function dashboardAfterMutation(
   status = 200,
   returnTo?: string
 ): Promise<Response> {
-  const now = new Date(requestContext.startedAt);
+  // Read after the write, so the page holds the change just made.
+  const now = deps.now();
   // The result page: the form's `return` when it is the result object's own page, else that page.
   let page: string;
   if (flash.kind === "runtime_changed" || flash.kind === "runtime_error" || flash.kind === "catalog_changed" || flash.kind === "catalog_error") page = flash.return_url;
@@ -567,7 +568,7 @@ async function dashboardAfterMutation(
     env,
     url: pageUrl,
     identity: admin,
-    now: new Date(requestContext.startedAt),
+    now,
     requestId: requestContext.requestId,
     mutationFlash: flash,
     loadCodexAccount: async (credentialId) => {
@@ -575,7 +576,7 @@ async function dashboardAfterMutation(
       if (flash.kind === "credential_refresh_error" || flash.kind === "credential_admission") return unavailableCodexAccountSnapshot();
       try {
         const freshToken = readTokenResult(await tokenAuthority(env, credentialId).fresh());
-        return await readCodexAccountSnapshot(upstreamFetch, freshToken);
+        return await readCodexAccountSnapshot(deps.fetch, freshToken);
       } catch {
         return unavailableCodexAccountSnapshot();
       }
