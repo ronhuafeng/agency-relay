@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { createRoot, type Root } from "react-dom/client";
-import { MemberKeyForm, CreditPolicyForm, AddAccountView } from "../../src/console/ui/forms";
+import { MemberKeyForm, CreditPolicyForm } from "../../src/console/ui/forms";
 import { Button } from "../../src/console/ui/components/button";
 import { DashLink } from "../../src/console/ui/chrome";
 import type { UsageReportControl } from "../../src/console/ui/models";
@@ -31,15 +31,6 @@ describe("typed console controls", () => {
   it("keeps functional native form values before enhancement", () => {
     document.body.innerHTML = renderToString(createElement(MemberKeyForm, {model})); const checkbox = element('input[type=checkbox]', HTMLInputElement); checkbox.checked = true;
     const data = new FormData(element("form", HTMLFormElement)); expect(data.getAll("surfaces")).toEqual(["codex"]); expect(data.get("expires_at")).toBe(""); expect(element("select", HTMLSelectElement).getAttribute("aria-hidden")).toBe(null);
-  });
-  it("identifies both provider choices before script enhancement", () => {
-    document.body.innerHTML = renderToString(createElement(AddAccountView, {control: {}}));
-    const chatgpt = element('form[aria-label="添加 ChatGPT 连接"]', HTMLFormElement);
-    const grok = element('form[aria-label="添加 Grok 连接"]', HTMLFormElement);
-    expect(chatgpt.querySelector('h3')?.textContent).toBe("ChatGPT");
-    expect(grok.querySelector('h3')?.textContent).toBe("Grok");
-    expect(chatgpt.getAttribute('action')).toBe("/admin/ui/credentials");
-    expect(grok.getAttribute('action')).toBe("/admin/ui/credentials");
   });
   it("enhances the checkbox with an accessible Radix control and submits one value", async () => {
     document.body.innerHTML = '<div id="root"></div>'; root = createRoot(element("#root", HTMLElement)); await act(() => {root?.render(createElement(MemberKeyForm, {model}));});

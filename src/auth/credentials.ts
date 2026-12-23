@@ -80,12 +80,17 @@ export async function createCredential(
   input: { label: string },
   now = new Date()
 ): Promise<CredentialRow> {
+  const label = input.label.trim();
+  // A connection cannot be renamed, so its name is checked before it exists.
+  if (!label || [...label].length > 64 || /[\u0000-\u001f\u007f]/.test(label)) {
+    throw new HttpError(400, "The connection name must be 1-64 characters without control characters.", "invalid_request_error", "invalid_credential_label");
+  }
   const id = generateId("credential");
   const ts = nowIso(now);
   await env.DB.prepare(
     `INSERT INTO credentials (id, capability_source, kind, label, status, created_at, updated_at)
      VALUES (?, ?, 'shared', ?, 'pending_credential', ?, ?)`
-  ).bind(id, source, input.label.trim(), ts, ts).run();
+  ).bind(id, source, label, ts, ts).run();
   const row = await getCredential(env, source, id);
   if (!row) throw new HttpError(500, "Failed to create the credential", "server_error", "credential_create_failed");
   return row;

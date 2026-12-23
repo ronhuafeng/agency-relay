@@ -81,24 +81,24 @@ for (const script of [true, false]) test.describe(`credential admission script $
     // The state row links to the tab holding the rules.
     await page.locator('[data-connection-fact="daily-limit"]').getByRole("link", {name:"设置", exact:true}).click();
     await expect(page).toHaveURL(/section=usage/);
-    const section = page.getByRole("region", { name: "每日用量控制", exact: true });
+    const section = page.getByRole("region", { name: "每日用量", exact: true });
     await expect(section).toBeInViewport();
     const state = section.locator("[data-daily-usage-state]");
     await expect(state).toHaveAttribute("data-daily-usage-state", "off");
-    await section.getByRole("combobox", { name: "用量控制" }).selectOption("1");
+    await section.getByRole("combobox", { name: "每日上限", exact: true }).selectOption("1");
     const limit = section.getByRole("spinbutton", { name: "默认每日上限（%）" });
     await limit.fill("35");
     await section.getByRole("button", { name: "保存每日规则" }).click();
     const rejection = page.locator('[data-error-code="daily_usage_plan_exceeds_allowance"]');
     await expect(rejection).toContainText("70%");
     await expect(rejection).toContainText("30%");
-    const recover = page.getByRole("link", {name:"查看每日限额",exact:true});
+    const recover = page.getByRole("link", {name:"查看每日用量",exact:true});
     if (script) {
       const read = worker.hold({method:"GET",path:"/admin"});
       const navigation = recover.click();
       try {
         await read.entered;
-        const mode = section.getByRole("combobox", {name:"用量控制"});
+        const mode = section.getByRole("combobox", {name:"每日上限"});
         if (await mode.count()) {
           await mode.focus();
           await expect(mode).not.toBeFocused();
@@ -112,12 +112,15 @@ for (const script of [true, false]) test.describe(`credential admission script $
       await expect(limit).toBeEditable();
       await expect(limit).toHaveValue("35");
       await retry.click();
-      await expect(limit).toHaveValue("");
+      // The page now shows the saved state, with the refused rules kept as an unsaved edit.
+      await expect(rejection).toBeHidden();
+      await expect(limit).toHaveValue("35");
+      await expect(section.locator("[data-draft-state]").first()).toBeVisible();
     } else await recover.click();
     await expect(rejection).toBeHidden();
     await expect(state).toHaveAttribute("data-daily-usage-state", "off");
 
-    await section.getByRole("combobox", { name: "用量控制" }).selectOption("1");
+    await section.getByRole("combobox", { name: "每日上限", exact: true }).selectOption("1");
     await section.getByRole("spinbutton", { name: "默认每日上限（%）" }).fill("12");
     await section.getByRole("spinbutton", { name: "周三" }).fill("18");
     await section.getByRole("button", { name: "保存每日规则" }).click();
@@ -131,7 +134,7 @@ for (const script of [true, false]) test.describe(`credential admission script $
     await section.getByRole("button", { name: "保存指定日期" }).click();
     await expect(state).toHaveAttribute("data-daily-usage-state", "reached");
     await expect(section.locator('[data-daily-usage-plan="fits"]')).toContainText("12%");
-    if (!script) await page.getByRole("link", {name:"查看每日限额",exact:true}).click();
+    if (!script) await page.getByRole("link", {name:"查看每日用量",exact:true}).click();
     await expect(page.locator('[data-mutation-flash="credential_daily_usage"]')).toBeHidden();
     await expect(state).toHaveAttribute("data-daily-usage-state", "reached");
 
@@ -183,11 +186,12 @@ test("a metadata pause invalidates the stale control and keeps the exact recover
   await expect.poll(()=>Boolean(channel)).toBe(true);
   await expect.poll(()=>worker.requests.filter(request=>request.path === "/admin/credential-status").length).toBeGreaterThan(0);
   // An unfinished edit elsewhere on the page survives the status push.
-  const draft = page.getByRole("region", {name:"每日用量控制",exact:true}).getByRole("spinbutton", {name:"默认每日上限（%）"});
+  const draft = page.getByRole("region", {name:"每日用量",exact:true}).getByRole("spinbutton", {name:"默认每日上限（%）"});
   await draft.fill("35");
   worker.setBoundCredentialAdmission("paused"); channel!.send(JSON.stringify({type:"credentials-changed"}));
+  // The switch keeps agreeing with the words beside it until the page is read again.
   await expect(admission(page).getByRole("switch")).toBeDisabled();
-  await expect(admission(page).getByRole("switch")).not.toBeChecked();
+  await expect(admission(page).getByRole("switch")).toBeChecked();
   await expect(pausedMark(page)).toBeVisible();
   await expect(page.locator('[data-capability-source="chatgpt"][data-credential-id="fixture-codex"][data-mgmt-state]')).toHaveAttribute("data-mgmt-state", "active");
   await expect(page.locator('[data-action="refresh-chatgpt"] button')).toBeEnabled();
@@ -196,6 +200,7 @@ test("a metadata pause invalidates the stale control and keeps the exact recover
   await admission(page).getByRole("link", {name:"查看当前状态",exact:true}).click();
   await expect(admission(page).getByRole("switch")).not.toBeChecked();
   await expect(admission(page).getByRole("switch")).toBeEnabled();
+  await expect(draft).toHaveValue("35");
   expect(new URL(page.url()).searchParams.get("credential")).toBe("chatgpt:fixture-codex");
   expect(admissionPosts(worker.requests)).toHaveLength(0);
 });

@@ -1,4 +1,5 @@
 import { consoleWritesBlocked } from "./mutations";
+import { consoleError } from "../ui/messages";
 
 /** The parts of the test service's read that choose what a connection test sends. */
 interface TestRead {
@@ -12,11 +13,35 @@ function readTest(value: unknown): TestRead | null {
 }
 
 /**
+ * What a migration moves: nothing is chosen beforehand, 全选 chooses every listed key and default,
+ * and the browser refuses an empty choice before the confirmation. The server holds the same rule.
+ */
+function initializeMigration(form: HTMLFormElement): void {
+  if (form.dataset.migrationReady) return;
+  form.dataset.migrationReady = "true";
+  const choices = Array.from(form.querySelectorAll<HTMLInputElement>("input[data-migration-choice]"));
+  const row = form.querySelector<HTMLElement>("[data-migration-all]");
+  const all = row?.querySelector<HTMLInputElement>("input");
+  if (row) row.hidden = false;
+  const update = (): void => {
+    const chosen = choices.filter(choice => choice.checked).length;
+    choices[0]?.setCustomValidity(chosen ? "" : consoleError("retirement_target_required").message);
+    if (all) { all.checked = chosen === choices.length; all.indeterminate = chosen > 0 && !all.checked; }
+  };
+  form.addEventListener("change", event => {
+    if (event.target === all) choices.forEach(choice => { choice.checked = all!.checked; });
+    update();
+  });
+  update();
+}
+
+/**
  * The connection page's test: read the bindings the test service admits for this administrator,
  * run the free model-list read through this connection and its current egress, then read the page
  * again so the recorded result is what the page shows. Without script the button stays hidden.
  */
 export function initializeCredentialWorkspace(root: ParentNode): void {
+  root.querySelectorAll<HTMLFormElement>('form[data-action="credential-migrate"]').forEach(initializeMigration);
   root.querySelectorAll<HTMLButtonElement>("button[data-connection-test]").forEach(button => {
     if (button.dataset.testReady) return;
     button.dataset.testReady = "true";

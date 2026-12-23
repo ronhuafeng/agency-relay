@@ -43,14 +43,14 @@ function Navigation({model}: {readonly model: DashboardChromeModel}) {
   </SidebarGroup>)}</ConsoleNavigation>;
 }
 /**
- * An object page names its object in its own h1, below a crumb that already names the view; the
+ * An object page names its object (or, adding a connection, its task) in its own h1, below a crumb that already names the view; the
  * view's title above it would say the view a third time. Missing objects keep the view's title.
  */
 function objectPage(model: DashboardChromeModel | ConsolePageModel): boolean {
   if (!("installations" in model || "selectedUser" in model || "selectedCredentialKey" in model)) return false;
   const page = model as ConsolePageModel;
   if (page.view === "people") return page.selectedUser !== null && (page.selectedKeyId === null || page.selectedKey !== null);
-  if (page.view === "credentials") return page.selectedCredentialKey !== null && page.credentials.some(row => row.key === page.selectedCredentialKey);
+  if (page.view === "credentials") return new URL(page.canonicalUrl, "https://dashboard.invalid").searchParams.get("task") === "add-credential" || page.selectedCredentialKey !== null && page.credentials.some(row => row.key === page.selectedCredentialKey);
   if (page.view === "runtime") return page.selectedId !== null && page.installations.some(row => row.id === page.selectedId);
   return false;
 }

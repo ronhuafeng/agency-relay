@@ -180,7 +180,7 @@ A key-detail **Use account** action changes one explicit key/surface binding. It
 
 ### Retirement and recovery
 
-Account detail groups disconnect with the number of unrevoked keys and default connections that still depend on it. Keep disconnect unavailable while impact is unknown or dependencies remain. Show a fresh read when impact is unknown. A compatible replacement lets an administrator choose which bindings and defaults to migrate. Confirm the old connection, target and selected items. Cancel changes nothing. Migration and disconnect require separate decisions. Without a replacement, explain what blocks migration. Protected force-disconnection stays outside this routine flow.
+Account detail groups disconnect with the number of unrevoked keys and default connections that still depend on it. Keep disconnect unavailable while impact is unknown or dependencies remain. Show a fresh read when impact is unknown. A compatible replacement lets an administrator choose which bindings and defaults to migrate. Confirm the old connection, target and selected items. Nothing is chosen beforehand, and an empty choice stops before the confirmation. A refused migration moves nothing and names the accounts or items it was refused for. Cancel changes nothing. Migration and disconnect require separate decisions. Without a replacement, explain what blocks migration. Protected force-disconnection stays outside this routine flow.
 
 Migration moves future requests to another upstream identity. It does not copy provider files, conversations, jobs, or other provider-owned resources. Show this limitation before execution.
 

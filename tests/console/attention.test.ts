@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished } from "vitest";
 import { readAttention } from "../../src/console/attention";
+import { attentionCopy } from "../../src/console/attention-copy";
 import { createTestD1 } from "../support/sqlite-d1";
 import { seedCredential, seedCreditUsage, seedKey, seedPersonalConnection, seedUser, setAllowance } from "../support/rows";
 
@@ -96,6 +97,22 @@ describe("attention", () => {
     seedCredential(db, { id: "grok-ok", capability_source: "grok" });
     expect(await read()).toEqual({ without: undefined,
       ids: ["credential:grok-broken:reauth_required", "service:codex:no_usable_default", "service:grok:no_usable_default", "service:xai:no_usable_default"] });
+  });
+
+  it("asks to add a connection when a provider's only ones are retiring, because they cannot be restored", async () => {
+    const { db, env } = setup();
+    seedCredential(db, { id: "codex-ok" });
+    seedCredential(db, { id: "leaving", capability_source: "grok", status: "retiring", admission_state: "paused" });
+    const read = async () => (await readAttention(env, { role: "admin" }, NOW)).items;
+    const items = await read();
+    expect(of(items)).toEqual(["credential:leaving:retiring", "credential:leaving:paused",
+      "service:codex:no_usable_default", "service:grok:no_connection", "service:xai:no_connection"]);
+    expect(items.filter(item => item.object.type === "credential").map(item => item.impact.services)).toEqual([undefined, undefined]);
+    expect(attentionCopy(items.at(-1)!, NOW).action?.href).toBe("/admin?view=credentials&task=add-credential");
+    // Beside a connection that can be restored, only that one says what new keys cannot use.
+    seedCredential(db, { id: "broken", capability_source: "grok", status: "reauth_required" });
+    expect(Object.fromEntries((await read()).filter(item => item.object.type === "credential").map(item => [item.id, item.impact.services])))
+      .toEqual({ "credential:leaving:retiring": undefined, "credential:leaving:paused": undefined, "credential:broken:reauth_required": ["grok", "xai"] });
   });
 
   it("reports an origin whose latest test through the egress in force failed, and not an older failure", async () => {

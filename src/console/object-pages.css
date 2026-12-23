@@ -58,7 +58,7 @@
 .object-crumb .ui-icon { width:16px; height:16px; }
 .object-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-compact) var(--space-page); align-items:start; padding:var(--space-section); }
 .object-title { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); min-width:0; min-height:var(--control-target); }
-.object-title h1 { margin:0; font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); overflow-wrap:anywhere; }
+:is(.object-title,.sheet-head) h1 { margin:0; font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); overflow-wrap:anywhere; }
 .object-meta { color:var(--color-muted-foreground); overflow-wrap:anywhere; }
 .object-head>:not(.object-title,.object-actions) { grid-column:1/-1; margin:0; }
 .object-head p { margin:0; }

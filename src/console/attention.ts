@@ -125,22 +125,24 @@ export async function readServiceAttention(env: Env): Promise<AttentionItem[]> {
 
 /**
  * A service without a usable default is an item of its own only when its default is what to change:
- * a usable connection to choose, or none at all. While its provider's connections exist but none
- * is usable, each already has an item, which then says what new keys cannot use.
+ * a usable connection to choose, or none that could become one, so one must be added (a retiring
+ * connection never serves new keys again). While connections that can be restored exist but none is
+ * usable, each already has an item, which then says what new keys cannot use.
  */
 function missingDefaults(connections: { items: AttentionItem[]; rows: CredentialRow[] }, services: AttentionItem[]): AttentionItem[] {
   const own: AttentionItem[] = [], blocked = new Map<CapabilitySource, SurfaceId[]>();
   for (const item of services) {
     if (item.object.type !== "service") continue;
     const surface = item.object.id, source = surfaceSource(surfaceGrant(surface));
-    const candidates = connections.rows.filter(row => row.capability_source === source);
+    const candidates = connections.rows.filter(row => row.capability_source === source && row.status !== "retiring");
     if (!candidates.length) own.push({ ...item, id: `service:${surface}:no_connection`, condition: "no_connection" });
     else if (candidates.some(row => credentialUsableAs(source, row))) own.push(item);
     else blocked.set(source, [...(blocked.get(source) ?? []), surface]);
   }
+  const retiring = new Set(connections.rows.filter(row => row.status === "retiring").map(row => row.id));
   return [...connections.items.map(item => {
     // A failing refresh alone does not stop a connection from being chosen.
-    const without = item.object.type === "credential" && item.condition !== "refresh_failing" ? blocked.get(item.object.source) : undefined;
+    const without = item.object.type === "credential" && item.condition !== "refresh_failing" && !retiring.has(item.object.id) ? blocked.get(item.object.source) : undefined;
     return without ? { ...item, impact: { ...item.impact, services: without } } : item;
   }), ...own];
 }

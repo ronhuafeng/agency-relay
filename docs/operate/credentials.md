@@ -169,9 +169,9 @@ as the wrong one.
 | Disconnect | `DELETE /admin/credentials/:credential_id` |
 | Retirement | `GET /admin/credentials/:credential_id/retirement`, `POST …/migrate`, `POST …/force-disconnect`, `POST …/cleanup` |
 
-A disconnect deletes the stored token record; the D1 credential row alone carries `revoked`. An id with no shared credential is `credential_not_found`.
+A disconnect deletes the stored token record; the D1 credential row alone carries `revoked`. The console also disconnects a credential whose first authorization never finished; that form states it, and the same commit refuses it with `409 credential_disconnect_rejected` once the credential was authorized. An id with no shared credential is `credential_not_found`.
 
-ChatGPT and Grok creation each take only a safe label. Creation without credential material is not readiness. OAuth callbacks/state and token values never belong in audit or saved drafts. Refresh changes token/expiry, not member keys, grants or configuration. A refresh failure only a new sign-in resolves (the provider refuses the refresh material, or the record holds none) is `401 reauth_required` on every provider and marks the connection for reconnection; any other failure is the provider's one transient code (`codex_token_refresh_failed` or `grok_token_refresh_failed`) and leaves the connection serving. The console shows either outcome on the connection.
+ChatGPT and Grok creation each take only a safe label of 1–64 characters; it cannot be changed later, and another is `400 invalid_credential_label`. Creation without credential material is not readiness. OAuth callbacks/state and token values never belong in audit or saved drafts. Refresh changes token/expiry, not member keys, grants or configuration. A refresh failure only a new sign-in resolves (the provider refuses the refresh material, or the record holds none) is `401 reauth_required` on every provider and marks the connection for reconnection; any other failure is the provider's one transient code (`codex_token_refresh_failed` or `grok_token_refresh_failed`) and leaves the connection serving. The console shows either outcome on the connection.
 
 The administrator console's `GET /admin/events/credentials` WebSocket sends only invalidation messages after credential metadata commits. `GET /admin/credential-status` reads safe local state without refreshing tokens or probing providers. Both require a current administrator console session; the operator bearer and member sessions cannot subscribe. The channel uses the separate `CREDENTIAL_EVENTS` Durable Object binding and `v2-credential-events` migration. It rechecks session authority before notifications and on a one-minute alarm; reconnect and browser polling recover missed events. Notification delivery failure does not change a credential operation's outcome. Local checks do not establish deployed connectivity.
 
@@ -209,7 +209,8 @@ day supplies the baseline. Later observations add positive changes within
 the same upstream window and retain earlier usage across a reported upstream
 reset. The console shows the observed daily amount, the time of the latest
 successful observation, and the remaining percentage and reset time of the
-long upstream window. A delayed lower reading cannot reopen an exhausted
+long upstream window. Once the limit refuses charged requests, the connection
+list and the head of its page say so. A delayed lower reading cannot reopen an exhausted
 upstream window. Day boundaries may leave use between samples
 unmeasured. External activity in the same upstream pool can increase the
 observed usage.

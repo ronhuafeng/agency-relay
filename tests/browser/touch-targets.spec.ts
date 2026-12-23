@@ -179,10 +179,12 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
       await inspect(page, testInfo, 'admin-credits', width);
       await reachable(page.locator('form[action="/admin/ui/credit-defaults"]').getByRole('button', { name: '保存额度', exact: true }));
       await page.goto('/admin?view=credentials&task=add-credential');
-      await expect(page.getByRole('radio', { name: 'ChatGPT', exact: true })).toBeVisible();
+      const kind = page.getByRole('combobox', { name: '连接类型', exact: true });
+      await expect(kind).toBeVisible();
       await inspect(page, testInfo, 'admin-add-credential', width);
-      await page.locator('label[for="add-grok"]').click({ position: { x: 4, y: 4 } });
-      await expect(page.getByRole('radio', { name: 'Grok', exact: true })).toBeChecked();
+      await page.getByRole('textbox', { name: '名称', exact: true }).fill('Synthetic team');
+      await kind.selectOption('grok');
+      await expect(page.getByRole('textbox', { name: '名称', exact: true })).toHaveValue('Synthetic team');
       await reachable(page.getByRole('button', { name: '添加上游连接', exact: true }));
       expect(worker.requests.filter((request) => request.method === 'POST')).toHaveLength(0);
     });

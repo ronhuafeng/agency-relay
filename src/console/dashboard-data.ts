@@ -309,7 +309,7 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
       selected && section === "impact" ? dashboardCredentialKeys(input.env, selected.capability_source, selected.id, Number(query.page ?? 1)) : null,
       listing ? readIssuanceDefaults(input.env) : null,
       selected ? readRetirement(input.env, selected.capability_source, selected.id) : null,
-      selected?.capability_source === "chatgpt" && selected.projection.admissionState !== "paused" && input.mutationFlash?.kind !== "credential_admission" ? input.loadCodexAccount(selected.id) : null,
+      selected?.capability_source === "chatgpt" && selected.projection.admissionState !== "paused" && selected.projection.state !== "authorizing" && input.mutationFlash?.kind !== "credential_admission" ? input.loadCodexAccount(selected.id) : null,
       // The list stays usable from the connection rows alone when its facts cannot be read.
       listing ? loadConnectionList(input.env, rows, input.now).catch(error => { trace.degraded("connection-list", error); return null; }) : null,
       selectedRow ? loadConnectionDetail(input.env, selectedRow, input.identity.userId, input.now, section === "timeline") : null

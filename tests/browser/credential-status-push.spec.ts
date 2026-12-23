@@ -10,7 +10,7 @@ test("a credential notification updates the open exact detail while retaining it
   await expect(detail.locator("[data-credential-status]")).toHaveText("已连接");
   await expect.poll(() => worker.requests.filter(request => request.path === "/admin/credential-status").length).toBeGreaterThan(0);
   await expect.poll(() => Boolean(channel)).toBe(true);
-  const draft = page.getByRole("region", {name: "每日用量控制", exact: true}).getByRole("spinbutton", {name: "默认每日上限（%）"}); await draft.fill("35"); await draft.focus();
+  const draft = page.getByRole("region", {name: "每日用量", exact: true}).getByRole("spinbutton", {name: "默认每日上限（%）"}); await draft.fill("35"); await draft.focus();
   await page.evaluate(() => {
     (window as unknown as {credentialTask: unknown}).credentialTask = {
       main: document.querySelector("main#content"), detail: document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]'),

@@ -4,6 +4,7 @@ import { unavailableCodexAccountSnapshot } from "../../src/codex/account";
 import { readAttention } from "../../src/console/attention";
 import { attentionCopy } from "../../src/console/attention-copy";
 import { consoleResponse } from "../../src/console/dashboard";
+import type { DashboardMutationFlash } from "../../src/console/dashboard-data";
 import { policySnapshot } from "../../src/egress/settings";
 import { catalog } from "../../src/verification/catalog";
 import { seedCredential, seedKey, seedUser, setDefaultCredential } from "../support/rows";
@@ -59,11 +60,11 @@ async function setup() {
   // Recorded before the connection's current generation: no longer current.
   probe.run("p-grok", "grok_cli", "grok-team", "", "1", "direct", "2026-12-21T09:00:00.000Z", "2026-12-21T09:00:01.000Z", 401, "denied");
 
-  const render = async (query: string) => {
+  const render = async (query: string, mutationFlash?: DashboardMutationFlash) => {
     const response = await consoleResponse({
       env, url: new URL(`https://admin.example.test/admin?view=credentials${query}`),
       identity: { actorKind: "console", email: "admin@example.test", userId: "admin", role: "admin", requestId: null },
-      now: NOW, requestId: "connection-page", loadCodexAccount: async () => unavailableCodexAccountSnapshot()
+      now: NOW, requestId: "connection-page", mutationFlash, loadCodexAccount: async () => unavailableCodexAccountSnapshot()
     });
     expect(response.status).toBe(200);
     return new JSDOM(await response.text()).window.document;
@@ -125,6 +126,17 @@ describe("上游连接 list", () => {
     expect(task.querySelector("#credential-detail form[action='/admin/ui/credentials']")).not.toBeNull();
     expect(task.querySelector("#credentials-list")).toBeNull();
   });
+
+  it("asks for a new connection where the only ones a service has are retiring, and to restore one where that is possible", async () => {
+    const { db, render } = await setup();
+    const advice = async () => text((await render("")).querySelector('[data-default-surface="grok"] form p.caption'));
+    const restore = await advice();
+    db.sqlite.exec("UPDATE credentials SET status = 'retiring' WHERE id = 'grok-team'");
+    const add = await advice();
+    expect(restore).toContain("恢复");
+    expect(add).toContain("添加");
+    expect(add).not.toContain("恢复");
+  });
 });
 
 describe("one connection", () => {
@@ -168,6 +180,9 @@ describe("one connection", () => {
     ]));
     const usage = await tab("usage");
     expect(usage.querySelector('form[data-action="chatgpt-daily-usage-schedule"]')?.getAttribute("action")).toBe("/admin/ui/credentials/team/daily-usage");
+    // Typed rules and a typed date survive leaving the tab, each as its own draft.
+    expect([...usage.querySelectorAll("form[data-dashboard-draft]")].map(form => [form.getAttribute("data-action"), form.getAttribute("data-dashboard-draft")]))
+      .toEqual([["chatgpt-daily-usage-schedule", "daily-usage"], ["chatgpt-daily-usage-set-date", "daily-usage-date"]]);
     // A daily usage change returns to this tab.
     expect(usage.querySelector('form[data-action="chatgpt-daily-usage-schedule"] input[name="return"]')?.getAttribute("value")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&section=usage");
     expect(usage.querySelector("[data-retirement]")).toBeNull();
@@ -208,6 +223,57 @@ describe("one connection", () => {
     expect(text(requests.querySelector(".state-word"))).toBe("1 失败");
     expect(requests.querySelector("a")?.getAttribute("href")).toBe("/admin?view=requests&audit_from=2026-12-21&audit_to=2026-12-21&audit_credential=team");
     expect(timeline.querySelector(".sheet-head a")?.getAttribute("href")).toBe("/admin?view=timeline&subject=credential%3Ateam");
+  });
+
+  it("says a reached daily limit in the list and the head, from the same rule as the refusal", async () => {
+    const { db, render } = await setup();
+    const reached = async () => {
+      const list = await render(""), page = await render("&credential=chatgpt%3Ateam&section=usage");
+      return { list: [...list.querySelectorAll("[data-daily-limit-reached]")].map(mark => mark.closest("tr")?.getAttribute("data-credential-key")),
+        head: page.querySelector(".object-head [data-daily-limit-reached]") !== null, tab: page.querySelector("[data-daily-usage-state]")?.getAttribute("data-daily-usage-state") };
+    };
+    db.sqlite.prepare("UPDATE credentials SET daily_usage_policy = ? WHERE id = 'team'").run(JSON.stringify({ enabled: true, defaultPercent: 10, weekdays: {}, dates: {} }));
+    const used = (bps: number) => db.sqlite.prepare(`INSERT INTO codex_daily_usage_observations (credential_id, day, reset_at, window_seconds, low_bps, high_bps, observed_at)
+      VALUES ('team', '2026-12-21', ?, 604800, 2000, ?, '2026-12-21T11:00:00.000Z') ON CONFLICT DO UPDATE SET high_bps = excluded.high_bps`).run(Date.parse("2026-12-24T00:00:00.000Z") / 1000, 2000 + bps);
+    // One hundredth of a percent short of the 10% limit, then exactly at it.
+    used(999);
+    expect(await reached()).toEqual({ list: [], head: false, tab: "enabled" });
+    used(1000);
+    expect(await reached()).toEqual({ list: ["chatgpt:team"], head: true, tab: "reached" });
+  });
+
+  it("keeps the upstream usage tab while paused and says why it holds nothing", async () => {
+    const { db, render } = await setup();
+    db.sqlite.exec("UPDATE credentials SET admission_state = 'paused' WHERE id = 'team'");
+    const page = await render("&credential=chatgpt%3Ateam&section=limits");
+    expect(page.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute("data-page-tab")).toBe("limits");
+    expect(page.querySelector('[data-read-state="paused"]')).not.toBeNull();
+    expect((await render("&credential=chatgpt%3Ateam&section=usage")).querySelector("[data-subscription-remaining]")?.getAttribute("data-subscription-remaining")).toBe("paused");
+  });
+
+  it("shows only the sign-in while authorizing, so no link of the page but 取消 leaves it", async () => {
+    const { render } = await setup();
+    const page = (await render("&credential=chatgpt%3Ateam", { kind: "credential_oauth_started", capability_source: "chatgpt", credential_id: "team",
+      session_id: "synthetic-session", authorize_url: "https://provider.example.test/login", redirect_uri: "http://localhost/callback" })).querySelector('[data-credential-detail="chatgpt:team"]')!;
+    expect(page.querySelector("[data-authorizing]")).not.toBeNull();
+    expect(page.querySelectorAll("[data-page-tab],#credential-keys,[data-connection-facts]")).toHaveLength(0);
+    expect([...page.querySelectorAll<HTMLAnchorElement>("a[href]:not([hidden])")].filter(link => !link.closest("nav")).map(link => link.dataset.action ?? link.getAttribute("href")))
+      .toEqual(["https://provider.example.test/login", "oauth-cancel"]);
+  });
+
+  it("tells keys to migrate apart by name and account, and chooses none of them beforehand", async () => {
+    const { db, render } = await setup();
+    db.sqlite.exec("UPDATE api_keys SET name = 'Laptop' WHERE id IN ('k-wang', 'k-admin')");
+    const form = (await render("&credential=chatgpt%3Ateam")).querySelector('form[data-action="credential-migrate"]')!;
+    const choices = [...form.querySelectorAll<HTMLInputElement>("input[data-migration-choice]")];
+    const named = (id: string) => { const choice = choices.find(item => item.value === id)!; return [choice.dataset.migrationChoice, text(choice.closest("label"))]; };
+    for (const [id, account] of [["k-wang", "wang@example.test"], ["k-admin", "admin@example.test"], ["k-build", "Daily builds"]] as const) {
+      for (const words of named(id)) expect(words).toContain(account);
+      if (id !== "k-build") for (const words of named(id)) expect(words).toContain("Laptop");
+    }
+    expect(choices.filter(choice => choice.checked)).toEqual([]);
+    // 全选 needs script, so without it the control is not shown.
+    expect(form.querySelector<HTMLElement>("[data-migration-all]")?.hidden).toBe(true);
   });
 
   it("has no connection-facts tab: section=facts is an unknown section", async () => {

@@ -1,10 +1,11 @@
-import { hasXaiAccess, withXaiAuthority, XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
+import { hasXaiAccess, withXaiAuthority, xaiGrantedSql, XAI_SHARED_PROVIDER_AUTHORITY, XAI_SURFACE, xaiAccessDenied } from "./xai-access";
 import { nowIso } from "../crypto";
 import { ADMINISTRATIVE_TERMINAL_SQL, CREDENTIAL_CONNECTED_SQL, sharedCredentialSql, credentialUsableAs, surfaceSource, usableCredentialSql } from "./credential-policy";
 import type { CapabilitySource } from "./credential-policy";
 import { d1ChangeCount } from "../records";
 import { changeRecorded, changeStatement, credentialDefaultPolicy, type ChangeGate, type Subject } from "./changes";
 import type { Actor } from "./actor";
+import type { AccountKind } from "./types";
 import { readTokenResult } from "./token-result";
 import { tokenAuthority } from "./token-authority-stub";
 import { HttpError, adminAuthRequired, credentialNotFound } from "../errors";
@@ -20,11 +21,19 @@ interface ServiceAvailability {
   available: boolean;
 }
 
+/** A bound key as an administrator knows it: its name and the account that holds it. */
+export interface BoundKey {
+  name: string;
+  account_kind: AccountKind;
+  email: string | null;
+  display_name: string | null;
+}
+
 export interface RetirementPreview {
   credential_id: string;
   capability_source: CapabilitySource;
   status: string;
-  live_keys: Array<{ id: string; key_prefix: string; family_id: string; surface_grant: string }>;
+  live_keys: Array<BoundKey & { id: string; key_prefix: string; family_id: string; surface_grant: string }>;
   default_surfaces: SurfaceGrant[];
   compatible_replacements: Array<{ id: string; label: string }>;
   token_cleanup?: "cleared" | "failed" | "unknown";
@@ -137,6 +146,20 @@ export async function previewCredentialRetirement(env: Env, source: CapabilitySo
   };
 }
 
+/** A migration refused because of some of the selected items, which it names. */
+export class MigrationRefused extends HttpError {
+  constructor(refusal: HttpError, readonly keys: readonly BoundKey[], readonly defaults: readonly SurfaceGrant[] = []) {
+    super(refusal.status, refusal.message, refusal.type, refusal.code);
+  }
+}
+
+/** The selected keys that meet `condition` on the key `ak` of the account `u`. */
+async function selectedKeys(env: Env, ids: readonly string[], condition: string, value: string): Promise<BoundKey[]> {
+  return (await env.DB.prepare(`SELECT ak.name, u.account_kind, u.email, u.display_name FROM api_keys ak JOIN users u ON u.id = ak.user_id
+    WHERE ak.id IN (SELECT value FROM json_each(?1)) AND ${condition} ORDER BY ak.name, ak.id`)
+    .bind(JSON.stringify(ids), value).all<BoundKey>()).results;
+}
+
 export async function migrateCredentialBindings(
   env: Env,
   actor: Actor,
@@ -207,12 +230,23 @@ export async function migrateCredentialBindings(
   const defaultsIndex = queueMove("organization_surface_credential_defaults", "surface_grant", input.default_surfaces, "credential.migrate_defaults");
   statements.push(env.DB.prepare(`${statusSql(input.capability_source, "retiring")} AND changes() = 1`).bind(at, input.credential_id));
   statements.push(auditStatement(env, actor, {action: "credential.retire", subjects: pair, meta}, at, {whenChanged: "any"}));
-  const results = await env.DB.batch(statements).catch(error => { throw bindingTriggerError(error); });
+  const results = await env.DB.batch(statements).catch(async error => {
+    const refusal = bindingTriggerError(error);
+    if (!(refusal instanceof HttpError) || refusal.code !== "xai_access_denied") throw refusal;
+    throw new MigrationRefused(refusal, await selectedKeys(env, input.key_ids, `NOT ${xaiGrantedSql("ak.user_id", "?2")}
+      AND EXISTS (SELECT 1 FROM api_key_surface_credentials b WHERE b.api_key_id = ak.id AND b.surface_grant = '${XAI_SURFACE}')`, input.replacement_credential_id));
+  });
   const migratedBindings = bindingsIndex === null ? 0 : d1ChangeCount(results[bindingsIndex]);
   const migratedDefaults = defaultsIndex === null ? 0 : d1ChangeCount(results[defaultsIndex]);
   if (migratedBindings + migratedDefaults === 0) {
     await assertCurrentAdmin(env, actor);
-    throw new HttpError(409, "The selected bindings or defaults changed. Read current assignments before retrying.", "invalid_request_error", "retirement_unchanged");
+    const refusal = new HttpError(409, "The selected bindings or defaults changed. Read current assignments before retrying.", "invalid_request_error", "retirement_unchanged");
+    const [keys, defaults] = await Promise.all([
+      selectedKeys(env, input.key_ids, "NOT (ak.status = 'active' AND EXISTS (SELECT 1 FROM api_key_surface_credentials b WHERE b.api_key_id = ak.id AND b.credential_id = ?2))", input.credential_id),
+      readDefaultRows(env)
+    ]);
+    throw new MigrationRefused(refusal, keys, input.default_surfaces.filter(surface =>
+      !defaults.some(row => row.surface_grant === surface && row.credential_id === input.credential_id)));
   }
   return { migrated_bindings: migratedBindings, migrated_defaults: migratedDefaults };
 }
@@ -224,7 +258,8 @@ function disconnectBlocked(): HttpError {
 export async function disconnectCredential(
   env: Env,
   actor: Actor,
-  input: { capability_source: CapabilitySource; credential_id: string; force?: boolean },
+  /** `never_authorized`: only a connection still waiting for its first authorization, which has never served a key. */
+  input: { capability_source: CapabilitySource; credential_id: string; force?: boolean; never_authorized?: boolean },
   cleanup: () => Promise<void>,
   now = new Date()
 ): Promise<{ completion: "complete" | "partial"; d1_status: "revoked"; token_cleanup: "cleared" | "failed"; recovery?: "retry_cleanup"; live_bindings: number }> {
@@ -237,7 +272,7 @@ export async function disconnectCredential(
     throw disconnectBlocked();
   }
   const at = nowIso(now);
-  const bindingGuard = input.force ? "" : `AND NOT EXISTS (SELECT 1 ${LIVE_BINDING_ROWS_SQL})`;
+  const bindingGuard = `${input.never_authorized ? "AND status = 'pending_credential'" : ""} ${input.force ? "" : `AND NOT EXISTS (SELECT 1 ${LIVE_BINDING_ROWS_SQL})`}`;
   const changedStatus = await audited(env, actor, {
     statement: (authority) => `${statusSql(input.capability_source, "revoked")} ${bindingGuard} AND ${authority}`,
     bindings: [at, input.credential_id, ...(input.force ? [] : [input.credential_id])],
@@ -358,11 +393,12 @@ async function compatibleReplacements(env: Env, source: CapabilitySource, creden
 
 const LIVE_BINDING_ROWS_SQL = `FROM api_key_surface_credentials AS b
      JOIN api_keys AS ak ON ak.id = b.api_key_id
+     JOIN users AS u ON u.id = ak.user_id
      WHERE ak.status = 'active' AND b.credential_id = ?`;
 
 async function liveBindings(env: Env, credentialId: string): Promise<RetirementPreview["live_keys"]> {
   const result = await env.DB.prepare(
-    `SELECT ak.id, ak.key_prefix, ak.family_id, b.surface_grant
+    `SELECT ak.id, ak.name, ak.key_prefix, ak.family_id, b.surface_grant, u.account_kind, u.email, u.display_name
      ${LIVE_BINDING_ROWS_SQL}
      ORDER BY ak.id, b.surface_grant`
   ).bind(credentialId).all<RetirementPreview["live_keys"][number]>();

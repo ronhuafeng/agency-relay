@@ -291,9 +291,12 @@ describe("exact credential tasks", () => {
   it("keeps creation separate and native without provider reads", async () => {
     const f = fixture();
     const { html } = await f.render("&task=add-credential");
-    expect(new JSDOM(detail(html)).window.document.querySelector("h2")?.textContent).toBe("添加上游连接");
-    const forms = [...new JSDOM(detail(html)).window.document.querySelectorAll<HTMLFormElement>('form[action="/admin/ui/credentials"]')];
-    expect(forms.map(form => form.querySelector<HTMLInputElement>('input[name="capability_source"]')?.value)).toEqual(["chatgpt", "grok"]);
+    const document = new JSDOM(html).window.document;
+    expect([...document.querySelectorAll("h1")].map(title => title.textContent)).toEqual(["添加上游连接"]);
+    // One form holds the kind and the name, so changing the kind keeps the name, with or without script.
+    const forms = [...document.querySelectorAll<HTMLFormElement>('form[action="/admin/ui/credentials"]')];
+    expect(forms.map(form => [...form.querySelectorAll<HTMLOptionElement>('select[name="capability_source"] option')].map(option => option.value))).toEqual([["chatgpt", "grok"]]);
+    expect(forms[0]!.querySelector<HTMLInputElement>('input[name="label"]')).toMatchObject({ required: true, maxLength: 64 });
     expect(detail(html)).not.toContain('data-mgmt-state=');
     expect(f.load).not.toHaveBeenCalled();
   });

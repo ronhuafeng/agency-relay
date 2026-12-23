@@ -76,6 +76,8 @@ it("retains pending OAuth and callback while reporting changed stored authority"
   expect(badge().textContent).toBe("等待登录"); expect(root.dataset.mgmtState).toBe("authorizing");
   expect(element("[data-authorizing]", HTMLElement)).toBe(strip); expect(callback.value).toContain("display-only");
   const pendingHint = element("[data-credential-hint]", HTMLElement); expect(pendingHint.hidden).toBe(false); expect(pendingHint.textContent).toContain(reauthLabel); expect(pendingHint.textContent).toContain(reauthHint);
+  // Reading the connection again would end the sign-in, so the page does not offer it.
+  expect(element("[data-credential-read-current]", HTMLElement).hidden).toBe(true);
   connection().message("connected"); await settle(); expect(badge().textContent).toBe("等待登录"); expect(element("[data-credential-hint]", HTMLElement).hidden).toBe(true);
 });
 it("blocks obsolete refresh submissions even if another control enables the button", async () => {
@@ -96,6 +98,12 @@ it("offers a current exact GET when a restored connection needs controls that th
   stop = initializeCredentialStatus(); await settle();
   expect(badge().textContent).toBe("已连接"); expect(element("[data-credential-read-current]", HTMLElement).hidden).toBe(false);
   expect(document.querySelector("form[data-credential-refresh]")).toBeNull(); expect(element("form[data-dashboard-draft]", HTMLFormElement)).toBe(draft);
+});
+it("offers no second read of a page whose actions still fit the state", async () => {
+  element("#detail", HTMLElement).dataset.mgmtState = "reauth_required";
+  element("form[data-credential-refresh]", HTMLFormElement).remove();
+  fetchMock.mockResolvedValue(Response.json(model([status("reauth_required")]))); stop = initializeCredentialStatus(); await settle();
+  expect(badge().textContent).toBe(reauthLabel); expect(element("[data-credential-read-current]", HTMLElement).hidden).toBe(true);
 });
 it("disables a disappeared exact account without pretending it is revoked", async () => {
   fetchMock.mockResolvedValueOnce(Response.json(model([status("active", "grok:shared-id")]))); stop = initializeCredentialStatus(); await settle();
@@ -255,7 +263,9 @@ it("marks a changed admission action stale without retargeting confirmation or d
   connection().message("credentials-changed"); await settle();
   expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(false);
   expect(form.querySelector<HTMLElement>("[data-credential-admission]")!.hidden).toBe(false);
-  expect(control.disabled).toBe(true); expect(control.getAttribute("aria-checked")).toBe("false");
+  expect(control.disabled).toBe(true);
+  // The switch agrees with the words beside it until the page is read again.
+  expect(control.getAttribute("aria-checked")).toBe("true");
   expect(form.getAttribute("action")).toBe("/admin/ui/credentials/shared-id/pause");
   expect(form.querySelector<HTMLElement>("[data-credential-admission-read]")!.hidden).toBe(false);
   const event = new Event("submit", {bubbles:true,cancelable:true}); form.dispatchEvent(event); expect(event.defaultPrevented).toBe(true);

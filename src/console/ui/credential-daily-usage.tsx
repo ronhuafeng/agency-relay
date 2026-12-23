@@ -5,8 +5,15 @@ import { Button } from "./components/button";
 import { Label } from "./components/label";
 import { NativeSelect, NativeSelectOption } from "./components/native-select";
 import { Field, ReturnField } from "./fields";
+import { StateWord } from "./state-word";
 
 const WEEKDAY_LABELS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+const REACHED_EFFECT = "消耗额度的请求被拒";
+/** A reached daily limit, as the list and the connection's head say it. */
+export function DailyLimitReached() {
+  return <><StateWord tone="bad" label="今日已达上限" data-daily-limit-reached="" /><span className="caption">{REACHED_EFFECT}</span></>;
+}
+export const UPSTREAM_USAGE_PAUSED = "暂停期间不读取上游用量。";
 const LIMIT_SOURCES = { default: "默认上限", weekday: "每周规则", date: "指定日期" };
 
 function PercentField({ label, name, value, required, placeholder }: {
@@ -20,8 +27,8 @@ function PercentField({ label, name, value, required, placeholder }: {
     value: value == null ? undefined : String(value), required, placeholder }} />;
 }
 
-function RemainingAllowance({ allowance, remainingPercent }: { readonly allowance: CodexLongAllowance | null; readonly remainingPercent?: number }) {
-  if (!allowance) return <p className="caption" data-subscription-remaining="unavailable">上游周期剩余用量暂不可用。</p>;
+function RemainingAllowance({ allowance, remainingPercent, paused }: { readonly allowance: CodexLongAllowance | null; readonly remainingPercent?: number; readonly paused: boolean }) {
+  if (!allowance) return <p className="caption" data-subscription-remaining={paused ? "paused" : "unavailable"}>{paused ? UPSTREAM_USAGE_PAUSED : "上游周期剩余用量暂不可用。"}</p>;
   const days = allowance.seconds / 86_400;
   const period = days === 7 ? "周额度" : Number.isInteger(days) ? `${days} 天额度` : "长周期额度";
   const reset = new Date(allowance.resetsAt * 1000).toISOString();
@@ -33,52 +40,51 @@ function RemainingAllowance({ allowance, remainingPercent }: { readonly allowanc
 
 /**
  * The daily usage plan of one ChatGPT connection: today's state and what remains upstream above
- * the rules that set it. Its region keeps the name 每日用量控制 and is the connection's 每日用量 tab.
+ * the rules that set it, as the connection's 每日用量 tab.
  */
-export function CredentialDailyUsage({ credentialId, settings, allowance, returnHref }: {
+export function CredentialDailyUsage({ credentialId, settings, allowance, paused, returnHref }: {
   readonly credentialId: string;
   readonly settings: DailyUsageSettings | null;
   readonly allowance: CodexLongAllowance | null;
+  readonly paused: boolean;
   readonly returnHref: string;
 }) {
-  const head = <h2 id="daily-usage-title" className="sr-only">每日用量控制</h2>;
+  const head = <h2 id="daily-usage-title" className="sr-only">每日用量</h2>;
   if (!settings) return <section className="sheet" aria-labelledby="daily-usage-title">
     {head}
     <div className="daily-usage-state">
       <p className="caption" data-read-state="unavailable">暂时无法读取每日用量设置。请重新打开当前连接。</p>
-      <RemainingAllowance allowance={allowance}/>
+      <RemainingAllowance allowance={allowance} paused={paused}/>
     </div>
   </section>;
 
   const endpoint = `/admin/ui/credentials/${encodeURIComponent(credentialId)}/daily-usage`;
   const fields = <><ReturnField href={returnHref}/><input type="hidden" name="revision" value={settings.revision}/></>;
   const limit = settings.limit;
-  const reached = limit !== null && (limit.percent === 0 ||
-    settings.usedPercent !== null && settings.usedPercent >= limit.percent);
   const period = settings.periodDays === null ? "订阅周期" : settings.periodDays === 7 ? "周额度" : `${settings.periodDays} 天额度`;
   const observed = settings.usedPercent === null ? "今日用量待观测" : `今日已用 ${settings.usedPercent}%`;
   const plan = settings.plan;
   return <section className="sheet" aria-labelledby="daily-usage-title">
     {head}
     <div className="daily-usage-state">
-      <p role="status" data-daily-usage-state={limit === null ? "off" : reached ? "reached" : "enabled"}>
+      <p role="status" data-daily-usage-state={limit === null ? "off" : settings.reached ? "reached" : "enabled"}>
         <strong>{limit === null ? "今天未启用" : `今日上限 ${limit.percent}% · ${LIMIT_SOURCES[limit.source]} · ${observed}`}</strong>
-        {reached ? " · 已暂停新消耗请求" : null}
+        {settings.reached ? ` · 已达上限，${REACHED_EFFECT}` : null}
       </p>
-      <RemainingAllowance allowance={allowance} remainingPercent={plan?.remainingPercent}/>
+      <RemainingAllowance allowance={allowance} paused={paused} remainingPercent={plan?.remainingPercent}/>
       {plan ? <p data-daily-usage-plan={plan.exceedsAllowance ? "exceeds" : "fits"}>
         重置前计划使用 <strong>{plan.plannedPercent}%</strong>{plan.exceedsAllowance ? " · 超过上游剩余额度" : null}
       </p> : null}
       {settings.observedAt ? <p className="caption">观测于 {formatOperatorInstant(settings.observedAt)} · {period}</p> : null}
     </div>
     <div className="daily-usage-rules">
-      <form className="board-form" action={endpoint} method="post" data-action="chatgpt-daily-usage-schedule">
+      <form className="board-form" action={endpoint} method="post" autoComplete="off" data-dashboard-draft="daily-usage" data-action="chatgpt-daily-usage-schedule">
         {fields}<input type="hidden" name="action" value="schedule"/>
         <fieldset className="daily-usage-fields">
           <legend className="sr-only">每日规则</legend>
           <div className="daily-usage-row">
             <div className="radix-field">
-              <Label htmlFor="chatgpt-daily-usage-mode">用量控制</Label>
+              <Label htmlFor="chatgpt-daily-usage-mode">每日上限</Label>
               <NativeSelect id="chatgpt-daily-usage-mode" name="enabled" defaultValue={settings.enabled ? "1" : "0"}>
                 <NativeSelectOption value="0">停用</NativeSelectOption>
                 <NativeSelectOption value="1">启用</NativeSelectOption>
@@ -98,7 +104,7 @@ export function CredentialDailyUsage({ credentialId, settings, allowance, return
       </form>
       <section className="daily-usage-fields" aria-labelledby="daily-usage-dates-title">
         <h3 id="daily-usage-dates-title" className="daily-usage-legend">指定日期</h3>
-        <form className="board-form" action={endpoint} method="post" data-action="chatgpt-daily-usage-set-date">
+        <form className="board-form" action={endpoint} method="post" autoComplete="off" data-dashboard-draft="daily-usage-date" data-action="chatgpt-daily-usage-set-date">
           {fields}<input type="hidden" name="action" value="set-date"/>
           <fieldset className="daily-usage-row">
             <legend className="sr-only">指定日期的上限</legend>

@@ -91,7 +91,7 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
           detail: `${since ? `${since} 起` : ""}${partial ? cause : "不可用"}${denials ? `，此后至少 ${formatNumber(denials)} 次请求被拒` : ""}。`,
           impact: "这不是你的密钥或客户端的问题，不需要更换密钥。管理员恢复连接后自动可用。" };
       }
-      if (item.condition === "no_connection") return { tone: "bad", object: name, title: "还没有上游连接", impact: null,
+      if (item.condition === "no_connection") return { tone: "bad", object: name, title: "没有可供新密钥使用的上游连接", impact: null,
         detail: "新建或更换密钥时，这个服务无法绑定连接。", action: { label: "添加上游连接", href: adminHref("credentials", { task: "add-credential" }) } };
       return { tone: "bad", object: name, title: "没有可用的新密钥默认连接", impact: null,
         detail: "新建或更换密钥时，这个服务无法绑定连接。", action: { label: "设置默认连接", href: adminHref("credentials", {}, "issuance-defaults") } };

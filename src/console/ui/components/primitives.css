@@ -38,13 +38,12 @@
 [data-slot=field-label] { font:var(--typography-label); letter-spacing:var(--typography-label-letter-spacing); }
 [data-slot=avatar] { width:28px; height:28px; display:inline-grid; place-items:center; background:var(--color-secondary); border:0; border-radius:50%; color:var(--color-foreground); font:var(--weight-bold) var(--typography-caption-font-size)/var(--leading-solid) var(--font-mono); }
 [data-slot=avatar-fallback] { border-radius:50%; background:var(--color-accent); color:var(--color-foreground); }
-[data-slot=checkbox], [data-slot=radio-group-item] { width:20px; height:20px; border:2px solid var(--color-input); box-shadow:none; flex-shrink:0; }
-/* Square for any number of choices, round for one. */
+[data-slot=checkbox] { width:20px; height:20px; border:2px solid var(--color-input); box-shadow:none; flex-shrink:0; }
+/* Square for any number of choices; a radio, for one, stays round. */
 [data-slot=checkbox] { border-radius:var(--rounded-none); }
-[data-slot=radio-group-item] { border-radius:50%; }
-[data-slot=checkbox]:hover:not(:disabled), [data-slot=radio-group-item]:hover:not(:disabled) { background:var(--color-accent); }
-[data-slot=checkbox][data-state=checked]:hover:not(:disabled), [data-slot=radio-group-item][data-state=checked]:hover:not(:disabled) { background:var(--color-primary); }
-[data-slot=checkbox][data-state=checked], [data-slot=radio-group-item][data-state=checked] { background:var(--color-primary); color:var(--color-primary-foreground); border-color:var(--color-border); }
+[data-slot=checkbox]:hover:not(:disabled) { background:var(--color-accent); }
+[data-slot=checkbox][data-state=checked]:hover:not(:disabled) { background:var(--color-primary); }
+[data-slot=checkbox][data-state=checked] { background:var(--color-primary); color:var(--color-primary-foreground); border-color:var(--color-border); }
 /* Each meter is paired with its numeric value. */
 [data-slot=progress] { height:8px; border:0; border-radius:var(--rounded-control); background:var(--color-line-soft); }
 [data-slot=progress-indicator] { background:var(--color-ring); transition:none; }

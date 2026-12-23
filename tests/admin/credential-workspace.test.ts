@@ -2,6 +2,7 @@ import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { issueApiKey, replaceApiKey } from "../../src/auth/api-keys";
+import { readAttention } from "../../src/console/attention";
 import { handleRequest } from "../../src/router";
 import { TokenAuthority } from "../../src/auth/token-authority";
 import { tokenAuthority } from "../../src/auth/token-authority-stub";
@@ -124,19 +125,72 @@ describe("native credential task commit boundary", () => {
 
   it("rolls back all selected Grok, xAI and default changes if the destination grant was revoked", async () => {
     const f = await fixture();
+    f.db.sqlite.exec("INSERT INTO xai_connection_access (user_id,credential_id,updated_at) VALUES ('admin','old','t'), ('admin','new','t')");
+    seedKey(f.db, {id: "granted", user_id: "admin", at: NOW.toISOString(), bindings: {"surface:xai": "old"}});
     const bindings = f.bindings();
     const defaults = f.defaults();
     f.db.sqlite.exec("UPDATE xai_connection_access SET granted=0, revision=revision+1 WHERE user_id='member' AND credential_id='new'");
     const response = await f.request("/admin/ui/credentials/old/migrate", [
-      ["replacement_credential_id", "new"], ["key_ids", "move"], ["key_ids", "keep"],
+      ["replacement_credential_id", "new"], ["key_ids", "move"], ["key_ids", "keep"], ["key_ids", "granted"],
       ["default_surfaces", "grok"], ["default_surfaces", "xai"], ["confirm", "1"]
     ]);
     expect(response.status).toBe(403);
-    expect(new JSDOM(await response.text()).window.document.querySelector('[data-error-code="xai_access_denied"]')).not.toBeNull();
+    // The refusal names the account to grant access to, not one that already has it.
+    const refusal = new JSDOM(await response.text()).window.document.querySelector('[data-error-code="xai_access_denied"]')!;
+    expect(refusal.textContent).toContain("member@example.com");
+    expect(refusal.textContent).not.toContain("admin@example.com");
     expect(f.bindings()).toEqual(bindings);
     expect(f.defaults()).toEqual(defaults);
     expect(f.status()).toEqual({status: "active"});
     expect(f.audits()).toEqual([]);
+  });
+
+  it("names the selected key and default that no longer use the connection, and moves nothing", async () => {
+    const f = await fixture();
+    f.db.sqlite.exec("UPDATE api_key_surface_credentials SET credential_id='new' WHERE api_key_id='move'; UPDATE organization_surface_credential_defaults SET credential_id='new' WHERE surface_grant='surface:grok'");
+    const bindings = f.bindings(), defaults = f.defaults();
+    const response = await f.request("/admin/ui/credentials/old/migrate", [["replacement_credential_id", "new"], ["key_ids", "move"], ["key_ids", "keep"],
+      ["default_surfaces", "grok"], ["default_surfaces", "xai"], ["confirm", "1"]]);
+    expect(response.status).toBe(409);
+    const refusal = new JSDOM(await response.text()).window.document.querySelector('[data-error-code="retirement_unchanged"]')!.textContent!;
+    expect(["「move」", "member@example.com", "Grok"].filter(name => !refusal.includes(name))).toEqual([]);
+    expect(["「keep」", "xAI"].filter(name => refusal.includes(name))).toEqual([]);
+    expect([f.bindings(), f.defaults(), f.status(), f.audits()]).toEqual([bindings, defaults, {status: "active"}, []]);
+  });
+
+  it("offers a never-authorized connection its discard, and refuses the same form once it was authorized", async () => {
+    const f = await fixture();
+    for (const id of ["codex-unfinished", "codex-late"]) seedCredential(f.db, {id, status: "pending_credential", at: NOW.toISOString()});
+    const form = async (id: string) => {
+      const page = new JSDOM(await (await f.request(`/admin?view=credentials&credential=chatgpt%3A${id}`)).text()).window.document;
+      const logout = page.querySelector<HTMLFormElement>('form[data-action="logout-chatgpt"]')!;
+      expect(logout.querySelector("button")?.disabled).toBe(false);
+      return [...logout.querySelectorAll<HTMLInputElement>("input[name]")].map(input => [input.name, input.value] as [string, string]);
+    };
+    const discard = await form("codex-unfinished"), stale = await form("codex-late");
+    expect((await f.request("/admin/ui/credentials/codex-unfinished/logout", discard)).status).toBe(200);
+    expect((await readAttention(f.env, {role: "admin"}, NOW)).items.map(item => item.id).filter(id => id.startsWith("credential:")))
+      .toEqual(["credential:codex-late:authorization_incomplete"]);
+    f.db.sqlite.exec("UPDATE credentials SET status='active' WHERE id='codex-late'");
+    const refused = await f.request("/admin/ui/credentials/codex-late/logout", stale);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({error: {code: "credential_disconnect_rejected"}});
+    expect(f.db.sqlite.prepare("SELECT id, status FROM credentials WHERE id LIKE 'codex-%' ORDER BY id").all())
+      .toEqual([{id: "codex-late", status: "active"}, {id: "codex-unfinished", status: "revoked"}]);
+  });
+
+  it("accepts a connection name of at most 64 characters, because it cannot be renamed", async () => {
+    const f = await fixture();
+    const add = (label: string) => f.request("/admin/ui/credentials", [["capability_source", "grok"], ["label", label]]);
+    const before = f.db.sqlite.prepare("SELECT count(*) AS n FROM credentials").get();
+    for (const label of ["团".repeat(65), "two\u0007parts"]) {
+      const response = await add(label);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({error: {code: "invalid_credential_label"}});
+    }
+    expect(f.db.sqlite.prepare("SELECT count(*) AS n FROM credentials").get()).toEqual(before);
+    expect((await add("团".repeat(64))).status).toBe(200);
+    expect(f.db.sqlite.prepare("SELECT capability_source, status FROM credentials WHERE label=?").get("团".repeat(64))).toEqual({capability_source: "grok", status: "pending_credential"});
   });
 
   it("gates administrator setup on eligibility of the selected key's current connection", async () => {
