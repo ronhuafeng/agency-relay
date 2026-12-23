@@ -1012,7 +1012,7 @@ describe("Dashboard", () => {
     const html = await response.text();
     const dossier = new JSDOM(html).window.document.querySelector('[data-chatgpt-dossier]')!;
     expect(dossier.getAttribute('data-upstream-read')).toBe('unavailable');
-    expect(dossier.querySelector('[data-slot="badge"]')).not.toBeNull();
+    expect(dossier.querySelector('a')?.getAttribute('href')).toBe('/admin?view=credentials&credential=chatgpt%3Aauth_dashboard&section=limits');
     expect(html).not.toContain("access_token");
   });
 });

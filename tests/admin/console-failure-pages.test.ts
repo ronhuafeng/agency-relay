@@ -59,11 +59,11 @@ async function forms() {
   seedUser(db, {id: "member", email: "member@example.test", role: "user", at: now.toISOString()});
   seedCredential(db, {id: "team"});
   const session = await createConsoleSession(env, {id: "admin", email: "admin@example.test", sessionEpoch: 0}, now);
-  /** `fetchDest` null sends no Fetch Metadata, as an API client would. */
+  /** The body arrives in pieces, as from a browser. `fetchDest` null sends no Fetch Metadata, as an API client would. */
   const submit = (path: string, {fetchDest = "document", referer = `https://${HOST}${PEOPLE}`, origin = `https://${HOST}`, host = HOST, body = {}}: {fetchDest?: string | null; referer?: string; origin?: string; host?: string; body?: Record<string, string>} = {}) =>
-    handleRequest(new Request(`https://${host}${path}`, {method: "POST", body: new URLSearchParams({confirm: "1", ...body}), headers: {
+    handleRequest(new Request(`https://${host}${path}`, {method: "POST", duplex: "half", body: new Blob([String(new URLSearchParams({confirm: "1", ...body}))]).stream(), headers: {
       Accept: "text/html", Origin: origin, Referer: referer, Cookie: `__Host-agency-console=${session}`, "Content-Type": "application/x-www-form-urlencoded",
-      ...(fetchDest ? {"Sec-Fetch-Dest": fetchDest} : {})}}), env, {waitUntil: () => {}},
+      ...(fetchDest ? {"Sec-Fetch-Dest": fetchDest} : {})}} as RequestInit), env, {waitUntil: () => {}},
     {now: () => now, fetch: async () => { throw new Error("A refused form reads no provider"); }});
   const outcome = async (response: Response) => {
     expect(response.headers.get("Content-Type")).toContain("text/html");
@@ -117,9 +117,12 @@ it.each([
 });
 
 it("reads no more of a refused form than the largest console form", async () => {
-  const {submit, outcome} = await forms();
-  const body = {user_id: "member", name: "x".repeat(128 * 1024), return: "/admin?view=credentials"};
-  expect(await outcome(await submit("/admin/ui/keys", {body}))).toMatchObject({result: "rejected", next: PEOPLE});
+  const {db, submit, outcome} = await forms();
+  const body = {user_id: "member", name: "x".repeat(256 * 1024), return: "/admin?view=credentials"};
+  expect(await outcome(await submit("/admin/ui/keys", {body}))).toMatchObject({code: "missing_surface_grants", next: PEOPLE});
+  // Refused before the form itself was read, so only the copy was read, up to its limit.
+  db.sqlite.exec("UPDATE users SET console_session_epoch = 1 WHERE id = 'admin'");
+  expect(await outcome(await submit("/admin/ui/keys", {body}))).toMatchObject({code: "admin_auth_required", next: `/login?${new URLSearchParams({return: PEOPLE})}`});
 });
 
 it("sends the manager of a service account they just lost home, not to its closed page", async () => {

@@ -13,5 +13,6 @@ export async function readBoundedText(request:Pick<Request,"body">,options:{maxB
       if(chunk.done)break;size+=chunk.value.byteLength;if(size>options.maxBytes)throw options.reject();chunks.push(chunk.value);
     }
     return new TextDecoder("utf-8",{fatal:true}).decode(copyBytes(chunks,size));
-  } catch {await reader.cancel().catch(()=>undefined);throw options.reject();} finally {if(timer!==undefined)clearTimeout(timer);reader.releaseLock();}
+  // One side of a cloned body finishes cancelling only when the other side does, so this does not wait.
+  } catch {void reader.cancel().catch(()=>undefined);throw options.reject();} finally {if(timer!==undefined)clearTimeout(timer);reader.releaseLock();}
 }

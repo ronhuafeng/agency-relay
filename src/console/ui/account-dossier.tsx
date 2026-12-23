@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import type { CodexAccountSnapshot, CodexRateLimitWindow } from "../../codex/account";
 import { formatNumber, formatOperatorInstant } from "../format";
 import { Progress } from "./components/progress";
-import { Badge } from "./components/badge";
 import { StateWord } from "./state-word";
 
 /**
@@ -56,9 +55,15 @@ function UsedStat({ label, used, after, at, reached, hook }: { readonly label: s
   </Stat>;
 }
 
+interface DossierRead { readonly snapshot: CodexAccountSnapshot; readonly retryHref: string }
+
+function Unread({ what = "", retryHref }: { readonly what?: string; readonly retryHref: string }) {
+  return <p className="caption" role="alert">{what}暂时无法读取。<a href={retryHref}>重新读取</a></p>;
+}
+
 /** The plan, its windows, credits and spend limit in one strip. */
-function Limits({ snapshot }: { readonly snapshot: CodexAccountSnapshot }) {
-  if (snapshot.usage.status === "unavailable") return <section className="sheet" aria-labelledby="upstream-limits-title" data-upstream-read="unavailable"><div className="sheet-head"><h2 id="upstream-limits-title">限额与额度</h2><Badge>无法读取</Badge></div></section>;
+function Limits({ snapshot, retryHref }: DossierRead) {
+  if (snapshot.usage.status === "unavailable") return <section className="sheet" aria-labelledby="upstream-limits-title" data-upstream-read="unavailable"><div className="sheet-head"><h2 id="upstream-limits-title">限额与额度</h2><Unread retryHref={retryHref} /></div></section>;
   const usage = snapshot.usage.data; const limit = usage.rateLimit;
   const plan = reported(usage.planType, { business: "商业版", free: "免费版", team: "团队版" });
   const reason = reported(usage.rateLimitReachedType, { workspace_member_usage_limit_reached: "工作区成员用量达到上限" });
@@ -91,8 +96,8 @@ function Limits({ snapshot }: { readonly snapshot: CodexAccountSnapshot }) {
 }
 
 /** Tokens per reported day, newest first, each against the busiest day. */
-function DailyTokens({ snapshot }: { readonly snapshot: CodexAccountSnapshot }) {
-  const head = <div className="sheet-head"><h2 id="upstream-tokens-title">每日令牌</h2>{snapshot.profile.status === "unavailable" ? <Badge>无法读取</Badge> : null}</div>;
+function DailyTokens({ snapshot, retryHref }: DossierRead) {
+  const head = <div className="sheet-head"><h2 id="upstream-tokens-title">每日令牌</h2>{snapshot.profile.status === "unavailable" ? <Unread retryHref={retryHref} /> : null}</div>;
   if (snapshot.profile.status === "unavailable") return <section className="sheet" aria-labelledby="upstream-tokens-title" data-upstream-read="unavailable">{head}</section>;
   const profile = snapshot.profile.data;
   const candidates: ReadonlyArray<readonly [string, string | null]> = [
@@ -116,10 +121,10 @@ function DailyTokens({ snapshot }: { readonly snapshot: CodexAccountSnapshot }) 
   </section>;
 }
 
-function ResetCredits({ snapshot }: { readonly snapshot: CodexAccountSnapshot }) {
+function ResetCredits({ snapshot, retryHref }: DossierRead) {
   if (snapshot.resetCredits.status === "unavailable") {
     const count = snapshot.usage.status === "available" ? snapshot.usage.data.resetCreditAvailableCount : null;
-    return <section className="sheet" aria-labelledby="reset-credits-title" data-upstream-read="unavailable"><div className="sheet-head"><h2 id="reset-credits-title">重置额度</h2><Badge>{count == null ? "无法读取" : "明细无法读取"}</Badge></div>{count == null ? null : <p className="sheet-pad"><strong>{formatNumber(count)} 个可用</strong></p>}</section>;
+    return <section className="sheet" aria-labelledby="reset-credits-title" data-upstream-read="unavailable"><div className="sheet-head"><h2 id="reset-credits-title">重置额度</h2><Unread what={count == null ? undefined : "明细"} retryHref={retryHref} /></div>{count == null ? null : <p className="sheet-pad"><strong>{formatNumber(count)} 个可用</strong></p>}</section>;
   }
   const details = snapshot.resetCredits.data;
   return <section className="sheet" aria-labelledby="reset-credits-title" data-upstream-resets="">
@@ -141,13 +146,13 @@ function ResetCredits({ snapshot }: { readonly snapshot: CodexAccountSnapshot })
 }
 
 /** The connection's 上游用量 tab: the limit strip, then daily tokens beside the reset credits. */
-export function AccountDossier({ credentialId, snapshot }: { readonly credentialId: string; readonly snapshot: CodexAccountSnapshot }) {
+export function AccountDossier({ credentialId, snapshot, retryHref }: DossierRead & { readonly credentialId: string }) {
   const unavailable = [snapshot.usage, snapshot.profile, snapshot.resetCredits].every(read => read.status === "unavailable");
   if (unavailable) return <section className="sheet" aria-label="上游用量" data-chatgpt-upstream="true" data-credential-id={credentialId}>
-    <div className="sheet-pad" data-chatgpt-dossier="true" data-upstream-read="unavailable"><Badge>无法读取</Badge><p className="caption">暂时无法读取上游用量与限制。此状态不能说明连接已断开或额度为零。</p></div>
+    <div className="sheet-pad" data-chatgpt-dossier="true" data-upstream-read="unavailable"><p role="alert">上游用量与限制暂时无法读取，不代表连接已断开或额度为零。<a href={retryHref}>重新读取</a></p></div>
   </section>;
   return <section className="page-stack" aria-label="上游用量" data-chatgpt-upstream="true" data-chatgpt-dossier="true" data-credential-id={credentialId}>
-    <Limits snapshot={snapshot} />
-    <div className="upstream-pair"><DailyTokens snapshot={snapshot} /><ResetCredits snapshot={snapshot} /></div>
+    <Limits snapshot={snapshot} retryHref={retryHref} />
+    <div className="upstream-pair"><DailyTokens snapshot={snapshot} retryHref={retryHref} /><ResetCredits snapshot={snapshot} retryHref={retryHref} /></div>
   </section>;
 }

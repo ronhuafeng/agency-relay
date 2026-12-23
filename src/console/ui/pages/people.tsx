@@ -298,7 +298,7 @@ function ManagedServices({ model, accessUrl }: { readonly model: ConsolePeopleMo
   if (!impact || impact.known && impact.services.length === 0 && !impact.moreServices) return null;
   return <section className="sheet" aria-labelledby="assigned-services-title" data-assigned-service-impact="">
     <div className="sheet-head"><h2 id="assigned-services-title">管理的服务</h2></div>
-    {!impact.known ? <p className="sheet-pad" role="alert" data-service-impact-state="unknown">服务分配暂时无法读取，不代表没有服务账号。<a href={accessUrl}>重新读取账号详情</a></p> : <>
+    {!impact.known ? <p className="sheet-pad" role="alert" data-service-impact-state="unknown">服务分配暂时无法读取，不代表没有服务账号。<a href={accessUrl}>重新读取</a></p> : <>
       <ul className="value-rows">{impact.services.map(service => <li key={service.id} data-service-id={service.id}>
         <span className="two-line"><a href={adminHref("people", { person: service.id })} data-dashboard-link="">{service.display_name}</a>
           <span className="caption">{service.keys === null ? <span data-service-impact-state="unknown">密钥暂时无法读取，不代表没有密钥。<a href={accountHref(service.id, "keys")} data-dashboard-link="">在服务密钥页面核对</a></span> : `${formatNumber(service.keys.filter(key => key.status === "active").length)} 个未撤销的密钥${service.moreKeys ? "（仅读取前 10 个）" : ""}`}</span>
