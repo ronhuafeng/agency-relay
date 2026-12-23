@@ -15,7 +15,6 @@
 }
 .page-grid>[role=alert] { margin:0; }
 
-.two-line { display:flex; flex-direction:column; min-width:0; }
 .two-line>strong { font-weight:var(--typography-label-font-weight); }
 
 /* The tool rows inside a sheet take the sheet's own edge. */

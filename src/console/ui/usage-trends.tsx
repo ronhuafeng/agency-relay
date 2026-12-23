@@ -150,7 +150,6 @@ export function UsageTrends({model, visibleSummary = false, sheets = false}: {mo
   const chart = single ? <details className="day-summary">
           <summary>{single.title} · 当日计量明细</summary>
           <dl className="usage-facts">{single.metrics.map(metric=><div key={metric.key} data-metric={metric.key} {...coverageData(metric.coverage)}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
-          {single.costHelp && <p className="caption">{single.costHelp}</p>}
         </details> : <UsageComparisonIsland control={{id: "usage-comparison", initialMetric: model.initialMetric,
           series: distinctSeries.map(({summary: _summary, ...chart}) => chart)}}/>;
   const empty = <Empty role="status" data-trend-empty={filtered ? "filter" : "none"}><EmptyHeader><EmptyTitle>{filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle></EmptyHeader></Empty>;

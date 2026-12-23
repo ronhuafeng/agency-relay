@@ -15,7 +15,6 @@ export interface UsageSeriesControl {
   readonly plan: string;
   readonly capability?: string;
   readonly title: string;
-  readonly costHelp?: string;
   readonly metrics: readonly UsageSeriesMetric[];
   readonly columns: readonly string[];
   readonly rows: readonly {readonly day: string; readonly current: boolean; readonly count: number; readonly failure: number; readonly tokens?: number | null; readonly values: readonly string[]}[];

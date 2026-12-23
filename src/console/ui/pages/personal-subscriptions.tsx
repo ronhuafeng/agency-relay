@@ -77,15 +77,15 @@ export function PersonalSubscriptionAuthorization({ pending }: {
     <h1 className="sr-only">个人订阅</h1>
     <Card>
       <CardHeader><CardTitle><h2>{pending.reconnects ? `重新授权 ${personalConnectionLabel(pending.reconnects)}` : "授权 ChatGPT"}</h2></CardTitle></CardHeader>
-      <CardContent>
+      <CardContent className="view-stack">
         {pending.reconnects ? <p>请登录这条连接原来的 ChatGPT 账号。授权其他账号不能恢复它。</p> : null}
-        <Button asChild><a href={pending.authorizeUrl} target="_blank" rel="noopener noreferrer">打开 ChatGPT 授权</a></Button>
+        <p><Button asChild><a href={pending.authorizeUrl} target="_blank" rel="noopener noreferrer">打开 ChatGPT 授权</a></Button></p>
         <p>授权完成后，复制浏览器地址栏中的完整回调地址。本机页面无法打开时，也请复制该地址。</p>
         <form className="board-form" method="post" action="/me/credentials/complete">
           <ReturnField href={memberHref("credentials")} />
           <Field control={{ label: "回调地址", name: "callback_url", type: "url", required: true,
             autoComplete: "off", maxLength: 4096, placeholder: pending.redirectUri }} />
-          <Button type="submit">提交授权</Button>
+          <Button type="submit" variant="outline">提交授权</Button>
         </form>
         <form method="post" action="/me/credentials/cancel">
           <ReturnField href={memberHref("credentials")} /><input type="hidden" name="state" value={pending.state} />

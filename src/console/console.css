@@ -72,7 +72,6 @@ th{background:transparent;color:var(--color-muted-foreground);font:var(--typogra
 td.number,th.number{text-align:right;font-variant-numeric:tabular-nums}
 .user strong,.user small{display:block}
 .user small{margin-top:calc(var(--space-micro) - var(--control-divider));color:var(--color-muted-foreground);overflow-wrap:anywhere}
-.data-note{margin:var(--space-micro) 0 0;color:var(--color-muted-foreground);font-size:var(--typography-technical-font-size)}
 .empty{padding:var(--space-content) 0;text-align:left;color:var(--color-muted-foreground);font-size:var(--typography-body-font-size);line-height:var(--typography-label-line-height);margin:0}
 dt{color:var(--color-muted-foreground);font-size:var(--typography-technical-font-size);overflow-wrap:anywhere}
 dd{margin:0;text-align:left;font-size:var(--typography-body-font-size);overflow-wrap:anywhere}
@@ -194,11 +193,13 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .setup-verification [data-result=works] span{color:var(--color-ok);font-weight:var(--typography-label-font-weight)}
 .setup-verification [data-result=failed] span{color:var(--color-destructive);font-weight:var(--typography-label-font-weight)}
 .setup-verification [data-result=not-verified] span{color:var(--color-muted-foreground)}
-.setup-package{display:grid;gap:var(--space-content);min-width:0}
+.setup-package{display:grid;gap:var(--space-content);min-width:0;padding:var(--space-content) var(--space-section)}
 .setup-package>.panel-head{padding:0;border:0}
 .setup-package>.panel-head h2{margin:0;font-size:var(--size-metric);line-height:var(--typography-page-title-line-height)}
 .setup-package>.panel-caption{padding:0}
 .setup-package>.account-details{border:0;padding:0;margin:0}
+.setup-package .radix-collapsible{display:grid;justify-items:start;gap:var(--space-compact)}
+.setup-package [aria-expanded=true]>.ui-icon{transform:rotate(180deg)}
 .setup-downloads{list-style:none;margin:0;padding:0}
 .setup-downloads li{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:var(--space-compact) var(--space-content);padding:var(--space-content) 0;border-bottom:1px solid var(--color-border)}
 .setup-downloads li>div{min-width:0;overflow-wrap:anywhere}
@@ -220,8 +221,8 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 [data-action=give-access] .board-form{gap:var(--space-section)}
 [data-action=give-access] .access-option{border-top-color:transparent;padding-block:var(--space-related)}
 [data-action=give-access] .access-choice-body>strong,[data-action=give-access] .access-choice-promise{color:var(--color-muted-foreground)}
-[data-action=give-access] .access-option:not(:has(input[type=checkbox]:checked)):hover{background:var(--color-accent)}
-[data-action=give-access] .access-option:not(:has(input[type=checkbox]:checked)):hover .access-choice-body>strong{color:var(--color-foreground)}
+[data-action=give-access] .access-option:not(:has(input[type=checkbox]:is(:checked,:disabled))):hover{background:var(--color-accent)}
+[data-action=give-access] .access-option:not(:has(input[type=checkbox]:is(:checked,:disabled))):hover .access-choice-body>strong{color:var(--color-foreground)}
 [data-action=give-access] .access-option:not(:has(input[type=checkbox]:checked)) .radix-field{display:none}
 [data-action=give-access] .access-option:has(input[type=checkbox]:checked){grid-template-columns:minmax(0,1fr);gap:var(--space-compact);border-top-color:var(--color-foreground);padding-block:var(--space-content)}
 [data-action=give-access] .access-option:has(input[type=checkbox]:checked) .access-choice-body>strong{color:var(--color-foreground)}
@@ -312,8 +313,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .radix-field[data-width=number]>input { max-width:8rem; }
 .radix-check { display:flex; gap:var(--space-compact); align-items:center; min-height:44px; padding:var(--space-micro) 0; border:0; border-bottom:1px solid var(--color-line-soft); background:transparent; }
 .radix-check label,.access-choice>label { cursor:pointer; min-width:44px; min-height:44px; display:flex; align-items:center; }
-.radix-collapsible-trigger { min-height:44px; text-align:left; border-radius:var(--rounded-control); }
-.radix-collapsible-trigger:hover { background:var(--color-accent); }
 .radix-check label { flex:1; }
 .access-choice>label { align-self:center; }
 .access-choice-body { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-related); min-width:0; grid-column:2; }
@@ -413,11 +412,6 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 
 /* Remaining task workspaces use the document for scrolling, not nested inventories. */
 .shell main.console-main:is([data-dashboard-view=people],[data-dashboard-view=requests],[data-dashboard-view=usage]) { max-width:none; }
-[data-assigned-service-impact] :is(h2,h3,h4,p,li,code) { overflow-wrap:anywhere; }
-[data-assigned-service-impact]>ul { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:var(--space-page); }
-[data-assigned-service-impact]>ul>li { min-width:0; border-top:1px solid var(--color-border); padding-block:var(--space-content); }
-[data-assigned-service-impact] li li { padding-block:var(--space-related); }
-[data-request-detail] .data-note { max-width:90ch; }
 .console-simple [data-member-view=keys] { container:member-workspace / inline-size; }
 .member-key-inventory { min-width:0; display:grid; gap:var(--space-content); align-content:start; }
 .console-simple [data-member-view] .section-links { margin:0; }

@@ -447,13 +447,13 @@ const accounts=(count:number|null|undefined)=>count===null||count===undefined?"�
 function RuntimeList({installations,tools}:{readonly installations:readonly Installation[];readonly tools:ToolListModel|null}) {
   if(!installations.length)return <section className="sheet"><p className="sheet-pad empty">还没有工具服务。工具服务由部署配置提供，每个服务需要明确的访问地址和上游凭据。</p></section>;
   return <section className="sheet tool-list" aria-label="已审查的工具服务">
-    <Table aria-label="工具服务"><TableHeader><TableRow><TableHead>服务</TableHead><TableHead>状态</TableHead><TableHead>服务地址</TableHead><TableHead>获准账号</TableHead><TableHead>最近变更</TableHead></TableRow></TableHeader>
+    <Table className="stacked-table" aria-label="工具服务"><TableHeader><TableRow><TableHead>服务</TableHead><TableHead>状态</TableHead><TableHead>服务地址</TableHead><TableHead>获准账号</TableHead><TableHead>最近变更</TableHead></TableRow></TableHeader>
       <TableBody>{installations.map(row=>{const changed=tools?.changed?.[row.id];return <TableRow key={row.id} data-runtime-installation={row.id}>
-        <TableCell><span className="two-line"><TaskLink href={runtimeAdminHref(row.id)}>{row.label}</TaskLink><span className="caption">{row.state==="unconfigured"?"尚未配置":toolPurpose(row)}</span></span></TableCell>
-        <TableCell><StateWord {...toolState(row)}/></TableCell>
-        <TableCell><code className="technical">{row.resource}</code></TableCell>
-        <TableCell data-tool-delegated={tools?.delegated?(tools.delegated[row.id]??0):"unavailable"}>{row.state==="unconfigured"?"—":accounts(tools?.delegated?(tools.delegated[row.id]??0):null)}</TableCell>
-        <TableCell className="caption">{tools?.changed===null?"暂时无法读取":changed?<time dateTime={changed}>{formatOperatorInstant(changed)}</time>:"—"}</TableCell>
+        <TableCell><span className="two-line"><TaskLink href={runtimeAdminHref(row.id)} data-row-link="narrow">{row.label}</TaskLink><span className="caption">{row.state==="unconfigured"?"尚未配置":toolPurpose(row)}</span></span></TableCell>
+        <TableCell data-label="状态"><StateWord {...toolState(row)}/></TableCell>
+        <TableCell data-label="服务地址"><code className="technical">{row.resource}</code></TableCell>
+        <TableCell data-label="获准账号" data-tool-delegated={tools?.delegated?(tools.delegated[row.id]??0):"unavailable"}>{row.state==="unconfigured"?"—":accounts(tools?.delegated?(tools.delegated[row.id]??0):null)}</TableCell>
+        <TableCell className="caption" data-label="最近变更">{tools?.changed===null?"暂时无法读取":changed?<time dateTime={changed}>{formatOperatorInstant(changed)}</time>:"—"}</TableCell>
       </TableRow>;})}</TableBody></Table>
   </section>;
 }
@@ -487,7 +487,7 @@ function ToolMembers({model,selected}:{readonly model:RuntimeAdminModel;readonly
       <form method="get" action="/admin" role="search" aria-label="搜索可授权成员" data-dashboard-search="true" className="runtime-member-search"><input type="hidden" name="view" value="runtime"/><input type="hidden" name="section" value="members"/><input type="hidden" name="installation" value={selected.id}/><Field control={{label:"组织邮箱或成员 ID",name:"q",value:model.search,maxLength:256}}/><Button type="submit" variant="outline">搜索成员</Button></form>
     </div>
     {model.members === null ? <p role="alert" data-read-state="unavailable">成员资格暂时无法读取。 <a href={runtimeAdminHref(selected.id,"members",model.search,model.page)}>重新读取</a></p> : <div className="sheet">
-    <Table className="runtime-member-table" aria-label="成员服务资格"><TableHeader><TableRow><TableHead>成员</TableHead><TableHead>服务使用资格</TableHead><TableHead>到期（UTC）</TableHead><TableHead><span className="sr-only">操作</span></TableHead></TableRow></TableHeader><TableBody>{model.members.map(member=>{
+    <Table className="stacked-table runtime-member-table" aria-label="成员服务资格"><TableHeader><TableRow><TableHead>成员</TableHead><TableHead>服务使用资格</TableHead><TableHead>到期（UTC）</TableHead><TableHead><span className="sr-only">操作</span></TableHead></TableRow></TableHeader><TableBody>{model.members.map(member=>{
       const expired = member.state === "expired";
       const revoke = member.state === "granted" || (expired && !member.canGrant);
       const subject = member.email ?? member.id;

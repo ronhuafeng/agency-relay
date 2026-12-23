@@ -169,7 +169,6 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .console-simple [data-member-view] { display:grid; min-width:0; max-width:none; gap:var(--space-compact); }
 .console-simple .panel.one-time-result { width:100%; max-width:1000px; margin-inline:auto; }
 .console-simple .one-time-result h2 { font:var(--typography-section-title); }
-.console-simple .one-time-result p>[data-slot=button][data-variant=link] { padding-inline:0; }
 .one-time-save { display:grid; gap:var(--space-compact); padding-bottom:var(--space-content); border-bottom:var(--control-divider) solid var(--color-line-soft); }
 .console-simple .one-time-save .secret { padding:var(--space-compact); border:var(--control-divider) solid var(--color-line-soft); border-radius:var(--rounded-control); background:var(--color-secondary); }
 .info-popover { min-width:0; display:inline-flex; max-width:100%; }
@@ -378,8 +377,8 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
   .member-keys-table td:nth-child(4),.member-keys-table td:nth-child(5) { font-size:var(--typography-caption-font-size); color:var(--color-muted-foreground); grid-column:1; }
   .member-keys-table td:nth-child(4)::before { content:"最近使用 "; }
   .member-keys-table td.row-actions { grid-column:2; grid-row:2/5; width:auto; align-self:center; }
-  .member-keys-table .member-key-expanded-row,.member-keys-table .member-key-expanded-row>td { display:block; }
-  .member-keys-table .member-key-expanded-row>td { padding:var(--space-compact); }
+  .member-keys-table tbody tr:not([data-key-id]),.member-keys-table tbody tr:not([data-key-id])>td { display:block; }
+  .member-keys-table tbody tr:not([data-key-id])>td { padding:var(--space-compact); border-bottom:0; }
 }
 
 .request-filter-content[data-request-filters-enhanced=false]:has(.request-exact-disclosure:not([open])) .request-exact-filters:not(:has(:user-invalid)),
@@ -387,7 +386,7 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 summary[data-slot=button] { list-style:none; cursor:pointer; }
 summary[data-slot=button]::-webkit-details-marker { display:none; }
 
-.usage-record-inspect { justify-content:flex-start; padding:0; min-height:var(--control-target); height:auto; max-width:100%; white-space:normal; text-align:left; }
+.usage-detail-table .usage-record-inspect[data-slot=button] { justify-content:flex-start; padding:0; min-height:var(--control-target); height:auto; max-width:100%; white-space:normal; text-align:left; }
 /* Start the viewport at the newest day. Keep dates, text and the keyboard
    sequence chronological even before scripts load. */
 .daily-viewport { container:daily-viewport / inline-size; margin-block:var(--space-compact); }

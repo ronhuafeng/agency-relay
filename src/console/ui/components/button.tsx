@@ -14,7 +14,6 @@ const buttonVariants = cva(
         outline: "",
         secondary: "",
         ghost: "",
-        link: "",
       },
       size: {
         default: "",
