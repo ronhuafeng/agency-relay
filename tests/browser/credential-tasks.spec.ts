@@ -85,7 +85,7 @@ for (const script of [true, false]) test.describe(`credential tasks script ${scr
     }
     expect(worker.requests.filter(request => request.method === 'POST')).toHaveLength(0);
     expect(worker.credentialDefaults().every(row => row.credential_id === 'task-old')).toBe(true);
-    await submit(page, form, save, script, '保存');
+    await submit(page, form, save, script, '保存 Grok 默认连接');
     await expect(page.locator('[data-mutation-flash="credential_default"]')).toHaveAttribute('data-surface-grant', 'surface:grok');
     await expect(page.locator('[data-default-surface="grok"] a[href*="credential="]')).toHaveAttribute('href', /credential=grok%3Atask-new/);
     await expect(page.locator('[data-default-surface="xai"] a[href*="credential="]')).toHaveAttribute('href', /credential=grok%3Atask-old/);

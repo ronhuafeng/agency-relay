@@ -11,10 +11,9 @@ import { credentialChoices, type Client } from "./access-options";
 import { surfaceOf } from "../../plans/execution-plans";
 import { Button } from "./components/button";
 import { ConfirmationFallback, confirmationAttributes, type Confirmation } from "./fields";
-import { SelectView } from "./forms";
 import { DashLink, TaskLink } from "./chrome";
 import { Icon } from "./icon";
-import { SetupWorkbenchIsland } from "./islands";
+import { SetupWorkbenchIsland, TaskEditorIsland } from "./islands";
 import { configurationTargets } from "./task-help";
 import type { ConfigurationHelpProps } from "./configuration-instructions";
 import { accountHref, adminHref, credentialHref } from "./href";
@@ -47,12 +46,13 @@ function KeyBinding({model, keyId, grant, client, editable}: {readonly model: Co
       primary: `更改 ${prefix} 的 ${label} 上游连接？之后的请求立即改用所选连接。${client === "xai" ? "将使用所选连接的团队共享资源。" : ""}`,
       details: "已有资源和历史保留在原连接。"
     };
-    change = <details className="key-binding-change"><summary>更改<span className="sr-only"> {label} 使用的连接</span></summary><form className="inline-form key-binding-form" method="post" action={`/admin/ui/keys/${encodeURIComponent(keyId)}/credential-bindings/${client}`} data-action="credential-binding-set" autoComplete="off" data-dashboard-draft="binding" {...confirmationAttributes(warning)} data-confirm-credential="">
-      <input type="hidden" name="return" value={model.canonicalUrl}/>
-      <SelectView control={{id: `select-binding-${keyId}-${client}`, name: "credential_id", label: `${label} 上游连接`, required: true, value: selected, options: credentials.length === 0 ? [{value: "", label: "没有可用连接", disabled: true}] : [{value: "", label: "选择连接", disabled: selected.length > 0}, ...credentials.map(credential => ({value: credential.id, label: `${credential.label} · ${credential.status}`, disabled: credential.disabled, state: credential.state}))]}}/>
-      <ConfirmationFallback message={warning.primary} details={warning.details}/>
-      <Button type="submit" variant="outline" disabled={!credentials.some(credential => !credential.disabled)}>使用这个连接</Button>
-    </form></details>;
+    change = <TaskEditorIsland control={{
+      id: `binding-${keyId}-${client}`, label: "更改", accessibleLabel: `更改 ${label} 使用的连接`, submitLabel: "使用这个连接",
+      action: `/admin/ui/keys/${encodeURIComponent(keyId)}/credential-bindings/${client}`, dataAction: "credential-binding-set", draftKind: "binding",
+      fields: [], hidden: {return: model.canonicalUrl}, confirmation: warning.primary, confirmationDetails: warning.details, confirmCredential: true,
+      blocked: credentials.some(credential => !credential.disabled) ? undefined : "没有可用连接。",
+      select: {id: `select-binding-${keyId}-${client}`, name: "credential_id", label: `${label} 上游连接`, required: true, value: selected, options: [{value: "", label: "选择连接", disabled: true}, ...credentials.map(credential => ({value: credential.id, label: `${credential.label} · ${credential.status}`, disabled: credential.disabled, state: credential.state}))]}
+    }}/>;
   }
   return <li data-key-binding={client} data-credential-id={credentialId || undefined} data-credential-read-state={credentials === null ? "unknown" : undefined}>
     <span className="two-line"><strong>{label}</strong><span className="key-binding-connection">{connection}</span><StateWord {...word}/></span>

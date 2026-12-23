@@ -9,6 +9,8 @@ import type { FieldControl, SelectControl } from "./models";
 export interface TaskEditorControl {
   readonly id: string;
   readonly label: string;
+  /** Names the trigger where the visible label depends on its row. */
+  readonly accessibleLabel?: string;
   /** The trigger glyph names the task; an edit is the default. */
   readonly icon?: IconName;
   readonly action: string;
@@ -19,9 +21,14 @@ export interface TaskEditorControl {
   readonly confirmation?: string;
   readonly confirmationDetails?: string;
   readonly confirmEmail?: boolean;
+  /** The confirmation names the connection chosen in the select. */
+  readonly confirmCredential?: boolean;
+  readonly dataAction?: string;
+  /** Why the task cannot be submitted now. */
+  readonly blocked?: string;
   /** Lifecycle state of the key a replacement keeps; "active" means it stays valid until expiry or revocation. */
   readonly replacedKeyState?: string;
-  readonly draftKind?: "person";
+  readonly draftKind?: "person" | "binding";
   readonly draftScope?: string;
 }
 /** A task stays mounted while collapsed, so drafts and native forms keep their meaning. */
@@ -47,15 +54,19 @@ export function TaskEditorView({control}: {readonly control: TaskEditorControl})
     current.addEventListener("console:restore", () => update(true), {signal:listeners.signal});
     return () => listeners.abort();
   }, [control]);
-  return <details ref={disclosure} className="task-editor" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <Button asChild variant="ghost"><summary ref={trigger} role="button" aria-label={control.label} aria-expanded={enhanced ? open : undefined}><Icon name={control.icon ?? "edit"}/>{control.label}{!open && hasDraft ? <span className="caption" data-task-draft-indicator="" role="status">有未保存的修改</span> : null}</summary></Button>
+  return <details ref={disclosure} className="task-editor" open={open} onToggle={event => {
+    setOpen(event.currentTarget.open);
+    if (event.currentTarget.open && document.activeElement === trigger.current) form.current?.querySelector<HTMLElement>("input:not([type=hidden]),select")?.focus();
+  }}>
+    <Button asChild variant="ghost"><summary ref={trigger} role="button" aria-label={control.accessibleLabel ?? control.label} aria-expanded={enhanced ? open : undefined}><Icon name={control.icon ?? "edit"}/>{control.label}{!open && hasDraft ? <span className="caption" data-task-draft-indicator="" role="status">有未保存的修改</span> : null}</summary></Button>
     <div>
-      <form ref={form} className="board-form task-editor-form" method="post" action={control.action} autoComplete="off" data-dashboard-draft={control.draftKind} data-draft-scope={control.draftScope} data-confirmation={control.confirmation} data-confirmation-details={control.confirmationDetails} data-confirm-email={control.confirmEmail ? "" : undefined} data-replaced-key-state={control.replacedKeyState}>
+      <form ref={form} id={control.id} className="board-form task-editor-form" method="post" data-action={control.dataAction} data-confirm-credential={control.confirmCredential ? "" : undefined} action={control.action} autoComplete="off" data-dashboard-draft={control.draftKind} data-draft-scope={control.draftScope} data-confirmation={control.confirmation} data-confirmation-details={control.confirmationDetails} data-confirm-email={control.confirmEmail ? "" : undefined} data-replaced-key-state={control.replacedKeyState}>
         {Object.entries(control.hidden).map(([name,value]) => <input key={name} type="hidden" name={name} value={value}/>)}
         {control.fields.map(field => <Field key={field.name} control={field}/>)}
         {control.select ? <SelectView control={control.select}/> : null}
+        {control.blocked ? <p className="caption">{control.blocked}</p> : null}
         {control.confirmation ? <ConfirmationFallback message={control.confirmation} details={control.confirmationDetails}/> : null}
-        <div className="person-form-actions"><Button type="submit">{control.submitLabel}</Button>{enhanced ? <Button type="button" variant="ghost" onClick={() => {setOpen(false);trigger.current?.focus({preventScroll:true});}}>取消</Button> : null}</div>
+        <div className="person-form-actions"><Button type="submit" disabled={Boolean(control.blocked)}>{control.submitLabel}</Button>{enhanced ? <Button type="button" variant="ghost" onClick={() => {setOpen(false);trigger.current?.focus({preventScroll:true});}}>取消</Button> : null}</div>
       </form>
     </div>
   </details>;

@@ -404,8 +404,7 @@ describe("Dashboard", () => {
     expect(task).toContain('data-dashboard-url="/admin?view=people&amp;person=Alex&amp;section=keys&amp;task=give-access"');
     expect(task).toContain('name="user_id" value="Alex"');
     expect(task).toContain('data-dashboard-draft="access" data-draft-scope="Alex"');
-    expect(new JSDOM(task).window.document.querySelector("a[aria-label=\"收起创建密钥\"]")?.getAttribute("href")).toContain("person=Alex");
-    expect(new JSDOM(task).window.document.querySelector("#give-access .person-form-actions a")?.textContent).toBe("取消");
+    expect(new JSDOM(task).window.document.querySelector("#give-access a[data-task-close]")?.getAttribute("href")).toContain("person=Alex");
     // The task opens on the keys tab, beside the keys it adds to, under the account's head.
     expect(new JSDOM(task).window.document.querySelector('[data-key-id="key-Alex"]')).not.toBeNull();
     expect(new JSDOM(task).window.document.querySelector('[data-action="credit-set"]')).toBeNull();

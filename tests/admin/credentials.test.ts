@@ -356,7 +356,7 @@ describe("ChatGPT admission presentation", () => {
     expect(task.querySelector('[data-credential-admission-form]')?.getAttribute("data-confirmation-details")).toContain("1 个未撤销密钥、1 项绑定使用此连接");
     const defaults = new JSDOM((await f.render()).html).window.document;
     const option = defaults.querySelector<HTMLOptionElement>('#default-codex-credential option[value="collision"]')!;
-    expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.dataset.admissionState).toBe("paused");
+    expect(option.selected).toBe(true); expect(option.disabled).toBe(true); expect(option.dataset.optionState).toBe("paused");
     expect(defaults.querySelector('[data-credential-key="chatgpt:collision"] [data-credential-admission]:not([hidden])')).not.toBeNull();
     expect(defaults.querySelector('[data-credential-key="grok:twin"]')).not.toBeNull();
     expect(defaults.querySelector('[data-credential-key="grok:twin"] [data-credential-admission]:not([hidden])')).toBeNull();

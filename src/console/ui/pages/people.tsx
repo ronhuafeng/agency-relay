@@ -23,7 +23,6 @@ import { TaskEditorIsland, PeopleCreateIsland } from "../islands";
 import { credentialChoices, ClientAccessOption } from "../access-options";
 import { PersonCredits } from "../person-credits";
 import { KeyPage } from "../key-detail";
-import { TaskClose } from "../task-workspace";
 import { DashLink, TaskLink } from "../chrome";
 import { Icon } from "../icon";
 import { InventoryPages, inventorySearchControl } from "../inventory";
@@ -179,14 +178,14 @@ function GiveAccess({ model, personId, cancelHref }: { readonly model: ConsolePe
   });
   const canCreate = services.some(({ accounts, entitled }) => entitled && accounts?.some(account => !account.disabled));
   return <section className="sheet span-12" id={SECTION.giveAccess} tabIndex={-1} data-action="give-access" aria-labelledby="give-access-title">
-    <div className="sheet-head"><h2 id="give-access-title">创建密钥</h2><TaskClose href={cancelHref} label="收起创建密钥" /></div>
+    <div className="sheet-head"><h2 id="give-access-title">创建密钥</h2></div>
     <form className="board-form sheet-pad" method="post" action="/admin/ui/keys" autoComplete="off" data-dashboard-draft="access" data-draft-scope={personId}>
       <input type="hidden" name="user_id" value={personId} /><Field control={{ label: "密钥名称", name: "name", value: "客户端访问", required: true, maxLength: 64, autoComplete: "off", width: "short" }} />
       <fieldset className="access-fieldset"><legend>新密钥包含的服务</legend><div className="access-choice-grid" data-access-choices="three" data-credential-selectors="three">{model.creditStates === null
         ? <p role="alert" data-issuance-read-state="unknown">额度暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p>
         : services.map(({ access, accounts, entitled }) => <ClientAccessOption key={access.id} access={access} accounts={accounts} entitled={entitled} retryHref={model.canonicalUrl}
           accessHref={accountHref(personId, "access")} creditsHref={accountHref(personId)} />)}</div></fieldset>
-      <KeyExpiryField /><div className="person-form-actions"><Button type="submit" disabled={!canCreate}>创建密钥</Button><a className="action-link" data-dashboard-link="" data-task-link="" href={cancelHref}>取消</a></div>
+      <KeyExpiryField /><div className="person-form-actions"><Button type="submit" disabled={!canCreate}>创建密钥</Button><a className="action-link" data-dashboard-link="" data-task-link="" data-task-close="" href={cancelHref}>取消</a></div>
     </form>
   </section>;
 }

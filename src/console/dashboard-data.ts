@@ -373,15 +373,16 @@ async function readRetirement(env: Env, source: CapabilitySource, credentialId: 
 /** Project short, independently recoverable result sets. Never imply an empty
  * collection when a provider or the request history could not be read. */
 async function findObjects(env: Env, q: string) {
+  const first = <T,>(rows: T[]) => ({rows: rows.slice(0, 5), more: rows.length > 5});
   const [people, credentialRows, requests] = await Promise.all([
-    dashboardPeoplePage(env,q,1,"everyone",10).then(page=>page.rows.slice(0,5).map(user=>({
+    dashboardPeoplePage(env,q,1,"everyone",10).then(page=>first(page.rows.map(user=>({
       id:user.id, title:personLabel(user)
-    }))).catch(()=>null),
+    })))).catch(()=>null),
     listCredentials(env).then(rows=>rows.map(row=>({key:`${row.capability_source}:${row.id}`,source:row.capability_source,title:row.label}))).catch(()=>null),
-    isSafePublicId(q) ? findRequestRecords(env,q).then(rows=>rows.slice(0,5).map(row=>({
+    isSafePublicId(q) ? findRequestRecords(env,q).then(rows=>first(rows.map(row=>({
       href:row.href, title:row.service, at:row.at, status:row.status
-    }))).catch(()=>null) : []
+    })))).catch(()=>null) : first([])
   ]);
-  const credentials = (credentialRows??[]).filter(item=>item.title.toLowerCase().includes(q.toLowerCase())).slice(0,5);
+  const credentials = first((credentialRows??[]).filter(item=>item.title.toLowerCase().includes(q.toLowerCase())));
   return {q,people,credentials,partial:!credentialRows,requests,requestUrl:isSafePublicId(q) ? adminHref("requests",{audit_request:q}) : null};
 }
