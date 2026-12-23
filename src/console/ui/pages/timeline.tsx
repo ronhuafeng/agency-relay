@@ -52,7 +52,7 @@ export function TimelinePage({ timeline }: { readonly timeline: TimelinePageMode
         {selection.objects.length ? <>
           <div className="sheet-head"><h3>涉及</h3></div>
           <ul className="value-rows">{selection.objects.map(object => <li key={`${object.type}:${object.label}`}>
-            <span className="two-line">{object.href ? <a href={object.href} data-dashboard-link="">{object.label}</a> : <span>{object.label}</span>}<span className="caption">{subjectKindLabel(object.type)}</span></span>
+            <span className="two-line">{object.href ? <a href={object.href} data-dashboard-link="" data-row-link="narrow">{object.label}</a> : <span>{object.label}</span>}<span className="caption">{subjectKindLabel(object.type)}</span></span>
           </li>)}</ul>
         </> : null}
       </aside> : null}

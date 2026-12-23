@@ -63,10 +63,10 @@ function RequestDetail({ row, model, connection }: { readonly row: RequestHistor
     </dl></div>
     <div className="sheet-head"><h3>前后</h3></div>
     <ul className="value-rows request-detail-links">
-      {row.credentialId && row.credentialKey ? <li><a href={adminHref("timeline",{subject:`credential:${row.credentialId}`})} data-dashboard-link="">这条连接的时间线</a><Icon name="arrow"/></li> : null}
-      <li><a href={adminHref("timeline",{subject:`user:${row.userId}`})} data-dashboard-link="">这个账号的时间线</a><Icon name="arrow"/></li>
-      <li><a href={adminHref("requests",{audit_user:row.userId},"request-history")}>此账号的全部请求</a><Icon name="arrow"/></li>
-      {row.requestId ? <li><a href={adminHref("requests",{audit_request_type:"correlation",audit_request:row.requestId},"request-history")}>同一请求 ID 的请求</a><Icon name="arrow"/></li> : null}
+      {row.credentialId && row.credentialKey ? <li><a href={adminHref("timeline",{subject:`credential:${row.credentialId}`})} data-dashboard-link="" data-row-link="narrow">这条连接的时间线</a><Icon name="arrow"/></li> : null}
+      <li><a href={adminHref("timeline",{subject:`user:${row.userId}`})} data-dashboard-link="" data-row-link="narrow">这个账号的时间线</a><Icon name="arrow"/></li>
+      <li><a href={adminHref("requests",{audit_user:row.userId},"request-history")} data-row-link="narrow">此账号的全部请求</a><Icon name="arrow"/></li>
+      {row.requestId ? <li><a href={adminHref("requests",{audit_request_type:"correlation",audit_request:row.requestId},"request-history")} data-row-link="narrow">同一请求 ID 的请求</a><Icon name="arrow"/></li> : null}
     </ul>
     <div className="sheet-foot">
       <a className="text-link" href={REQUEST_DIAGNOSIS_URL}>只读诊断说明</a>
@@ -183,7 +183,7 @@ function TrendSheet({ summary, href, failingHref, retryHref }: {
     {failing?.length ? <>
       <div className="sheet-head"><h3>失败最多</h3></div>
       <ul className="value-rows">{failing.map(row => <li key={row.plan}>
-        <a href={failingHref(row.plan)} data-dashboard-link="">{operationOfPlan(row.plan)?.name ?? planLabels(row.plan).usageLabel}</a>
+        <a href={failingHref(row.plan)} data-dashboard-link="" data-row-link="narrow">{operationOfPlan(row.plan)?.name ?? planLabels(row.plan).usageLabel}</a>
         <span className="caption">{formatNumber(row.failed)} 次失败 / {formatNumber(row.total)} 条</span>
       </li>)}</ul>
     </> : null}

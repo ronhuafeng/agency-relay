@@ -1,6 +1,7 @@
 /* Tool services: the service list; one service's head, its four facts and its page tabs. */
 .tool-list td { vertical-align:top; }
 .tool-list code { overflow-wrap:anywhere; }
+.tool-list td:nth-child(4) { white-space:nowrap; }
 /* Crumb to head 8px, head to the page tabs 24px; the tabs keep their panel 16px below them. */
 .tool-object { display:flex; flex-direction:column; gap:var(--space-content); min-width:0; overflow-wrap:anywhere; }
 .tool-object>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-content)); }

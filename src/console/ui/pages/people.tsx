@@ -278,7 +278,7 @@ function ToolEligibility({ model }: { readonly model: ConsolePeopleModel }) {
     {model.tools === null ? <p className="sheet-pad" role="alert" data-read-state="unknown">工具资格暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p>
       : model.tools.length === 0 ? <p className="sheet-pad empty">这个部署没有工具服务。</p>
       : <ul className="value-rows">{model.tools.map(tool => <li key={tool.id} data-tool={tool.id} data-tool-access={tool.access}>
-        <span className="two-line"><a href={runtimeAdminHref(tool.id, "members", user.email ?? user.id)} data-dashboard-link="">{tool.label}</a>
+        <span className="two-line"><a href={runtimeAdminHref(tool.id, "members", user.email ?? user.id)} data-dashboard-link="" data-row-link="narrow">{tool.label}</a>
           {!tool.configured ? <span className="caption">工具服务未配置</span> : tool.access === "granted" && tool.expires_at ? <span className="caption">{tool.expires_at.slice(0, 10)} 到期</span> : null}</span>
         <StateWord {...word(tool.access)} /></li>)}</ul>}
   </section>;
@@ -300,7 +300,7 @@ function ManagedServices({ model, accessUrl }: { readonly model: ConsolePeopleMo
     <div className="sheet-head"><h2 id="assigned-services-title">管理的服务</h2></div>
     {!impact.known ? <p className="sheet-pad" role="alert" data-service-impact-state="unknown">服务分配暂时无法读取，不代表没有服务账号。<a href={accessUrl}>重新读取</a></p> : <>
       <ul className="value-rows">{impact.services.map(service => <li key={service.id} data-service-id={service.id}>
-        <span className="two-line"><a href={adminHref("people", { person: service.id })} data-dashboard-link="">{service.display_name}</a>
+        <span className="two-line"><a href={adminHref("people", { person: service.id })} data-dashboard-link="" data-row-link="narrow">{service.display_name}</a>
           <span className="caption">{service.keys === null ? <span data-service-impact-state="unknown">密钥暂时无法读取，不代表没有密钥。<a href={accountHref(service.id, "keys")} data-dashboard-link="">在服务密钥页面核对</a></span> : `${formatNumber(service.keys.filter(key => key.status === "active").length)} 个未撤销的密钥${service.moreKeys ? "（仅读取前 10 个）" : ""}`}</span>
           {service.keys?.length ? <ServiceKeys keys={service.keys} serviceId={service.id} ownerStatus={service.status} nowMs={model.nowMs} /> : null}</span>
         {service.status === "active" ? <StateWord tone="ok" label="已启用" /> : <StateWord tone="no" label="已停用" />}</li>)}</ul>
