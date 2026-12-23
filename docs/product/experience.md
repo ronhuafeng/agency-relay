@@ -226,7 +226,7 @@ A one-time setup package is part of the key creation response. Later local confi
 
 ## Runtime client consent
 
-An eligible member reviews their organization account, the client's self-asserted
+An eligible member reviews the service's name, their organization account, the client's self-asserted
 name (or, for a client that registered without one or is reconnecting after its
 registration lapsed, its callback host) and public registration ID, the callback origin, the exact installation URI
 and the `runtime.use` permission before Allow or Deny. The registration ID also
@@ -240,6 +240,9 @@ narrow screen without pushing decision controls out of view.
 Feishu Docs consent grants access to the service. It describes write operations
 and application identity fallback, and displays the tools currently enabled.
 Members connect a Feishu account that matches their Relay organization email.
+That connection ends with the service authority it was made under, so disabling
+the service, changing its path or saving its Feishu app asks every member to
+connect again; each of those confirmations says so.
 Tool changes take effect for existing grants on the next client refresh.
 Members can update their Feishu scopes when a tool needs additional permissions.
 Disabling a tool removes it from discovery and prevents new calls.
@@ -262,7 +265,9 @@ Relay cannot verify the cause, the recovery link opens the current configuration
 
 Expired, invalid or
 unavailable consent shows a safe recovery: return to the client and start a new
-authorization. Do not automatically repeat a decision, restore permission or
+authorization. A browser that starts an authorization for an address no service
+has is told to replace the address in the client; other callers keep the exact
+protocol error. Do not automatically repeat a decision, restore permission or
 switch accounts. A successful protocol return is not a completed upstream task.
 
 [Organization access](organization-access.md#runtime-installation-and-member-authority)
@@ -270,17 +275,19 @@ and [Security](../../SECURITY.md#runtime-admission-and-lifecycle) define what a
 revocation stops and what a recorded consent proves. Present a recorded consent
 as a record, never as current entitlement or provider health.
 
-My tools lists only the member's current Installation Access, including
+Tools lists only the member's current Installation Access, including
 disabled, retired and cleanup-pending states. An administrator in My space has
 the same personal scope. A removed entitlement hides that installation and its
 transport facts; its own unexpired recorded client authorization remains available
 to revoke. Direct links never select a substitute. Browser login, access, recorded
 consent, credential metadata readiness and last transport are separate facts.
 
-Each row in **My tools** opens the next task for that tool. Show setup when
+Each row in **Tools** opens the next task for that tool. Show setup when
 there are no client records, the Feishu account step when a connection is
 needed, and recovery when the service is unavailable. Otherwise open the
-tool's recorded clients and flag any that need new authorization. A count
+tool's recorded clients and flag any that need new authorization, naming a changed
+service address as its own cause. A request to reconnect ends once a client of the
+same name holds a current authorization. A count
 describes records only. Configuration, client authorization and diagnostics
 retain separate, stable URLs.
 
@@ -312,12 +319,12 @@ credential fields are write-only and enhanced submission clears them immediately
 They are never saved as drafts or exported to members.
 The Feishu form accepts App ID and App Secret; saving them rebinds the installation.
 The tool editor counts the full draft, including matches outside the visible
-list. Before either an enhanced or a native save, the administrator can review
+list, and a draft restored after navigation is still shown against the saved tools. Before either an enhanced or a native save, the administrator can review
 each newly enabled high-risk write tool and the number being disabled. A stale
 revision or lost response leads to a read of the current configuration.
 
 Member access search and pagination run in SQL, not on an all-organization client
-payload. Browser grants and renewals create non-expiring access. Existing timed
+payload. Accounts that hold access come first. Browser grants and renewals create non-expiring access. Existing timed
 grants keep their UTC deadline and appear expired afterwards. Revocation preserves
 the access revision history. Only
 eligible active organization humans can receive a grant; existing access for an

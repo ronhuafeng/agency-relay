@@ -174,6 +174,22 @@ it("hides transport after access removal but still lets its owner revoke the rec
 
 // An unknown selection is a missing object. Wrong: reporting a failed read with a retry
 // link, or selecting another declared service in its place.
+it("lists the accounts that hold access before everyone who could be granted it",async()=>{
+  const f=await oauthFixture();try {
+    const now=new Date().toISOString();
+    await f.db.batch(Array.from({length:21},(_,index)=>f.db.prepare(`INSERT INTO users(id,email,account_kind,role,status,created_at,updated_at)
+      VALUES(?,?,'human','user','active',?,?)`).bind(`early-${index}`,`a${String(index).padStart(2,"0")}@example.test`,now,now)));
+    // A withdrawn grant is not access.
+    await f.db.prepare(`INSERT INTO runtime_installation_access(installation_id,user_id,state,revision,updated_at)
+      VALUES('google-stitch','early-20','revoked',2,?)`).bind(now).run();
+    const page=await f.runtime.dispatchFetch(`${ISSUER}/admin?view=runtime&installation=google-stitch&section=members`,{headers:{Cookie:f.cookies.get("admin")!,Accept:"text/html"}});
+    expect(page.status).toBe(200);
+    const subjects=[...(await page.text()).matchAll(/name="subject" value="([^"]+)"/g)].map(match=>match[1]);
+    expect(subjects).toHaveLength(20);
+    expect(subjects.slice(0,2)).toEqual(["member","early-0"]);
+  } finally {await f.dispose();}
+},20000);
+
 it("answers an unknown tool service selection as missing, without a retry or substitute",async()=>{
   const f=await oauthFixture();
   try {

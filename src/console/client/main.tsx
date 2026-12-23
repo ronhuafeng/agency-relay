@@ -224,10 +224,10 @@ function prepareControls(scope: ParentNode): void {
     pendingTrees.add(tree);
     void import("./page-controls").then(({FeishuToolTree, readNativeFeishuToolTree}) => {
       if (!tree.isConnected) return;
-      const groups = readNativeFeishuToolTree(tree);
+      const saved = readNativeFeishuToolTree(tree);
       const root = createRoot(tree);
       hydrated.set(tree, root);
-      root.render(<FeishuToolTree groups={groups}/>);
+      root.render(<FeishuToolTree {...saved}/>);
     }).catch(() => showLoadFailure(tree));
   }
   initializeMemberKeyRows(scope);

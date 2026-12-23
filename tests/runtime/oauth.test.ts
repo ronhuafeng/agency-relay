@@ -139,6 +139,30 @@ it("ignores unsupported authorization parameters while requiring unique OAuth fi
   } finally {await f.dispose();}
 },20000);
 
+// A person's browser opens the start; a client that probes it keeps the protocol error.
+it("explains a refused authorization start only to a browser and never sends it to the callback",async()=>{
+  const f=await oauthFixture();try {
+    const {query}=await pendingConsent(f);
+    const start=(resource:string[],navigation:boolean)=>{
+      const refused=new URLSearchParams(query);refused.delete("resource");
+      for(const value of resource)refused.append("resource",value);
+      return f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${refused}`,{redirect:"manual",
+        headers:{Cookie:f.cookies.get("member")!,...(navigation?{"Sec-Fetch-Dest":"document"}:{})}});
+    };
+    const former=["https://design.example.test/former-path"];
+    for(const resource of [former,[RESOURCE,OTHER_RESOURCE]]) {
+      const page=await start(resource,true);
+      expect(page.status).toBe(400);
+      expect(page.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+      expect(page.headers.get("Location")).toBeNull();
+      expect((await page.text()).includes('data-error-code="runtime_address_unknown"')).toBe(resource===former);
+      const protocol=await start(resource,false);
+      expect(protocol.status).toBe(400);
+      expect(await protocol.json()).toEqual({error:"invalid_request"});
+    }
+  } finally {await f.dispose();}
+},20000);
+
 it("rejects wrong scope, redirect and PKCE, and preserves current permission checks across regrant",async()=>{
   const f=await oauthFixture();try {
     const current=await authorizedTokens(f),pending=await pendingConsent(f);
@@ -345,7 +369,7 @@ it("challenges a grant that lost current authority and lets the same client auth
     expect(lost.status).toBe(401);
     expect(await lost.json()).toEqual({error:"invalid_token"});
     expect(lost.headers.get("WWW-Authenticate")).toBe('Bearer resource_metadata="https://design.example.test/.well-known/oauth-protected-resource/google-stitch", error="invalid_token"');
-    const refused=await f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${current.query}`,{headers:{Cookie:f.cookies.get("member")!},redirect:"manual"});
+    const refused=await f.runtime.dispatchFetch(`${ISSUER}/runtime/authorize?${current.query}`,{headers:{Cookie:f.cookies.get("member")!,"Sec-Fetch-Dest":"document"},redirect:"manual"});
     expect(refused.status).toBe(403);
     expect(refused.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
     expect((await refused.text()).includes('data-error-code="runtime_access_missing"')).toBe(true);

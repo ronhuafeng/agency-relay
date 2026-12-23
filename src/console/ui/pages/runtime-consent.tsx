@@ -1,19 +1,20 @@
 import {Button} from "../components/button";
 import {runtimeMemberHref} from "./runtime";
+import type {RuntimeOAuthReason} from "../../../runtime/mcp-logs";
 import {larkToolIdentities,larkTools} from "../../../runtime/connectors/lark-doc/profile";
 
 /** Client metadata is untrusted text; React escaping is the only projection. */
-export function RuntimeConsent({client_id,client_name,callbackOrigin,resource,scope,action,email,feishu_installation,feishu_tools,feishu_service_tag,reconnect}:{readonly reconnect?:number;readonly client_id:string;readonly callbackOrigin:string;readonly client_name:string;readonly resource:string;readonly scope:string;readonly action:string;readonly email:string;readonly feishu_installation?:string;readonly feishu_tools?:string[];readonly feishu_service_tag?:string}) {
+export function RuntimeConsent({client_id,client_name,callbackOrigin,label,resource,scope,action,email,feishu_installation,feishu_tools,feishu_service_tag,reconnect}:{readonly reconnect?:number;readonly client_id:string;readonly callbackOrigin:string;readonly client_name:string;readonly label:string;readonly resource:string;readonly scope:string;readonly action:string;readonly email:string;readonly feishu_installation?:string;readonly feishu_tools?:string[];readonly feishu_service_tag?:string}) {
   return <section className="gate runtime-consent">
     {reconnect?<>
-      <h1>重新连接这个客户端？</h1>
+      <h1>重新连接这个客户端到「{label}」？</h1>
       <p className="lede">{client_name} · <code>{client_id.slice(0,8)}</code></p>
       <section className="runtime-recovery" aria-labelledby="runtime-reconnect-title" data-runtime-reconnect="client">
         <p id="runtime-reconnect-title" className="runtime-recovery-title">Relay 已没有这个客户端的登记</p>
         <p>通常是以前连接过、登记已过期的客户端。它原来的名称已经无法核实，这里按回调来源命名：允许后，授权只会交给这个来源。请确认你刚才是在这个客户端里选择了重新连接。</p>
       </section>
     </>:<>
-      <h1>允许这个客户端使用服务？</h1>
+      <h1>允许这个客户端使用「{label}」？</h1>
       <p className="lede">{client_name} · <code>{client_id.slice(0,8)}</code></p>
       <p>注册名称由客户端提供，不代表 Agency Relay 已验证其身份。</p>
     </>}
@@ -35,29 +36,35 @@ export function RuntimeConsent({client_id,client_name,callbackOrigin,resource,sc
   </section>;
 }
 
-export interface CurrentClientReview {
+interface CurrentClientReview {
   client_id:string;
   client_name:string;
+  label:string;
   resource:string;
   email:string;
 }
 
-export function RuntimeConsentFailure({status,retryPath,review,noAccess=false}:{readonly status:number;readonly retryPath?:string;readonly review?:CurrentClientReview;readonly noAccess?:boolean}) {
+export function RuntimeConsentFailure({status,retryPath,review,reason}:{readonly status:number;readonly retryPath?:string;readonly review?:CurrentClientReview;readonly reason?:RuntimeOAuthReason}) {
   if(retryPath&&review)return <section className="gate"><h1>客户端授权已达上限</h1>
-    <p className="lede">此工具服务已有 5 个客户端授权。</p>
+    <p className="lede">「{review.label}」已有 5 个客户端授权。</p>
     <dl><dt>组织成员</dt><dd>{review.email}</dd><dt>本次客户端</dt><dd>{review.client_name} · <code>{review.client_id}</code></dd>
       <dt>服务地址</dt><dd><code>{review.resource}</code></dd></dl>
-    <p>到<a href={runtimeMemberHref()} target="_blank" rel="noreferrer">我的工具</a>撤销一个不用的客户端，再返回授权确认页。</p>
+    <p>到<a href={runtimeMemberHref()} target="_blank" rel="noreferrer">工具</a>撤销一个不用的客户端，再返回授权确认页。</p>
     <Button asChild variant="outline"><a href={retryPath}>返回授权确认</a></Button>
   </section>;
-  // Restarting cannot help a member without current access to the service.
-  if(noAccess)return <section className="gate" data-error-code="runtime_access_missing"><h1>本次授权未完成</h1>
+  // Restarting cannot help a client that names an address no service has, or a member without current access.
+  if(reason==="resource_unknown")return <section className="gate" data-error-code="runtime_address_unknown"><h1>本次授权未完成</h1>
+    <p className="lede">客户端里的服务地址已不再使用。</p>
+    <p>到<a href={runtimeMemberHref()}>工具</a>打开这项服务，复制当前地址，在客户端里替换后重新授权。</p>
+    <Button asChild variant="outline"><a href="/">返回 Agency Relay</a></Button>
+  </section>;
+  if(reason==="authority_missing")return <section className="gate" data-error-code="runtime_access_missing"><h1>本次授权未完成</h1>
     <p className="lede">你目前没有这个工具服务的使用权限。</p>
     <p>请联系组织管理员开通后，再回到客户端重新连接。</p>
     <Button asChild variant="outline"><a href="/">返回 Agency Relay</a></Button>
   </section>;
   return <section className="gate"><h1>本次授权未完成</h1>
-    <p className="lede">{status===503?"目前无法确认服务权限。":status===403?"本次授权的身份或权限已变更。":"本次授权已过期或无效。"}</p>
+    <p className="lede">{status===503?"目前无法确认服务权限。":status===429?"当前的授权请求过多，请稍后再试。":status===403?"本次授权的身份或权限已变更。":"本次授权已过期或无效。"}</p>
     <p>请回到客户端重新开始授权。</p>
     <Button asChild variant="outline"><a href="/">返回 Agency Relay</a></Button>
   </section>;

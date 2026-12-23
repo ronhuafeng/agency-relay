@@ -174,13 +174,13 @@
   .upstream-days>li { grid-template-columns:5.75rem minmax(0,1fr) 5rem; gap:var(--space-related); }
 }
 
-/* On a phone each connection or bound key is one block: name first, then labelled facts. */
+/* On a phone each connection, bound key or tool member is one block: name first, then labelled facts. */
 @container console-main (max-width:640px) {
-  :is(.connection-table,.connection-key-table) { min-width:0; display:block; }
-  :is(.connection-table,.connection-key-table) tbody { display:block; }
-  :is(.connection-table,.connection-key-table) thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-  :is(.connection-table,.connection-key-table) tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-related) var(--space-compact); padding:var(--space-compact) var(--space-content); border-top:1px solid var(--color-line-soft); }
-  :is(.connection-table,.connection-key-table) tbody tr>td:nth-child(n) { display:block; width:auto; min-width:0; padding:0; border:0; white-space:normal; overflow-wrap:anywhere; }
-  :is(.connection-table,.connection-key-table) td[data-label]::before { content:attr(data-label); display:block; font:var(--typography-caption); color:var(--color-muted-foreground); }
-  .connection-table tbody tr>td:first-child,.connection-key-table tbody tr>td:first-child { grid-column:1/-1; }
+  :is(.connection-table,.connection-key-table,.runtime-member-table) { min-width:0; display:block; }
+  :is(.connection-table,.connection-key-table,.runtime-member-table) tbody { display:block; }
+  :is(.connection-table,.connection-key-table,.runtime-member-table) thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  :is(.connection-table,.connection-key-table,.runtime-member-table) tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-related) var(--space-compact); padding:var(--space-compact) var(--space-content); border-top:1px solid var(--color-line-soft); }
+  :is(.connection-table,.connection-key-table,.runtime-member-table) tbody tr>td:nth-child(n) { display:block; width:auto; min-width:0; padding:0; border:0; white-space:normal; overflow-wrap:anywhere; }
+  :is(.connection-table,.connection-key-table,.runtime-member-table) td[data-label]::before { content:attr(data-label); display:block; font:var(--typography-caption); color:var(--color-muted-foreground); }
+  .connection-table tbody tr>td:first-child,.connection-key-table tbody tr>td:first-child,.runtime-member-table tbody tr>td:first-child { grid-column:1/-1; }
 }

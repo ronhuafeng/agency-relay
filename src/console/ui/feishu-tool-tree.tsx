@@ -110,10 +110,12 @@ export function NativeFeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
   </div>;
 }
 
-/** Enhance the native form without sending the catalog twice. */
-export function readNativeFeishuToolTree(root: HTMLElement): FeishuGroup[] {
+/** Enhance the native form without sending the catalog twice. A restored draft has already changed what is
+ * checked, so the saved state is what the server rendered. */
+export function readNativeFeishuToolTree(root: HTMLElement): { groups: FeishuGroup[]; draft: ReadonlySet<string> } {
   const list = (row: Element, selector: string) => Array.from(row.querySelectorAll(selector), node => node.textContent ?? "");
-  return Array.from(root.querySelectorAll<HTMLElement>("[data-feishu-group]"), group => ({
+  const draft = new Set(Array.from(root.querySelectorAll<HTMLInputElement>("input:checked"), input => input.name.slice("tool.".length)));
+  const groups = Array.from(root.querySelectorAll<HTMLElement>("[data-feishu-group]"), group => ({
     name: group.dataset.feishuGroup ?? "",
     title: group.dataset.feishuTitle ?? "",
     tools: Array.from(group.querySelectorAll<HTMLElement>("[data-feishu-choice]"), row => ({
@@ -127,9 +129,10 @@ export function readNativeFeishuToolTree(root: HTMLElement): FeishuGroup[] {
       writes: row.dataset.feishuWrites === "true",
       highRisk: row.dataset.feishuHighRisk === "true",
       authority: row.querySelector("[data-feishu-authority]")?.textContent ?? "",
-      enabled: row.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked,
+      enabled: row.querySelector<HTMLInputElement>('input[type="checkbox"]')?.defaultChecked,
     })),
   }));
+  return { groups, draft };
 }
 
 const ALL_DOMAINS = "";
@@ -191,7 +194,7 @@ export function FeishuChangeSummary({changes,review=false}:{changes:ReturnType<t
 
 const count = (value: number) => value.toLocaleString("zh-CN");
 
-export function FeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
+export function FeishuToolTree({ groups, draft }: { groups: FeishuGroup[]; draft: ReadonlySet<string> }) {
   const [search, setSearch] = useState("");
   const [browseDomain, setBrowseDomain] = useState(groups[0]?.name ?? ALL_DOMAINS);
   const [searchDomain, setSearchDomain] = useState(ALL_DOMAINS);
@@ -200,7 +203,7 @@ export function FeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
   const [visibleCount, setVisibleCount] = useState(RESULT_LIMIT);
   const [openTool, setOpenTool] = useState<string>();
   const saved = useMemo(() => new Set(groups.flatMap(group => group.tools.filter(tool => tool.enabled).map(tool => tool.name))), [groups]);
-  const [selected, setSelected] = useState(saved);
+  const [selected, setSelected] = useState(draft);
   const payload = useRef<HTMLDivElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const selectableNames = useMemo(() => groups.flatMap(group => group.tools
@@ -275,13 +278,17 @@ export function FeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
       </NativeSelect>
       <NativeSelect aria-label="工具状态" value={status} onChange={event => {
         const next = event.target.value as ToolStatus;
-        if (next === "changed") setChangedAtFilter(new Set(selectableNames.filter(name => selected.has(name) !== saved.has(name))));
+        if (next === "changed") {
+          setChangedAtFilter(new Set(selectableNames.filter(name => selected.has(name) !== saved.has(name))));
+          setBrowseDomain(ALL_DOMAINS);
+          setSearchDomain(ALL_DOMAINS);
+        }
         setStatus(next);
         setVisibleCount(RESULT_LIMIT);
       }}>
         {STATUS_OPTIONS.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
       </NativeSelect>
-      <p className="feishu-toolbar-summary">已启用 <strong>{count(selected.size)}</strong> / {count(total)} · 含高风险写入 {changes.highRisk}</p>
+      <p className="feishu-toolbar-summary">已选 <strong>{count(selected.size)}</strong> / {count(total)} · 含高风险写入 {changes.highRisk}</p>
     </div>
     <div ref={payload} hidden>
       {selectableNames.map(name => <input key={name} type="checkbox" name={`tool.${name}`} value="1" checked={selected.has(name)} readOnly/>)}
@@ -300,15 +307,16 @@ export function FeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
           </button>;
         })}
       </nav>
-      <div className="feishu-tool-groups" aria-live="polite">
-        {shown.length ? shown.map(({ group, tools, visible }) => {
+      <div className="feishu-tool-groups">
+        <p className={matchCount ? "sr-only" : "feishu-empty-results"} role="status">{matchCount ? `${count(matchCount)} 项工具` : "没有匹配的工具。"}</p>
+        {shown.map(({ group, tools, visible }) => {
           const selectable = tools.filter(tool => tool.enabled !== undefined);
           const on = selectable.filter(tool => selected.has(tool.name)).length;
           const bulk = on === 0 ? false : on === selectable.length ? true : "indeterminate";
           return <section key={group.name} className="feishu-tool-group" aria-label={group.title}>
             <header className="feishu-group-head">
               <h4>{group.title}</h4>
-              <span className="caption">{group.tools.length} 项 · 已启用 {enabledIn(group.tools)} 项{filtered ? ` · 匹配 ${tools.length} 项` : ""}</span>
+              <span className="caption">{group.tools.length} 项 · 已选 {enabledIn(group.tools)} 项{filtered ? ` · 匹配 ${tools.length} 项` : ""}</span>
               {selectable.length > 0 && <label className="feishu-bulk-choice">
                 <Checkbox checked={bulk} onCheckedChange={value => changeTools(selectable, value === true)}/>
                 全部启用 {selectable.length} 项
@@ -322,13 +330,13 @@ export function FeishuToolTree({ groups }: { groups: FeishuGroup[] }) {
                 onChecked={checked => changeTools([tool], checked)}/>)}
             </ul>
           </section>;
-        }) : <p className="feishu-empty-results" role="status">没有匹配的工具。</p>}
+        })}
         {visibleCount < matchCount &&
           <div className="feishu-more-results"><Button type="button" variant="outline"
             onClick={() => setVisibleCount(value => value + RESULT_LIMIT)}>显示更多工具（还有 {matchCount - visibleCount} 项）</Button></div>}
       </div>
     </div>
-    <div className="feishu-tool-actions" data-dirty={dirty || undefined}>
+    <div className="feishu-tool-actions" data-draft-state={dirty ? "" : undefined}>
       <p role="status" data-approval-summary="">{dirty ? <strong>未保存：</strong> : <span className="caption">没有未保存的更改。保存后，已授权的客户端刷新工具列表即可看到更新。</span>}
         <span hidden={!dirty}><FeishuChangeSummary changes={changes}/></span></p>
       {changes.addedHighRisk.length ? <details><summary>新增高风险写入（{changes.addedHighRisk.length}）</summary>
