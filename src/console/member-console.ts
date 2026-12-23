@@ -37,6 +37,9 @@ import { MemberHomePage, MemberPageHead } from "./ui/pages/member-home";
 import { MemberCatalogPage } from "./ui/pages/catalog";
 import { MemberRequestsPage, MemberTimelinePage, MemberUsagePage } from "./ui/pages/member-records";
 
+/** The personal pages whose in-document tasks the client's navigation runs: a detail opened beside its list, a usage range, a tool write. */
+const TASK_VIEWS: ReadonlySet<MemberView> = new Set(["catalog", "timeline", "requests", "usage", "integrations"]);
+
 export async function memberConsoleResponse(input: {
   request: Request;
   unchangedRevision?: string | null;
@@ -77,7 +80,7 @@ export async function memberConsoleResponse(input: {
     const unchanged = unchangedConsoleRead(input.unchangedRevision, revision, input.principal.id);
     if (unchanged) return unchanged;
     const missing=view==="integrations"&&input.url.searchParams.has("installation")&&!(data as Awaited<ReturnType<typeof readRuntimeMember>>).installations.some(row=>row.id===input.url.searchParams.get("installation"));
-    return html(missing?404:200, input.requestId, createElement("div",{className:"member-body"},notice,body), input.principal, view, input.service, location.trend||view==="integrations" ? readUrl : undefined, {url: readUrl, revision},input.runtimeRevoked?"runtime_revoked":undefined);
+    return html(missing?404:200, input.requestId, createElement("div",{className:"member-body"},notice,body), input.principal, view, input.service, TASK_VIEWS.has(view) ? readUrl : undefined, {url: readUrl, revision},input.runtimeRevoked?"runtime_revoked":undefined);
   } catch (error) {
     if(view==="integrations") {
       try {await assertReadAuthority();}
