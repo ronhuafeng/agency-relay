@@ -8,7 +8,7 @@ import { Icon } from "./icon";
 import { useId } from "react";
 import { Field as FieldPrimitive, FieldLabel } from "./components/field";
 
-/** The page a form's result is shown on when it is the result object's own page. */
+/** The page a form belongs to: a refusal returns to it, and a result is shown on it when it is the result object's own page. */
 export function ReturnField({ href }: { readonly href: string }) {
   return <input type="hidden" name="return" value={href} />;
 }

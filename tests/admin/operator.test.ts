@@ -947,6 +947,8 @@ describe("admin pages, credentials, and audit", () => {
     expect(page.querySelector('[data-dashboard-mutation="credential_task_error"]')).not.toBeNull();
     expect(page.querySelector("[data-error-code]")?.getAttribute("data-error-code")).toBe(`${source}_oauth_exchange_failed`);
     expect(page.querySelector(`[data-credential-detail="${selected}"]`)).not.toBeNull();
+    // The sign-in on screen is still open, and a link to the current state would end it.
+    expect(page.querySelector("[data-rejected-read]")).toBeNull();
     expect(html).not.toMatch(/synthetic-code|synthetic provider detail/);
     expect(fixture.db.controlChanges.some(row => String(row.action).endsWith("oauth_complete"))).toBe(false);
   });

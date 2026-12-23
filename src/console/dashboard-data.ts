@@ -77,7 +77,7 @@ export type DashboardMutationFlash =
   | { kind: "credential_default"; surface_grant: string; credential_id: string }
   | { kind: "credential_migrated"; capability_source: CapabilitySource; credential_id: string; bindings: number; defaults: number }
   | { kind: "credential_disconnected" | "credential_cleanup"; capability_source: CapabilitySource; credential_id: string; token_cleanup: "cleared" | "failed" }
-  | { kind: "credential_task_error"; capability_source?: CapabilitySource; credential_id?: string; surface_grant?: string; section?: "usage"; message: string; error_code?: string }
+  | { kind: "credential_task_error"; stale: boolean; capability_source?: CapabilitySource; credential_id?: string; surface_grant?: string; section?: "usage"; message: string; error_code?: string }
   | { kind: "credential_binding"; key_id: string; user_id: string; surface_grant: string };
 
 export interface ConsoleInput {

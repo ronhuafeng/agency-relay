@@ -17,7 +17,7 @@ import { NativeSelect } from "../components/native-select";
 import { Label } from "../components/label";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../components/input-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
-import { Field, KeyExpiryField, ConfirmationFallback, InventorySearchView, confirmationAttributes, type Confirmation } from "../fields";
+import { Field, ReturnField, KeyExpiryField, ConfirmationFallback, InventorySearchView, confirmationAttributes, type Confirmation } from "../fields";
 import { clientAccess } from "../person-access";
 import { TaskEditorIsland, PeopleCreateIsland } from "../islands";
 import { connectionCondition, credentialChoices, ClientAccessOption } from "../access-options";
@@ -71,7 +71,7 @@ function AccountList({ model }: { readonly model: ConsolePeopleModel }) {
         {label}{model.counts ? <b>{formatNumber(model.counts[kind])}</b> : null}</a>)}</nav>
     </div>
     <section className="sheet" aria-label="账号">
-      {model.counts === null ? <p className="sheet-pad" role="alert" data-read-state="unknown">账号数量暂时无法读取，列表不受影响。</p> : null}
+      {model.counts === null ? <p className="sheet-pad" role="alert" data-read-state="unknown">账号数量暂时无法读取，列表不受影响。<a href={model.canonicalUrl}>重新读取</a></p> : null}
       <Table className="people-table" aria-label="账号"><TableHeader><TableRow>
         <TableHead scope="col">账号</TableHead><TableHead scope="col">状态</TableHead><TableHead scope="col">服务</TableHead>
         <TableHead scope="col" className="number">密钥</TableHead><TableHead scope="col">今天的请求</TableHead><TableHead scope="col">今天被拒</TableHead>
@@ -94,9 +94,9 @@ function DefaultCredits({ model }: { readonly model: ConsolePeopleModel }) {
   };
   return <form className="sheet people-defaults" aria-labelledby="people-defaults" method="post" action="/admin/ui/credit-defaults" autoComplete="off"
     data-dashboard-draft="credit-defaults" data-approval-heading="本次保存的三项月额度" {...confirmationAttributes(warning)}>
-    <input type="hidden" name="confirm" value="1" />
+    <ReturnField href={model.canonicalUrl} /><input type="hidden" name="confirm" value="1" />
     <h2 className="sr-only" id="people-defaults">组织默认额度</h2>
-    {model.impact === null ? <p className="sheet-pad" role="alert" data-read-state="unavailable">账号额度来源暂时无法读取。</p> : null}
+    {model.impact === null ? <p className="sheet-pad" role="alert" data-read-state="unavailable">账号额度来源暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p> : null}
     <div className="metric-row">{defaults.map(row => {
       const surface = surfaceOf(row.surface_grant);
       const label = PRODUCT_ACCESS[surface].label;
@@ -112,7 +112,7 @@ function DefaultCredits({ model }: { readonly model: ConsolePeopleModel }) {
     })}</div>
     <div className="sheet-foot"><p className="caption">没有个人额度的账号使用这里的值，按 UTC 自然月计。额度为 0 时仍允许不计额度的操作。三项一起保存。</p>
       <ConfirmationFallback message={warning.primary} details={warning.details} /><Button type="submit" disabled={!complete}>保存额度</Button></div>
-    {!complete ? <p className="sheet-pad" role="alert">组织默认额度未完整读到，请重新读取后再保存。</p> : null}
+    {!complete ? <p className="sheet-pad" role="alert">组织默认额度未完整读到，不能保存。<a href={model.canonicalUrl}>重新读取</a></p> : null}
   </form>;
 }
 

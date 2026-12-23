@@ -92,7 +92,15 @@ for (const script of [true, false]) test.describe(`credential admission script $
     const rejection = page.locator('[data-error-code="daily_usage_plan_exceeds_allowance"]');
     await expect(rejection).toContainText("70%");
     await expect(rejection).toContainText("30%");
+    // A refused value is corrected in the form on this page; only a changed state asks for a new read.
     const recover = page.getByRole("link", {name:"查看每日用量",exact:true});
+    await expect(recover).toHaveCount(0);
+    await section.getByRole("combobox", { name: "每日上限", exact: true }).selectOption("1");
+    await limit.fill("35");
+    await section.locator('form[data-action="chatgpt-daily-usage-schedule"] input[name="revision"]').evaluate(input => { (input as HTMLInputElement).value = "99"; });
+    await section.getByRole("button", { name: "保存每日规则" }).click();
+    const changed = page.locator('[data-error-code="daily_usage_settings_changed"]');
+    await expect(changed).toBeVisible();
     if (script) {
       const read = worker.hold({method:"GET",path:"/admin"});
       const navigation = recover.click();
@@ -113,11 +121,11 @@ for (const script of [true, false]) test.describe(`credential admission script $
       await expect(limit).toHaveValue("35");
       await retry.click();
       // The page now shows the saved state, with the refused rules kept as an unsaved edit.
-      await expect(rejection).toBeHidden();
+      await expect(changed).toBeHidden();
       await expect(limit).toHaveValue("35");
       await expect(section.locator("[data-draft-state]").first()).toBeVisible();
     } else await recover.click();
-    await expect(rejection).toBeHidden();
+    await expect(changed).toBeHidden();
     await expect(state).toHaveAttribute("data-daily-usage-state", "off");
 
     await section.getByRole("combobox", { name: "每日上限", exact: true }).selectOption("1");

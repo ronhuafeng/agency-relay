@@ -24,6 +24,7 @@ import { routeOperatorApi } from "./control/http";
 import { routeConsole } from "./console/http";
 import { isConsoleNavigation, isDashboardRoute } from "./console/request";
 import { consoleFailure } from "./console/dashboard";
+import { isConsoleOrigin } from "./console/browser-write";
 import { egressFetch } from "./egress/fetch";
 import type { AppDependencies, RequestContext } from "./types";
 import { runtimeAuthorizationResponse } from "./runtime/authorization";
@@ -43,6 +44,8 @@ export async function handleRequest(
   };
   // Everything below fetches the real upstream URL; the egress policy applies beneath it.
   deps = { ...deps, fetch: egressFetch(env, deps.fetch, {context:requestContext}) };
+  // A body is read once: a refused native form names its page in this copy.
+  const form = request.method === "POST" && isConsoleNavigation(request, env) && isConsoleOrigin(request, env, new URL(request.url)) ? request.clone() : null;
 
   try {
     request = canonicalIngressRequest(request);
@@ -118,10 +121,12 @@ export async function handleRequest(
       }
     }
     const response = isConsoleNavigation(request, env)
-      ? consoleFailure(request, normalizeError(error), requestContext.requestId)
+      ? await consoleFailure(request, normalizeError(error), requestContext.requestId, form)
       : errorResponse(error, requestContext.requestId);
     if (response.status >= 400) recordDenial(env, ctx, requestContext, error instanceof HttpError && error.code ? error.code : "server_error", deps.now(), deps.sleep);
     return recordLocalRejection(requestContext, response);
+  } finally {
+    void form?.body?.cancel().catch(() => undefined);
   }
 }
 

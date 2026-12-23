@@ -3,7 +3,7 @@ import { formatNumber, personalConnectionLabel } from "../../format";
 import { memberHref, memberLocationHref } from "../../member-href";
 import { Button } from "../components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/card";
-import { ConfirmationFallback, Field, confirmationAttributes } from "../fields";
+import { ConfirmationFallback, Field, ReturnField, confirmationAttributes } from "../fields";
 import { StateWord } from "../state-word";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 
@@ -82,12 +82,13 @@ export function PersonalSubscriptionAuthorization({ pending }: {
         <Button asChild><a href={pending.authorizeUrl} target="_blank" rel="noopener noreferrer">打开 ChatGPT 授权</a></Button>
         <p>授权完成后，复制浏览器地址栏中的完整回调地址。本机页面无法打开时，也请复制该地址。</p>
         <form className="board-form" method="post" action="/me/credentials/complete">
+          <ReturnField href={memberHref("credentials")} />
           <Field control={{ label: "回调地址", name: "callback_url", type: "url", required: true,
             autoComplete: "off", maxLength: 4096, placeholder: pending.redirectUri }} />
           <Button type="submit">提交授权</Button>
         </form>
         <form method="post" action="/me/credentials/cancel">
-          <input type="hidden" name="state" value={pending.state} />
+          <ReturnField href={memberHref("credentials")} /><input type="hidden" name="state" value={pending.state} />
           <Button type="submit" variant="outline">取消</Button>
         </form>
       </CardContent>

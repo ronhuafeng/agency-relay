@@ -53,7 +53,7 @@ export function CredentialDailyUsage({ credentialId, settings, allowance, paused
   if (!settings) return <section className="sheet" aria-labelledby="daily-usage-title">
     {head}
     <div className="daily-usage-state">
-      <p className="caption" data-read-state="unavailable">暂时无法读取每日用量设置。请重新打开当前连接。</p>
+      <p className="caption" data-read-state="unavailable">每日用量设置暂时无法读取。<a href={returnHref}>重新读取</a></p>
       <RemainingAllowance allowance={allowance} paused={paused}/>
     </div>
   </section>;

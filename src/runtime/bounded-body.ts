@@ -1,7 +1,7 @@
 import {copyBytes} from "../proxy/byte-stream";
 
 /** One bounded UTF-8 read of a request body. The caller names its own rejection. */
-export async function readBoundedText(request:Request,options:{maxBytes:number;timeoutMs?:number;reject:()=>Error}):Promise<string> {
+export async function readBoundedText(request:Pick<Request,"body">,options:{maxBytes:number;timeoutMs?:number;reject:()=>Error}):Promise<string> {
   const reader=request.body?.getReader();if(!reader)throw options.reject();
   const chunks:Uint8Array[]=[];let size=0;
   let timer:ReturnType<typeof setTimeout>|undefined;

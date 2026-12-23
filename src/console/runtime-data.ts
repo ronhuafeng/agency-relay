@@ -47,7 +47,7 @@ export function runtimeFormChange(body:Record<string,string>):RuntimeChange {
 
 export async function revokeRuntimeClient(request:Request,env:Env,id:string) {
   const body=await readRuntimeForm(request);
-  if(body.confirm!=="1"||Object.keys(body).some(key=>key!=="installation"&&key!=="confirm"))throw invalid();
+  if(body.confirm!=="1"||Object.keys(body).some(key=>key!=="installation"&&key!=="confirm"&&key!=="return"))throw invalid();
   const model=await readRuntimeMember(env,request);
   const client=model.consents.find(row=>row.id===id);
   if(!client||client.installation!==body.installation)throw new HttpError(404,"Client authorization not found.","invalid_request_error","not_found");

@@ -2,7 +2,6 @@ import { requestHistoryFilterOptions } from "./request-history";
 import { RequestHistoryDateRangeError } from "./request-history-query";
 import { readAttention } from "./attention";
 import { adminLocationSearch, DashboardInputError, dashboardDocumentTitle, dashboardReadView, isRangedView, parseAdminLocation, type AdminLocation } from "./admin-location";
-import { memberHref } from "./member-href";
 import { createElement, Fragment, type ComponentProps } from "react";
 import { DashboardContent, renderDashboardDocument } from "./ui/dashboard-document";
 import { MutationNotice } from "./ui/mutation-notice";
@@ -17,10 +16,10 @@ import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import { RequestFiltersIsland } from "./ui/islands";
 import { consoleDenialReason, consoleError } from "./ui/messages";
 import { adminHref, inventoryUrl } from "./ui/href";
-import { personalCredentialCommand } from "./request";
 import { clearConsoleSessionCookie } from "../auth/console-session";
 import { isCodeExchangeFailure } from "../auth/oauth";
 import type { HttpError } from "../errors";
+import { readBoundedText } from "../runtime/bounded-body";
 import { ConsoleRead } from "./read-recovery";
 
 /** The `chatgpt:<id>` or `grok:<id>` key of the credential a mutation changed. */
@@ -163,8 +162,9 @@ export function consoleLoginRedirect(url: URL): Response {
 }
 
 /** The page for every failed console document request: an opened address or a native form that no
- * page of its own answered. Scripts and API clients keep the JSON error. */
-export function consoleFailure(request: Request, error: HttpError, requestId: string): Response {
+ * page of its own answered, with an unread copy of that form when the console's own page sent it.
+ * Scripts and API clients keep the JSON error. */
+export async function consoleFailure(request: Request, error: HttpError, requestId: string, form: Pick<Request, "body"> | null): Promise<Response> {
   const url = new URL(request.url);
   // An unexpected failure is logged under its own ID.
   const reference = error.headers?.get("x-relay-error-id") ?? requestId;
@@ -176,7 +176,7 @@ export function consoleFailure(request: Request, error: HttpError, requestId: st
     response.headers.set("x-request-id", reference);
     return response;
   }
-  const from = submittedFrom(request, url);
+  const from = await submittedFrom(request, url, form);
   if (error.status >= 500 && !isCodeExchangeFailure(error)) {
     // The form's own task is not the current state of what it changed.
     const current = new URL(from, url).searchParams.has("task") ? inventoryUrl(from, {task: null}) : from;
@@ -184,17 +184,22 @@ export function consoleFailure(request: Request, error: HttpError, requestId: st
   }
   const rejected = {title: "操作未执行", rejected: {status: error.status, code: error.code}};
   if (loginLost) return consoleLifecycleOutcome({...rejected, href: consoleLoginHref(from), label: "重新登录", cookie: clearConsoleSessionCookie(), message: "登录已失效。重新登录后查看当前状态。"});
-  const next = error.code === "admin_required" ? "/" : from;
+  // The page itself is lost with the role or the service account.
+  const next = error.code === "admin_required" || error.code === "service_not_found" ? "/" : from;
   return consoleLifecycleOutcome({...rejected, href: next, label: next === "/" ? "打开首页" : "返回原页面", message: consoleError(error.code).message});
 }
 
-/** The console page a native form was sent from, by its same-origin Referer. The authorization step
- * of a personal subscription is itself the answer to a form, so it returns to the subscriptions. */
-function submittedFrom(request: Request, url: URL): string {
+/** The largest body a native console form may have. */
+const FORM_BYTES = 128 * 1024;
+
+/** The console page a native form belongs to: the one it names in `return`, or its same-origin Referer.
+ * A form on a page that is itself a form's answer has only the first. Neither is trusted. */
+async function submittedFrom(request: Request, url: URL, form: Pick<Request, "body"> | null): Promise<string> {
+  const body = form ? await readBoundedText(form, {maxBytes: FORM_BYTES, timeoutMs: 5000, reject: () => new Error("Unreadable form")}).catch(() => "") : "";
   const referrer = request.headers.get("Referer") ?? "";
   const source = URL.canParse(referrer) ? new URL(referrer) : null;
-  const page = source?.origin === url.origin ? consoleReturnTarget(source.pathname + source.search) : null;
-  return page ?? (personalCredentialCommand(url.pathname) ? memberHref("credentials") : "/");
+  return consoleReturnTarget(new URLSearchParams(body).get("return") ?? "")
+    ?? (source?.origin === url.origin ? consoleReturnTarget(source.pathname + source.search) : null) ?? "/";
 }
 
 function errorPage(status: number, error: ComponentProps<typeof ReadError>): Response {

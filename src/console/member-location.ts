@@ -40,7 +40,7 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
   if (!memberViewExists(view, service)) return "missing";
   const fields: readonly string[] = MEMBER_VIEWS[view].fields;
   if ([...params.keys()].some(field => field !== "view" && field !== "area" && !fields.includes(field))
-    || [...params.keys()].some(field => params.getAll(field).length !== 1)) return view === "integrations" ? "missing" : view === "usage" ? "range" : "invalid";
+    || [...params.keys()].some(field => params.getAll(field).length !== 1)) return view === "integrations" ? "missing" : "invalid";
   // Surrounding space is not part of a value, and an empty field is an absent one.
   const value = (field: MemberField): string | null => params.get(field)?.trim() || null;
   const key = value("key"), client = value("client"), connection = value("connection");

@@ -77,7 +77,7 @@ export function MemberHomePage({ model, tools }: { readonly model: MemberHomeMod
 
       <section className="sheet span-5 member-recent" aria-labelledby="member-recent">
         <div className="sheet-head"><h2 id="member-recent">最近</h2><a className="text-link" href={scope.href("timeline")}>{scope.service ? "记录" : "我的记录"}<Icon name="arrow" /></a></div>
-        {model.recent === null ? <p className="timeline-empty" role="alert">最近的记录暂时无法读取。</p>
+        {model.recent === null ? <p className="timeline-empty" role="alert">最近的记录暂时无法读取。<a href={scope.href("home")}>重新读取</a></p>
           : <TimelineList days={[{ label: "", rows: model.recent }]} flat empty="最近 7 天没有记录。" />}
       </section>
 

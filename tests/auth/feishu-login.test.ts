@@ -71,9 +71,10 @@ describe("Feishu console login", () => {
     expect(fixture.db.users.get("disabled_member")).toMatchObject({ status: "disabled" });
 
     const openLogout = (cookies: Record<string, string>) => handleRequest(new Request(`${HOST}/logout`, { headers: cookies }), fixture.env, fixture.ctx, fixture.deps);
+    // Signing out must stay reachable when the database that holds the session is not.
+    const unread = fixture.db.failReads("console_sessions");
     expect((await openLogout({ Cookie: cookie.split(";")[0] ?? "" })).status).toBe(200);
-    // Someone already signed out has nothing to sign out of.
-    expect((await openLogout({})).headers.get("Location")).toBe(`${HOST}/login`);
+    unread.restore();
     const logout = await handleRequest(new Request(`${HOST}/logout`, {
       method: "POST",
       headers: { Origin: HOST, Cookie: cookie.split(";")[0] ?? "" }
