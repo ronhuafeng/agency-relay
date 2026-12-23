@@ -13,6 +13,7 @@ export const SECTION = {
   // Client configuration
   syncConfiguration: "sync-configuration",
   // Requests and usage
+  inboxRequests: "inbox-requests",
   requestHistory: "request-history", requestDetail: "request-detail", usageFilter: "usage-filter", usageTrends: "usage-trends", usageDetails: "usage-details",
   // Personal keys
   memberKeyForm: "member-key-form", memberKeyInventory: "member-key-inventory"

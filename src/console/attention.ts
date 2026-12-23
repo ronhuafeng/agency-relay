@@ -1,12 +1,14 @@
 import { projectStoredState } from "./auth-management";
-import { servingCredentialSql, type CapabilitySource, type CredentialStatus } from "../auth/credential-policy";
+import { credentialUsableAs, servingCredentialSql, surfaceSource, type CapabilitySource, type CredentialStatus } from "../auth/credential-policy";
 import { readServiceAvailability } from "../auth/credential-defaults";
+import { monthlyPeriodStart, sqlSurfaceEntitled, sqlSurfaceExhausted } from "../auth/credits";
 import { KEY_EXPIRY_HORIZON_DAYS, liveKeySql } from "../auth/key-state";
 import { egressProxyReady } from "../egress/fetch";
 import { effectiveEgress, policySnapshot } from "../egress/settings";
-import { surfaceOf, type SurfaceId } from "../plans/execution-plans";
+import { surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 import { runtimeInstallations } from "../runtime/profiles";
+import { personLabel, type PersonIdentity } from "./format";
 
 /**
  * What still needs someone to act, computed from current state each time it is read. An item
@@ -19,7 +21,7 @@ type AttentionCondition =
   // Connections
   | "reauth_required" | "expired" | "refresh_failing" | "paused" | "retiring" | "authorization_incomplete"
   // Services
-  | "no_usable_default" | "service_unavailable"
+  | "no_usable_default" | "no_connection" | "service_unavailable"
   // Tool services
   | "write_unconfirmed" | "cleanup_incomplete" | "unconfigured" | "credential_not_ready"
   // Upstream origins
@@ -50,7 +52,18 @@ export interface AttentionItem {
   since: string | null;
   /** The change that started it, when one did. */
   cause?: { changeId: string; action: string; actorKind: string };
-  impact: { keys?: number; users?: number; denials?: number; earliest?: string };
+  /** For a member's service: the latest refusal among `impact.denials`, which the member's timeline explains. */
+  refusal?: { day: string; reason: string };
+  impact: {
+    keys?: number; users?: number; denials?: number;
+    /** For a member's service: all their live keys that include it, blocked or not. */
+    liveKeys?: number;
+    /** For a connection: the services new keys cannot use until it, or another of its provider, serves again.
+     * For a spent or closed allowance: the services it refused. */
+    services?: SurfaceId[];
+    /** For expiring keys: the first to expire. */
+    earliest?: { id: string; userId: string; owner: string; name: string; expiresAt: string };
+  };
 }
 
 interface AttentionChecked {
@@ -89,7 +102,7 @@ export async function readAttention(env: Env, viewer: AttentionViewer, now: Date
   const [connections, services, tools, upstreams, denials, keys, serviceAccounts] = parts;
   return {
     items: [
-      ...connections.items, ...services.items, ...(tools?.items ?? []), ...(upstreams?.items ?? []),
+      ...(member ? [...connections.items, ...services.items] : missingDefaults(connections, services.items)), ...(tools?.items ?? []), ...(upstreams?.items ?? []),
       ...denials, ...keys.items, ...(serviceAccounts?.items ?? [])
     ],
     checked: {
@@ -108,6 +121,28 @@ export async function readConnectionAttention(env: Env, now: Date): Promise<Atte
 /** The services whose new-key default cannot serve, for the connection list. */
 export async function readServiceAttention(env: Env): Promise<AttentionItem[]> {
   return (await serviceItems(env)).items;
+}
+
+/**
+ * A service without a usable default is an item of its own only when its default is what to change:
+ * a usable connection to choose, or none at all. While its provider's connections exist but none
+ * is usable, each already has an item, which then says what new keys cannot use.
+ */
+function missingDefaults(connections: { items: AttentionItem[]; rows: CredentialRow[] }, services: AttentionItem[]): AttentionItem[] {
+  const own: AttentionItem[] = [], blocked = new Map<CapabilitySource, SurfaceId[]>();
+  for (const item of services) {
+    if (item.object.type !== "service") continue;
+    const surface = item.object.id, source = surfaceSource(surfaceGrant(surface));
+    const candidates = connections.rows.filter(row => row.capability_source === source);
+    if (!candidates.length) own.push({ ...item, id: `service:${surface}:no_connection`, condition: "no_connection" });
+    else if (candidates.some(row => credentialUsableAs(source, row))) own.push(item);
+    else blocked.set(source, [...(blocked.get(source) ?? []), surface]);
+  }
+  return [...connections.items.map(item => {
+    // A failing refresh alone does not stop a connection from being chosen.
+    const without = item.object.type === "credential" && item.condition !== "refresh_failing" ? blocked.get(item.object.source) : undefined;
+    return without ? { ...item, impact: { ...item.impact, services: without } } : item;
+  }), ...own];
 }
 
 interface CredentialRow {
@@ -135,7 +170,7 @@ async function connectionItems(env: Env, member: readonly string[] | null, now: 
       items.push(await connectionItem(env, row, condition, member !== null, now));
     }
   }
-  return { items, checked: rows.length };
+  return { items, rows, checked: rows.length };
 }
 
 function connectionConditions(row: CredentialRow, now: Date): AttentionCondition[] {
@@ -197,7 +232,8 @@ async function serviceItems(env: Env) {
   };
 }
 
-/** A service stops working for a member when the shared connection their live key uses cannot serve. */
+/** A service stops working for a member when the shared connection their live key uses cannot serve.
+ * A disabled account's keys are stopped by the account, so restoring a connection would not help them. */
 async function memberServiceItems(env: Env, member: readonly string[], now: Date) {
   const blocked = `c.kind = 'shared' AND NOT ${servingCredentialSql("c")}`;
   // A blocked connection's condition began at its latest blocking change, or at its last state write.
@@ -209,18 +245,24 @@ async function memberServiceItems(env: Env, member: readonly string[], now: Date
           WHERE s.subject_type = 'credential' AND s.subject_id = c.id AND x.action IN (SELECT value FROM json_each(?2))
           ORDER BY s.at DESC, x.rowid DESC LIMIT 1), c.updated_at) END) AS since
     FROM api_keys k JOIN api_key_surface_credentials b ON b.api_key_id = k.id JOIN credentials c ON c.id = b.credential_id
+      JOIN users u ON u.id = k.user_id AND u.status = 'active'
     WHERE k.user_id IN (SELECT value FROM json_each(?1)) AND ${liveKeySql("k", "?3")} GROUP BY b.surface_grant`)
     .bind(JSON.stringify(member), JSON.stringify([...CAUSES.reauth_required!, ...CAUSES.paused!, "credential.revoke"]), now.toISOString())
     .all<{ surface_grant: string; keys: number; blocked: number; paused: number; since: string | null }>()).results;
   const items = await Promise.all(rows.filter(row => row.blocked > 0).map(async (row): Promise<AttentionItem> => {
-    const denied = await env.DB.prepare(`SELECT COALESCE(SUM(denials), 0) AS n FROM admission_denials
-      WHERE user_id IN (SELECT value FROM json_each(?)) AND surface_grant = ? AND last_at >= ?`)
-      .bind(JSON.stringify(member), row.surface_grant, row.since ?? "").first<{ n: number }>();
+    // Refusals of the blocked connections only: another key's spent allowance is not this condition.
+    // Day and reason are those of the row that holds the MAX.
+    const denied = (await env.DB.prepare(`SELECT COALESCE(SUM(d.denials), 0) AS n, MAX(d.last_at), d.day, d.reason
+      FROM admission_denials d JOIN credentials c ON c.id = d.credential_id
+      WHERE d.user_id IN (SELECT value FROM json_each(?)) AND d.surface_grant = ? AND d.last_at >= ? AND ${blocked}`)
+      .bind(JSON.stringify(member), row.surface_grant, row.since ?? "").first<{ n: number; day: string | null; reason: string | null }>())!;
     return {
       id: `service:${surfaceOf(row.surface_grant)}:unavailable`, object: { type: "service", id: surfaceOf(row.surface_grant) },
       condition: "service_unavailable", since: row.since,
       // Every blocked key waits only for an administrator to resume a paused connection.
-      ...(row.paused === row.blocked ? { reason: "paused" } : {}), impact: { keys: row.blocked, denials: denied?.n ?? 0 }
+      ...(row.paused === row.blocked ? { reason: "paused" } : {}),
+      ...(denied.day && denied.reason ? { refusal: { day: denied.day, reason: denied.reason } } : {}),
+      impact: { keys: row.blocked, liveKeys: row.keys, denials: denied.n }
     };
   }));
   return { items, checked: rows.length };
@@ -266,23 +308,35 @@ async function upstreamItems(env: Env) {
   return { items, checked: ids.length };
 }
 
-/** Today's denials, one item per reason: accounts for account reasons, keys for key reasons. */
+/**
+ * Today's denials, one item per reason: accounts for account reasons, keys for key reasons. An
+ * account stays only while what refused it still holds: a raised allowance, an opened service or a
+ * reactivated account leaves its past refusals to the timeline.
+ */
 async function denialItems(env: Env, member: readonly string[] | null, now: Date): Promise<AttentionItem[]> {
-  const scope = member ? { sql: " AND user_id IN (SELECT value FROM json_each(?))", values: [JSON.stringify(member)] } : { sql: "", values: [] };
-  const rows = (await env.DB.prepare(`SELECT reason, json_group_array(DISTINCT user_id) AS users, json_group_array(DISTINCT key_id) AS keys,
-      SUM(denials) AS denials, MIN(first_at) AS since
-    FROM admission_denials WHERE day = ? AND reason IN (SELECT value FROM json_each(?))${scope.sql} GROUP BY reason ORDER BY reason`)
-    .bind(now.toISOString().slice(0, 10), JSON.stringify([...ACCOUNT_REASONS, ...KEY_REASONS]), ...scope.values)
-    .all<{ reason: string; users: string; keys: string; denials: number; since: string }>()).results;
+  const scope = member ? { sql: " AND d.user_id IN (SELECT value FROM json_each(?4))", values: [JSON.stringify(member)] } : { sql: "", values: [] };
+  const rows = (await env.DB.prepare(`SELECT d.reason, json_group_array(DISTINCT d.user_id) AS users, json_group_array(DISTINCT d.key_id) AS keys,
+      json_group_array(DISTINCT d.surface_grant) AS surfaces, SUM(d.denials) AS denials, MIN(d.first_at) AS since
+    FROM admission_denials d WHERE d.day = ?1 AND d.reason IN (SELECT value FROM json_each(?2))${scope.sql}
+      AND CASE d.reason
+        WHEN 'surface_credit_exhausted' THEN ${sqlSurfaceExhausted("d.user_id", "d.surface_grant", "?3")}
+        WHEN 'surface_disabled' THEN NOT ${sqlSurfaceEntitled("d.surface_grant", "d.user_id")}
+        WHEN 'user_inactive' THEN (SELECT status FROM users WHERE id = d.user_id) <> 'active'
+        ELSE 1 END
+    GROUP BY d.reason ORDER BY d.reason`)
+    .bind(now.toISOString().slice(0, 10), JSON.stringify([...ACCOUNT_REASONS, ...KEY_REASONS]), monthlyPeriodStart(now), ...scope.values)
+    .all<{ reason: string; users: string; keys: string; surfaces: string; denials: number; since: string }>()).results;
   return rows.map((row): AttentionItem => {
     const users = (JSON.parse(row.users) as string[]).sort();
     const keys = (JSON.parse(row.keys) as string[]).sort();
     const byKey = (KEY_REASONS as readonly string[]).includes(row.reason);
+    const services = row.reason === "surface_credit_exhausted" || row.reason === "surface_disabled"
+      ? (JSON.parse(row.surfaces) as string[]).map(surfaceOf).sort() : null;
     return {
       id: `${byKey ? "api_keys" : "users"}:${row.reason}:denied_today`,
       object: byKey ? { type: "api_keys", ids: keys } : { type: "users", ids: users },
       condition: "denied_today", reason: row.reason, since: row.since,
-      impact: { users: users.length, keys: keys.length, denials: row.denials }
+      impact: { users: users.length, keys: keys.length, denials: row.denials, ...(services ? { services } : {}) }
     };
   });
 }
@@ -291,14 +345,16 @@ async function expiringKeyItems(env: Env, member: readonly string[] | null, now:
   const scope = member ? { sql: " AND k.user_id IN (SELECT value FROM json_each(?))", values: [JSON.stringify(member)] } : { sql: "", values: [] };
   const live = await env.DB.prepare(`SELECT COUNT(*) AS n FROM api_keys k WHERE ${liveKeySql("k")}${scope.sql}`)
     .bind(now.toISOString(), ...scope.values).first<{ n: number }>();
-  const rows = (await env.DB.prepare(`SELECT k.id, k.expires_at FROM api_keys k WHERE ${liveKeySql("k")} AND k.expires_at <= ?
+  const rows = (await env.DB.prepare(`SELECT k.id, k.user_id, k.name, k.expires_at, u.account_kind, u.email, u.display_name
+    FROM api_keys k JOIN users u ON u.id = k.user_id AND u.status = 'active' WHERE ${liveKeySql("k")} AND k.expires_at <= ?
       AND k.last_used_at >= ?${scope.sql} ORDER BY k.expires_at, k.id`)
     .bind(now.toISOString(), new Date(now.getTime() + EXPIRY_HORIZON_MS).toISOString(), new Date(now.getTime() - RECENT_USE_MS).toISOString(), ...scope.values)
-    .all<{ id: string; expires_at: string }>()).results;
+    .all<PersonIdentity & { id: string; user_id: string; name: string; expires_at: string }>()).results;
+  const [first] = rows;
   return {
-    items: rows.length ? [{
+    items: first ? [{
       id: "api_keys:expiring_in_use", object: { type: "api_keys", ids: rows.map(row => row.id) } as AttentionObject,
-      condition: "expiring_in_use" as const, since: null, impact: { keys: rows.length, earliest: rows[0]!.expires_at }
+      condition: "expiring_in_use" as const, since: null, impact: { keys: rows.length, earliest: { id: first.id, userId: first.user_id, owner: personLabel(first), name: first.name, expiresAt: first.expires_at } }
     }] : [],
     checked: live?.n ?? 0
   };

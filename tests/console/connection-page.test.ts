@@ -112,7 +112,8 @@ describe("上游连接 list", () => {
   });
 
   it("is where a service without a usable default is set, and where adding a connection starts", async () => {
-    const { env, render } = await setup();
+    const { db, env, render } = await setup();
+    seedCredential(db, { id: "grok-spare", capability_source: "grok", label: "Grok Spare", at: SEEDED });
     const grok = (await readAttention(env, { role: "admin" }, NOW)).items.find(item => item.id === "service:grok:no_usable_default")!;
     const href = attentionCopy(grok, NOW).action?.href;
     expect(href).toBe("/admin?view=credentials#issuance-defaults");

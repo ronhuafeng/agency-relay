@@ -3,10 +3,13 @@ import { allowanceUsed, type MemberHomeModel } from "../../member-data";
 import { serviceLabel } from "../../client-setup";
 import { useMemberScope } from "../../member-scope";
 import { formatNumber } from "../../format";
+import type { RuntimeMemberModel } from "../../../runtime/oauth";
+import { AttentionList } from "../attention-list";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
 import { PageTabs } from "../page-tabs";
 import { StateWord } from "../state-word";
+import { RuntimeServiceRows } from "./runtime";
 import { TimelineList } from "../timeline-list";
 import type { ReactNode } from "react";
 
@@ -29,7 +32,8 @@ function Meter({ used, cap, label }: { readonly used: number; readonly cap: numb
   return <span className="member-meter" role="img" aria-label={`${label}：已用 ${Math.round(share)}%`} data-full={share >= 100 ? "true" : undefined}><i style={{ width: `${share}%` }} /></span>;
 }
 
-export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
+/** `tools` is null when it could not be read; a delegated service account has none. */
+export function MemberHomePage({ model, tools }: { readonly model: MemberHomeModel; readonly tools: RuntimeMemberModel | null }) {
   const scope = useMemberScope();
   const issue = model.canCreate ? <Button asChild><a href={`${scope.href("keys")}#member-key-form`}><Icon name="keys" />创建密钥</a></Button> : null;
   return <>
@@ -37,15 +41,7 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
     <div className="page-grid">
       {model.attention?.length === 0 ? null : <section className="sheet span-12" aria-label="需要处理" data-member-attention="">
         {model.attention === null ? <p className="attention-none" role="alert">需要处理的事暂时无法读取。<a href={scope.href("home")}>重新读取</a></p>
-          : <ul className="attention-list">{model.attention.map(item => <li key={item.id} data-attention={item.condition}>
-            <div className="attention-body">
-              <p className="eyebrow" data-tone={item.copy.tone}><Icon name={item.copy.tone === "bad" ? "close" : "attention"} /><span className="sr-only">{item.copy.tone === "bad" ? "不可用：" : "需要留意："}</span>{item.copy.object}</p>
-              <h2>{item.copy.title}</h2>
-              {item.copy.detail ? <p>{item.copy.detail}</p> : null}
-              {item.copy.impact ? <p className="caption">{item.copy.impact}</p> : null}
-            </div>
-            {item.action ? <Button asChild variant={item.action.label.startsWith("连接") || item.action.label.startsWith("重新") ? "default" : "outline"}><a href={item.action.href}>{item.action.label}</a></Button> : <span />}
-          </li>)}</ul>}
+          : <AttentionList items={model.attention} />}
       </section>}
 
       <section className="sheet span-12" aria-labelledby="member-services">
@@ -53,17 +49,23 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
         <ul className="member-services">
           <li className="member-services-head" aria-hidden="true"><span>服务</span><span>现在</span><span>本月额度</span><span>下一步</span></li>
           {model.services.map(row => <li key={row.id} data-surface={row.id} data-service-reason={row.reason} data-latest-result={row.latest}>
-            <span className="two-line"><strong>{serviceLabel(row.id)}</strong><span className="caption">{row.via ? `经 ${row.via}` : "没有有效密钥"}</span></span>
-            <span className="two-line"><StateWord {...row.state} /><span className="caption">{row.caption}</span></span>
+            <span className="two-line"><strong>{serviceLabel(row.id)}</strong><span className="caption">{row.via}</span></span>
+            <span className="two-line"><StateWord {...row.state} />{row.caption ? <span className="caption">{row.caption}</span> : null}</span>
             <span className="two-line"><span className="member-credit-value"><span className="member-cell-label">已用 / 上限：</span>{row.quota ? allowanceUsed(row.quota) : "无法读取"}</span>{row.quota?.mode === "limited" ? <Meter used={row.quota.consumed_credits} cap={row.quota.monthly_allowance} label={`${serviceLabel(row.id)} 本月额度`} /> : null}</span>
-            {row.next.primary ? <Button asChild variant="outline"><a href={row.next.href}>{row.next.label}</a></Button>
+            {!row.next ? <span /> : row.next.primary ? <Button asChild variant="outline"><a href={row.next.href}>{row.next.label}</a></Button>
               : <a className="text-link" href={row.next.href}>{row.next.label}<Icon name="arrow" /></a>}
           </li>)}
         </ul>
       </section>
 
+      {tools === null ? <p className="span-12" role="alert" data-tools-read-state="unknown">我的工具暂时无法读取。<a href={scope.href("home")}>重新读取</a></p>
+        : tools.installations.length ? <section className="sheet span-12 member-tools" aria-labelledby="member-tools">
+          <div className="sheet-head"><h2 id="member-tools">我的工具</h2></div>
+          <RuntimeServiceRows model={tools} />
+        </section> : null}
+
       <section className="sheet span-7" aria-labelledby="member-keys">
-        <div className="sheet-head"><h2 id="member-keys">{scope.service ? "密钥" : "我的密钥"}</h2>{model.keys.known ? <span className="caption">{formatNumber(model.liveFamilies)} / {formatNumber(model.familyCap)}</span> : null}</div>
+        <div className="sheet-head"><h2 id="member-keys">{scope.service ? "密钥" : "我的密钥"}</h2>{model.liveFamilies !== null ? <span className="caption">{formatNumber(model.liveFamilies)} / {formatNumber(model.familyCap)}</span> : null}</div>
         {!model.keys.known ? <p className="sheet-pad" role="alert" data-read-state="unknown">密钥暂时无法读取。<a href={scope.href("home")}>重新读取</a></p>
           : !model.keys.value.length ? <p className="sheet-pad">还没有有效的密钥。{model.canCreate ? "创建一把密钥后，把它配置到客户端即可使用。" : null}</p>
           : <ul className="value-rows">{model.keys.value.map(key => <li key={key.id}>

@@ -105,7 +105,7 @@
 .attention-list>li { display:grid; grid-template-columns:minmax(0,1fr) 176px; gap:var(--space-content); padding:var(--space-section); border-top:1px solid var(--color-line-soft); align-items:start; }
 .attention-list>li:first-child { border-top:0; }
 .attention-body { display:flex; flex-direction:column; gap:var(--space-tight); min-width:0; }
-.attention-body h3 { margin:0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
+.attention-body h2 { margin:0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
 .attention-body p { margin:0; }
 .attention-list [data-slot=button] { width:100%; }
 .inbox-page { max-width:1128px; }

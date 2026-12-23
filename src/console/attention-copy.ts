@@ -6,7 +6,7 @@ import { humanStatusLabel } from "./auth-management";
 import { serviceLabel } from "./client-setup";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant, presentText } from "./format";
-import { adminHref, credentialHref, runtimeAdminHref } from "./ui/href";
+import { accountHref, adminHref, credentialHref, runtimeAdminHref } from "./ui/href";
 
 /**
  * One attention item in words: which object, what holds, since when and why, what it affects and
@@ -21,6 +21,9 @@ export interface AttentionCopy {
   action: { label: string; href: string } | null;
 }
 
+/** Why a team connection does not serve a member's key, in the one wording home, the catalog and the keys page use. */
+export const CONNECTION_CAUSE = { paused: "管理员已暂停团队连接", unavailable: "团队连接需要管理员重新连接" } as const;
+
 /** A test outcome in words: the one label of each probe outcome. */
 export const PROBE_OUTCOME: Readonly<Record<string, string>> = {
   edge: "被上游的边缘网络拦截", denied: "上游拒绝", conditions: "需要条件", invalid: "返回内容不可用",
@@ -31,7 +34,8 @@ function impactLine(impact: AttentionItem["impact"]): string | null {
   const parts = [impact.keys ? `${formatNumber(impact.keys)} 把密钥` : "", impact.users ? `${formatNumber(impact.users)} 个账号` : ""].filter(Boolean);
   const affects = parts.length ? `影响 ${parts.join("、")}。` : "";
   const denied = impact.denials ? `此后至少 ${formatNumber(impact.denials)} 次请求被拒。` : "";
-  return affects || denied ? affects + denied : null;
+  const services = impact.services ? `新密钥不能使用 ${impact.services.map(serviceLabel).join("、")}。` : "";
+  return affects + denied + services || null;
 }
 
 /** The first day of the next UTC month: when a monthly allowance resets. */
@@ -61,15 +65,24 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
           detail: since ? `${since} 起暂停，绑定它的密钥的请求被拒。` : null };
         case "retiring": return { tone: "warn", object: name, title: humanStatusLabel("retiring"), impact: impactLine(item.impact), action: href ? { label: "继续迁移", href } : null,
           detail: since ? `${since} 开始退役。${item.impact.keys === 0 ? "没有密钥再绑定它。" : "仍服务已绑定的密钥。"}` : null };
-        default: return { tone: "bad", object: name, title: humanStatusLabel("absent"), impact: null, action: href ? { label: "继续授权", href } : null,
+        default: return { tone: "bad", object: name, title: humanStatusLabel("absent"), impact: impactLine(item.impact), action: href ? { label: "继续授权", href } : null,
           detail: "添加后还没有完成授权，这条连接不服务任何请求。" };
       }
     }
     case "service": {
       const name = `服务 · ${serviceLabel(object.id)}`;
-      if (item.condition === "service_unavailable") return { tone: "bad", object: name, title: item.reason === "paused" ? "管理员已暂停这个服务的团队连接" : "暂时不可用，需要管理员重新连接", action: null,
-        detail: `${since ? `${since} 起，` : ""}你的密钥使用的团队连接不能服务${item.impact.denials ? `，此后至少 ${formatNumber(item.impact.denials)} 次请求被拒` : ""}。`,
-        impact: "这不是你的密钥或客户端的问题，不需要更换密钥。管理员恢复连接后自动可用。" };
+      if (item.condition === "service_unavailable") {
+        const cause = CONNECTION_CAUSE[item.reason === "paused" ? "paused" : "unavailable"];
+        const { keys = 0, liveKeys = 0, denials } = item.impact;
+        // Another key still works: the title counts the blocked ones and the cause moves to the detail.
+        const partial = keys < liveKeys;
+        return { tone: partial ? "warn" : "bad", object: name, action: null,
+          title: partial ? `${formatNumber(liveKeys)} 把密钥中的 ${formatNumber(keys)} 把不可用` : cause,
+          detail: `${since ? `${since} 起` : ""}${partial ? cause : "不可用"}${denials ? `，此后至少 ${formatNumber(denials)} 次请求被拒` : ""}。`,
+          impact: "这不是你的密钥或客户端的问题，不需要更换密钥。管理员恢复连接后自动可用。" };
+      }
+      if (item.condition === "no_connection") return { tone: "bad", object: name, title: "还没有上游连接", impact: null,
+        detail: "新建或更换密钥时，这个服务无法绑定连接。", action: { label: "添加上游连接", href: adminHref("credentials", { task: "add-credential" }) } };
       return { tone: "bad", object: name, title: "没有可用的新密钥默认连接", impact: null,
         detail: "新建或更换密钥时，这个服务无法绑定连接。", action: { label: "设置默认连接", href: adminHref("credentials", {}, "issuance-defaults") } };
     }
@@ -98,27 +111,35 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
     case "users": {
       if (item.condition === "no_manager") return { tone: "warn", object: `服务账号 · ${formatNumber(object.ids.length)} 个`, title: "没有可用的管理人", impact: null,
         detail: "管理人未设置或已停用，没有人能在成员端管理它们的密钥。", action: { label: "指定管理人", href: adminHref("people", { kind: "service" }) } };
-      return deniedCopy(item, `${formatNumber(object.ids.length)} 个账号`, now, member, `查看 ${formatNumber(object.ids.length)} 个账号`);
+      const [only, ...others] = object.ids;
+      return deniedCopy(item, `${formatNumber(object.ids.length)} 个账号`, now, member,
+        only && !others.length ? { label: "查看账号", href: accountHref(only) } : { label: `查看 ${formatNumber(object.ids.length)} 个账号`, href: DENIED_TODAY });
     }
     case "api_keys": {
       const name = `${formatNumber(object.ids.length)} 把密钥`;
-      if (item.condition === "expiring_in_use") return { tone: "warn", object: name, title: `${KEY_EXPIRY_HORIZON_DAYS} 天内到期，近 7 天仍在使用`,
-        detail: item.impact.earliest ? `最早 ${item.impact.earliest.slice(0, 10)} 到期。` : null,
-        impact: "到期后请求会被拒。由持有人或管理员更换密钥。",
-        action: member ? null : { label: "查看账号列表", href: adminHref("people") } };
-      return deniedCopy(item, name, now, member, "查看被拒");
+      if (item.condition === "expiring_in_use") {
+        const first = item.impact.earliest!;
+        return { tone: "warn", object: name, title: `${KEY_EXPIRY_HORIZON_DAYS} 天内到期，近 7 天仍在使用`,
+          detail: `最早：${member ? "" : `${presentText(first.owner)} 的 `}${presentText(first.name)}，${first.expiresAt.slice(0, 10)} 到期。`,
+          impact: "到期后请求会被拒。由持有人或管理员更换密钥。",
+          action: member ? null : { label: "查看密钥", href: adminHref("people", { person: first.userId, key: first.id }) } };
+      }
+      return deniedCopy(item, name, now, member, { label: "查看账号", href: DENIED_TODAY });
     }
   }
 }
 
-function deniedCopy(item: AttentionItem, object: string, now: Date, member: boolean, label: string): AttentionCopy {
+/** The accounts refused today, each with its count and reasons. */
+const DENIED_TODAY = adminHref("people", { kind: "denied" });
+
+function deniedCopy(item: AttentionItem, object: string, now: Date, member: boolean, action: NonNullable<AttentionCopy["action"]>): AttentionCopy {
   const reason = denialReason(item.reason ?? "");
   const credit = item.reason === "surface_credit_exhausted";
   return {
-    tone: "warn", object, title: `今天因${reason}被拒`,
+    tone: "warn", object, title: `今天因${item.impact.services ? ` ${item.impact.services.map(serviceLabel).join("、")} ` : ""}${reason}被拒`,
     detail: `最早 ${item.since ? formatRecentInstant(item.since, now) : "今天"}，至少 ${formatNumber(item.impact.denials ?? 0)} 次。`,
     impact: credit ? `额度在 ${nextMonth(now)} 00:00 UTC 重置；${member ? "需要更多额度请联系管理员。" : "提高个人额度后立即生效。"}` : null,
-    action: member ? null : { label, href: adminHref("timeline", { kind_filter: "denials", window: "1d" }) }
+    action: member ? null : action
   };
 }
 

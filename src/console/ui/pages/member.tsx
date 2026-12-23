@@ -6,7 +6,8 @@ import { formatNumber, formatOperatorInstant, formatRecentInstant } from "../../
 import { keyStateWord } from "../../key-label";
 import { PRODUCT_ACCESS, type ClientSetupFile, type ProductAccessId } from "../../client-setup";
 import { surfaceOf, type SurfaceId } from "../../../plans/execution-plans";
-import { type MemberAccessModel, type MemberKeyFact, verificationSurface } from "../../member-access";
+import { activeKeyFamilies, type MemberAccessModel, type MemberKeyFact, verificationSurface } from "../../member-access";
+import { CONNECTION_CAUSE } from "../../attention-copy";
 import { useMemberScope } from "../../member-scope";
 import { KEY_FAMILY_CAP } from "../../../auth/bindings";
 import { Button } from "../components/button";
@@ -70,7 +71,7 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     : item.replacement.reason === "permission" ? "此密钥的 xAI 连接未获授权。请联系管理员。"
     : item.replacement.reason === "binding" ? reconnectBinding ? "重新授权个人连接后可更换密钥" : "绑定连接需管理员处理"
     : "当前额度政策不允许更换";
-  const bindingProblem = {"not-granted":"此密钥的连接未获授权，请联系管理员",paused:"连接已暂停接收请求，请联系管理员",missing:"未绑定连接，请联系管理员",unavailable:"绑定连接需管理员处理","personal-reauth":<a href={memberHref("credentials")}>在个人订阅重新授权</a>,unknown:<a href={memberHref("keys",key.id)}>重新读取绑定状态</a>,ready:null};
+  const bindingProblem = {"not-granted":"此密钥的连接未获授权，请联系管理员",paused:CONNECTION_CAUSE.paused,missing:"未绑定连接，请联系管理员",unavailable:CONNECTION_CAUSE.unavailable,"personal-reauth":<a href={memberHref("credentials")}>在个人订阅重新授权</a>,unknown:<a href={memberHref("keys",key.id)}>重新读取绑定状态</a>,ready:null};
   // A service that works needs no line here: the key's row already names it.
   const limited = item.bindings.map(binding => {
     const entitlement = item.preflight.find(test => test.surface === binding.surface)?.entitlement ?? "unknown";
@@ -130,11 +131,11 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
   const blocked = choice || (scope.service?.status === "disabled" ? "服务账号已停用。" : "") || capacity || (conditions && `${conditions}。`);
   const firstKey = model.keys.known && model.keys.value.length===0 && canCreate && !selectedId;
   const createRow = <TableRow id="member-key-create-row" className="member-key-expanded-row" data-member-create-row data-client={client ?? ""} data-first-key={firstKey ? "true" : undefined}><TableCell colSpan={6}><MemberKeyFormIsland model={{action:memberKeyAction("create",scope.prefix),returnHref:memberHref("keys"),submissionId:generateId("submit"),surfaces,codexConnection,expiry:expiryControl(now,"member-key-expiry"),canCreate,lead:[choice,scope.service?.status === "disabled" ? "服务账号已停用。" : "",capacity,conditions].filter(Boolean).join(" ") || null}}/></TableCell></TableRow>;
-  const live = model.keys.known ? new Set(model.keys.value.filter(item => item.key.lifecycle.state === "active").map(item => item.key.family_id ?? item.key.id)).size : null;
+  const live = activeKeyFamilies(model.keys);
   const selected = model.keys.known ? model.keys.value.find(item => item.key.id === selectedId && item.key.lifecycle.state === "active") : undefined;
   const available = selected?.bindings.filter(binding => binding.state === "ready").map(binding => binding.surface);
   const setupClient = (client && (!available || available.includes(client as never)) ? client : available?.length === 1 ? available[0] : undefined) as ProductAccessId | undefined;
-  const bindingNote: Record<string, string> = {"not-granted":"连接未获授权",paused:"连接已暂停",missing:"未绑定连接",unavailable:"连接需管理员处理","personal-reauth":"个人订阅需重新授权",unknown:"绑定状态未知"};
+  const bindingNote: Record<string, string> = {"not-granted":"连接未获授权",paused:CONNECTION_CAUSE.paused,missing:"未绑定连接",unavailable:CONNECTION_CAUSE.unavailable,"personal-reauth":"个人订阅需重新授权",unknown:"绑定状态未知"};
   return <>
     <MemberPageHead section="settings" view="keys" />
     <div className="page-grid">

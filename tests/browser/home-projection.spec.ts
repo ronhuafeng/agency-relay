@@ -93,7 +93,7 @@ test.describe('member connection recovery',()=>{
     // An existing key's binding is unusable: the member is told, and is not sent to replace the key.
     const own=page.locator('[data-member-view="home"] [data-surface=codex]');
     await expect(own).toHaveAttribute('data-service-reason','binding-unavailable');
-    await expect(page.locator('[data-member-attention] [data-attention="service_unavailable"]')).toHaveCount(1);
+    await expect(page.locator('[data-member-attention] [data-attention="service:codex:unavailable"]')).toHaveCount(1);
     await expect(own.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
     worker.setBoundCredentialStatus('active');
     worker.failRead('defaults');

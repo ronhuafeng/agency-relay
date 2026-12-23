@@ -81,6 +81,24 @@ it.each(["missing-default","disabled","zero","exhausted","unlimited"])("keeps %s
   }finally{db.close();}
 });
 
+it("calls a service blocked only when no live key can be served, and paused only when a pause is all that blocks them", async () => {
+  const db = createTestD1();
+  try {
+    seed(db);
+    seedKey(db, {id:"second",user_id:"owner",key_prefix:"display-second",key_hash:"hash-second",name:"CI",family_id:"family:second",at:"t",bindings:{"surface:codex":"new"}});
+    // A blocked connection stops the service whatever is left of the allowance, which would not let a request through.
+    seedCreditUsage(db,{user_id:"owner",surface_grant:"surface:codex",period_start:"2026-10-01",consumed_credits:100});
+    const reason = async () => (await readMemberAccess({DB:db.binding} as Env, "owner", now)).surfaces[0]!.reason;
+    db.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE id='old'");
+    expect(await reason()).toBe("exhausted");
+    db.sqlite.exec("UPDATE credentials SET admission_state='paused' WHERE id='new'");
+    expect(await reason()).toBe("paused");
+    // Resuming alone would not bring this one back.
+    db.sqlite.exec("UPDATE credentials SET status='reauth_required' WHERE id='new'");
+    expect(await reason()).toBe("binding-unavailable");
+  } finally { db.close(); }
+});
+
 it("distinguishes an expired key blocked by other live families from overlapping versions of one key", async () => {
   const db = createTestD1();
   try {

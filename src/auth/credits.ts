@@ -60,10 +60,17 @@ function resolvedPolicySql(user: string, surface: string): string {
 const RESOLVED_MODE = `(SELECT mode FROM ${resolvedPolicySql("?1", "?2")})`;
 const RESOLVED_ALLOWANCE = `(SELECT monthly_allowance FROM ${resolvedPolicySql("?1", "?2")})`;
 
-/** Positive issuance is allowed for explicit Unlimited or a positive finite cap. Binds the user once. */
-export function sqlSurfaceEntitled(surfaceExpression: string): string {
+/** Positive issuance is allowed for explicit Unlimited or a positive finite cap. By default binds the user once. */
+export function sqlSurfaceEntitled(surfaceExpression: string, user = "?"): string {
   return `(COALESCE((SELECT mode = 'unlimited' OR (mode = 'limited' AND monthly_allowance > 0)
-    FROM ${resolvedPolicySql("?", surfaceExpression)}), 0) = 1)`;
+    FROM ${resolvedPolicySql(user, surfaceExpression)}), 0) = 1)`;
+}
+
+/** Nothing is left of a limited allowance in the period. All three arguments are SQL expressions. */
+export function sqlSurfaceExhausted(user: string, surface: string, periodStart: string): string {
+  return `(COALESCE((SELECT mode = 'limited' AND monthly_allowance <= COALESCE((SELECT consumed_credits FROM user_surface_credit_usage
+      WHERE user_id = ${user} AND surface_grant = ${surface} AND period_start = ${periodStart}), 0)
+    FROM ${resolvedPolicySql(user, surface)}), 0) = 1)`;
 }
 
 export async function getSurfaceCreditPolicy(

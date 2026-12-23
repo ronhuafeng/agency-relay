@@ -4,7 +4,7 @@ import { keyIsLive, type KeyLifecycle } from "../auth/key-state";
 import { keyCapacityBlocker } from "../auth/bindings";
 import { creditStateEntitlesIssuance, listSurfaceCreditStates, type SurfaceCreditState } from "../auth/credits";
 import { listCredentialDefaults } from "../auth/credential-defaults";
-import { credentialUsableAs, surfaceSource } from "../auth/credential-policy";
+import { credentialServes, credentialUsableAs, surfaceSource } from "../auth/credential-policy";
 import { assertSlotCredentialMetadata } from "../auth/slots";
 import { listExecutionPlans, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { queryClientVerification, type KeyClientVerificationRow } from "../usage/queries";
@@ -12,6 +12,9 @@ import { queryClientVerification, type KeyClientVerificationRow } from "../usage
 export type ReadFact<T> = { known: true; value: T } | { known: false };
 type Entitlement = "eligible" | "zero" | "disabled" | "unknown";
 type DefaultCondition = "not-granted" | "configured" | "missing" | "unavailable" | "unknown";
+/** Why a service can or cannot be used now: the one rule home, the catalog and their tests read. */
+export type ServiceReason = "access-denied" | "personal-reauth" | "paused" | "binding-unavailable" | "unknown" | "disabled" | "zero" | "exhausted"
+  | "capacity" | "no-key" | "default-unavailable" | "default-unknown" | "expired" | "binding-unknown" | "metadata-ready";
 interface MemberSurfaceFact {
   id: SurfaceId;
   quota: ReadFact<SurfaceCreditState>;
@@ -20,11 +23,13 @@ interface MemberSurfaceFact {
   /** A new key may include this service: it is entitled and has a usable connection. */
   selectable: boolean;
   existing: ReadFact<{ total: number; live: number; metadataReady: number; metadataUnknown: number }>;
-  reason: "access-denied" | "unknown" | "disabled" | "zero" | "exhausted" | "capacity" | "no-key" | "default-unavailable" | "default-unknown" | "expired" | "binding-unavailable" | "binding-unknown" | "metadata-ready";
+  reason: ServiceReason;
 }
 export interface MemberKeyFact {
   key: PublicApiKey;
-  bindings: Array<{ surface: SurfaceId; state: "not-granted" | "ready" | "paused" | "missing" | "unavailable" | "personal-reauth" | "unknown" }>;
+  bindings: Array<{ surface: SurfaceId; state: "not-granted" | "ready" | "paused" | "missing" | "unavailable" | "personal-reauth" | "unknown";
+    /** A team connection, never named to a member, or the owner's own subscription by its label; null when it is missing or could not be read. */
+    via: "team" | { personal: string } | null }>;
   preflight: Array<{surface: SurfaceId; entitlement: Entitlement; replaceable: boolean | null; xaiAllowed: boolean | null}>;
   replacement: { allowed: boolean | null; reason: "permission" | "revoked" | "policy" | "binding" | "family" | "capacity" | "unknown" | null };
   family: { id: string | null; liveSecrets: number; relatives: Array<{ id: string; prefix: string; state: KeyLifecycle["state"]; expires_at: string }> };
@@ -42,7 +47,7 @@ export interface MemberAccessModel {
   asOf: string;
 }
 interface BindingRow { api_key_id: string; surface_grant: string; credential_id: string }
-interface CredentialMetadata { status: string; capability_source: string; kind: string; admission_state: "enabled" | "paused" }
+interface CredentialMetadata { status: string; capability_source: string; kind: string; admission_state: "enabled" | "paused"; personal_label: string | null }
 const unknown = { known: false } as const;
 /** The optional reads a member page shows as unknown instead of failing the document. */
 type MemberAccessRead = "keys" | "task_evidence" | "quotas" | "defaults" | "bindings" | "credential_metadata" | "xai_access" | "personal_connections";
@@ -92,7 +97,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     if (!pending) {
       pending = read("credential_metadata", async () => {
         // One statement: a personal connection is usable only by its owner.
-        const row = await env.DB.prepare(`SELECT status, capability_source, kind, admission_state,
+        const row = await env.DB.prepare(`SELECT status, capability_source, kind, admission_state, CASE WHEN kind = 'personal' THEN label END AS personal_label,
             kind = 'personal' AND EXISTS (SELECT 1 FROM usable_personal_codex_connections WHERE credential_id = c.id AND owner_user_id = ?3) AS usable
           FROM credentials AS c WHERE id = ?1 AND capability_source = ?2`)
           .bind(id, source, userId).first<CredentialMetadata & {usable: number}>();
@@ -130,18 +135,20 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
   const projected: MemberKeyFact[] = await Promise.all(keys.map(async key => {
     const keySurfaces = key.grants.map(surfaceOf);
     const conditions = await Promise.all(keySurfaces.map(async surface => {
-      if (!bindings.known) return { surface, state: "unknown" as const, selectable: null, replaceable: null, xaiAllowed: null };
+      if (!bindings.known) return { surface, state: "unknown" as const, via: null, selectable: null, replaceable: null, xaiAllowed: null };
       const row = bindings.value.find(binding => binding.api_key_id === key.id && binding.surface_grant === surfaceGrant(surface));
       const credentialId = row?.credential_id ?? null;
-      if (!credentialId) return { surface, state: "missing" as const, selectable: false, replaceable: false, xaiAllowed: null };
+      if (!credentialId) return { surface, state: "missing" as const, via: null, selectable: false, replaceable: false, xaiAllowed: null };
       const [metadata, access] = await Promise.all([credential(surface, credentialId), surface === "xai" ? permission(credentialId) : null]);
       const replaceable = metadata.known ? metadata.value?.kind==="personal"
         ? metadata.value.status==="active" && metadata.value.admission_state==="enabled" : credentialUsableAs(surfaceSource(surfaceGrant(surface)), metadata.value) : null;
-      const checks = {surface, replaceable, xaiAllowed: access?.known ? access.value : null};
+      const via = !metadata.known || !metadata.value ? null : metadata.value.personal_label !== null ? { personal: metadata.value.personal_label } : "team" as const;
+      const checks = {surface, via, replaceable, xaiAllowed: access?.known ? access.value : null};
       if (access && !access.known) return { ...checks, state: "unknown" as const, selectable: null };
       if (access && !access.value) return { ...checks, state: "not-granted" as const, selectable: false };
       if (!metadata.known) return { ...checks, state: "unknown" as const, selectable: null };
-      if (surface==="codex" && metadata.value?.admission_state==="paused") return {...checks,state:"paused" as const,selectable:false};
+      // A paused connection that also needs reconnecting is not back once it is resumed.
+      if (metadata.value?.admission_state==="paused" && credentialServes(metadata.value.status)) return {...checks,state:"paused" as const,selectable:false};
       if (metadata.value?.kind === "personal" && !metadataAllows(surface, metadata.value)) {
         return { ...checks, state: "personal-reauth" as const, selectable: false };
       }
@@ -164,26 +171,37 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     }
     const preflight = conditions.map(({surface, replaceable, xaiAllowed}) => ({surface, replaceable, xaiAllowed,
       entitlement: serviceFacts.find(fact => fact.id === surface)?.entitlement ?? "unknown" as const}));
-    return { key, preflight, bindings: conditions.map(({ surface, state }) => ({ surface, state })), replacement: { allowed: reason === "unknown" ? null : reason === null, reason },
+    return { key, preflight, bindings: conditions.map(({ surface, state, via }) => ({ surface, state, via })), replacement: { allowed: reason === "unknown" ? null : reason === null, reason },
       family: { id: key.family_id, liveSecrets, relatives: relatives.filter(other => other.id !== key.id).map(other => ({ id: other.id, prefix: other.key_prefix, state: other.lifecycle.state, expires_at: other.expires_at })) },
       tasks: observations.known ? { known: true, value: observations.value.filter(row => row.key_id === key.id && row.user_id === userId) } : unknown };
   }));
   for (const fact of serviceFacts) {
     const relevant = projected.filter(item => item.key.grants.includes(surfaceGrant(fact.id)));
     const active = relevant.filter(item => item.key.lifecycle.state === "active");
-    const ready = active.filter(item => item.bindings.find(binding => binding.surface === fact.id)?.state === "ready").length;
-    const unobserved = active.filter(item => item.bindings.find(binding => binding.surface === fact.id)?.state === "unknown").length;
+    const states = active.flatMap(item => item.bindings.filter(binding => binding.surface === fact.id).map(binding => binding.state));
+    const ready = states.filter(state => state === "ready").length, unobserved = states.filter(state => state === "unknown").length;
     fact.existing = inventory.known ? { known: true, value: { total: relevant.length, live: active.length, metadataReady: ready, metadataUnknown: unobserved } } : unknown;
     const missingKeyReason = capacity === "key_family_cap" ? "capacity" : relevant.length ? "expired" : "no-key";
-    const allAccessDenied = active.length > 0 && active.every(item => item.bindings.some(binding => binding.surface === fact.id && binding.state === "not-granted"));
-    fact.reason = (allAccessDenied || (inventory.known && !active.length && fact.default === "not-granted")) ? "access-denied"
+    // Live keys reach the service and none of them can be served: what blocks them comes before any
+    // allowance, which would not let them through. One ready key keeps the service usable.
+    const blocked: ServiceReason | null = !states.length || ready || unobserved ? null
+      : states.includes("personal-reauth") ? "personal-reauth"
+      : states.every(state => state === "not-granted") ? "access-denied"
+      : states.every(state => state === "paused") ? "paused" : "binding-unavailable";
+    fact.reason = blocked ?? (inventory.known && !active.length && fact.default === "not-granted" ? "access-denied"
       : fact.entitlement === "unknown" ? "unknown" : fact.entitlement === "disabled" ? "disabled" : fact.entitlement === "zero" ? "zero"
       : fact.quota.known && fact.quota.value.mode === "limited" && (fact.quota.value.remaining_credits ?? 0) <= 0 ? "exhausted"
-      : !inventory.known ? "unknown" : !active.length ? (fact.default === "configured" ? missingKeyReason : fact.default === "unknown" ? "default-unknown" : "default-unavailable") : ready ? "metadata-ready" : unobserved ? "binding-unknown" : "binding-unavailable";
+      : !inventory.known ? "unknown" : !active.length ? (fact.default === "configured" ? missingKeyReason : fact.default === "unknown" ? "default-unknown" : "default-unavailable") : ready ? "metadata-ready" : "binding-unknown");
   }
   return { keys: inventory.known ? { known: true, value: projected } : unknown, surfaces: serviceFacts, capacity,
     personalCodex: personal && serviceFacts.some(fact => fact.id === "codex" && fact.entitlement === "eligible"),
     canCreate: capacity === "available" && serviceFacts.some(fact => fact.selectable), asOf: now.toISOString() };
+}
+
+/** How many key families authenticate now, as every page counts them against the limit: a disabled
+ * account has none, although its unexpired keys still occupy its capacity. */
+export function activeKeyFamilies(keys: MemberAccessModel["keys"]): number | null {
+  return keys.known ? new Set(keys.value.filter(item => item.key.lifecycle.state === "active").map(item => item.key.family_id ?? item.key.id)).size : null;
 }
 
 export function verificationSurface(planId: string): SurfaceId | null {

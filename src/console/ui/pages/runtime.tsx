@@ -137,31 +137,36 @@ function serviceEntry(tool: MemberInstallation, clients: readonly MemberConsent[
   };
 }
 
+/** The member's tools, one row each: its state and its next step. Their tools page and their home show the same rows. */
+export function RuntimeServiceRows({model}: {readonly model: RuntimeMemberModel}) {
+  return <ul className="runtime-service-list" aria-label="我的工具">
+    {model.installations.map(tool => {
+      const clients = model.consents.filter(client => client.installation === tool.id);
+      const entry = serviceEntry(tool, clients);
+      const names = [...new Set(clients.map(client=>client.client_name))];
+      const description = tool.personal_feishu ? "在客户端使用飞书文档" : "在客户端使用团队设计工具";
+      const connected = entry.href===runtimeMemberHref(tool.id,"clients");
+      const Glyph = tool.personal_feishu ? FileText : Shapes;
+      return <li className="runtime-service-item" key={tool.id}>
+        <a href={entry.href}>
+          <span className="runtime-service-icon" data-kind={tool.personal_feishu ? "document" : "design"}><Glyph aria-hidden="true"/></span>
+          <span className="runtime-service-copy">
+            <strong>{tool.label}{model.installations.some(item => item.id !== tool.id && item.label === tool.label) && <small>（{tool.id}）</small>}</strong>
+            <span className="tool-state" data-tool-state={entry.state} data-stale-grants={entry.stale || undefined}>{entry.status || description}</span>
+            {connected && <span className="caption">{names.slice(0,2).join("、")}{names.length>2?" 等":""} · {clients.length} 项客户端授权</span>}
+          </span>
+          <span className="runtime-service-action">{entry.action}<Icon name="arrow"/></span>
+        </a>
+      </li>;
+    })}
+  </ul>;
+}
+
 function RuntimeServiceList({model,memberEmail}: {readonly model: RuntimeMemberModel;readonly memberEmail:string}) {
   const other = model.consents.filter(client => !model.installations.some(tool => tool.id === client.installation));
   return <section className="runtime-collection" aria-label="工具" id="runtime-installations">
-    {model.installations.length ?
-      <ul className="runtime-service-list" aria-label="我的工具">
-        {model.installations.map(tool => {
-          const clients = model.consents.filter(client => client.installation === tool.id);
-          const entry = serviceEntry(tool, clients);
-          const names = [...new Set(clients.map(client=>client.client_name))];
-          const description = tool.personal_feishu ? "在客户端使用飞书文档" : "在客户端使用团队设计工具";
-          const connected = entry.href===runtimeMemberHref(tool.id,"clients");
-          const Glyph = tool.personal_feishu ? FileText : Shapes;
-          return <li className="runtime-service-item" key={tool.id}>
-            <a href={entry.href}>
-              <span className="runtime-service-icon" data-kind={tool.personal_feishu ? "document" : "design"}><Glyph aria-hidden="true"/></span>
-              <span className="runtime-service-copy">
-                <strong>{tool.label}{model.installations.some(item => item.id !== tool.id && item.label === tool.label) && <small>（{tool.id}）</small>}</strong>
-                <span className="tool-state" data-tool-state={entry.state} data-stale-grants={entry.stale || undefined}>{entry.status || description}</span>
-                {connected && <span className="caption">{names.slice(0,2).join("、")}{names.length>2?" 等":""} · {clients.length} 项客户端授权</span>}
-              </span>
-              <span className="runtime-service-action">{entry.action}<Icon name="arrow"/></span>
-            </a>
-          </li>;
-        })}
-      </ul> : <p className="empty" data-empty="runtime-tools">目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。</p>}
+    {model.installations.length ? <RuntimeServiceRows model={model}/>
+      : <p className="empty" data-empty="runtime-tools">目前没有获准使用的工具服务。请联系管理员；重复登录不会增加权限。</p>}
     {other.length > 0 && <ClientConsents clients={other} memberEmail={memberEmail}/>}
   </section>;
 }

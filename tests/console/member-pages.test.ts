@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
@@ -65,14 +65,85 @@ describe("member console pages", () => {
     deny.run("mine", "member", 3, hour(10), hour(11));
     deny.run("theirs", "other", 40, hour(10), hour(11));
     const { html, doc } = await open("/admin?area=me&view=home");
-    const item = doc.querySelector('[data-member-attention] [data-attention="service_unavailable"]')!;
+    const item = doc.querySelector('[data-member-attention] [data-attention="service:codex:unavailable"]')!;
     expect(item.textContent).toContain("09:00 UTC 起");
     expect(item.textContent).toContain("至少 3 次");
     expect(item.textContent).not.toContain("43");
-    expect(item.querySelector("a")?.getAttribute("href")).toBe("/admin?area=me&view=timeline&kind=denials&window=1d");
+    expect(item.querySelector("a")?.getAttribute("href")).toBe("/admin?area=me&view=timeline&kind=denials&window=1d&entry=denials%3A2026-06-24%3Areauth_required");
     expect(doc.querySelector('[data-surface="codex"]')?.getAttribute("data-service-reason")).toBe("binding-unavailable");
     // A member never learns which shared connection serves them, nor another person's key.
     for (const hidden of ["Team connection label", "team-codex", "Their laptop", "display_theirs"]) expect(html).not.toContain(hidden);
+  });
+
+  it("explains the very refusals an attention item counts, not a later group", async () => {
+    const { db, open } = fixture();
+    db.sqlite.prepare("UPDATE credentials SET status='reauth_required', updated_at=? WHERE id='team-codex'").run(hour(9));
+    const deny = db.sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at)
+      VALUES ('2026-06-24','mine','member','surface:codex',?,?,?,?,?)`);
+    deny.run("team-codex", "reauth_required", 3, hour(10), hour(10));
+    deny.run("", "scope_denied", 8, hour(11), hour(11));
+    const item = (await open("/admin?area=me&view=home")).doc.querySelector('[data-attention="service:codex:unavailable"] a')!;
+    const page = (await open(item.getAttribute("href")!)).doc;
+    expect([...page.querySelectorAll("[data-denial-reason]")].map(node => node.getAttribute("data-denial-reason"))).toEqual(["reauth_required"]);
+  });
+
+  it("keeps a service usable while one key's connection works, whether or not the attention read succeeds", async () => {
+    const { db, open } = fixture();
+    seedCredential(db, { id: "second-codex", label: "Second team label", at });
+    seedKey(db, { id: "ci", user_id: "member", key_prefix: "display_ci", key_hash: "invalid-hash-ci", name: "CI", family_id: "family:ci",
+      expires_at: "2026-09-01T00:00:00.000Z", at, bindings: { "surface:codex": "second-codex" } });
+    db.sqlite.prepare("UPDATE credentials SET admission_state='paused' WHERE id='second-codex'").run();
+    const states = async () => {
+      const home = (await open("/admin?area=me&view=home")).doc, catalog = (await open("/admin?area=me&view=catalog&op=codex.responses")).doc;
+      return [home.querySelector('[data-surface="codex"]')?.getAttribute("data-service-reason"), catalog.querySelector("[data-selected-operation] [data-access]")?.getAttribute("data-access")];
+    };
+    const item = (await open("/admin?area=me&view=home")).doc.querySelector('[data-attention="service:codex:unavailable"]')!;
+    expect(item.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("warn");
+    expect(item.querySelector("a")?.getAttribute("href")).toBe("/admin?area=me&view=keys");
+    expect(await states()).toEqual(["metadata-ready", "metadata-ready"]);
+    db.sqlite.prepare("UPDATE credentials SET admission_state='paused' WHERE id='team-codex'").run();
+    expect(await states()).toEqual(["paused", "paused"]);
+    // Only the attention read follows a connection's changes.
+    const attention = db.failReads("control_change_subjects");
+    expect(await states()).toEqual(["paused", "paused"]);
+    expect(attention.fired).toBeGreaterThan(0);
+  });
+
+  it("says a key's connection could not be read instead of claiming there is no key", async () => {
+    const { db, open } = fixture();
+    const connections = db.failReads("api_key_surface_credentials AS b");
+    const row = (await open("/admin?area=me&view=home")).doc.querySelector('[data-surface="codex"]')!;
+    expect(connections.fired).toBeGreaterThan(0);
+    expect(row.getAttribute("data-service-reason")).toBe("binding-unknown");
+    expect(row.querySelector("a")?.getAttribute("href")).toBe("/admin?area=me&view=home");
+    const catalog = (await open("/admin?area=me&view=catalog", "member", 503)).doc;
+    expect(catalog.querySelector('[data-empty="services"]')).toBeNull();
+    expect(catalog.querySelector('[data-read-state="unavailable"] a')?.getAttribute("href")).toBe("/admin?area=me&view=catalog");
+  });
+
+  it("says the tools could not be read without losing the services and keys beside them", async () => {
+    const { f, open } = fixture();
+    const memberData = vi.fn(async () => { throw new Error("runtime state unavailable"); });
+    Object.assign(f.env, { RUNTIME_MCP_ORIGIN: "https://mcp.example.test", RUNTIME_OAUTH: { getByName: () => ({ memberData }) } });
+    const home = (await open("/admin?area=me&view=home")).doc;
+    expect(memberData).toHaveBeenCalled();
+    expect(home.querySelector('[data-tools-read-state="unknown"] a')?.getAttribute("href")).toBe("/admin?area=me&view=home");
+    expect(home.querySelector('[data-surface="codex"]')?.getAttribute("data-service-reason")).toBe("metadata-ready");
+    expect(home.querySelector('a[href="/admin?area=me&view=keys&key=mine"]')).not.toBeNull();
+  });
+
+  it("lists the four latest events, newest first by the time each row shows", async () => {
+    const { db, request, open } = fixture();
+    // The refusals began first and happened last; the merged request row began early too.
+    db.sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at)
+      VALUES ('2026-06-24','mine','member','surface:codex','team-codex','surface_credit_exhausted',9,?,?)`).run(hour(1), hour(11));
+    request.run("early", null, "member", "mine", "ok", 200, 5, hour(2));
+    request.run("late", null, "member", "mine", "ok", 200, 5, hour(10));
+    const change = db.sqlite.prepare(`INSERT INTO control_changes (id,at,actor_kind,actor_user_id,actor_email,actor_role,action,result,subjects)
+      VALUES (?,?,'console','member','member@example.com','user','key.rename','ok','[["api_key","mine"],["user","member"]]')`);
+    for (const h of [5, 6, 7]) change.run(`chg-${h}`, hour(h));
+    const rows = [...(await open("/admin?area=me&view=home")).doc.querySelectorAll('section[aria-labelledby="member-recent"] .timeline-row')];
+    expect(rows.map(row => /\d\d:\d\d/.exec(row.textContent!)?.[0])).toEqual(["11:00", "10:00", "07:00", "06:00"]);
   });
 
   it("never offers a personal subscription as the way past a spent allowance, which every connection draws on", async () => {
@@ -192,6 +263,16 @@ describe("member console pages", () => {
     expect(keys.querySelector(".member-heading [data-page-tab]")).toBeNull();
     expect(keys.querySelector("#member-client-setup [data-local-config-sync]")).not.toBeNull();
     for (const view of ["credentials", "integrations"]) await open(`${prefix}?view=${view}`, "member", 404);
+    // Disabling the account stops its unexpired key: both pages count none and home names the account, not the key.
+    const count = (doc: Document, heading: string) => doc.querySelector(`#${heading}`)?.closest(".sheet-head")?.querySelector(".caption")?.textContent;
+    expect([count((await open(`${prefix}?view=home`)).doc, "member-keys"), count(keys, "member-key-title")]).toEqual(["1 / 5", "1 / 5"]);
+    db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id=?").run(service.id);
+    const stopped = (await open(`${prefix}?view=home`)).doc;
+    expect([count(stopped, "member-keys"), count((await open(`${prefix}?view=keys`)).doc, "member-key-title")]).toEqual(["0 / 5", "0 / 5"]);
+    const rows = [...stopped.querySelectorAll("[data-service-reason]")];
+    expect(rows.map(row => row.getAttribute("data-service-reason"))).toEqual(["owner-disabled", "owner-disabled", "owner-disabled"]);
+    expect(rows.flatMap(row => [...row.querySelectorAll("a")])).toHaveLength(0);
+    db.sqlite.prepare("UPDATE users SET status='active' WHERE id=?").run(service.id);
     const requests = (await open(`${prefix}?view=requests`)).doc;
     expect([...requests.querySelectorAll("[data-request-record]")].map(row => row.getAttribute("data-request-record"))).toEqual(["service-ok"]);
     const personal = (await open("/admin?area=me&view=requests")).doc;

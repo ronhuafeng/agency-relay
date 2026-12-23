@@ -134,9 +134,9 @@ function DefaultRows({ model }: { readonly model: CredentialsPageModel }) {
           id: `default-${surface}`, label: "更改", accessibleLabel: `更改 ${name} 的新密钥默认连接`, submitLabel: `保存 ${name} 默认连接`,
           action: `/admin/ui/credential-defaults/${surface}`, dataAction: "credential-default", fields: [], hidden: { confirm: "1" },
           confirmation: warning.primary, confirmationDetails: warning.details, confirmCredential: true,
-          blocked: options.some(credential => credential.defaultEligible) ? undefined : "请先添加一个兼容的上游连接。",
+          blocked: options.some(credential => credential.defaultEligible) ? undefined : options.length ? "现有连接都不可用，请先恢复其中一条。" : "请先添加一个兼容的上游连接。",
           select: { id: `default-${surface}-credential`, name: "credential_id", label: `${name} 新密钥的默认连接`, required: true, value: current?.id ?? "", options: [
-            { value: "", label: row?.credential_id ? "当前连接无法读取" : "未设置 · 请选择连接", disabled: true },
+            ...(current ? [] : [{ value: "", label: row?.credential_id ? "当前连接无法读取" : "未设置 · 请选择连接", disabled: true }]),
             ...options.map(credential => ({ value: credential.id, disabled: !credential.defaultEligible, state: credential.projection.admissionState ?? undefined,
               label: `${presentText(credential.label)} · ${credential.projection.statusLabel}${credential.projection.admissionState === "paused" ? " · 已暂停" : ""}${disambiguation(credential, options)}` }))
           ] }

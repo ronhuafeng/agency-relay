@@ -17,7 +17,10 @@
 
 .two-line { display:flex; flex-direction:column; min-width:0; }
 .two-line>strong { font-weight:var(--typography-label-font-weight); }
-.attention-body h2 { margin:0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
+
+/* The tool rows inside a sheet take the sheet's own edge. */
+.member-tools { container:runtime-member / inline-size; }
+.member-tools>.runtime-service-list { border:0; background:none; }
 
 /* Service rows: service, state now, this month's allowance, the next step. */
 .member-services { list-style:none; margin:0; padding:0; }
