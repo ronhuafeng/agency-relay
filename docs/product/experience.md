@@ -166,7 +166,7 @@ Credentials are ChatGPT and Grok credentials, not Agency Relay member accounts. 
 
 Create a credential, then connect through OAuth; the console offers no file upload or token field ([Security](../../SECURITY.md#keys-and-credentials)). Opening the inventory must not probe every credential; opening a selected detail may load its own optional snapshot.
 
-An unfinished OAuth session and callback remain only in the current task response. The retained credential inventory, linked-key navigation and other workspace mutations are read-only until completion or explicit cancellation. Cancel, close or page departure ends that page's authorization step; returning requires a fresh start. Do not put callbacks or pending sessions into drafts, GET recovery URLs or cached pages.
+An unfinished OAuth session and callback remain only in the current task response. Until completion or cancellation the connection's page shows only its name, its state and this step, without its keys, tabs or other actions. Cancel, close or page departure ends that page's authorization step; returning requires a fresh start. Do not put callbacks or pending sessions into drafts, GET recovery URLs or cached pages.
 
 Keep **connected**, **expiring soon**, **access expired**, **retiring**, **reconnect required**, **disconnected** and **authorization pending** distinct. Expiry alone does not mean reconnect is needed: the token may be refreshable. A failed optional provider read is unavailable, not disconnected.
 
