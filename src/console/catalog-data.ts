@@ -20,6 +20,7 @@ import { denialReason } from "./denial-reasons";
 import { planOkEvidence } from "./plan-labels";
 import { formatNumber, formatRecentInstant } from "./format";
 import type { AdminQuery } from "./admin-location";
+import { SECTION } from "./sections";
 
 /**
  * The operation catalog page. The administrator reads every operation Agency Relay accepts, grouped
@@ -101,6 +102,8 @@ interface ConnectionChoice { value: string; label: string }
 interface ConnectionHeader {
   value: string;
   label: string;
+  /** The connection's own page, where it is reconnected and its keys are listed. */
+  href: string;
   /** An expired authorization or a retirement while the connection still serves; a state that stops it is the retest's reason. */
   status: string | null;
   /** `outcome` and `current` as the connection pages state them; `outcome` is null before any test. */
@@ -119,6 +122,7 @@ interface CatalogSelection {
   scope: string;
   records: Array<[string, string]>;
   timelineHref: string;
+  /** Null for an operation with several plans: the request list reads one plan at a time. */
   requestsHref: string | null;
   closeHref: string;
 }
@@ -143,6 +147,8 @@ export interface CatalogPageModel {
   counts: Record<RecordState | "all", number>;
   stateHrefs: Record<RecordState | "all", string>;
   byHrefs: Record<CatalogBy, string>;
+  /** The page without its text and record filters; null when neither is set. */
+  clearHref: string | null;
   coverageHref: string;
   groups: CatalogGroupView[];
   sourceGroups: CatalogSourceGroup[];
@@ -160,7 +166,8 @@ type CatalogPageFields = Partial<Record<"credential" | "by" | "q" | "state" | "o
 interface CatalogLinks {
   page: (fields: CatalogPageFields) => string;
   timeline: (subject: string) => string;
-  requests: (planId: string) => string | null;
+  requests: (planId: string) => string;
+  connection: (credential: string) => string;
   actions: CatalogPageModel["actions"];
 }
 
@@ -178,11 +185,12 @@ export interface MemberCatalogService {
   charged: CatalogAccess;
   /** Operations that charge nothing. */
   free: CatalogAccess;
+  /** Why the member's own subscription does not serve the operations only it can; null when it does. */
+  personalBlocked: CatalogAccess | null;
   /** A live key reaches the service through a team connection, never named to the member. */
   team: boolean;
   /** The member's own subscriptions a live key uses, by the names the member sees. */
   personal: readonly string[];
-  personalReauth: boolean;
 }
 
 type CatalogViewer =
@@ -192,7 +200,7 @@ type CatalogViewer =
 
 const EVIDENCE: Record<CapabilityEvidence, string> = { tested: "已实测", untested: "未实测", exploring: "探索中" };
 const PROTOCOL: Record<NonNullable<CatalogOperation["protocol"]>, string> = { http: "HTTP", websocket: "WebSocket", mcp: "MCP" };
-const EGRESS: Record<UpstreamEgress, string> = { proxy: "代理", direct: "直连" };
+export const EGRESS: Record<UpstreamEgress, string> = { proxy: "代理", direct: "直连" };
 const NO_RECORD: RecordView = { state: "none", tone: "no", label: "尚无记录", at: null };
 
 /** The surfaces a connection of this provider serves. */
@@ -250,7 +258,7 @@ function operationPath(operation: CatalogOperation): string {
 }
 
 function filterText(operation: CatalogOperation, capability: string): string {
-  return [operation.name, operation.id, capability, ...operation.routes.flatMap(route => [route.path, ...route.aliases]), ...operation.references.map(reference => reference.text)]
+  return [operation.name, operation.id, capability, serviceLabel(operation.surface), ...operation.routes.flatMap(route => [route.path, ...route.aliases]), ...operation.references.map(reference => reference.text)]
     .join(" ").normalize("NFKC").toLocaleLowerCase();
 }
 
@@ -332,7 +340,7 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
       credit: operation.chargesCredit === undefined ? null : operation.chargesCredit ? 1 : 0,
       personalOnly: operation.personalOnly === true, evidence: operation.evidence ? EVIDENCE[operation.evidence] : null,
       record, capability, service: !surfaces || surfaces.length > 1 ? serviceLabel(operation.surface) : null,
-      href: operation.connected ? here({ op: operation.id }) : null, selected: operation.id === selectedId
+      href: operation.connected ? `${here({ op: operation.id })}#${SECTION.operationDetail}` : null, selected: operation.id === selectedId
     });
   }
   // A filtered list opens every group; otherwise the selection's group, or the first.
@@ -382,7 +390,7 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
     const fact = connectionTestFact(test, { source: chosen.source, generation: chosen.updatedAt }, policy, now);
     const state = projectStoredState(chosen.status, chosen.expiresAt, now.getTime());
     connection = {
-      value: `${chosen.source}:${chosen.id}`, label: chosen.label,
+      value: `${chosen.source}:${chosen.id}`, label: chosen.label, href: links.connection(`${chosen.source}:${chosen.id}`),
       // A connection that does not serve is named as the reason no test can run.
       status: credentialServes(chosen.status) && state !== "active" && state !== "expiring_soon" ? humanStatusLabel(state) : null,
       test: testView(test, fact, now),
@@ -426,6 +434,7 @@ export async function loadCatalogPage(env: Env, viewer: Extract<CatalogViewer, {
     counts,
     stateHrefs: { all: here({ state: null, op: null }), ok: here({ state: "ok", op: null }), failed: here({ state: "failed", op: null }), none: here({ state: "none", op: null }) },
     byHrefs: { capability: here({ by: null }), source: here({ by: "source" }) },
+    clearHref: filtered ? here({ q: null, state: null, op: null }) : null,
     coverageHref: here({ coverage: coverage ? null : "all", state: null }),
     groups, sourceGroups, sources: sourceRows,
     totals: {
@@ -479,7 +488,7 @@ function selectionOf(id: string, connection: string | null, records: ReadonlyMap
     routes: operation.routes.map(route => routeText(operation, route)),
     facts, references: operation.references.map(reference => reference.text),
     scope: `${connection ? `经${connection}` : "全部连接"} · 近 ${REQUEST_RETENTION_DAYS} 天`, records: lines,
-    timelineHref: links.timeline(`operation:${operation.id}`), requestsHref: links.requests(plan.id), closeHref: here({ op: null })
+    timelineHref: links.timeline(`operation:${operation.id}`), requestsHref: operation.planIds.length === 1 ? links.requests(plan.id) : null, closeHref: here({ op: null })
   };
 }
 
@@ -520,14 +529,14 @@ export interface MemberCatalogPageModel {
   surface: SurfaceId | null;
   /** The address named a service the live keys do not reach; the first one they reach is listed. */
   surfaceMissing: boolean;
-  services: Array<{ id: SurfaceId; label: string; operations: number; href: string; current: boolean }>;
-  /** The filter form: its action and the fields it keeps. */
-  search: { action: string; fields: Record<string, string> };
+  services: Array<{ id: SurfaceId; label: string; href: string; current: boolean }>;
+  /** The filter form: its action, the fields it keeps and the page without the filter, null when there is none. */
+  search: { action: string; fields: Record<string, string>; clearHref: string | null };
   groups: Array<{ id: string; name: string; operations: MemberCatalogRow[] }>;
   totals: { service: string; operations: number; personalOnly: number; listed: number };
   /** Operations that need a personal subscription are listed too. */
   showAll: boolean;
-  /** Lists or hides the operations that need a personal subscription; null when the keys reach them anyway. */
+  /** Lists or hides the operations that need a personal subscription; null when they are listed anyway. */
   showHref: string | null;
   selection: MemberCatalogSelection | null;
   selectionMissing: boolean;
@@ -542,7 +551,7 @@ interface MemberCatalogLinks {
   /** The filter form's action and the fields that name the page. */
   form: { action: string; fields: Record<string, string> };
   requests: (operationId: string) => string;
-  /** Personal subscriptions, or null in a delegated service account's space. */
+  /** Personal subscriptions, or null in a service account's space: it cannot connect one. */
   credentials: string | null;
   keys: string;
 }
@@ -552,16 +561,13 @@ const pick = ({ code, tone, label }: CatalogAccess) => ({ code, tone, label });
 
 /** What the member's keys can do with one operation now. */
 function accessOf(operation: CatalogOperation, service: MemberCatalogService, links: MemberCatalogLinks): CatalogAccess & { action: MemberCatalogSelection["action"] } {
-  const usual = operation.chargesCredit ? service.charged : service.free;
-  if (operation.personalOnly) {
-    if (!service.personal.length) return {
-      code: "personal-required", tone: "no", label: NEEDS_PERSONAL,
-      cause: links.credentials ? "这个操作只经你自己的 ChatGPT 订阅提供；你的密钥现在经团队连接使用 Codex" : "这个操作只经个人 ChatGPT 订阅提供；服务账号不能连接个人订阅",
-      action: links.credentials ? { label: "连接个人订阅", href: links.credentials } : null
-    };
-    if (service.personalReauth) return { code: "personal-reauth", tone: "warn", label: "个人订阅需重新授权", cause: "你的个人订阅需要重新授权", action: links.credentials ? { label: "重新授权", href: links.credentials } : null };
-  }
-  return { ...usual, action: usual.code === "personal-reauth" && links.credentials ? { label: "重新授权", href: links.credentials } : null };
+  if (operation.personalOnly && !service.personal.length) return {
+    code: "personal-required", tone: "no", label: NEEDS_PERSONAL,
+    cause: "这个操作只经你自己的 ChatGPT 订阅提供；你的密钥现在经团队连接使用 Codex",
+    action: links.credentials ? { label: "连接个人订阅", href: links.credentials } : null
+  };
+  const access = (operation.personalOnly && service.personalBlocked) || (operation.chargesCredit ? service.charged : service.free);
+  return { ...access, action: access.code === "personal-reauth" && links.credentials ? { label: "重新授权", href: links.credentials } : null };
 }
 
 /** The connection the member's key uses: a team connection only by its service, their own subscription by its name. */
@@ -578,7 +584,8 @@ function exampleOf(operation: CatalogOperation): MemberCatalogSelection["example
     route ? routeText(operation, route) : "",
     `Host: ${PROVIDER_RELAY_PROFILES[operation.surface].hostname}`,
     "Authorization: Bearer $RELAY_KEY",
-    ...(operation.protocol === "websocket" ? ["Connection: Upgrade", "Upgrade: websocket"] : route && route.method !== "GET" && route.method !== "DELETE" ? ["Content-Type: application/json"] : [])
+    // The catalog records no body format, so the example states none.
+    ...(operation.protocol === "websocket" ? ["Connection: Upgrade", "Upgrade: websocket"] : [])
   ];
   const aliases = operation.routes.flatMap(entry => entry.aliases);
   const key = operation.personalOnly ? "用一把经你个人订阅的 Codex 密钥。" : `用任意一把含 ${service} 服务的密钥。`;
@@ -596,12 +603,13 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
   const here = (changes: Partial<typeof fields> = {}) => links.page({ ...fields, ...changes });
   const records = service ? await readOperationRecords(env, { userIds: [viewer.ownerId] }, now, REQUEST_RETENTION_DAYS) : new Map<string, OperationRecord>();
 
-  const ofService = CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === surface);
+  // A service account can never connect a personal subscription, so its catalog leaves out what only one serves.
+  const ofService = CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === surface && (links.credentials !== null || !operation.personalOnly));
   const personalOnly = ofService.filter(operation => operation.personalOnly === true).length;
-  // A member whose keys reach no personal subscription sees what they can call, unless they ask for everything.
-  const hides = Boolean(service && !service.personal.length && personalOnly);
-  const capabilityName = new Map(CATALOG.flatMap(group => group.capabilities.map(entry => [entry.id, entry.name] as const)));
   const needle = q.normalize("NFKC").toLocaleLowerCase();
+  // A member whose keys reach no personal subscription sees what they can call, unless they ask for everything or search by name.
+  const hides = Boolean(service && !service.personal.length && personalOnly && !needle);
+  const capabilityName = new Map(CATALOG.flatMap(group => group.capabilities.map(entry => [entry.id, entry.name] as const)));
   const rows = new Map<string, MemberCatalogRow>();
   for (const operation of ofService) {
     if (hides && !showAll && operation.personalOnly) continue;
@@ -612,7 +620,7 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
       protocol: PROTOCOL[operation.protocol!], credit: operation.chargesCredit ? 1 : 0, personalOnly: operation.personalOnly === true,
       now: pick(accessOf(operation, service!, links)), record: recordOf(operation, merged, now),
       note: !operation.chargesCredit ? "不计额度" : merged ? `近 ${REQUEST_RETENTION_DAYS} 天 ${formatNumber(merged.total)} 次` : null,
-      href: here({ op: operation.id }), selected: operation.id === query.op
+      href: `${here({ op: operation.id })}#${SECTION.operationDetail}`, selected: operation.id === query.op
     });
   }
   const groups = CATALOG.flatMap(group => {
@@ -642,10 +650,9 @@ export async function loadMemberCatalogPage(env: Env, viewer: Extract<CatalogVie
     scope: "member", q, surface, surfaceMissing: query.surface !== null && requested === null,
     services: viewer.services.map(entry => ({
       id: entry.id, label: serviceLabel(entry.id),
-      operations: CATALOG_OPERATIONS.filter(operation => operation.connected && operation.surface === entry.id).length,
-      href: links.page({ surface: entry.id, q: null, show: null, op: null }), current: entry.id === surface
+      href: links.page({ surface: entry.id, q: q || null, show: null, op: null }), current: entry.id === surface
     })),
-    search: { action: links.form.action, fields: { ...links.form.fields, ...(fields.surface ? { surface: fields.surface } : {}), ...(fields.show ? { show: fields.show } : {}) } },
+    search: { action: links.form.action, fields: { ...links.form.fields, ...(fields.surface ? { surface: fields.surface } : {}), ...(fields.show ? { show: fields.show } : {}) }, clearHref: q ? here({ q: null, op: null }) : null },
     groups,
     totals: { service: surface ? serviceLabel(surface) : "", operations: ofService.length, personalOnly, listed: rows.size },
     showAll, showHref: hides ? here({ show: showAll ? null : "all", op: null }) : null,

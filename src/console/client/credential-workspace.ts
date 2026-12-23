@@ -43,9 +43,10 @@ export function initializeCredentialWorkspace(root: ParentNode): void {
         });
         if (!result.ok) { say(result.status === 429 ? "测试过于频繁，请稍后再试。" : "测试没有完成，请刷新页面并检查权限。"); return; }
         say("测试已完成，正在读取结果……");
-        // Read the page again through the console's own navigation, so the recorded result replaces the old one.
+        // Read the page again through the console's own navigation, so the recorded result replaces the old one
+        // and the fragment returns focus to the new button, which the result describes.
         const current = page?.querySelector<HTMLAnchorElement>("a[data-credential-read-current]");
-        if (current) current.click(); else location.reload();
+        if (current) { current.hash = button.id; current.dataset.dashboardRefresh = ""; current.click(); } else location.reload();
       } catch {
         say("无法确认测试结果，请刷新页面查看。");
       } finally {

@@ -387,7 +387,7 @@ Existing configuration must be backed up and selectively merged, not replaced
 wholesale. These explanations remain readable without JavaScript or private
 repository access; browser-local file generation still requires JavaScript.
 
-A member's 接口 page reads the same operations catalog as an administrator's 接口目录, scoped to the services the member's live keys reach, including untested and personal-only operations. Selecting an operation shows its public method, path and a call example without granting access or invoking a provider. See [Product surfaces](surfaces.md#capability-discovery).
+A member's 接口 page reads the same operations catalog as an administrator's 接口目录, scoped to the services the member's live keys reach, including untested and personal-only operations. A service account cannot connect a personal subscription, so its page leaves personal-only operations out. Selecting an operation shows its public method, path and a call example without granting access or invoking a provider. See [Product surfaces](surfaces.md#capability-discovery).
 
 Member Home blockers and their existing next actions are visible beside the affected service. Known keys remain manageable under independent credit/default read failures. Service configuration links retain a validated client choice under 密钥与客户端; a generic entry requires an explicit client selection. A retained success of a plan that settles at its response headers establishes HTTP acceptance; one that settles at its body establishes that the body reached the client. Neither is completed client work. Recent evidence retains exact key, plan and time.
 

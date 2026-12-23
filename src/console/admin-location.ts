@@ -169,7 +169,11 @@ export function parseAdminLocation(url: URL, now: Date): AdminLocation {
   for (const field of new Set(params.keys())) {
     if (params.getAll(field).length !== 1 || field !== "view" && !accepted.includes(field)) throw invalidDashboardQuery();
   }
-  const raw = (field: AdminField): string | undefined => params.get(field) ?? undefined;
+  const raw = (field: AdminField): string | undefined => {
+    const value = params.get(field) ?? undefined;
+    // The catalog's connection is a filter whose form submits the empty choice, 全部连接; elsewhere a credential names an object.
+    return field === "credential" && view === "catalog" && value === "" ? undefined : value;
+  };
   const task = raw("task"), person = raw("person"), key = raw("key"), credential = raw("credential"), section = raw("section");
   if (task !== undefined && !(Object.hasOwn(DASHBOARD_TASKS, task) && DASHBOARD_TASKS[task as DashboardTask].view === view)) throw invalidDashboardQuery();
   if (

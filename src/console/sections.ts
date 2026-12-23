@@ -12,6 +12,8 @@ export const SECTION = {
   connectionManagement: "connection-management", credentialKeys: "credential-keys",
   // Client configuration
   syncConfiguration: "sync-configuration",
+  // Operation catalog
+  operationDetail: "operation-detail",
   // Requests and usage
   inboxRequests: "inbox-requests",
   requestHistory: "request-history", requestDetail: "request-detail", usageFilter: "usage-filter", usageTrends: "usage-trends", usageDetails: "usage-details",

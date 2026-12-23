@@ -7,7 +7,7 @@ import { initializeCredentialWorkspace } from "../../src/console/client/credenti
 // synthetic fixture; the POST body is the contract under test.
 
 const page = `<div data-credential-detail="grok:team">
-  <button type="button" hidden data-connection-test data-connection="team">测试连接</button>
+  <button type="button" hidden id="connection-test" data-connection-test data-connection="team">测试连接</button>
   <p data-connection-test-status hidden></p>
   <a data-credential-read-current hidden href="/admin?view=credentials&amp;credential=grok%3Ateam">查看当前连接</a>
 </div>`;
@@ -51,6 +51,8 @@ it("stays hidden without script and, once enhanced, runs the offered binding's m
   expect([url, init.method]).toEqual(["/me/verification", "POST"]);
   expect(JSON.parse(init.body)).toEqual({ action: "L2", upstream: "grok_cli", egress: "proxy", operation: "grok.models", connection: "team", generation: "g-team", confirm: true });
   expect(reads).toBe(1);
+  // The fresh page is opened at the test's button, so the keyboard stays where the test was started.
+  expect(document.querySelector<HTMLAnchorElement>("a[data-credential-read-current]")!.hash).toBe("#connection-test");
   expect(button().disabled).toBe(false);
 });
 

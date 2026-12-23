@@ -320,6 +320,10 @@ export async function loadMemberCatalogAccess(env: Env, space: MemberSpace, now:
     const spent = `本月 ${serviceLabel(fact.id)} 额度${quota ? ` ${formatNumber(quota.monthly_allowance ?? 0)}` : ""} 已用完${quota ? `，${quota.reset_at.slice(0, 10)} 重置` : ""}`;
     const charged = { code, ...state, cause: code === "exhausted" ? spent : cause };
     const allowanceOnly = (code === "exhausted" || code === "zero") && fact.existing.known && fact.existing.value.metadataReady > 0;
-    return [{ id: fact.id, charged, free: allowanceOnly ? { code: "metadata-ready", ...SERVICE_STATE["metadata-ready"] } : charged, ...reach }];
+    return [{
+      id: fact.id, charged, free: allowanceOnly ? { code: "metadata-ready", ...SERVICE_STATE["metadata-ready"] } : charged,
+      personalBlocked: reach.personalReauth ? { code: "personal-reauth", ...SERVICE_STATE["personal-reauth"] } : null,
+      team: reach.team, personal: reach.personal
+    }];
   });
 }
