@@ -282,7 +282,7 @@ it("ends a still-active stream at the absolute lease deadline without retry",asy
   }finally{await reader?.cancel().catch(()=>undefined);try{source?.close();}catch{/* source is already cancelled */}await f.dispose();}
 },20000);
 
-it("bounds upstream-header idle time and does not replay an uncertain POST",async()=>{
+it("waits for upstream headers until the lease deadline and does not replay an uncertain POST",async()=>{
   let entered!:()=>void,release!:()=>void;
   const reached=new Promise<void>(resolve=>{entered=resolve;});
   const held=new Promise<void>(resolve=>{release=resolve;});
@@ -295,10 +295,15 @@ it("bounds upstream-header idle time and does not replay an uncertain POST",asyn
     const dispatched:Promise<Response>=f.runtime.dispatchFetch(RESOURCE,{method:"POST",headers:{Authorization:`Bearer ${a.tokens.access_token}`},body:"{}"});
     pending=dispatched;
     await reached;
-    expect((await f.expire("tick","60000")).status).toBe(200);
-    const response=await Promise.race([dispatched,new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(new Error("Runtime idle termination was not observed")),1000);})]);
+    // A hosted tool may hold its response headers for minutes while it works.
+    expect((await f.expire("tick","599000")).status).toBe(200);
+    const early=await Promise.race([dispatched.then(()=>"settled"),new Promise<string>(resolve=>{timeout=setTimeout(()=>resolve("waiting"),200);})]);
+    clearTimeout(timeout);
+    expect(early).toBe("waiting");
+    expect((await f.expire("tick","1000")).status).toBe(200);
+    const response=await Promise.race([dispatched,new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(new Error("Runtime lease termination was not observed")),1000);})]);
     expect(response.status).toBe(504);
-    expect(await response.json()).toEqual({error:"stream_idle_timeout"});
+    expect(await response.json()).toEqual({error:"lease_expired"});
     expect(attempts).toBe(1);
   }finally{if(timeout!==undefined)clearTimeout(timeout);release();await pending;await f.dispose();}
 },20000);

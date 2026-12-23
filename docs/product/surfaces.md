@@ -257,8 +257,10 @@ returns 503 before dispatch. Other upstream statuses and bodies are preserved.
 The downstream OAuth challenge remains exclusively the admission owner's rule.
 
 The V1 transport envelope is a streamed request of at most 8 MiB, a
-sixty-second idle upload/header/response-read limit, and the admission lease whose
+sixty-second idle upload/response-read limit, and the admission lease whose
 duration and caps [Security](../../SECURITY.md#runtime-admission-and-lifecycle) owns.
+Only the lease bounds the wait for upstream response headers, because a hosted tool
+such as Stitch screen generation sends nothing until it finishes.
 Other profiles have no aggregate response-byte cap or JSON parse. The Worker cancels its
 relay at lease expiry or client disconnect and releases admission on EOF/error;
 it does not claim that the upstream tool action was undone. The OAuth authority
