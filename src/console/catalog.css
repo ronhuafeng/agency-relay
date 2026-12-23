@@ -27,7 +27,6 @@
 .catalog-columns { min-height:44px; border-top:0; font:var(--typography-caption); color:var(--color-muted-foreground); }
 .catalog-columns .numeric,.catalog-cell.numeric { justify-content:flex-end; text-align:right; font-variant-numeric:tabular-nums; }
 .catalog-name { min-width:0; }
-.catalog-name a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 .catalog-cell { min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-tight) var(--space-control); }
 .catalog-record .state-word { white-space:normal; }
 .catalog-list .two-line,.catalog-table .two-line { display:flex; flex-direction:column; min-width:0; }

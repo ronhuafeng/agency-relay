@@ -480,7 +480,7 @@ test("the same client needs fresh member consent after an administrator rebinds 
   const rebind=page.locator('form:has(input[name="authority"][value="rebind"])');
   await rebind.locator('input[name="material"]').fill("synthetic-different-account");
   await confirm(page,rebind,"绑定上游凭据");
-  await expect(page.getByRole("link",{name:"查看当前工具服务",exact:true})).toBeVisible();
+  await expect(page.locator('[data-mutation-flash="runtime_changed"]')).toBeVisible();
   expect(await useTools(first.accessToken)).toBe(401);
   const next=await consent(first.clientId);
   expect(await useTools(next.accessToken)).toBe(200);
@@ -492,7 +492,7 @@ test("the same client needs fresh member consent after an administrator rebinds 
   await page.goto("/logout");
   const [logout]=await Promise.all([
     page.waitForResponse(response=>response.url()===ORIGIN+"/logout"&&response.request().method()==="POST"),
-    page.getByRole("button",{name:"退出",exact:true}).click(),
+    page.getByRole("button",{name:"退出登录",exact:true}).click(),
   ]);
   expect(logout.status()).toBe(302);
   await page.waitForURL(ORIGIN+"/login");

@@ -54,14 +54,15 @@ body { max-width:100%; margin:0; min-width:0; background:var(--color-background)
 .object-search::backdrop { background:color-mix(in srgb,var(--color-code-surface) 55%,transparent); }
 .object-search header { display:flex; align-items:center; justify-content:space-between; }
 .object-search h2 { font:var(--typography-section-title); margin:0; }
-.object-search form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-related); margin-top:var(--space-compact); }
+.object-search form { margin-top:var(--space-compact); }
+.lookup-form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-related); }
 @media(max-width:999px) {
   .nav-rail:not([data-member-nav]) .object-finder { grid-row:1; grid-column:3; }
   .object-finder>button { width:var(--control-target); padding:0; justify-content:center; }
   .object-finder>button span { display:none; }
 }
 @media(max-width:430px) {
-  .object-search form { grid-template-columns:minmax(0,1fr); }
+  .lookup-form { grid-template-columns:minmax(0,1fr); }
 }
 .workspace-title { font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); margin:0; }
 @media(min-width:1000px) {
@@ -86,7 +87,8 @@ body { max-width:100%; margin:0; min-width:0; background:var(--color-background)
 .console-simple h1 { margin:0; }
 .console-simple h1 { font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); }
 .member-feedback { box-shadow:none; display:grid; gap:var(--space-compact); }
-.dashboard-notice:not([hidden]),.member-feedback { background:var(--color-secondary); border:1px solid var(--color-border); padding:var(--space-related) var(--space-compact); border-radius:var(--rounded-control); min-width:0; }
+/* The one notice for a pending, rejected or unconfirmed write stays in view at the top of the content, so the task below it keeps its place. */
+.dashboard-notice:not([hidden]),.member-feedback { position:sticky; top:var(--space-related); z-index:4; background:var(--color-secondary); border:1px solid var(--color-border); padding:var(--space-related) var(--space-compact); border-radius:var(--rounded-control); min-width:0; }
 .dashboard-notice[data-state=error] { color:var(--color-destructive); }
 /* A tone owns the whole outline, never one accent edge. */
 .dashboard-notice[data-state=error],.member-feedback[data-state=error] { border-color:var(--color-destructive); }
@@ -233,6 +235,8 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 :root:has(.console-nav-account) { --header-h:0px; }
 .console-status-header { display:none; }
 .console-status-header:has([data-console-status]:not([hidden])) { display:flex; position:fixed; top:8px; right:16px; z-index:40; min-height:36px; max-width:calc(100vw - 32px); padding:var(--space-related) var(--space-compact); border:1px solid var(--color-border); border-radius:var(--rounded-control); box-shadow:var(--shadow-pixel); pointer-events:none; }
+/* Below the navigation line, so the status never hides the account menu. */
+@media(max-width:999px) { .console-status-header:has([data-console-status]:not([hidden])) { top:calc(var(--control-target) + var(--space-section)); } }
 .shell:has(.console-nav-account) { min-height:100svh; }
 .console-nav-brand { padding:var(--space-micro) 0 var(--space-content); }
 .nav-rail .console-nav-brand .brand { padding:var(--space-related); color:var(--color-foreground); font-weight:var(--typography-section-title-font-weight); }
@@ -295,12 +299,11 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .member-key-detail>:is(.key-task-evidence,.key-related-versions) { border-top:1px solid var(--color-line-soft); padding-top:var(--space-compact); }
 .member-key-detail .key-edit-actions { display:flex; flex-wrap:wrap; gap:var(--space-compact); align-items:flex-start; }
 .key-edit-actions>form { display:flex; align-items:center; gap:var(--space-micro); margin:0; padding:0; }
-.key-action-popover { margin:auto; padding:var(--space-compact); max-width:calc(100vw - 32px); border:1px solid var(--color-border); background:var(--color-card); color:var(--color-foreground); border-radius:var(--rounded-control); }
 .setup-new-key h2,.search-results h2 { font:var(--typography-section-title); margin:0; }
 .search-results>section { background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-container); padding:var(--space-content); margin-bottom:var(--space-compact); overflow-wrap:anywhere; }
 .search-results>section>a { display:flex; align-items:center; gap:var(--space-related); min-height:var(--control-target); }
 .search-results { display:grid; gap:var(--space-compact); overflow-wrap:anywhere; }
-.search-results>section>a { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; border-top:1px solid var(--color-line-soft); text-decoration:none; }
+.search-results>section>a { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; border-top:1px solid var(--color-line-soft); color:inherit; text-decoration:none; }
 .search-results>section>a:hover { background:var(--color-accent); }
 .search-results small { color:var(--color-muted-foreground); }
 @container console-main (max-width:640px) {
@@ -326,7 +329,6 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .credit-editor-row[hidden] { display:none; }
 .credit-editor-row>td { padding:var(--space-content); background:var(--color-secondary); }
 .credit-editor-row .inline-form { display:flex; flex-wrap:wrap; align-items:end; gap:var(--space-compact); }
-.credit-editor-secondary { margin-top:var(--space-compact); display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-compact); }
 .mutation-confirmation { padding:var(--space-related) var(--space-compact); margin:0; font-size:var(--typography-technical-font-size); color:var(--color-ok); }
 .person-detail .access-choice { min-height:44px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related); }
 .person-detail .access-choice>input[type=checkbox]:not([hidden])+label { flex:1; }
@@ -418,6 +420,9 @@ summary[data-slot=button]::-webkit-details-marker { display:none; }
 .setup-selected-action h3 { margin:0; font:var(--typography-section-title); }
 
 
-.console-toast:not([hidden]) { position:fixed; z-index:50; inset-inline:0; bottom:calc(var(--space-page) + env(safe-area-inset-bottom)); width:fit-content; max-width:90vw; margin:auto; padding:var(--space-compact) var(--space-page); pointer-events:none; border-radius:var(--rounded-container); background:var(--color-code-surface); color:var(--color-code-foreground); box-shadow:none; }
+.console-toast:not([hidden]) { position:fixed; z-index:50; inset:auto 0 calc(var(--space-page) + env(safe-area-inset-bottom)); width:fit-content; max-width:90vw; margin:auto; padding:var(--space-compact) var(--space-page); pointer-events:none; border-radius:var(--rounded-container); background:var(--color-code-surface); color:var(--color-code-foreground); box-shadow:none; }
+.console-toast .panel-head { padding:0; border:0; }
 .console-toast h2 { font:var(--typography-label); margin:0; color:inherit; }
+/* The page already shows the result; its link serves only a page that has no script. */
+.console-toast a { display:none; }
 

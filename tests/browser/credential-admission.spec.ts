@@ -68,7 +68,8 @@ for (const script of [true, false]) test.describe(`credential admission script $
     await expect(toggle).toBeChecked();
     expect(worker.credentialAdmissionFacts()).toEqual(before); expect(worker.keyMetadata()).toEqual(keys);
     expect(admissionPosts(worker.requests).map(request=>request.path)).toEqual(["/admin/ui/credentials/fixture-codex/pause","/admin/ui/credentials/fixture-codex/resume"]);
-    await page.locator('[data-mutation-flash="credential_admission"]').getByRole("link", {name:"查看当前连接",exact:true}).click();
+    await page.goto(target);
+    await expect(toggle).toBeChecked();
     expect(new URL(page.url()).searchParams.get("credential")).toBe("chatgpt:fixture-codex");
     await expectNoPageOverflow(page);
   });
@@ -130,7 +131,7 @@ for (const script of [true, false]) test.describe(`credential admission script $
     await section.getByRole("button", { name: "保存指定日期" }).click();
     await expect(state).toHaveAttribute("data-daily-usage-state", "reached");
     await expect(section.locator('[data-daily-usage-plan="fits"]')).toContainText("12%");
-    await page.getByRole("link", {name:"查看每日限额",exact:true}).click();
+    if (!script) await page.getByRole("link", {name:"查看每日限额",exact:true}).click();
     await expect(page.locator('[data-mutation-flash="credential_daily_usage"]')).toBeHidden();
     await expect(state).toHaveAttribute("data-daily-usage-state", "reached");
 

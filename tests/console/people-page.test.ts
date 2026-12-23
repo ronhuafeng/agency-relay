@@ -76,7 +76,7 @@ describe("account list", () => {
     expect(rows(denied)).toEqual(["wang"]);
     expect(denied.querySelector('.chip-group [aria-current="true"]')?.firstChild?.textContent).toBe("今天被拒");
     expect(rows(await open(env, "&kind=service"))).toEqual(["build"]);
-    expect(text(denied.querySelector(".people-tabs [aria-current=page]"))).toBe("账号");
+    expect(text(denied.querySelector(".people-head [data-page-tab][aria-current=page]"))).toBe("账号");
   });
 
   it("lists every account under 全部 and finds those without a live key or disabled", async () => {
@@ -99,7 +99,7 @@ describe("account list", () => {
     const { db, env } = setup();
     db.sqlite.prepare("INSERT INTO user_surface_credit_policies (user_id, surface_grant, mode, monthly_allowance, created_at, updated_at) VALUES ('li', 'surface:codex', 'limited', 70, ?, ?)").run(NOW.toISOString(), NOW.toISOString());
     const doc = await open(env, "&tab=defaults");
-    expect(text(doc.querySelector(".people-tabs [aria-current=page]"))).toBe("组织默认额度");
+    expect(text(doc.querySelector(".people-head [data-page-tab][aria-current=page]"))).toBe("组织默认额度");
     expect(rows(doc)).toEqual([]);
     const form = doc.querySelector('form[action="/admin/ui/credit-defaults"]')!;
     expect([...form.querySelectorAll<HTMLElement>("[data-quota-default]")].map(cell => cell.dataset.quotaDefault)).toEqual(["codex", "grok", "xai"]);
@@ -211,7 +211,7 @@ describe("one account", () => {
     const doc = await open(env, "&person=wang&section=keys&task=give-access");
     const task = doc.querySelector("#give-access")!;
     expect(task.querySelector('form[action="/admin/ui/keys"] input[name="user_id"]')?.getAttribute("value")).toBe("wang");
-    expect(href(task.querySelector("a[data-discard-draft]")).search).toBe("?view=people&person=wang&section=keys");
+    expect(href(task.querySelector("#give-access .person-form-actions a")).search).toBe("?view=people&person=wang&section=keys");
     expect(doc.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute("data-page-tab")).toBe("keys");
     expect(doc.querySelector('.object-actions a[href*="task=give-access"]')).toBeNull();
   });

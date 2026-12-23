@@ -306,9 +306,10 @@ become a product font-installation requirement.
 Personal, delegated and organization spaces use the destinations of the
 [navigation vocabulary](#vocabulary); [page compositions](#current-page-compositions)
 state what each holds. Carry the chosen service and connection into setup. Preserve direct URLs and native
-navigation. A toast can confirm a completed action. Keep failures, consequences
+navigation. Keep failures, consequences
 and information needed for recovery available in context.
-Organization screens have one lookup for requests, people and connections.
+Organization screens have one lookup for requests, people and connections; its
+result page keeps the lookup filled for the next try.
 Keep the organization groups in a persistent desktop rail with the account menu
 below them. Use a native disclosure beside the brand on small screens. Lead
 with current connection problems, separate from historical request evidence.
@@ -454,9 +455,11 @@ Styling ownership and runtime-geometry exceptions follow the
 | Compare many objects on the same dimensions | Table with real headers, or aligned rows that stack on narrow screens. |
 | Change a reversible binary account state | Slide switch with stable accessible label. Ask for confirmation when the existing action requires it; change the thumb only after confirmed server state. |
 | Show identity kind, role or a read-only state | Short label or badge. A service account is a kind; administrator is a role. Do not imply they are interchangeable. |
-| Select several allowed services | Labeled checkboxes for member creation, or service switches that stage a new administrator-issued key. Neither edits an existing key's scopes. |
-| Choose one small finite option | Labeled native select or radio group. |
+| Select several allowed services | Labeled square checkboxes for member creation, or service switches that stage a new administrator-issued key. Neither edits an existing key's scopes. |
+| Choose one small finite option | Labeled native select or round radio group. |
 | Find an exact member/key in a bounded inventory | Searchable picker with server search, pagination and exact target links; name what is being selected. |
+| Mark an action that ends access (revoke, withdraw, disable, disconnect, retire) | The outlined `danger` button everywhere; only its confirmation is filled. Pausing, enabling and granting stay ordinary buttons. |
+| Choose a time range or grouping | The segmented control, as links. |
 | Switch local views of the same selected object | Tabs; only show tabs when there is a real choice. Arrow-key behavior and focus follow the primitive. |
 | Submit a task | Text button beside the input or affected object. Use primary emphasis for that task's main action. |
 | Confirm a consequential change | Alert dialog with target, effect, explicit cancel and action label; retain the native form confirmation path. |
@@ -467,7 +470,8 @@ Styling ownership and runtime-geometry exceptions follow the
 | No objects or no matching search results | Empty state that names the condition and offers the relevant next step. Failed reads are errors, not empty states. |
 
 Buttons perform actions; links navigate. A key lifecycle badge must not become a
-switch merely because it says active. An editable account state and a computed
+switch merely because it says active. A link inside a sentence, list or table cell
+takes the link color and an underline from one base rule; pages do not restate it. An editable account state and a computed
 eligibility fact are different. Native and enhanced paths must preserve the same
 meaning. Main configuration, installation paths and task results must not hide in
 `details` or a help popover. The narrow navigation disclosure is a separate use.
@@ -503,8 +507,9 @@ both, so no fact is lost without JavaScript.
 
 Write the object and outcome in familiar words. Remove explanations that merely
 describe how to operate a clear control. Keep a short impact statement beside a
-control when the consequence cannot be expressed by the control alone. Place field
-errors beside the field; place a request failure beside the failed task. Never
+control when the consequence cannot be expressed by the control alone. Place an
+error that belongs to one field beside it; any other rejection uses the
+[write notice](#presentation-states-and-access). Never
 remove information needed to understand authority or irreversible effects for
 visual neatness.
 Use the familiar names of the [vocabulary](#vocabulary). “Account” alone must not blur a
@@ -628,8 +633,11 @@ must not create an inert action without JavaScript.
 
 Pending actions show what is waiting. Cancellation of a browser wait must not
 claim to cancel a server operation. Distinguish confirmed changes, unavailable
-reads, stale retained facts, expired login and unconfirmed results. Display each
-state near its affected task; routine success does not demand another banner.
+reads, stale retained facts, expired login and unconfirmed results. One write notice
+carries the pending, rejected or unconfirmed state. It stays in view at the top of the
+content while the form keeps its place and its input, and a new write replaces the
+previous result except an unsaved one-time key. A routine change that the page already
+shows gets a brief status; a lasting notice means something remains to do.
 
 ## Do's and Don'ts
 

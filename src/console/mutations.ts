@@ -325,7 +325,7 @@ export async function routeConsoleUiMutation(
         message: action === "email" ? "邮箱已迁移，旧控制台会话已失效。请使用新邮箱重新登录。密钥和历史不变，撤销或更换密钥需单独操作。" : "账号已停用，旧控制台会话已失效。请联系其他管理员恢复账号后重新登录。" });
     }
     if (userId === admin.userId && flash.kind === "user_role" && flash.role === "user") {
-      return consoleLifecycleOutcome({ next:"member-keys", label: "打开我的密钥", message: "你现在是普通成员，组织管理权限已结束。个人密钥、额度和历史不变。" });
+      return consoleLifecycleOutcome({ next:"member-keys", label: "打开密钥与客户端", message: "你现在是普通成员，组织管理权限已结束。个人密钥、额度和历史不变。" });
     }
     return afterMutation(flash, 200);
   }

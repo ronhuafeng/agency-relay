@@ -152,7 +152,7 @@ function htmlPage(html: string): Response {
 
 function logoutPage(): Response {
   const html = consoleDocument({
-    title: "退出 · Agency Relay",
+    title: "退出登录 · Agency Relay",
     main: createElement(LogoutEntry)
   });
   return htmlPage(html);

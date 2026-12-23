@@ -105,8 +105,7 @@ test('an unknown write result locks other mounted key forms until an authorized 
   await expect(page.locator('main')).toHaveAttribute('data-console-writes-blocked');
   await expect(page.locator('[data-member-key-create] button[type=submit]')).toBeDisabled();
   await expect(key.getByRole('button', {name: '撤销密钥', exact: true})).toBeDisabled();
-  await page.getByRole('button', {name: '撤销我的全部密钥', exact: true}).click();
-  await expect(page.locator('#key-bulk-actions button[type=submit]')).toBeDisabled();
+  await expect(page.getByRole('button', {name: '撤销我的全部密钥', exact: true})).toBeDisabled();
   expect(worker.requests.filter(request => request.method === 'POST')).toHaveLength(1);
   const recovery = page.locator('[data-member-feedback]').getByRole('link', {name: '查看当前密钥', exact: true});
   await expect(recovery).toHaveAttribute('href', '/admin?area=me&view=keys&key=member-key');

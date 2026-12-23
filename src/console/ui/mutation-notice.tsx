@@ -24,7 +24,12 @@ function SetupPackage({result}: {readonly result: SetupResult}) {
 }
 export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash | null | undefined}) {
   if (flash?.kind === "catalog_changed" || flash?.kind === "catalog_error") return <section className="mutation-flash" role={flash.kind === "catalog_error" ? "alert" : "status"} data-mutation-flash={flash.kind}><p data-error-code={flash.kind === "catalog_error" ? flash.error_code : undefined}>{flash.message}</p></section>;
-  if(flash?.kind==="runtime_changed"||flash?.kind==="runtime_error")return <section className="mutation-flash" role={flash.kind==="runtime_error"?"alert":"status"}><p data-error-code={flash.kind==="runtime_error" ? flash.error_code : undefined}>{flash.message}</p><a data-dashboard-link="" href={flash.return_url}>{flash.kind==="runtime_error"&&flash.error_code==="runtime_changed"?"查看当前配置":"查看当前工具服务"}</a></section>;
+  if (flash?.kind === "runtime_changed") return <section className="mutation-flash" role="status" data-mutation-flash={flash.kind} data-brief-success="true"><p>{flash.message}</p><a data-dashboard-link="" href={flash.return_url}>查看当前工具服务</a></section>;
+  if (flash?.kind === "runtime_error") {
+    // A changed revision needs the current page; any other rejection keeps the form and what was typed.
+    const stale = flash.error_code === "runtime_changed";
+    return <section className="mutation-flash" role="alert" data-mutation-flash={stale ? flash.kind : undefined} data-mutation-input-error={stale ? undefined : ""}><p data-error-code={flash.error_code}>{flash.message}</p><a data-dashboard-link="" data-rejected-read="" href={flash.return_url}>{stale ? "查看当前配置" : "查看当前工具服务"}</a></section>;
+  }
   if (flash?.kind === "key_replacement_error") return <section className="mutation-flash" role="alert" data-mutation-input-error=""><h2>密钥没有更换</h2><p data-error-code={flash.error_code}>{flash.message}</p><p className="panel-caption">请修改到期时间后重新确认。原密钥和绑定没有更改。</p></section>;
   if (flash?.kind === "credential_task_error") {
     const href = flash.capability_source && flash.credential_id ? credentialHref(flash.capability_source, flash.credential_id, flash.section) : adminHref("credentials");
@@ -58,11 +63,11 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
       <p className="panel-caption">密钥没有更改，之前保存的密钥仍可调用 API。需要更换时，先确认新密钥可用，再撤销旧密钥。</p>
       <a className="action-link" href={memberHref("keys",undefined,flash.user_id)}>管理服务密钥</a>
     </section>;
-    case "service_changed": title = flash.action === "create" ? "服务账号已创建" : "服务名称已更新"; detail = `${flash.display_name}。${flash.action === "create" ? "三个服务的额度都是停用，先设置额度再创建密钥。" : "密钥、绑定、额度和历史不变。"}`; break;
-    case "key_revoked": title = flash.already_revoked ? "已经撤销" : "密钥已撤销"; detail = `密钥 ${flash.key_prefix}${flash.already_revoked ? "之前已经撤销。" : "已撤销。正在使用它的客户端会立刻失败。"}`; break;
-    case "user_role": title = "角色已更新"; detail = `当前角色为${flash.role === "admin" ? "管理员" : "普通成员"}。密钥的权限和额度未改变。`; break;
+    case "service_changed": title = flash.action === "create" ? "服务账号已创建" : `服务名称已更新为 ${flash.display_name}`; detail = flash.action === "create" ? `${flash.display_name}。三个服务的额度都是停用，先设置额度再创建密钥。` : null; break;
+    case "key_revoked": title = `密钥 ${flash.key_prefix} ${flash.already_revoked ? "之前已经撤销" : "已撤销"}`; break;
+    case "user_role": title = `角色已更新为${flash.role === "admin" ? "管理员" : "普通成员"}`; break;
     case "user_email": title = "邮箱已迁移"; detail = `${flash.previous_email} → ${flash.email}。旧控制台会话已失效，需使用新邮箱重新登录。密钥与历史不变；如有泄漏风险，请另外撤销或替换密钥。`; break;
-    case "user_status": title = flash.status === "active" ? "账号已启用" : "账号已停用"; detail = `${flash.person}`; break;
+    case "user_status": title = flash.status === "active" ? "账号已启用" : "账号已停用"; break;
     case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access">
       {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.credential_id}</code> 的 xAI 访问权限。 <a href={accountHref(flash.user_id, "access")}>查看当前权限</a>
     </p>;
@@ -71,14 +76,17 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     case "credential_imported": title = `${sourceLabel(flash.capability_source)} 已连接`; break;
     case "credential_refreshed": title = `${sourceLabel(flash.capability_source)} 已刷新`; break;
     case "credential_daily_usage": title = "每日用量设置已保存"; detail = flash.inactive ? "用量控制未启用，启用后这个日期的上限才生效。" : null; break;
-    case "credential_admission": title = flash.admission_state === "paused" ? "ChatGPT 连接已暂停接收请求" : "ChatGPT 连接已恢复接收请求"; detail = flash.admission_state === "paused" ? "此连接的后续上游请求将被拒绝，不会自动切换连接。已接受的请求或外部任务不会因此取消。连接、密钥、绑定、默认设置和用量保留。" : "已解除管理员设置的暂停。上游连接、授权和额度仍需有效；密钥与绑定保持不变。"; break;
+    case "credential_admission": title = flash.admission_state === "paused" ? "ChatGPT 连接已暂停接收请求" : "ChatGPT 连接已恢复接收请求"; break;
   }
-  const credentialTask = flash.kind.startsWith("credential_") && !["credential_created", "credential_imported", "credential_refreshed"].includes(flash.kind);
+  // The page shows these results itself; a lasting notice is for a result that leaves something to do.
+  const brief = ["credential_refreshed", "credential_admission", "user_status", "user_role", "key_revoked"].includes(flash.kind)
+    || flash.kind === "service_changed" && flash.action === "rename" || flash.kind === "credential_daily_usage" && !flash.inactive;
+  const credentialTask = flash.kind.startsWith("credential_") && !["credential_created", "credential_imported", "credential_refreshed", "credential_admission"].includes(flash.kind);
   const credentialKey = flash.kind === "credential_default" ? `${surfaceSource(flash.surface_grant)}:${flash.credential_id}`
     : "capability_source" in flash && "credential_id" in flash ? `${flash.capability_source}:${flash.credential_id}` : null;
   const readUrl = credentialTask ? adminHref("credentials", {credential: credentialKey, section: flash.kind === "credential_daily_usage" && credentialKey ? "usage" : null}) : null;
   return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind} data-capability-source={"capability_source" in flash ? flash.capability_source : undefined} data-surface-grant={"surface_grant" in flash ? flash.surface_grant : undefined} data-service-action={flash.kind === "service_changed" ? flash.action : undefined} data-role={flash.kind === "user_role" ? flash.role : undefined} data-user-status={flash.kind === "user_status" ? flash.status : undefined}
-    data-brief-success={["credential_refreshed","service_changed"].includes(flash.kind) && !detail ? "true" : undefined} data-token-cleanup={"token_cleanup" in flash ? flash.token_cleanup : undefined}
+    data-brief-success={brief ? "true" : undefined} data-token-cleanup={"token_cleanup" in flash ? flash.token_cleanup : undefined}
     data-admission-state={flash.kind === "credential_admission" ? flash.admission_state : undefined}
     data-migrated-bindings={flash.kind === "credential_migrated" ? flash.bindings : undefined} data-migrated-defaults={flash.kind === "credential_migrated" ? flash.defaults : undefined}>
     <div className="panel-head"><h2>{title}</h2></div>{detail ? <p className="panel-caption">{detail}</p> : null}{readUrl ? <a className="action-link" data-dashboard-link="" data-task-link={flash.kind === "credential_daily_usage" ? "" : undefined} data-dashboard-refresh={flash.kind === "credential_daily_usage" ? "" : undefined} href={readUrl}>{flash.kind === "credential_daily_usage" ? "查看每日限额" : "查看当前连接"}</a> : null}</section>;

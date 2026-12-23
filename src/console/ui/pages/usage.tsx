@@ -168,7 +168,7 @@ export function UsagePage({model, organization = false}: {readonly model: UsageP
           <time dateTime={range.from}>{range.from}</time>
           {range.from !== range.to && <> 至 <time dateTime={range.to}>{range.to}</time></>} UTC
         </div>
-        {navigation && <nav className={`${organization ? "segmented" : "ranges"} usage-period-links`} aria-label={details ? "明细时间范围" : "UTC 时间范围"}>
+        {navigation && <nav className="segmented usage-period-links" aria-label={details ? "明细时间范围" : "UTC 时间范围"}>
           {[1, 7, 30].map(size => <a key={size} href={usageHref(navigation, {range: `${size}d`}, details ? "usage-details" : "")}
             data-dashboard-link="" aria-current={range.key === `${size}d` ? "true" : undefined}>{size} 天</a>)}
         </nav>}

@@ -69,7 +69,7 @@ it("keeps personal and delegated metadata, keys, quota, usage and setup in expli
         expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe(f.prefix+'?view=keys&key='+serviceKey.key.id);
       }
       // A service account's settings are its keys and client setup only.
-      expect([...doc.querySelectorAll('.member-tabs a')].map(link=>link.getAttribute('href')).filter(href=>/view=(credentials|integrations)/.test(href!))).toEqual([]);
+      expect([...doc.querySelectorAll('.member-heading [data-page-tab]')].map(link=>link.getAttribute('href')).filter(href=>/view=(credentials|integrations)/.test(href!))).toEqual([]);
     }
     for(const view of ["credentials","integrations"])expect((await f.call(f.prefix+`?view=${view}`,{html:true})).status).toBe(404);
     const usage=await f.call(f.prefix+"/usage?user_id="+f.owner.id);expect(await usage.json()).toMatchObject({scope:"service",service_id:f.service.id});

@@ -42,6 +42,8 @@
 @layer base {
   * { border-color:var(--color-border); }
   a { color:inherit; text-underline-offset:3px; }
+  /* A link with no class of its own is text to follow. Navigation, rows and figures state their own look. */
+  main a:not([class],[data-slot]) { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); }
   .console-simple .keys li:has(> a[aria-current=true]) > a:focus-visible { outline-offset:8px; }
   button { cursor:pointer; }
 }
@@ -128,31 +130,19 @@ input::placeholder,textarea::placeholder { color:var(--color-muted-foreground); 
 .nav-rail a[aria-current=page] .ui-icon { stroke-width:2; }
 .shell:not(:has(> .nav-rail)) main.console-main { min-height:0; justify-content:flex-start; padding-top:var(--space-wide); }
 .dashboard-notice[hidden],.dashboard-notice a[hidden] { display:none; }
-.dashboard-notice { position:static; z-index:auto; display:flex; align-items:baseline; justify-content:flex-start; flex-wrap:wrap; gap:var(--space-micro) var(--space-compact); width:auto; max-width:100%; padding:0; border:0; border-radius:0; background:transparent; font-size:var(--typography-body-font-size); box-shadow:none; color:var(--color-foreground); }
-.dashboard-notice a { display:inline-flex; align-items:center; min-height:44px; padding-inline:var(--space-related); border-radius:var(--rounded-control); color:var(--color-foreground); font-weight:var(--typography-section-title-font-weight); text-decoration:none; }
-.dashboard-notice a:hover { background:var(--color-accent); color:var(--color-foreground); }
+.dashboard-notice { display:flex; align-items:baseline; justify-content:flex-start; flex-wrap:wrap; gap:var(--space-micro) var(--space-compact); width:auto; max-width:100%; padding:0; border:0; border-radius:0; background:transparent; font-size:var(--typography-body-font-size); box-shadow:none; color:var(--color-foreground); }
+:is(.dashboard-notice,.member-feedback) a { display:inline-flex; align-items:center; min-height:44px; }
 .dashboard-notice button { flex-shrink:0; }
 .dashboard-notice[data-state=pending] { flex-direction:row; align-items:center; }
-@media (max-width:999px) { .dashboard-notice { position:static; } }
 button:disabled,input:disabled,select:disabled,textarea:disabled { cursor:not-allowed; opacity:.5; }
 form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] button:disabled,a[aria-disabled=true] { opacity:.5; cursor:wait; }
-.ranges { display:flex; flex-wrap:wrap; border:1px solid var(--color-border); border-radius:var(--rounded-control); padding:0; gap:0; box-shadow:none; background:var(--color-card); }
-.ranges a { display:flex; align-items:center; justify-content:center; min-height:44px; padding:calc(var(--space-related) - var(--control-divider)) var(--space-compact); border-radius:0; font-size:var(--typography-body-font-size); font-weight:var(--typography-label-font-weight); color:var(--color-muted-foreground); text-decoration:none; padding-inline:var(--space-compact); }
-.ranges a:hover { background:var(--color-accent); color:var(--color-foreground); }
-.ranges a+a { border-left:1px solid var(--color-line-soft); }
-/* Only the outer segments meet the frame; their fill follows its inner curve. */
-.ranges a:first-child { border-start-start-radius:calc(var(--rounded-control) - var(--control-divider)); border-end-start-radius:calc(var(--rounded-control) - var(--control-divider)); }
-.ranges a:last-child { border-start-end-radius:calc(var(--rounded-control) - var(--control-divider)); border-end-end-radius:calc(var(--rounded-control) - var(--control-divider)); }
-.ranges a[aria-current=page],.ranges a[aria-current=true] { background:var(--color-primary); color:var(--color-primary-foreground); }
 .panel-head h3 .ui-icon { width:17px; height:17px; }
 .panel-head .meta { white-space:normal; text-align:left; }
 .action-link { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-related); min-width:44px; min-height:44px; padding-inline:var(--space-related); border-radius:var(--rounded-control); font-size:var(--typography-body-font-size); font-weight:var(--typography-label-font-weight); color:var(--color-foreground); text-decoration:none; }
 .action-link:hover { background:var(--color-accent); color:var(--color-foreground); }
-.mutation-flash a:not(.action-link) { color:var(--color-foreground); font-weight:var(--typography-section-title-font-weight); text-decoration:none; border-radius:var(--rounded-control); }
-.mutation-flash a:not(.action-link):hover { background:var(--color-accent); color:var(--color-foreground); }
 .action-link .ui-icon { width:16px; height:16px; }
 
-.board-form input:not([type=hidden]):not([type=checkbox]):not([type=radio]),.board-form select,.board-form textarea { min-width:0; max-width:100%; }
+.board-form select,.board-form textarea { min-width:0; max-width:100%; }
 .board-form textarea { min-height:100px; }
 .board-form>label,.board-form fieldset { min-width:0; }
 .table-wrap { overflow:auto; max-width:100%; }
@@ -183,8 +173,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
   .panel-head h3 { font-size:var(--size-metric); }
   .panel-head .meta { font-size:var(--typography-technical-font-size); }
   .board-form input:not([type=hidden]):not([type=checkbox]):not([type=radio]),.board-form select,.board-form textarea { font-size:var(--typography-input-phone-font-size); }
-  .ranges { width:100%; }
-  .ranges a { min-height:44px; flex:1;  white-space:nowrap; }
 }
 @media (min-width:600px) {
   .site-header { padding-top:env(safe-area-inset-top); padding-left:max(calc(var(--space-page) + var(--space-micro)),env(safe-area-inset-left)); padding-right:max(calc(var(--space-page) + var(--space-micro)),env(safe-area-inset-right)); }
@@ -192,7 +180,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
   .nav-rail { padding-bottom:max(var(--space-compact),env(safe-area-inset-bottom)); }
   .shell main.console-main { padding-bottom:max(calc(3 * var(--space-content)),env(safe-area-inset-bottom)); }
 }
-@media (pointer:coarse) { .ranges a { min-height:44px; } }
 
 /* Task sections use one boundary; controls remain adjacent to their object. */
 .workspace-section{min-width:0;padding-top:var(--space-related);scroll-margin-top:16px}
@@ -278,11 +265,10 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 }
 
 .confirmation-fallback{display:flex;align-items:flex-start;gap:var(--space-compact);max-width:420px;white-space:normal;font-size:var(--typography-technical-font-size);line-height:var(--typography-label-line-height);color:var(--color-muted-foreground)}
-.confirmation-fallback input[type=checkbox],.radix-check input[type=checkbox],.access-choice input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:20px;height:20px;min-height:20px;margin:var(--control-divider) 0 0;border:1px solid var(--color-foreground);border-radius:var(--rounded-control);background:var(--color-card)}
 /* The tick is drawn in CSS from theme roles: the document policy admits no data: images, and one rule serves both themes. */
-.confirmation-fallback input[type=checkbox],.radix-check input[type=checkbox],.access-choice input[type=checkbox]{display:inline-grid;place-content:center}
-.confirmation-fallback input:checked,.radix-check input[type=checkbox]:checked,.access-choice input[type=checkbox]:checked{background:var(--color-foreground)}
-:is(.confirmation-fallback,.radix-check,.access-choice) input[type=checkbox]:checked::before{content:"";width:14px;height:14px;background:var(--color-background);clip-path:polygon(16.4% 56.5%,42% 82.1%,83.9% 33.2%,74.4% 25.1%,41.3% 63.7%,25.3% 47.7%)}
+:is(.confirmation-fallback,.radix-check,.access-choice,.connection-choice,.feishu-tool-line) input[type=checkbox]{appearance:none;-webkit-appearance:none;display:inline-grid;place-content:center;flex:0 0 auto;width:20px;height:20px;min-height:20px;margin:var(--control-divider) 0 0;border:1px solid var(--color-foreground);border-radius:var(--rounded-none);background:var(--color-card)}
+:is(.confirmation-fallback,.radix-check,.access-choice,.connection-choice,.feishu-tool-line) input[type=checkbox]:checked{background:var(--color-foreground)}
+:is(.confirmation-fallback,.radix-check,.access-choice,.connection-choice,.feishu-tool-line) input[type=checkbox]:checked::before{content:"";width:14px;height:14px;background:var(--color-background);clip-path:polygon(16.4% 56.5%,42% 82.1%,83.9% 33.2%,74.4% 25.1%,41.3% 63.7%,25.3% 47.7%)}
 .radix-check input[type=checkbox]:disabled{opacity:.5;cursor:not-allowed}
 .console-simple [data-member-view] :is(form,.radix-field):not([data-dashboard-search]):not(.setup-workbench *):not(.member-create-editor){max-width:420px}
 
@@ -304,7 +290,7 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .console-simple .keys li:has(> a[aria-current=true]) .meta { color:var(--color-muted-foreground); font-weight:var(--typography-body-font-weight); }
 .console-simple .keys li:has(> a):hover { border-radius:var(--rounded-control); background:var(--color-accent); color:var(--color-foreground); }
 .console-simple .keys li:has(> a[aria-current=true]):hover { background:var(--color-accent); color:var(--color-foreground); }
-.console-simple summary { display:flex; align-items:center; min-height:44px; padding-inline:var(--space-related); border-radius:var(--rounded-control); cursor:pointer; font-weight:var(--typography-label-font-weight); }
+.console-simple summary { min-height:44px; padding:var(--space-compact) var(--space-related); border-radius:var(--rounded-control); cursor:pointer; font-weight:var(--typography-label-font-weight); }
 .console-simple summary:hover { background:var(--color-accent); }
 .console-simple .revoke-all { display:grid; gap:var(--space-compact); margin-top:var(--space-related); padding-top:var(--space-content); border-top:1px solid var(--color-border); }
 .console-simple .services li strong,
@@ -335,7 +321,7 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 /* A field's control is as wide as its value: a name, header or date 320px, a count or percentage
    8rem; an address, path or secret fills its column. Its label keeps the column, so it never wraps
    to the control's width. Paired fields share their row equally. */
-.radix-field[data-width=short]>input { max-width:20rem; }
+.radix-field[data-width=short]>input { max-width:320px; }
 .radix-field[data-width=number]>input { max-width:8rem; }
 .radix-check { display:flex; gap:var(--space-compact); align-items:center; min-height:44px; padding:var(--space-micro) 0; border:0; border-bottom:1px solid var(--color-line-soft); background:transparent; }
 .radix-check label,.access-choice>label { cursor:pointer; min-width:44px; min-height:44px; display:flex; align-items:center; }
@@ -369,9 +355,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .confirmation-fallback input[type=checkbox]:hover:not(:checked),.access-choice input[type=checkbox]:hover:not(:checked) { background:var(--color-accent); }
 .member-feedback p { margin:0; }
 .member-feedback[data-state=error] p { color:var(--color-destructive); }
-.member-feedback[data-state=success] p { color:var(--color-ok); }
-.member-feedback a { display:inline-flex; align-items:center; min-height:44px; padding-inline:var(--space-related); border-radius:var(--rounded-control); color:var(--color-foreground); font-weight:var(--typography-label-font-weight); text-decoration:none; }
-.member-feedback a:hover { background:var(--color-accent); color:var(--color-foreground); }
 .usage-report-tools { margin:0; color:var(--color-warn); font-size:var(--typography-technical-font-size); font-weight:var(--typography-section-title-font-weight); line-height:var(--typography-section-title-line-height); }
 .usage-report > .usage-details { justify-self:start; }
 .usage-report > .usage-details :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch])) { min-height:44px; padding-inline:var(--space-related); color:var(--color-foreground); font-weight:var(--typography-label-font-weight); }

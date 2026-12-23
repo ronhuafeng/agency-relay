@@ -148,8 +148,8 @@ describe('task-oriented console layouts',()=>{
     expect(header.querySelector('[data-member-create-toggle]')?.getAttribute('aria-label')).toBe('创建密钥');
     expect(header.querySelector('[data-member-create-toggle]')?.textContent?.trim()).toBe('创建密钥');
     expect(doc.querySelector('thead [data-member-create-toggle],thead button[popovertarget]')).toBeNull();
-    expect(header.querySelector('button[popovertarget="key-bulk-actions"]')).toBeNull();
-    expect(doc.querySelector('.member-bulk-actions button[popovertarget="key-bulk-actions"]')?.getAttribute('aria-label')).toBe('撤销我的全部密钥');
+    expect(header.querySelector('form')).toBeNull();
+    expect(doc.querySelector('form[action$="/revoke-all"] button[type=submit]')?.getAttribute('aria-label')).toBe('撤销我的全部密钥');
     expect(doc.querySelector('[data-member-create-row]')?.hasAttribute('hidden')).toBe(false);
     expect(doc.querySelector('[data-member-key-row]:not([hidden])')).toBeNull();
     const selected=await f.open('/admin?area=me&view=keys&key=second','member');

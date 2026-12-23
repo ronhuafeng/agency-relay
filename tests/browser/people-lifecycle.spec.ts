@@ -62,7 +62,7 @@ test('self-demotion keeps the confirmed result and hands off to the personal ent
   await expect(page.locator('[data-console-terminal-result]')).toHaveAttribute('data-console-next', '/admin?area=me&view=keys');
   await expect(page.locator('[data-dashboard-nav]')).toHaveCount(0);
   expect(worker.person('admin@example.test')?.role).toBe('user');
-  await page.getByRole('link', { name: '打开我的密钥' }).click();
+  await page.getByRole('link', { name: '打开密钥与客户端' }).click();
   // The confirmed outcome must lead to the member UI, not a raw metadata API.
   await expect(page.getByRole('heading', { name: '我的密钥', exact: true })).toBeVisible();
   expect(worker.requests.filter((request) => request.method === 'POST' && request.path.endsWith('/role'))).toHaveLength(1);

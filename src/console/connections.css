@@ -5,7 +5,6 @@
 .connections .two-line { display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-micro); min-width:0; }
 .connections .two-line>* { min-width:0; overflow-wrap:anywhere; }
 .connections .caption { font:var(--typography-caption); }
-.connections :is(td,dd,li,p)>a:not(.text-link,[data-slot=button]),.connections .two-line>a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 
 /* The list: the intro beside the one creation action. */
 
@@ -68,8 +67,6 @@
 .connection-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); overflow:hidden; }
 .connection-stats>div { display:flex; flex-direction:column; gap:var(--space-micro); min-width:0; padding:var(--space-content) var(--space-section); box-shadow:-1px 0 0 var(--color-line-soft),0 -1px 0 var(--color-line-soft); }
 .connection-stats strong { font-size:var(--size-metric); line-height:var(--leading-display); font-weight:var(--weight-black); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.connection-stats strong>a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:4px; }
-.connection-stats .caption a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 .connection-xai .caption { overflow-wrap:anywhere; }
 
 /* The keys bound to it: the heading with migration and disconnect, then one row per key. An open
@@ -87,7 +84,6 @@
 .connection-migration legend { font-weight:var(--typography-label-font-weight); }
 .connection-migration [data-slot=native-select-wrapper] { width:100%; }
 .connection-choice { display:flex; align-items:center; gap:var(--space-compact); min-height:var(--control-target); overflow-wrap:anywhere; cursor:pointer; }
-.connection-choice input { flex:none; width:var(--space-content); height:var(--space-content); accent-color:var(--color-primary); }
 .connection-keys>.sheet-pad { margin:0; border-bottom:1px solid var(--color-line-soft); }
 .connection-keys>.connection-cleanup { padding:var(--space-content) var(--space-section); border-bottom:1px solid var(--color-line-soft); }
 .connection-keys>.connection-cleanup p { margin:0; }
@@ -98,7 +94,6 @@
 .connection-key-table :is(th,td):last-child { padding-right:var(--space-section); }
 .connection-key-table tbody tr:last-child td { border-bottom:0; }
 .connection-key-table .two-line>* { overflow-wrap:normal; white-space:nowrap; }
-.connection-disconnect:not(:disabled) { color:var(--color-destructive); }
 .connection-create .add-account { padding:0; border:0; }
 
 /* Records: one row per day of requests, sized against the busiest day, and one per change or test. */

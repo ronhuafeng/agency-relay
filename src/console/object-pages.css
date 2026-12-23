@@ -49,7 +49,7 @@
    its actions beside them; notes and facts run below at full width. */
 .object-crumb { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-control); color:var(--color-muted-foreground); }
 .object-crumb>span { display:inline-flex; align-items:center; gap:var(--space-control); min-width:0; overflow-wrap:anywhere; }
-.object-crumb a { display:inline-flex; align-items:center; min-height:var(--control-target); color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
+.object-crumb a { display:inline-flex; align-items:center; min-height:var(--control-target); }
 .object-crumb .ui-icon { width:16px; height:16px; }
 .object-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-compact) var(--space-page); align-items:start; padding:var(--space-section); }
 .object-title { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); min-width:0; min-height:var(--control-target); }
@@ -62,7 +62,6 @@
 .object-note[data-tone=warn] .ui-icon { color:var(--color-warn); }
 .object-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
 .object-actions .inline-form { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); min-width:0; max-width:100%; }
-.object-actions .danger-action:is([data-slot=button],[data-variant][data-size]) { color:var(--color-destructive); }
 @container console-main (max-width:900px) {
   .object-head { grid-template-columns:minmax(0,1fr); padding:var(--space-content); }
   .object-actions { order:1; justify-content:flex-start; }
@@ -130,7 +129,6 @@
 .value-rows { list-style:none; margin:0; padding:0; }
 .value-rows>li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:var(--space-content); min-height:52px; padding:var(--space-related) var(--space-section); border-top:1px solid var(--color-line-soft); }
 .value-rows>li:first-child { border-top:0; }
-.value-rows a:not(.text-link),p.caption>a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 .value-rows .two-line { display:flex; flex-direction:column; min-width:0; }
 
 /* Facts: a label column and a value column. */

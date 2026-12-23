@@ -497,7 +497,7 @@ describe("complete dashboard inventories", () => {
     expect(keySearch).toContain('action="/admin#person-detail"');
     expect(keySearch).toContain('name="section" value="keys"');
     expect(keySearch).toContain('name="task" value="give-access"');
-    const cancel = new JSDOM(task.html).window.document.querySelector("a[data-discard-draft]")?.getAttribute("href");
+    const cancel = new JSDOM(task.html).window.document.querySelector("#give-access .person-form-actions a")?.getAttribute("href");
     if (!cancel) throw new Error("Missing access-task cancel link");
     expect(Object.fromEntries(new URL(cancel, "https://admin.example.test").searchParams)).toEqual({ view: "people", person: "person-100", section: "keys" });
   });

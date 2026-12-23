@@ -123,10 +123,10 @@ function PeopleList({ model }: { readonly model: ConsolePeopleModel }) {
   const listUrl = adminHref("people");
   return <>
     <div className="people-head">
-      <nav className="people-tabs" aria-label="成员与服务">
-        <a href={adminHref("people")} data-dashboard-link="" aria-current={model.tab === "accounts" ? "page" : undefined}>账号</a>
-        <a href={adminHref("people", { tab: "defaults" })} data-dashboard-link="" aria-current={model.tab === "defaults" ? "page" : undefined}>组织默认额度</a>
-      </nav>
+      <PageTabs label="成员与服务" current={model.tab} tabs={[
+        { id: "accounts", label: "账号", href: adminHref("people") },
+        { id: "defaults", label: "组织默认额度", href: adminHref("people", { tab: "defaults" }) }
+      ]} />
       <PeopleCreateIsland control={{ returnHref: listUrl, initialKind: model.addingService ? "service" : model.addingPerson ? "human" : null,
         error: error ? { kind: "human", value: error.email, message: error.message, code: error.error_code } : serviceError ? { kind: "service", value: serviceError.display_name, message: serviceError.message, code: serviceError.error_code } : null }} />
     </div>
@@ -164,7 +164,7 @@ function AccountHead({ model, personUrl }: { readonly model: ConsolePeopleModel;
       {user.status === "active" && !model.givingAccess ? <Button asChild variant={exhausted ? "outline" : "default"}><TaskLink href={adminHref("people", { person: user.id, section: "keys", task: "give-access" }, "give-access")}><Icon name="plus" />创建密钥</TaskLink></Button> : null}
       <form className="inline-form" id={SECTION.personStatus} aria-label="账号访问状态" method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/status`} data-action="user-status" data-next-status={next} {...confirmationAttributes(warning)}>
         <ConfirmationFallback message={warning.primary} details={warning.details} /><input type="hidden" name="return" value={personUrl} /><input type="hidden" name="status" value={next} /><input type="hidden" name="confirm" value="1" />
-        <Button type="submit" variant="outline" className={next === "disabled" ? "danger-action" : undefined}>{next === "disabled" ? "停用账号" : "启用账号"}</Button>
+        <Button type="submit" variant={next === "disabled" ? "danger" : "outline"}>{next === "disabled" ? "停用账号" : "启用账号"}</Button>
       </form>
     </>}>
     {denied ? <p className="object-note" data-tone={tone} data-denied-today={denied}><Icon name="attention" />{tone ? <span className="sr-only">需要留意：</span> : null}今天至少 {formatNumber(denied)} 次请求被拒：{refused.map(row => `${PRODUCT_ACCESS[row.surface].label} ${denialReason(row.topReason ?? "")}`).join("；")}。</p> : null}
@@ -186,7 +186,7 @@ function GiveAccess({ model, personId, cancelHref }: { readonly model: ConsolePe
         ? <p role="alert" data-issuance-read-state="unknown">额度暂时无法读取。<a href={model.canonicalUrl}>重新读取</a></p>
         : services.map(({ access, accounts, entitled }) => <ClientAccessOption key={access.id} access={access} accounts={accounts} entitled={entitled} retryHref={model.canonicalUrl}
           accessHref={accountHref(personId, "access")} creditsHref={accountHref(personId)} />)}</div></fieldset>
-      <KeyExpiryField /><div className="person-form-actions"><Button type="submit" disabled={!canCreate}>创建密钥</Button><a className="action-link" data-dashboard-link="" data-discard-draft="" data-task-link="" href={cancelHref}>取消</a></div>
+      <KeyExpiryField /><div className="person-form-actions"><Button type="submit" disabled={!canCreate}>创建密钥</Button><a className="action-link" data-dashboard-link="" data-task-link="" href={cancelHref}>取消</a></div>
     </form>
   </section>;
 }
@@ -252,7 +252,7 @@ function XaiConnectionAccess({ model, accessUrl }: { readonly model: ConsolePeop
           <a href={credentialHref("grok", connection.credential_id)} data-dashboard-link="">{connection.label}</a>
           <form method="post" action={`/admin/ui/users/${encodeURIComponent(user.id)}/xai-access/${encodeURIComponent(connection.credential_id)}`} className="inline-form" {...confirmationAttributes(confirmation)}>
             <input type="hidden" name="expected_revision" value={connection.revision} /><input type="hidden" name="action" value={connection.granted ? "revoke" : "grant"} /><input type="hidden" name="confirm" value="1" /><input type="hidden" name="return" value={accessUrl} />
-            <ConfirmationFallback message={confirmation.primary} details={confirmation.details} /><Button type="submit" variant="outline" disabled={!connection.granted && user.status !== "active"}>{connection.granted ? "收回权限" : "授予权限"}</Button>
+            <ConfirmationFallback message={confirmation.primary} details={confirmation.details} /><Button type="submit" variant={connection.granted ? "danger" : "outline"} disabled={!connection.granted && user.status !== "active"}>{connection.granted ? "收回权限" : "授予权限"}</Button>
           </form>
         </li>;
       })}</ul>}

@@ -27,6 +27,7 @@ const errors: Readonly<Record<string, string>> = {
   key_family_overlap: "这个密钥正在更换，新旧两个密钥都还有效。请先撤销其中一个，再继续更换。",
   surface_not_entitled: "所选服务当前没有可用额度（需要大于 0 或不限），暂时不能创建密钥。",
   invalid_key_name: "请填写 1 至 64 个字符的密钥名称。",
+  missing_label: "请填写连接名称。",
   missing_surface_grants: "请至少选择一个客户端。",
   missing_codex_credential_id: "请为 Codex 选择上游连接。",
   missing_grok_credential_id: "请为 Grok 选择上游连接。",

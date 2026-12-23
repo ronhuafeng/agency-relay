@@ -140,15 +140,15 @@
 .feishu-group-head { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); padding:var(--space-related) var(--space-content); border-bottom:1px solid var(--color-border); background:var(--color-secondary); }
 .feishu-group-head h4 { font:var(--typography-section-title); }
 .feishu-bulk-choice { display:inline-flex; align-items:center; gap:var(--space-related); min-height:var(--control-target); margin-inline-start:auto; font-weight:var(--typography-label-font-weight); cursor:pointer; }
-.feishu-tool-columns,.feishu-tool-line { display:grid; grid-template-columns:1.25rem minmax(0,1fr) 8.5rem 6rem minmax(4.5rem,auto); align-items:center; column-gap:var(--space-content); padding-inline:var(--space-content); }
+.feishu-tool-columns,.feishu-tool-line { display:grid; grid-template-columns:20px minmax(0,1fr) 8.5rem 6rem minmax(4.5rem,auto); align-items:center; column-gap:var(--space-content); padding-inline:var(--space-content); }
 .feishu-tool-columns { padding-block:var(--space-related); color:var(--color-muted-foreground); font:var(--typography-caption); font-weight:var(--typography-label-font-weight); }
 .feishu-tool-results { margin:0; padding:0; list-style:none; }
 .feishu-tool-row { min-width:0; border-top:1px solid var(--color-line-soft); }
 .feishu-tool-row[data-draft=true] { background:var(--color-accent); }
-.feishu-tool-line { min-height:var(--control-target); padding-block:var(--space-related); }
-.feishu-tool-identity { display:grid; gap:var(--space-micro); min-width:0; }
+.feishu-tool-line { min-height:var(--control-target); }
+.feishu-tool-identity { display:grid; align-content:center; gap:var(--space-micro); min-width:0; min-height:var(--control-target); padding-block:var(--space-related); }
 .feishu-tool-name { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-micro) var(--space-related); overflow-wrap:anywhere; }
-.feishu-tool-identity label { cursor:pointer; }
+label.feishu-tool-identity { cursor:pointer; }
 .feishu-tool-name strong,.feishu-tool-summary { font-weight:var(--typography-label-font-weight); }
 .feishu-tool-id { color:var(--color-muted-foreground); font:var(--typography-caption); font-family:var(--font-mono); overflow-wrap:anywhere; }
 .feishu-tool-draft { color:var(--color-ring); font:var(--typography-caption); font-weight:var(--typography-label-font-weight); }
@@ -182,7 +182,7 @@
   .feishu-tool-toolbar>[data-slot=native-select-wrapper]:has(.feishu-domain-picker) { display:block; flex:1 1 12rem; min-width:0; }
   .feishu-tool-toolbar [data-slot=native-select] { width:100%; }
   .feishu-tool-columns { display:none; }
-  .feishu-tool-line { grid-template-columns:1.25rem minmax(0,1fr) auto; grid-template-areas:"check tool details" ". facts facts"; row-gap:var(--space-micro); padding-inline:var(--space-compact); }
+  .feishu-tool-line { grid-template-columns:20px minmax(0,1fr) auto; grid-template-areas:"check tool details" ". facts facts"; row-gap:var(--space-micro); padding:0 var(--space-compact) var(--space-related); }
   .feishu-tool-line>:first-child { grid-area:check; }
   .feishu-tool-identity { grid-area:tool; }
   .feishu-tool-line>[data-slot=collapsible-trigger] { grid-area:details; }

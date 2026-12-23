@@ -79,7 +79,6 @@
 .request-table td { padding-block:var(--space-related); vertical-align:top; }
 .request-table .two-line { display:flex; flex-direction:column; min-width:0; }
 .request-table .two-line .caption { font:var(--typography-caption); }
-.request-table td a:not(.text-link) { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 .request-table time { display:grid; gap:var(--space-micro); white-space:nowrap; font-variant-numeric:tabular-nums; }
 .request-table time>span:last-child { color:var(--color-muted-foreground); font:var(--typography-caption); }
 .request-table .state-word { white-space:normal; }

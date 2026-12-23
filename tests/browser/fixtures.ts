@@ -119,7 +119,7 @@ const LAYOUT_TARGETS = [
   'select:not(:disabled)', 'summary', '[data-slot="button"]',
   '[data-slot="sidebar"] a', '[data-console-email] a',
   '.action-link',
-  '.section-links a', '.ranges a', '.console-simple .keys a',
+  '.section-links a', '.segmented a', '.console-simple .keys a',
   'label[for="console-navigation-toggle"]', 'label[data-confirmation-fallback]',
   '.radix-check label', 'label.radix-check', '.access-choice > label'
 ].join(',');

@@ -5,6 +5,7 @@ import { useMemberScope } from "../../member-scope";
 import { formatNumber } from "../../format";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
+import { PageTabs } from "../page-tabs";
 import { StateWord } from "../state-word";
 import { TimelineList } from "../timeline-list";
 import type { ReactNode } from "react";
@@ -18,9 +19,7 @@ export function MemberPageHead({ section, view, action }: { readonly section: Me
       <h1>{MEMBER_SECTIONS[section].label}</h1>
       {action}
     </header>
-    {tabs.length > 1 ? <nav className="member-tabs" aria-label={MEMBER_SECTIONS[section].label}>
-      {tabs.map(tab => <a key={tab} href={scope.href(tab)} aria-current={tab === view ? "page" : undefined}>{memberViewTitle(tab)}</a>)}
-    </nav> : null}
+    {tabs.length > 1 ? <PageTabs label={MEMBER_SECTIONS[section].label} current={view} tabs={tabs.map(tab => ({ id: tab, label: memberViewTitle(tab), href: scope.href(tab) }))} /> : null}
   </div>;
 }
 

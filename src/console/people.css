@@ -6,15 +6,12 @@
 .people-page>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-page)); }
 .people-page .muted { color:var(--color-muted-foreground); }
 .people-page .two-line { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; }
-.people-page .two-line a,.object-crumb a,.people-table a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 
 /* List: intro and creation, tabs as links, the search and kind chips above the table. */
-.people-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--space-related) var(--space-content); border-bottom:1px solid var(--color-border); }
-.people-tabs { display:flex; gap:var(--space-micro); }
+.people-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--space-related) var(--space-content); }
+.people-head>.page-tabs-scroll { flex:1 1 auto; }
 .people-head .people-create { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
 .people-head .people-create-content { flex-basis:100%; }
-.people-tabs a { display:flex; align-items:center; min-height:var(--control-target); padding:0 var(--space-compact); margin-bottom:calc(var(--control-divider) * -1); color:var(--color-muted-foreground); text-decoration:none; border-bottom:3px solid transparent; }
-.people-tabs a[aria-current] { color:var(--color-foreground); font-weight:var(--typography-label-font-weight); border-bottom-color:var(--color-primary); }
 .people-bar { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-content); }
 .people-bar .inventory-search { flex:1 1 240px; margin:0; }
 .people-bar .chip-group { flex:0 1 auto; }
@@ -66,12 +63,12 @@
 .person-credit-table .state-word { white-space:normal; }
 .person-credit-table [data-slot=progress] { margin-top:var(--space-tight); }
 .person-credit-table [data-slot=progress][data-full] [data-slot=progress-indicator] { background:var(--color-destructive); }
+.credit-policy-disclosure { text-align:right; }
 .credit-policy-disclosure>summary { list-style:none; cursor:pointer; min-height:var(--control-target); min-width:44px; display:inline-flex; align-items:center; justify-content:flex-end; }
 .credit-policy-disclosure>summary::-webkit-details-marker { display:none; }
 .credit-editor-row>td { padding:var(--space-content) var(--space-section); background:var(--color-secondary); }
 .credit-editor { display:grid; gap:var(--space-related); justify-items:start; }
 .credit-editor .inline-form { display:flex; flex-wrap:wrap; align-items:end; gap:var(--space-compact); }
-.credit-editor-secondary { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-compact); }
 .person-credit-table tr:has(.credit-policy-disclosure:not([open])) + .credit-editor-row { display:none; }
 
 /* Key: one row per service with its connection and the choice of another. */
@@ -86,8 +83,7 @@
 @container console-main (max-width:900px) {
   .people-page { gap:var(--space-content); }
   .people-page>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-content)); }
-  .people-tabs { display:flex; gap:var(--space-micro); }
-.people-head .people-create { justify-content:flex-start; }
+  .people-head .people-create { justify-content:flex-start; }
   .people-bar .chip-group { flex:1 1 100%; }
   .people-table :is(th,td):first-child,.person-credit-table :is(th,td):first-child { padding-left:var(--space-content); }
   .people-table :is(th,td):last-child,.person-credit-table :is(th,td):last-child { padding-right:var(--space-content); }
@@ -110,6 +106,6 @@
   .person-credit-table tr[data-credit-surface]>td:first-child { grid-row:1; grid-column:1; }
   .person-credit-table tr[data-credit-surface]>td:last-child { grid-row:1; grid-column:2; justify-self:end; }
   .person-credit-table tr[data-credit-surface]>td:last-child::before { display:none; }
-  .person-credit-table .credit-editor-row>td { display:block; }
+  .person-credit-table .credit-editor-row>td { display:block; width:auto; }
 }
 

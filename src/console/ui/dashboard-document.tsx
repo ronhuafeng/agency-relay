@@ -15,7 +15,7 @@ import { Button } from "./components/button";
 import { Icon } from "./icon";
 import { adminHref, viewHref } from "./href";
 import { capabilitySourceLabel } from "../../auth/credential-policy";
-import { ConsoleNavigation } from "./console-chrome";
+import { ConsoleNavigation, ObjectSearchForm } from "./console-chrome";
 import { memberHref } from "../member-href";
 import { SidebarGroupLabel, SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./components/sidebar";
 type DashboardChromeModel = ConsolePageModelBase & { readonly range?: DashboardRange };
@@ -81,7 +81,7 @@ function SearchResults({model}:{model:Extract<ConsolePageModel,{view:"search"}>}
       rows:requests?.map(row=>({href:row.href,title:row.title,detail:row.at+" · "+({ok:"成功",error:"失败"}[row.status])}))}
   ];
   return <section className="search-results">
-    <h2>“{q}”</h2>
+    <ObjectSearchForm query={q}/>
     {groups.map(group=><section key={group.label} aria-label={group.label}>
       <header className="section-task"><h2>{group.label}</h2>{group.all && <a href={group.all}>查看全部{group.label}<Icon name="arrow"/></a>}</header>
       {!group.rows || group.partial ? <p role="alert">部分结果暂时无法读取。<a href={model.canonicalUrl}>重试</a></p> :

@@ -205,7 +205,6 @@ test.describe('native delegated recovery', () => {
     await expect(page.getByRole('button', {name: '更换', exact: true})).toHaveCount(0);
     await expect(page.locator('[data-key-detail]:visible [data-replacement-state="service-disabled"]')).toBeVisible();
     const form = page.locator(`form[action="${prefix}/keys/revoke-all"]`);
-    await page.locator('button[popovertarget=key-bulk-actions]').click();
     await openNativeConfirmation(form);
     await expect(form.getByRole('checkbox')).toHaveAccessibleName(new RegExp(id));
     await expect(form.getByRole('checkbox')).not.toHaveAccessibleName(new RegExp(otherService));

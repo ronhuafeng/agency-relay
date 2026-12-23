@@ -61,15 +61,17 @@ function ToolIdentity({ tool, titleId, checked, labelFor }: {
   const summary = toolSummary(tool);
   const primary = named ? <strong id={titleId}>{tool.title}</strong> : summary ? <span className="feishu-tool-summary">{summary}</span> : null;
   const code = <code id={named ? undefined : titleId} className="feishu-tool-id">{tool.name}</code>;
-  return <div className="feishu-tool-identity">
-    <div className="feishu-tool-name">
-      {labelFor && primary ? <label htmlFor={labelFor}>{primary}</label> : primary}
+  const content = <>
+    <span className="feishu-tool-name">
+      {primary}
       {tool.enabled === undefined && <span className="feishu-tool-unavailable">暂不可用</span>}
       {checked !== undefined && checked !== tool.enabled &&
         <span className="feishu-tool-draft">{checked ? "新增" : "关闭"}</span>}
-    </div>
-    {labelFor && !named ? <label htmlFor={labelFor}>{code}</label> : code}
-  </div>;
+    </span>
+    {code}
+  </>;
+  return labelFor ? <label className="feishu-tool-identity" htmlFor={labelFor}>{content}</label>
+    : <span className="feishu-tool-identity">{content}</span>;
 }
 
 function ToolFacts({ tool }: { tool: FeishuChoice }) {
@@ -161,7 +163,7 @@ function ToolRow({ tool, checked, open, onOpen, onChecked }: {
         {tool.enabled === undefined
           ? <Ban className="feishu-tool-unavailable-icon" aria-hidden="true"/>
           : <Checkbox id={`${titleId}-check`} aria-labelledby={titleId} checked={checked} onCheckedChange={value => onChecked(value === true)}/>}
-        <ToolIdentity tool={tool} titleId={titleId} checked={checked}/>
+        <ToolIdentity tool={tool} titleId={titleId} checked={checked} labelFor={tool.enabled === undefined ? undefined : `${titleId}-check`}/>
         <ToolFacts tool={tool}/>
         <CollapsibleTrigger asChild>
           <Button type="button" variant="ghost" size="sm" aria-label={`${tool.title}的权限详情`}>
