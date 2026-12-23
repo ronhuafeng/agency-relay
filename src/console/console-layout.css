@@ -260,7 +260,7 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .member-key-inventory { display:grid; gap:var(--space-content); }
 .member-key-inventory>[data-slot=table-container] { border-radius:var(--rounded-container); background:var(--color-card); border:1px solid var(--color-border); }
 .member-keys-table { table-layout:auto; }
-.member-keys-table tr[data-key-id] :is([data-key-state],.key-scope),.member-key-inventory tr[data-key-id]>td:is(:nth-child(4),:nth-child(5)) { white-space:nowrap; }
+.member-keys-table tr[data-key-id] :is([data-key-state],.key-scope),.member-key-inventory tr[data-key-id]>td:is(:nth-child(3),:nth-child(4),:nth-child(5)) { white-space:nowrap; }
 .member-key-inventory tr[data-key-id] .record-subline { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .member-key-inventory tr[data-key-id]>td:first-child { width:25%; }
 .member-key-inventory tr[data-key-id]>td:nth-child(2) { width:22%; }

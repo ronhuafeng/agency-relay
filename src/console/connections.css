@@ -153,7 +153,8 @@
 .upstream-day { color:var(--color-muted-foreground); }
 .upstream-day-tokens { text-align:right; }
 .upstream-reset-table :is(th,td) { padding:var(--space-related) var(--space-compact); vertical-align:middle; white-space:nowrap; border-bottom:1px solid var(--color-line-soft); }
-.upstream-reset-table time { white-space:normal; }
+/* An instant breaks between its date and its time, never inside the date. */
+.upstream-reset-table time { display:inline-block; min-width:6.5rem; white-space:normal; }
 .upstream-reset-table th { background:var(--color-secondary); color:var(--color-muted-foreground); font:var(--typography-caption); }
 .upstream-reset-table :is(th,td):first-child { padding-left:var(--space-section); }
 .upstream-reset-table tbody tr:last-child td { border-bottom:0; }
@@ -187,4 +188,15 @@
   .daily-usage-week { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .connection-records>li { grid-template-columns:3rem minmax(0,1fr) var(--control-target); }
   .upstream-days>li { grid-template-columns:5.75rem minmax(0,1fr) 5rem; gap:var(--space-related); }
+}
+
+/* On a phone each connection or bound key is one block: name first, then labelled facts. */
+@container console-main (max-width:640px) {
+  :is(.connection-table,.connection-key-table) { min-width:0; display:block; }
+  :is(.connection-table,.connection-key-table) tbody { display:block; }
+  :is(.connection-table,.connection-key-table) thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  :is(.connection-table,.connection-key-table) tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-related) var(--space-compact); padding:var(--space-compact) var(--space-content); border-top:1px solid var(--color-line-soft); }
+  :is(.connection-table,.connection-key-table) tbody tr>td:nth-child(n) { display:block; width:auto; min-width:0; padding:0; border:0; white-space:normal; overflow-wrap:anywhere; }
+  :is(.connection-table,.connection-key-table) td[data-label]::before { content:attr(data-label); display:block; font:var(--typography-caption); color:var(--color-muted-foreground); }
+  .connection-table tbody tr>td:first-child,.connection-key-table tbody tr>td:first-child { grid-column:1/-1; }
 }

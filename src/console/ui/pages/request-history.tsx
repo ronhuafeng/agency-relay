@@ -161,7 +161,7 @@ function DenialSummary({ summary, query, now }: { readonly summary: RequestSumma
       : <>
         <div className="sheet-pad">
           <strong className="request-denials-total" data-denials={denials.total}>{denials.total ? `至少 ${formatNumber(denials.total)} 次` : "0 次"}</strong>
-          <p className="caption">{denials.total ? "这些请求在放行前被拒，不在请求列表里。同一实例的重复被拒合并计数，所以是下限。" : "所选时段没有被拒的请求。被拒的请求不在请求列表里。"}</p>
+          <p className="caption">{denials.total ? "这些请求在放行前被拒，不在请求列表里。同一实例的重复被拒合并计数，所以是下限。" : "所选时段没有被拒的请求。"}</p>
         </div>
         {denials.reasons.length ? <ul className="value-rows">{denials.reasons.map(row => <li key={row.reason} data-denial-reason={row.reason}>
           <span className="two-line"><span>{denialReason(row.reason)}</span><span className="caption">{formatNumber(row.keys)} 把密钥 · 最近 {formatRecentInstant(row.lastAt, now)}</span></span>
@@ -239,7 +239,7 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
               <TableCell role="cell"><a className="text-link request-record-link" data-dashboard-link="" data-task-link="" href={row.href} aria-label={`查看请求 ${row.id}`}>查看</a></TableCell>
             </TableRow>;
           })}</TableBody></Table>
-        {!model.rows.length ? <p role="status" data-request-empty={filtered ? "filter" : "none"}>{filtered ? "没有符合筛选的保留记录。仅凭这次查询无法判断重新调用是否会重复执行。可以清除筛选查看其他记录。" : "没有保留的请求记录。不代表没有发生请求。"}</p> : null}
+        {!model.rows.length ? <p role="status" data-request-empty={filtered ? "filter" : "none"}>{filtered ? "没有符合筛选的记录。记录只保留一段时间，没有记录不代表请求没有执行。" : "没有保留的请求记录。不代表没有发生请求。"}</p> : null}
         <div className="sheet-foot">
           <span className="caption">{model.rows.length ? `显示 ${formatNumber(model.rows.length)} 条，保留 ${model.retentionDays} 天，不含提示词和响应内容。` : `保留 ${model.retentionDays} 天，不含提示词和响应内容。`}</span>
           {model.previousUrl || model.nextUrl || q.cursor ? <nav aria-label="请求记录分页" className="request-pagination">

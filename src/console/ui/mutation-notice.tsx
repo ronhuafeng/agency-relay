@@ -6,12 +6,13 @@ import { memberHref } from "../member-href";
 import { Icon } from "./icon";
 import { capabilitySourceLabel as sourceLabel, surfaceSource } from "../../auth/credential-policy";
 import { accountHref, adminHref, credentialHref } from "./href";
+import { formatNumber } from "../format";
 
 type SetupResult = Extract<DashboardMutationFlash, {kind: "key_created" | "key_replacement_created"}>;
 function SetupPackage({result}: {readonly result: SetupResult}) {
   const files = buildClientSetupFiles({token: result.token, scopes: result.grants});
   return <section className="setup-package mutation-flash" data-mutation-flash={result.kind} data-one-time-key="true">
-    <div className="panel-head"><h2>安装包已准备好</h2></div>
+    <div className="panel-head"><h2>配置包已准备好</h2></div>
     <p className="panel-caption"><a className="action-link" data-dashboard-link="" href={result.kind === "key_replacement_created" && result.return_url ? result.return_url : adminHref("people", {person: result.user_id, key: result.key_id})}>{result.person} <Icon name="arrow" /></a></p>
     <p className="panel-caption">新密钥前缀：<code>{result.key_prefix}</code></p>
     <p className="panel-caption">这些文件包含新密钥。离开这个页面后不会再提供。</p>
@@ -41,9 +42,9 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
   if (flash.kind === "credit_default") return (
     <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}>
       <div className="panel-head"><h2>组织额度已更新</h2></div>
-      <p className="panel-caption">{flash.defaults.map(row=>`${productAccessLabels([row.surface_grant])[0] ?? row.surface_grant} · 每月 ${row.monthly_allowance} credits`).join("；")}。使用组织默认额度的账号受此设置影响，个人额度和已用量保持不变。</p>
+      <p className="panel-caption">{flash.defaults.map(row=>`${productAccessLabels([row.surface_grant])[0] ?? row.surface_grant} · 每月 ${row.monthly_allowance} credits`).join("；")}。个人额度和已用量不变。</p>
       <p className="panel-caption"><a className="action-link" data-dashboard-link="" data-quota-confirmed-read="" href={adminHref("people", {tab: "defaults"})}>查看当前组织额度</a></p>
-      <p className="panel-caption" data-quota-read-guidance="">请使用上方链接读取最新额度；若刷新时提示再次提交，请取消。</p>
+      <noscript><p className="panel-caption" data-quota-read-guidance="">若刷新时提示再次提交，请取消，改用上方链接。</p></noscript>
     </section>
   );
   let title: string; let detail: string | null = null;
@@ -54,22 +55,22 @@ export function MutationNotice({flash}: {readonly flash: DashboardMutationFlash 
     case "credential_cleanup": title = flash.token_cleanup === "failed" ? "旧凭据清理仍未确认" : "旧凭据已清理"; detail = flash.token_cleanup === "failed" ? "连接没有恢复。请核对当前状态后重试清理。" : "旧连接的凭据已清理，密钥绑定没有更改。"; break;
     case "service_owner_changed": return <section className="panel mutation-flash" role="status" data-mutation-flash={flash.kind}>
       <div className="panel-head"><h2>服务管理人已更新</h2></div>
-      <p className="panel-caption">服务账号 <code>{flash.user_id}</code> 的密钥没有更改。原管理人保存的密钥仍可能调用 API。需要轮换时，请先验证新密钥，再撤销旧密钥。</p>
-      <a className="action-link" href={memberHref("keys",undefined,flash.user_id)}>核对并轮换服务密钥</a>
+      <p className="panel-caption">密钥没有更改，之前保存的密钥仍可调用 API。需要更换时，先确认新密钥可用，再撤销旧密钥。</p>
+      <a className="action-link" href={memberHref("keys",undefined,flash.user_id)}>管理服务密钥</a>
     </section>;
-    case "service_changed": title = flash.action === "create" ? "服务账号已创建" : "服务名称已更新"; detail = `${flash.display_name}。${flash.action === "create" ? "三个服务额度均为停用，请明确配置额度后再创建密钥。" : "原有密钥、绑定、额度、消耗和历史保留。"}服务账号不能登录或成为管理员。`; break;
+    case "service_changed": title = flash.action === "create" ? "服务账号已创建" : "服务名称已更新"; detail = `${flash.display_name}。${flash.action === "create" ? "三个服务的额度都是停用，先设置额度再创建密钥。" : "密钥、绑定、额度和历史不变。"}`; break;
     case "key_revoked": title = flash.already_revoked ? "已经撤销" : "密钥已撤销"; detail = `密钥 ${flash.key_prefix}${flash.already_revoked ? "之前已经撤销。" : "已撤销。正在使用它的客户端会立刻失败。"}`; break;
     case "user_role": title = "角色已更新"; detail = `当前角色为${flash.role === "admin" ? "管理员" : "普通成员"}。密钥的权限和额度未改变。`; break;
     case "user_email": title = "邮箱已迁移"; detail = `${flash.previous_email} → ${flash.email}。旧控制台会话已失效，需使用新邮箱重新登录。密钥与历史不变；如有泄漏风险，请另外撤销或替换密钥。`; break;
-    case "user_status": title = "成员已更新"; detail = `${flash.person} 的访问${flash.status === "active" ? "已启用" : "已停用"}。`; break;
+    case "user_status": title = flash.status === "active" ? "账号已启用" : "账号已停用"; detail = `${flash.person}`; break;
     case "xai_access": return <p className="mutation-confirmation" role="status" data-mutation-flash="xai_access">
       {flash.granted ? "已授予" : "已收回"}连接 <code>{flash.credential_id}</code> 的 xAI 访问权限。 <a href={accountHref(flash.user_id, "access")}>查看当前权限</a>
     </p>;
-    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success="true" data-mutation-flash="credit_policy" data-credit-surface={flash.surface}>{PRODUCT_ACCESS[flash.surface].label} 额度已更新</p>;
+    case "credit_policy": return <p className="mutation-confirmation" role="status" data-brief-success="true" data-mutation-flash="credit_policy" data-credit-surface={flash.surface}>{PRODUCT_ACCESS[flash.surface].label} 额度已更新为{flash.mode === "unlimited" ? "不限" : flash.mode === "disabled" ? "停用" : `每月 ${formatNumber(flash.monthly_allowance ?? 0)}`}{flash.source === "organization" ? "（组织默认）" : ""}</p>;
     case "credential_created": title = `已添加 ${sourceLabel(flash.capability_source)} 连接`; break;
     case "credential_imported": title = `${sourceLabel(flash.capability_source)} 已连接`; break;
     case "credential_refreshed": title = `${sourceLabel(flash.capability_source)} 已刷新`; break;
-    case "credential_daily_usage": title = "每日用量设置已保存"; break;
+    case "credential_daily_usage": title = "每日用量设置已保存"; detail = flash.inactive ? "用量控制未启用，启用后这个日期的上限才生效。" : null; break;
     case "credential_admission": title = flash.admission_state === "paused" ? "ChatGPT 连接已暂停接收请求" : "ChatGPT 连接已恢复接收请求"; detail = flash.admission_state === "paused" ? "此连接的后续上游请求将被拒绝，不会自动切换连接。已接受的请求或外部任务不会因此取消。连接、密钥、绑定、默认设置和用量保留。" : "已解除管理员设置的暂停。上游连接、授权和额度仍需有效；密钥与绑定保持不变。"; break;
   }
   const credentialTask = flash.kind.startsWith("credential_") && !["credential_created", "credential_imported", "credential_refreshed"].includes(flash.kind);

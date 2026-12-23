@@ -288,7 +288,7 @@ describe('task-oriented console layouts',()=>{
     f.db.sqlite.prepare("INSERT INTO api_key_surface_credentials (api_key_id,surface_grant,credential_id,created_at,updated_at) VALUES ('first','surface:xai','team',?,?)").run(at,at);
     f.db.sqlite.prepare("UPDATE xai_connection_access SET granted=0,revision=2 WHERE user_id='member' AND credential_id='team'").run();
     const doc=await f.open('/admin?view=people&person=member&task=configure-client&key=first');
-    const checks=doc.querySelector('[aria-label="换发前核对"]')!;
+    const checks=doc.querySelector('[aria-label="更换前核对"]')!;
     const fact=(name:string)=>checks.querySelector<HTMLElement>(`[data-preflight="${name}"]`)?.dataset.preflightState?.split(' ');
     expect(fact('xai-access')).toEqual(['denied']);
     expect(fact('binding')).toContain('xai:replaceable');
@@ -297,7 +297,7 @@ describe('task-oriented console layouts',()=>{
     expect(doc.querySelector('[data-action=create-setup-package]')).toBeNull();
     f.db.sqlite.exec("ALTER TABLE xai_connection_access RENAME TO unavailable_connection_access");
     const unknown=await f.open('/admin?view=people&person=member&task=configure-client&key=first');
-    expect(unknown.querySelector<HTMLElement>('[aria-label="换发前核对"] [data-preflight="xai-access"]')?.dataset.preflightState).toBe('unknown');
+    expect(unknown.querySelector<HTMLElement>('[aria-label="更换前核对"] [data-preflight="xai-access"]')?.dataset.preflightState).toBe('unknown');
   });
   it('counts active inheritors independently for each service and preserves unknown impact',async()=>{
     const f=fixture();

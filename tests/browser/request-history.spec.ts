@@ -99,13 +99,13 @@ for (const width of [320, 390, 768, 1105, 1440, 1920]) test.describe(`request hi
     await page.keyboard.press('Escape');
     if (width < 720) {
       await expect(page.getByRole("button", { name: "精确定位", exact: true })).toBeVisible();
-      // The page reads filters, result mix, completion interval, then the records.
+      // The page reads filters, result mix, then the records.
       const order = await page.locator("[data-request-record]").first().evaluate(row => {
         const top = row.getBoundingClientRect().top;
         const bottom = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().bottom;
-        return top >= bottom('nav[aria-label="结果"]') && top >= bottom('[data-completion-chart]');
+        return top >= bottom('nav[aria-label="结果"]');
       });
-      expect(order, "records follow the result mix and the completion interval").toBe(true);
+      expect(order, "records follow the result mix").toBe(true);
       const table = page.getByRole("region", {name: "保留的请求记录", exact: true});
       expect(await table.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(await table.evaluate(element=>element.clientWidth)+1);
       const visible = await table.locator("[data-request-record]").first().evaluate(row => {

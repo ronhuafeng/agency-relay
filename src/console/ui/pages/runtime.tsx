@@ -333,7 +333,7 @@ function RuntimeAction({installation,action,label,message,details,children,class
   const confirmation=`${installation.label}：${message}`;const confirmationDetails=`${installation.resource}。${details??""}`;
   const draft=action==="rename"||action==="path"||action==="tools";
   return <form className={className} autoComplete={draft?"off":undefined} data-dashboard-draft={draft?`runtime-${action}`:undefined}
-    data-reconcile-label={action==="tools"?"查看当前配置":undefined} data-draft-scope={draft?String(installation.revision):undefined} method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(installation.id)}`} data-confirmation={confirmation} data-confirmation-details={confirmationDetails}>
+    data-reconcile-label={action==="tools"?"查看当前配置":undefined} data-confirm-path={action==="path"?"":undefined} data-draft-scope={draft?String(installation.revision):undefined} method="post" action={`/admin/ui/runtime-installations/${encodeURIComponent(installation.id)}`} data-confirmation={confirmation} data-confirmation-details={confirmationDetails}>
     <input type="hidden" name="action" value={action}/><input type="hidden" name="confirm" value="1"/>
     {action!=="configure"?<><input type="hidden" name="expectedRevision" value={installation.revision}/><input type="hidden" name="operationId" value={action==="recover"?installation.operation_id??"":crypto.randomUUID()}/></>:null}
     {label ? <>{children}<ConfirmationFallback message={confirmation} details={confirmationDetails}/><Button type="submit" variant={variant}>{label}</Button></>
@@ -515,7 +515,7 @@ function ToolSettings({selected}:{readonly selected:Installation}) {
   return <div className="tool-settings">
     <ToolSetting title="名称与地址" description="名称只在控制台和授权页显示。更改路径后旧地址关闭，已有客户端授权失效。">
       <RuntimeAction className="tool-setting-row" installation={selected} action="rename" label="保存名称" message="更改显示名称？" details="服务地址和上游权限不变。"><Field control={{label:"服务名称",name:"label",value:selected.label,maxLength:64,required:true,width:"short"}}/></RuntimeAction>
-      <RuntimeAction className="tool-setting-row" installation={selected} action="path" label="保存路径" message="更改服务路径？旧地址将关闭，已有客户端授权失效。" details="获准成员需要在客户端更新地址并重新授权。旧路径继续保留。"><div className="tool-setting-field"><RuntimePathField installation={selected}/></div></RuntimeAction>
+      <RuntimeAction className="tool-setting-row" installation={selected} action="path" label="保存路径" message="更改服务路径？旧地址将关闭，已有客户端授权失效。" details="获准成员需要在客户端更新地址并重新授权。旧路径不会分配给其他服务。"><div className="tool-setting-field"><RuntimePathField installation={selected}/></div></RuntimeAction>
     </ToolSetting>
     {feishu?<ToolSetting title="飞书应用凭据" description="凭据只写不读。保存会重新绑定服务，已有客户端需要重新授权；成员和应用令牌自动续期不影响授权。">
       <RuntimeAction installation={selected} action="supply" label="保存飞书应用" variant="default" message="保存飞书应用凭据？已有客户端授权将失效。" details="成员保留工具服务使用资格，客户端需要重新授权。">

@@ -29,12 +29,15 @@
 .member-services>li.member-services-head { min-height:0; background:var(--color-secondary); font:var(--typography-caption); color:var(--color-muted-foreground); }
 .member-services>li>:last-child { justify-self:start; }
 .member-services [data-slot=button] { width:100%; }
+/* A cell's own label: spoken always, shown where the column heads are gone. */
+.member-cell-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .member-meter { display:block; height:8px; margin-top:var(--space-micro); background:var(--color-line-soft); }
 .member-meter>i { display:block; height:8px; background:var(--color-ring); }
 .member-meter[data-full]>i { background:var(--color-destructive); }
 @container console-main (max-width:900px) {
   .member-services>li { grid-template-columns:minmax(0,1fr); padding:var(--space-roomy) var(--space-content); }
   .member-services>li.member-services-head { display:none; }
+  .member-cell-label { position:static; width:auto; height:auto; clip-path:none; font:var(--typography-caption); color:var(--color-muted-foreground); }
   .member-services [data-slot=button] { width:auto; }
 }
 

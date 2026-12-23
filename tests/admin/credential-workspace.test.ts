@@ -201,10 +201,11 @@ describe("native credential task commit boundary", () => {
     const timeline = new JSDOM(await (await f.request("/admin?view=timeline&subject=credential:old&window=all")).text()).window.document;
     const recorded = new Map([...timeline.querySelectorAll<HTMLElement>(".timeline-row[data-action]")].map(row =>
       [row.dataset.action, row.querySelector<HTMLElement>(".state-word")?.dataset.tone]));
-    expect(recorded.get("credential.retire")).toBe("ok");
-    expect(recorded.get("credential.disconnect")).toBe("ok");
+    // An entry that went through shows no state word; only the failed cleanup does.
+    expect([recorded.has("credential.retire"), recorded.get("credential.retire")]).toEqual([true, undefined]);
+    expect([recorded.has("credential.disconnect"), recorded.get("credential.disconnect")]).toEqual([true, undefined]);
     expect(recorded.get("credential.cleanup")).toBe("bad");
-    expect(recorded.get("credential.cleanup_retry")).toBe("ok");
+    expect([recorded.has("credential.cleanup_retry"), recorded.get("credential.cleanup_retry")]).toEqual([true, undefined]);
   });
 
   it("preserves the confirmed default result when the later dashboard read fails and recovers with GET", async () => {

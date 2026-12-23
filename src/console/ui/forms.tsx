@@ -21,15 +21,23 @@ export function SelectView({ control, onValueChange }: { readonly control: Selec
   </div>;
 }
 
+function creditPolicyText(mode: CreditPolicyMode, allowance: string): string {
+  return mode === "unlimited" ? "不限" : mode === "disabled" ? "停用" : `每月 ${allowance || "0"}`;
+}
+
 export function CreditPolicyForm({control, initialMode = control.mode}: {readonly control: CreditPolicyControl; readonly initialMode?: CreditPolicyMode}) {
-  const enhanced = useEnhanced(); const [mode,setMode] = useState<CreditPolicyMode>(initialMode); const form = useRef<HTMLFormElement | null>(null);
-  const warning: Confirmation = {
+  const enhanced = useEnhanced(); const [mode,setMode] = useState<CreditPolicyMode>(initialMode); const [allowance,setAllowance] = useState(control.monthlyAllowance); const form = useRef<HTMLFormElement | null>(null);
+  // Enhanced, the confirmation names the change being saved; without scripts it explains every choice.
+  const warning: Confirmation = enhanced ? {
+    primary: `${control.personLabel} 的 ${control.clientLabel} 额度：${creditPolicyText(control.mode, control.monthlyAllowance)} → ${creditPolicyText(mode, allowance)}？`,
+    details: mode === "disabled" ? "所有新请求会被拒绝。" : mode === "limited" && Number(allowance) === 0 ? "只允许不计额度的操作。" : ""
+  } : {
     primary: `更改 ${control.personLabel} 的 ${control.clientLabel} 额度？`,
     details: "停用：拒绝所有新请求。0：只允许不计额度的操作。不限：取消每月上限。"
   };
   useEffect(() => {
     const current = form.current; if (!current) return;
-    const restore = (): void => {const field = current.elements.namedItem("mode"); if (field instanceof HTMLSelectElement && isCreditPolicyMode(field.value)) setMode(field.value);};
+    const restore = (): void => {const field = current.elements.namedItem("mode"); if (field instanceof HTMLSelectElement && isCreditPolicyMode(field.value)) setMode(field.value); const amount = current.elements.namedItem("monthly_allowance"); if (amount instanceof HTMLInputElement) setAllowance(amount.value);};
     restore(); current.addEventListener("console:restore", restore); return () => current.removeEventListener("console:restore", restore);
   }, []);
   return (
@@ -63,6 +71,7 @@ export function CreditPolicyForm({control, initialMode = control.mode}: {readonl
             required={enhanced && mode === "limited"}
             disabled={enhanced && mode !== "limited"}
             defaultValue={control.monthlyAllowance}
+            onChange={(event) => setAllowance(event.target.value)}
             placeholder="每月额度"
           />
         </Label>

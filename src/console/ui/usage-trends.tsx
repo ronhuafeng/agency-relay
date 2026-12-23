@@ -5,7 +5,7 @@ import type { MediaUsageDailyPoint, UsageDailyPoint, UsageDailyResult } from "..
 import { planLabels } from "../plan-labels";
 import { formatNumber, formatUsdTicks, formatUsageSeconds } from "../format";
 import type { UsageTrendRange } from "../../usage/usage-query";
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from "./components/empty";
+import { Empty, EmptyHeader, EmptyTitle } from "./components/empty";
 import { SECTION } from "../sections";
 export interface UsageTrendsModel {
   range: UsageTrendRange;
@@ -152,7 +152,7 @@ export function UsageTrends({model, visibleSummary = false, sheets = false}: {mo
           {single.costHelp && <p className="caption">{single.costHelp}</p>}
         </details> : <UsageComparisonIsland control={{id: "usage-comparison", initialMetric: model.initialMetric,
           series: distinctSeries.map(({summary: _summary, ...chart}) => chart)}}/>;
-  const empty = <Empty role="status" data-trend-empty={filtered ? "filter" : "none"}><EmptyHeader><EmptyTitle>{filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle><EmptyDescription>{filtered ? `${range.from} 至 ${range.to} UTC 的记录中没有匹配项。请调整筛选条件或时间范围。` : `${range.from} 至 ${range.to} UTC 没有用量记录。`}</EmptyDescription></EmptyHeader></Empty>;
+  const empty = <Empty role="status" data-trend-empty={filtered ? "filter" : "none"}><EmptyHeader><EmptyTitle>{filtered ? "没有匹配的用量记录" : "暂无用量记录"}</EmptyTitle></EmptyHeader></Empty>;
   const attributes = {id: SECTION.usageTrends, tabIndex: -1, "data-usage-range-label": `${range.from} 至 ${range.to} UTC`, "data-usage-search": model.search ?? ""};
   // The organization report lays the same facts out as sheets: the per-service chart on its 按服务
   // tab, with coverage and totals above the tabs (UsageOverview).

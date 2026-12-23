@@ -71,7 +71,7 @@ export type DashboardMutationFlash =
   | { kind: "credit_policy"; user_id: string; surface: SurfaceId; mode: "unlimited" | "limited" | "disabled"; monthly_allowance: number | null; source: "personal" | "organization" }
   | { kind: "credential_created" | "credential_imported" | "credential_refreshed"; capability_source: CapabilitySource; credential_id: string }
   | { kind: "credential_admission"; capability_source: "chatgpt"; credential_id: string; admission_state: "enabled" | "paused" }
-  | { kind: "credential_daily_usage"; capability_source: "chatgpt"; credential_id: string }
+  | { kind: "credential_daily_usage"; capability_source: "chatgpt"; credential_id: string; inactive: boolean }
   | { kind: "credential_refresh_error"; capability_source: CapabilitySource; credential_id: string; message: string; error_code?: string }
   | { kind: "credential_oauth_started"; capability_source: CapabilitySource; credential_id: string; session_id: string; authorize_url: string; redirect_uri: string }
   | { kind: "credential_default"; surface_grant: string; credential_id: string }

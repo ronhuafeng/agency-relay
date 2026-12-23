@@ -63,6 +63,19 @@ describe("typed console controls", () => {
     mode.value = "limited"; await act(() => form.dispatchEvent(new Event("console:restore")));
     expect(amount.disabled).toBe(false); expect(new FormData(form).get("monthly_allowance")).toBe("25");
   });
+  it("confirms the allowance being saved against the current one, with only that choice's effect", async () => {
+    document.body.innerHTML = '<div id="root"></div>'; root = createRoot(element("#root", HTMLElement));
+    await act(() => {root?.render(createElement(CreditPolicyForm, {control: {id: "credit-preview", action: "/admin/ui/credits/test/codex", mode: "limited", monthlyAllowance: "25", clientLabel: "Codex", personId: "preview", personLabel: "preview@example.test"}}));});
+    const form = element("form:has(select[name=mode])", HTMLFormElement); const mode = element('select[name=mode]', HTMLSelectElement); const amount = element('input[name=monthly_allowance]', HTMLInputElement);
+    const choose = async (value: string, allowance: string) => {
+      mode.value = value; amount.value = allowance; await act(() => form.dispatchEvent(new Event("console:restore")));
+      return [form.dataset.confirmation?.split("：").at(-1), form.dataset.confirmationDetails ?? ""];
+    };
+    expect(await choose("limited", "40")).toEqual(["每月 25 → 每月 40？", ""]);
+    expect(await choose("unlimited", "40")).toEqual(["每月 25 → 不限？", ""]);
+    expect((await choose("limited", "0"))[1]).toMatch(/不计额度/);
+    expect((await choose("disabled", "0"))[1]).toMatch(/拒绝/);
+  });
   it("shows results directly and links one coherent secondary detail", () => {
     document.body.innerHTML = renderToString(createElement(UsageReport, {control: usage}));
     expect(element(".usage-record-measurement", HTMLElement).textContent).toContain("24,500");

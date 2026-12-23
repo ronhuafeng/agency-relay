@@ -117,7 +117,7 @@ test.describe('delegated service management', () => {
       expect(worker.serviceOwner(id)?.owner_user_id).toBe('member');
       await form.getByRole('button', {name: '更新管理人', exact: true}).click();
       await manager.getByRole('alertdialog').getByRole('button', {name: '更新管理人', exact: true}).click();
-      await expect(manager.locator('[data-mutation-flash="service_owner_changed"] code')).toHaveText(id);
+      await expect(manager.locator('[data-mutation-flash="service_owner_changed"] a')).toHaveAttribute('href', new RegExp(encodeURIComponent(id)));
       expect(worker.serviceOwner(id)?.owner_user_id).toBe('other'); expect(worker.keyMetadata(id)[0]?.status).toBe('active');
       const staleRevoke = oldConfirmation.waitForResponse(response=>response.request().method()==='POST' && new URL(response.url()).pathname===`${prefix}/keys/${keyId}/revoke`);
       await oldConfirmation.getByRole('alertdialog').getByRole('button', {name:'撤销密钥',exact:true}).click();

@@ -379,7 +379,10 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .workspace-section h2,
 .console-simple h2,
 .setup-package>.panel-head h2 { font-size:var(--size-metric); font-weight:var(--typography-section-title-font-weight); letter-spacing:-.03em; line-height:var(--typography-page-title-line-height); }
-.mutation-flash.panel .panel-caption { padding-inline:0; }
+.mutation-flash.panel>:is(p,.action-link) { margin:0; padding:var(--space-compact) var(--space-content); }
+.mutation-flash.panel>.panel-caption+:is(p,.action-link) { padding-top:0; }
+.mutation-flash.panel>p>.action-link { padding-inline:0; }
+.console-simple .mutation-flash.panel>:is(p,.action-link) { padding:0; }
 .console-simple .choices { display:grid; gap:0; }
 .console-simple .choices .radix-check { border:0; border-bottom:1px solid var(--color-line-soft); border-radius:0; background:transparent; padding:var(--space-micro) 0; }
 .usage-details { grid-column:1/-1; min-width:0; }

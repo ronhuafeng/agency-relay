@@ -579,7 +579,11 @@ describe("ChatGPT daily subscription usage", () => {
     await expect(saveDailyUsageSettings(env, usage, { ...ACTOR, userId: "owner", email: "owner@example.test" }, "account_a", schedule, clock))
       .rejects.toMatchObject({ code: "admin_required" });
     await expect(saveDailyUsageSettings(env, usage, ACTOR, "account_a", { ...schedule, default_percent: "101" }, clock))
-      .rejects.toMatchObject({ code: "invalid_daily_usage_settings" });
+      .rejects.toMatchObject({ code: "invalid_daily_usage_percent" });
+    await expect(saveDailyUsageSettings(env, usage, ACTOR, "account_a", { ...schedule, default_percent: "" }, clock))
+      .rejects.toMatchObject({ code: "missing_daily_usage_default" });
+    await expect(saveDailyUsageSettings(env, usage, ACTOR, "account_a", { action: "set-date", revision: "0", date: "2020-01-01", date_percent: "5" }, clock))
+      .rejects.toMatchObject({ code: "invalid_daily_usage_date" });
     await saveDailyUsageSettings(env, usage, ACTOR, "account_a", schedule, clock);
     const saved = (await getCredential(env, "chatgpt", "account_a"))!;
     expect(await readDailyUsageSettings(env, saved, NOW)).toMatchObject({ limit: { percent: 0, source: "weekday" }, revision: 1 });

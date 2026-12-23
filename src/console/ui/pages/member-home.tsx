@@ -56,7 +56,7 @@ export function MemberHomePage({ model }: { readonly model: MemberHomeModel }) {
           {model.services.map(row => <li key={row.id} data-surface={row.id} data-service-reason={row.reason} data-latest-result={row.latest}>
             <span className="two-line"><strong>{serviceLabel(row.id)}</strong><span className="caption">{row.via ? `经 ${row.via}` : "没有有效密钥"}</span></span>
             <span className="two-line"><StateWord {...row.state} /><span className="caption">{row.caption}</span></span>
-            <span className="two-line"><span className="member-credit-value"><span className="sr-only">已用 / 上限：</span>{row.quota ? allowanceUsed(row.quota) : "无法读取"}</span>{row.quota?.mode === "limited" ? <Meter used={row.quota.consumed_credits} cap={row.quota.monthly_allowance} label={`${serviceLabel(row.id)} 本月额度`} /> : null}</span>
+            <span className="two-line"><span className="member-credit-value"><span className="member-cell-label">已用 / 上限：</span>{row.quota ? allowanceUsed(row.quota) : "无法读取"}</span>{row.quota?.mode === "limited" ? <Meter used={row.quota.consumed_credits} cap={row.quota.monthly_allowance} label={`${serviceLabel(row.id)} 本月额度`} /> : null}</span>
             {row.next.primary ? <Button asChild variant="outline"><a href={row.next.href}>{row.next.label}</a></Button>
               : <a className="text-link" href={row.next.href}>{row.next.label}<Icon name="arrow" /></a>}
           </li>)}
