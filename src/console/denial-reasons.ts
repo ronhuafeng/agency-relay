@@ -20,7 +20,7 @@ const PERSONAL = {
 } as const;
 
 const UNUSABLE = { reason: "连接不可用", help: "密钥使用的连接现在不可用，需要管理员处理。", next: ADMINISTRATOR } as const;
-const REFRESH = { reason: "连接刷新失败", help: "密钥使用的连接暂时无法刷新。请稍后重试；持续失败时告诉管理员。" } as const;
+const REFRESH = { reason: "连接刷新失败", help: "密钥使用的连接暂时无法刷新，请稍后重试。持续失败时，个人订阅请重新授权，团队连接请告诉管理员。" } as const;
 
 const DENIALS: Readonly<Record<string, DenialWords>> = {
   invalid_api_key: { reason: "密钥已撤销", help: "这把密钥已撤销，不会恢复。创建一把新密钥。", next: KEYS },
@@ -34,18 +34,15 @@ const DENIALS: Readonly<Record<string, DenialWords>> = {
   surface_disabled: { reason: "服务未对账号开放", help: "这个服务没有对你开放。请求在到达上游前被 Relay 拒绝。", next: ADMINISTRATOR },
   credit_read_unavailable: { reason: "额度暂时无法读取" },
   credit_configuration_invalid: { reason: "额度暂时无法读取" },
-  reauth_required: { reason: "连接需要重新连接", help: "密钥使用的团队连接需要管理员重新连接。这不是你的密钥或客户端的问题。", next: ADMINISTRATOR },
+  reauth_required: { reason: "连接需要重新连接", help: "密钥使用的连接需要重新连接：个人订阅由你重新授权，团队连接由管理员处理。这不是密钥或客户端的问题。" },
   credential_inactive: UNUSABLE,
   credential_paused: { reason: "连接已暂停接收请求", help: "密钥使用的连接已暂停接收请求，需要管理员恢复。", next: ADMINISTRATOR },
   credential_binding_unavailable: { reason: "密钥绑定的连接已变化" },
   credential_lifecycle_changed: { reason: "连接在刷新期间已变化" },
-  missing_credential_binding: { reason: "密钥没有绑定连接", help: "密钥的这个服务没有绑定连接，需要管理员处理。", next: ADMINISTRATOR },
-  invalid_credential_binding: UNUSABLE,
   missing_credential_token: UNUSABLE,
-  missing_access_token: UNUSABLE,
   codex_token_refresh_failed: REFRESH,
   grok_token_refresh_failed: REFRESH,
-  subscription_daily_usage_exhausted: { reason: "连接今日已达上限", help: "密钥使用的连接今天已达到每日上限，UTC 次日零点恢复。这不是你的额度。" },
+  subscription_daily_usage_exhausted: { reason: "连接今日已达上限", help: "密钥使用的连接今天已达到每日上限。上限按 UTC 日计算，不是你的额度。" },
   subscription_daily_usage_unavailable: { reason: "连接的每日用量暂时无法读取" },
   upstream_identity_unavailable: { reason: "客户端版本暂时无法读取" },
   personal_connection_required: {

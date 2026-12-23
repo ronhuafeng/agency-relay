@@ -301,8 +301,9 @@ describe("Dashboard", () => {
     }
   });
 
-  it("keeps active grants with a valid key and marks a disabled person's retained grants paused", async () => {
+  it("lists a service while its key is valid and marks a disabled person's retained grants paused", async () => {
     const { env, db } = dashboardFixture();
+    setAllowance(db, 20);
     seedUser(db, { id: "Alex", email:"alex@example.com", at: SEEDED });
     seedUser(db, { id: "Morgan", email:"morgan@example.com",status:"disabled", at: SEEDED });
     for (const key of [
@@ -322,11 +323,10 @@ describe("Dashboard", () => {
     const peopleDocument = new JSDOM(people).window.document;
     const active = peopleDocument.querySelector('[data-user-id="Alex"]');
     expect(active?.querySelector('[data-label="服务"]')?.textContent).toBe("Codex");
-    expect(active?.querySelector('[data-label="服务"] .muted')).toBeNull();
     const paused = peopleDocument.querySelector('[data-user-id="Morgan"]');
-    // A row state is a word, never a colour swatch alone; a disabled account's services read as paused.
+    // A row state is a word, never a colour swatch alone; a disabled account can use no service.
     expect(paused?.querySelector('[data-label="状态"]')?.textContent).toBe("已停用");
-    expect(paused?.querySelector('[data-label="服务"] .muted')?.textContent).toBe("Codex");
+    expect(paused?.querySelector('[data-label="服务"]')?.textContent).toBe("—");
     const activeDetail = await render("people&person=Alex");
     expect(activeDetail).toContain('data-access-client="codex" data-access-state="granted"');
     const pausedDetail = await render("people&person=Morgan");
@@ -480,6 +480,7 @@ describe("Dashboard", () => {
     onTestFinished(() => log.mockRestore());
     const testDb = createTestD1();
     onTestFinished(() => testDb.close());
+    seedUser(testDb, { id: "Alex", email: "alex@example.com", at: SEEDED });
     const failure = testDb.failReads("api_keys");
     const response = await consoleResponse({
       env: makeFixture({env: {DB: testDb.binding}}).env,
