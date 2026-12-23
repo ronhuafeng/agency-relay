@@ -121,6 +121,7 @@ function CompletionPlot({ buckets }: { readonly buckets: readonly CompletionBuck
   const plotHeight = 96;
   const column = plotWidth / COMPLETION_BUCKETS.length;
   const yOf = (ms: number) => plotHeight * (1 - ms / scale);
+  const labels = <div className="completion-chart-x">{buckets.map(bucket => <div key={bucket.id} data-completion-bucket={bucket.id} data-completion-sample={bucket.sufficient ? "ready" : "insufficient"} data-completion-count={bucket.count} data-p25={bucket.p25Ms ?? undefined} data-p50={bucket.p50Ms ?? undefined} data-p75={bucket.p75Ms ?? undefined} data-p90={bucket.p90Ms ?? undefined}><span>{bucket.label}</span><span>{bucket.count} 条{bucket.sufficient ? "" : "，样本不足"}</span>{bucket.sufficient && bucket.p25Ms !== null && bucket.p50Ms !== null && bucket.p75Ms !== null && bucket.p90Ms !== null ? <><span>p50 {seconds(bucket.p50Ms)}</span><span>p90 {seconds(bucket.p90Ms)}</span><span className="sr-only">p25 {seconds(bucket.p25Ms)} 秒，p75 {seconds(bucket.p75Ms)} 秒</span></> : <span className="sr-only">未绘制</span>}</div>)}</div>;
   return <>
     {plotted.length ? <div className="completion-chart-frame"><div className="completion-chart-y" aria-hidden="true"><span>{seconds(scale)} 秒</span><span>{seconds(scale / 2)} 秒</span><span>0 秒</span></div><div><svg className="completion-plot" viewBox={`0 0 ${plotWidth} ${plotHeight}`} preserveAspectRatio="none" aria-hidden="true">
       {[0, 0.5, 1].map(fraction => <line key={fraction} className="completion-grid" x1={0} x2={plotWidth} y1={plotHeight * fraction} y2={plotHeight * fraction} />)}
@@ -130,8 +131,7 @@ function CompletionPlot({ buckets }: { readonly buckets: readonly CompletionBuck
         const y25 = yOf(bucket.p25Ms), y75 = yOf(bucket.p75Ms), y50 = yOf(bucket.p50Ms), y90 = yOf(bucket.p90Ms);
         return <g key={bucket.id}><line className="completion-extent" x1={x} x2={x} y1={y75} y2={y90} /><rect className="completion-interval" x={x - 9} y={Math.min(y25, y75)} width={18} height={Math.max(2, Math.abs(y25 - y75))} /><line className="completion-median" x1={x - 16} x2={x + 16} y1={y50} y2={y50} /></g>;
       })}
-    </svg></div></div> : null}
-    <div className="completion-chart-x" data-completion-aligned={plotted.length ? "plot" : "full"}>{buckets.map(bucket => <div key={bucket.id} data-completion-bucket={bucket.id} data-completion-sample={bucket.sufficient ? "ready" : "insufficient"} data-completion-count={bucket.count} data-p25={bucket.p25Ms ?? undefined} data-p50={bucket.p50Ms ?? undefined} data-p75={bucket.p75Ms ?? undefined} data-p90={bucket.p90Ms ?? undefined}><span>{bucket.label}</span><span>{bucket.count} 条{bucket.sufficient ? "" : "，样本不足"}</span>{bucket.sufficient && bucket.p25Ms !== null && bucket.p50Ms !== null && bucket.p75Ms !== null && bucket.p90Ms !== null ? <span className="sr-only">{`p25 ${seconds(bucket.p25Ms)} 秒，p50 ${seconds(bucket.p50Ms)} 秒，p75 ${seconds(bucket.p75Ms)} 秒，p90 ${seconds(bucket.p90Ms)} 秒`}</span> : <span className="sr-only">未绘制</span>}</div>)}</div>
+    </svg>{labels}</div></div> : labels}
     {plotted.length ? <ul className="completion-legend" aria-hidden="true"><li><span className="completion-interval-sample" />p25–p75</li><li><span className="completion-median-sample" />p50</li><li><span className="completion-extent-sample" />至 p90</li></ul> : null}
   </>;
 }
@@ -177,7 +177,7 @@ function TrendSheet({ summary, href, failingHref }: {
     <div className="sheet-head"><h2 id="request-trend-title">请求趋势</h2><span className="caption">{first === last ? first : `${first} 至 ${last}`} UTC{period.source === "recent" ? " · 最近 7 天" : period.capped ? " · 所选日期的最近 30 天" : ""}</span></div>
     <div className="sheet-pad">
       {trend === null ? <p role="alert" data-read-state="unavailable">请求趋势暂时无法读取。</p> : <RequestTrend days={period.days} rows={trend} href={href}/>}
-      {summary.partial ? <p className="caption">趋势只按日期和服务统计，不含账号、密钥和连接筛选。</p> : null}
+      {summary.partial ? <p className="caption">趋势只按日期和服务统计，不含账号、密钥、连接和 ID 筛选。</p> : null}
     </div>
     {failing?.length ? <>
       <div className="sheet-head"><h3>失败最多</h3></div>
@@ -200,11 +200,12 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
   const filtered = Boolean(q.from || q.to || q.plan || q.user || q.key || q.credential || q.result || q.request || q.recordId);
   const counts = summary.results;
   const selected = Boolean(q.record);
+  const latest = <a className="text-link" data-dashboard-link="" href={list({})}>最新一页</a>;
   return <>
     <div className="request-head">
       <nav className="segmented" aria-label="时段">{PERIODS.map(([size, label]) => {
         const from = utcDay(now.getTime() - (size - 1) * DAY_MS);
-        return <a key={size} href={list({ audit_from: from, audit_to: today })} data-dashboard-link="" aria-current={q.from === from && q.to === today ? "true" : undefined}>{label}</a>;
+        return <a key={size} href={list({ audit_from: from, audit_to: today }, "")} data-dashboard-link="" aria-current={q.from === from && q.to === today ? "true" : undefined}>{label}</a>;
       })}</nav>
     </div>
     <div className="page-grid request-page">
@@ -214,7 +215,7 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
       <TrendSheet summary={summary} href={({ from, to, failed }) => list({ audit_from: from, audit_to: to, audit_result: failed ? "error" : null })}
         failingHref={plan => list({ audit_plan: plan, audit_result: "error", audit_from: summary.period.days[0]!, audit_to: summary.period.days.at(-1)! })}/>
       <DenialSummary summary={summary} query={q} user={choices.user} now={now}/>
-      <div className="span-12 request-results">
+      <div className="span-12 request-results" id={SECTION.requestHistory} tabIndex={-1}>
         <nav className="chip-group" aria-label="结果">{RESULTS.map(([value, label, key]) =>
           <a key={key} href={list({ audit_result: value || null })} data-dashboard-link="" data-result-filter={key} aria-current={q.result === value ? "true" : undefined}>{label}{counts ? <b>{formatNumber(counts[key])}</b> : null}</a>)}</nav>
         {counts ? null : <span className="caption">按账号、密钥、连接或 ID 筛选时不显示计数。</span>}
@@ -231,16 +232,16 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
               <TableCell role="cell"><span className="two-line"><span>{row.operation}</span><span className="caption">{[row.service, connection].filter(Boolean).join(" · ")}</span></span></TableCell>
               <TableCell role="cell"><StateWord {...resultWithStatus(row)}/></TableCell>
               <TableCell role="cell" className="number">{formatLatency(row.latencyMs)}</TableCell>
-              <TableCell role="cell"><a className="text-link request-record-link" data-dashboard-link="" data-task-link="" href={row.href} aria-label={`查看请求 ${row.id}`}>查看</a></TableCell>
+              <TableCell role="cell"><a className="text-link" data-dashboard-link="" data-task-link="" data-row-link="" href={row.href} aria-label={`查看请求 ${row.id}`}>查看</a></TableCell>
             </TableRow>;
           })}</TableBody></Table>
-        {!model.rows.length ? <p role="status" data-request-empty={filtered ? "filter" : "none"}>{filtered ? "没有符合筛选的记录。记录只保留一段时间，没有记录不代表请求没有执行。" : "没有保留的请求记录。不代表没有发生请求。"}</p> : null}
+        {!model.rows.length ? <p role="status" data-request-empty={q.cursor ? "position" : choices.userMissing ? "account" : filtered ? "filter" : "none"}>{q.cursor ? <>这个分页位置已失效。{latest}</> : choices.userMissing ? "没有这个账号。" : filtered ? "没有符合筛选的记录。记录只保留一段时间，没有记录不代表请求没有执行。" : "没有保留的请求记录。不代表没有发生请求。"}</p> : null}
         <div className="sheet-foot">
           <span className="caption">{model.rows.length ? `显示 ${formatNumber(model.rows.length)} 条，保留 ${model.retentionDays} 天，不含提示词和响应内容。` : `保留 ${model.retentionDays} 天，不含提示词和响应内容。`}</span>
-          {model.previousUrl || model.nextUrl || q.cursor ? <nav aria-label="请求记录分页" className="request-pagination">
+          {model.rows.length && (model.previousUrl || model.nextUrl || q.cursor) ? <nav aria-label="请求记录分页" className="request-pagination">
             {model.previousUrl ? <a className="text-link" data-dashboard-link="" href={`${model.previousUrl}#request-history`}>较新记录</a> : null}
             {model.nextUrl ? <a className="text-link" data-dashboard-link="" href={`${model.nextUrl}#request-history`}>更早的请求</a> : null}
-            {q.cursor ? <a className="text-link" data-dashboard-link="" href={`${inventoryUrl(model.listUrl, { audit_cursor: null, audit_direction: null })}#request-history`}>最新一页</a> : null}
+            {q.cursor ? latest : null}
           </nav> : null}
         </div>
       </section>

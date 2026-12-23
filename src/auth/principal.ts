@@ -1,6 +1,7 @@
 import { generateId, nowIso } from "../crypto";
 import { changeRecorded, changeStatement } from "./changes";
 import { assertCurrentAdmin, currentAdminBindings, currentAdminSql, inOrganizationDomain, organizationDomainBinding, organizationHumanSql, type Actor } from "./actor";
+import { canonicalMailbox } from "./mailbox";
 import type { UserRow } from "./types";
 import { HttpError, adminAuthRequired, emailConflict, publicInternalError, userInactive, userNotFound } from "../errors";
 
@@ -25,19 +26,6 @@ type StoredUser = {
   | { account_kind: "human"; email: string; display_name: string | null }
   | { account_kind: "service"; email: null; display_name: string }
 );
-
-const MAILBOX = /^[^\s@]+@[^\s@]+$/;
-
-/**
- * Organization login identity: trim and lowercase only.
- * Plus-tags, dots, and subject claims are not aliases.
- */
-export function canonicalMailbox(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const email = value.trim().toLowerCase();
-  if (!MAILBOX.test(email) || /[\u0000-\u001f\u007f]/.test(email)) return null;
-  return email;
-}
 
 export async function resolveConsolePrincipal(
   env: Env,

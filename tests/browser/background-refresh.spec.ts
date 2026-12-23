@@ -76,25 +76,24 @@ test('changed ledger data waits while a chart control is focused', async ({page,
   await expect(page.locator('[data-console-status]')).toBeHidden();
 });
 
-test('changed ledger data waits while keyboard focus is on a compared day bar', async ({page, worker}) => {
+test('changed ledger data waits while keyboard focus is on a compared day', async ({page, worker}) => {
   await page.clock.install({time: new Date(NOW)});
   worker.seedUsageTrends();
   await page.goto('/admin?view=usage&range=7d');
-  const bar = page.locator('[data-chart-day="2026-06-24"] [data-daily-plan="codex.responses"] rect[data-series-color]');
-  expect(Number(await bar.getAttribute('height'))).toBeGreaterThan(0);
-  await bar.focus();
+  const day = page.locator('[data-chart-day="2026-06-24"]');
+  await day.focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
-  await expect(bar).toBeFocused();
-  const originalBar = await bar.elementHandle();
+  await expect(day).toBeFocused();
+  const originalDay = await day.elementHandle();
   const revision = await page.locator('main').getAttribute('data-console-revision');
 
   worker.recordObservedRequest();
   worker.advanceClock(300000);
   await page.clock.fastForward(300000);
   await expect(page.locator('[data-console-status]')).toHaveAttribute('data-state', 'stale');
-  await expect(bar).toBeFocused();
-  expect(await originalBar!.evaluate(node => node.isConnected)).toBe(true);
+  await expect(day).toBeFocused();
+  expect(await originalDay!.evaluate(node => node.isConnected)).toBe(true);
   expect(await page.locator('main').getAttribute('data-console-revision')).toBe(revision);
 
   await page.locator('main#content').focus();

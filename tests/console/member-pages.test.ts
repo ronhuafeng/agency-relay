@@ -164,7 +164,7 @@ describe("member console pages", () => {
       VALUES ('2026-06-24','mine','member','surface:codex','team-codex','surface_credit_exhausted',4,?,?)`).run(hour(9), hour(10));
     // Neither the refusal on home nor its explanation in the records points at the subscription.
     const home = (await open("/admin?area=me&view=home")).doc;
-    const records = (await open("/admin?area=me&view=timeline&kind=denials")).doc;
+    const records = (await open("/admin?area=me&view=timeline&kind=denials&entry=denials:2026-06-24:surface_credit_exhausted")).doc;
     expect(records.querySelector('[data-denial-reason="surface_credit_exhausted"]')).not.toBeNull();
     for (const doc of [home, records]) expect(doc.querySelector('main a[href^="/admin?area=me&view=credentials"]')).toBeNull();
   });
@@ -246,11 +246,27 @@ describe("member console pages", () => {
     const rows = [...doc.querySelectorAll(".timeline-row")];
     expect(rows).toHaveLength(1);
     expect(rows[0]!.textContent).toContain("至少 4 次");
-    // The latest refusal is explained beside the list, from the owner's rows only.
-    const aside = doc.querySelector('[aria-labelledby="member-denial-title"], .member-denial, aside')!;
+    // The list alone explains nothing; its row opens the explanation, from the owner's rows only.
+    expect(doc.querySelector("[data-denial-reason]")).toBeNull();
+    const link = rows[0]!.querySelector("a")!.getAttribute("href")!;
+    expect(link).toContain("entry=denials%3A2026-06-24%3Asurface_credit_exhausted");
+    const opened = await open(link);
+    const aside = opened.doc.querySelector("aside[data-denial-reason]")!;
     expect(aside.textContent).toContain("surface_credit_exhausted");
     expect(aside.textContent).toContain("至少 4 次");
-    for (const hidden of ["Their laptop", "至少 9 次", "Team connection label"]) expect(html).not.toContain(hidden);
+    for (const hidden of ["Their laptop", "至少 9 次", "Team connection label"]) for (const page of [html, opened.html]) expect(page).not.toContain(hidden);
+  });
+
+  it("reads an empty filter as no filter and ignores space around a pasted ID", async () => {
+    const { request, open } = fixture();
+    request.run("own-ok", "client-correlation", "member", "mine", "ok", 200, 640, hour(10));
+    request.run("own-later", null, "member", "mine", "ok", 200, 640, hour(11));
+    const shown = async (query: string) => [...(await open(`/admin?area=me&view=requests${query}`)).doc.querySelectorAll("[data-request-record]")].map(row => row.getAttribute("data-request-record"));
+    // A native form submits every field it has, chosen or not.
+    expect(await shown("&key=&request=")).toEqual(["own-later", "own-ok"]);
+    expect(await shown("&request=+client-correlation+")).toEqual(["own-ok"]);
+    await open("/admin?area=me&view=timeline&key=");
+    await open("/admin?area=me&view=requests&key=not%20an%20id", "member", 400);
   });
 
   it("promises a repair by the administrator only for a refusal one resolves", async () => {
@@ -259,7 +275,7 @@ describe("member console pages", () => {
       db.sqlite.exec("DELETE FROM admission_denials");
       db.sqlite.prepare(`INSERT INTO admission_denials (day,key_id,user_id,surface_grant,credential_id,reason,denials,first_at,last_at)
         VALUES ('2026-06-24','mine','member','surface:codex','team-codex',?,1,?,?)`).run(reason, hour(9), hour(10));
-      return (await open("/admin?area=me&view=timeline&kind=denials")).doc.querySelector("[data-denial-next]")?.getAttribute("data-denial-next") ?? null;
+      return (await open(`/admin?area=me&view=timeline&kind=denials&entry=denials:2026-06-24:${reason}`)).doc.querySelector("[data-denial-next]")?.getAttribute("data-denial-next") ?? null;
     };
     expect(await next("credential_paused")).toBe("administrator");
     expect(await next("api_key_expired")).toBe("keys");

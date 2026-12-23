@@ -16,7 +16,7 @@ export const SECTION = {
   operationDetail: "operation-detail",
   // Requests and usage
   inboxRequests: "inbox-requests",
-  requestHistory: "request-history", requestDetail: "request-detail", usageFilter: "usage-filter", usageTrends: "usage-trends", usageDetails: "usage-details",
+  requestHistory: "request-history", requestDetail: "request-detail", usageFilter: "usage-filter", usageTrends: "usage-trends", usageDetails: "usage-details", timelineDetail: "timeline-detail",
   // Personal keys
   memberKeyForm: "member-key-form", memberKeyInventory: "member-key-inventory"
 } as const;

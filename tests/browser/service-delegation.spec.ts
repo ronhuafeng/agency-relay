@@ -86,7 +86,7 @@ test.describe('delegated service management', () => {
     const serviceMetric = page.getByRole('combobox', {name: '图表指标', exact: true});
     await expect(serviceMetric).toHaveValue('count');
     await serviceMetric.selectOption('starts');
-    await expect(page.locator('[data-chart-day="2026-06-24"] [data-daily-capability="image_generation"] rect[data-series-color]')).toHaveAttribute('aria-label', /媒体开始（次）：2$/);
+    await expect(page.locator('[data-chart-day="2026-06-24"]')).toHaveAccessibleName(/媒体开始（次）.*图像 2(，|$)/);
     await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id', id);
     await expect(page.locator('a[download]')).toHaveAttribute('href', prefix + '/usage?from=2026-05-26&to=2026-06-24');
     await expectNoPageOverflow(page);

@@ -30,6 +30,11 @@
 
 .text-link { display:inline-flex; align-items:center; gap:var(--space-control); min-height:var(--control-target); color:var(--color-ring); font-weight:var(--typography-label-font-weight); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:4px; white-space:nowrap; }
 .text-link .ui-icon { width:16px; height:16px; }
+/* A record opens from anywhere on its row: its link's target covers the row. */
+:is(li,tr):has([data-row-link]) { position:relative; }
+[data-row-link]::after { content:""; position:absolute; inset:0; }
+[data-row-link]:focus-visible { outline:none; }
+[data-row-link]:focus-visible::after { outline:2px solid var(--color-ring); outline-offset:-2px; }
 
 /* State words: the word carries the meaning; color and glyph repeat it. */
 .state-word { display:inline-flex; align-items:center; gap:var(--space-control); font-weight:var(--typography-label-font-weight); white-space:nowrap; }

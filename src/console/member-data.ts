@@ -10,6 +10,7 @@ import { loadTimelinePage, type TimelinePageModel } from "./timeline-data";
 import type { TimelineRow } from "./timeline-rows";
 import { memberLocationHref, type MemberView } from "./member-href";
 import type { MemberQuery } from "./member-location";
+import { SECTION } from "./sections";
 import { serviceLabel } from "./client-setup";
 import { denialReason } from "./denial-reasons";
 import { formatNumber, formatRecentInstant } from "./format";
@@ -236,7 +237,7 @@ function memberRows(space: MemberSpace, rows: readonly TimelineRow[], query: Mem
     }
     if (row.kind === "denials") {
       const entry = row.key.replace(/:$/, "");
-      return { ...row, entryId: entry, link: { label: "为什么被拒", href: href(space, "timeline", { key: query.key, kind: query.kind, window: query.window, entry }) } };
+      return { ...row, entryId: entry, link: { label: "为什么被拒", href: `${href(space, "timeline", { key: query.key, kind: query.kind, window: query.window, entry })}#${SECTION.timelineDetail}` } };
     }
     return row;
   });
@@ -251,9 +252,8 @@ export interface MemberDenialDetail {
 
 export interface MemberTimelineModel {
   timeline: TimelinePageModel;
-  /** The refusal group explained beside the list: the selected one, or else the latest in the window. */
+  /** The selected refusal group, explained beside the list. */
   denial: MemberDenialDetail | null;
-  denialEntry: string | null;
   keys: Array<{ id: string; label: string }>;
 }
 
@@ -275,13 +275,10 @@ export async function loadMemberTimeline(env: Env, space: MemberSpace, query: Me
     readOwnerKeyChoices(env, space.ownerId)
   ]);
   const days = timeline.days.map(day => ({ ...day, rows: memberRows(space, day.rows, query) }));
-  const latest = days.flatMap(day => day.rows).filter(row => row.kind === "denials").sort((a, b) => b.at.localeCompare(a.at))[0];
-  const denialEntry = selectsDenial ? query.entry! : query.entry ? null : latest?.entryId ?? null;
-  const [, day, reason] = denialEntry?.split(":") ?? [];
+  const [, day, reason] = selectsDenial ? query.entry!.split(":") : [];
   return {
     timeline: { ...timeline, days },
     denial: day && reason ? await readDenialDetail(env, space.ownerId, day, reason, query.key ?? null) : null,
-    denialEntry,
     keys
   };
 }

@@ -55,7 +55,7 @@
   .usage-chart-context { justify-content:space-between; }
 }
 
-.usage-filter-context { overflow-wrap:anywhere; margin:0; padding:0 0 var(--space-related); border:0; font:var(--typography-caption); color:var(--color-muted-foreground); }
+.usage-filter-context { display:flex; align-items:center; gap:0 var(--space-compact); overflow-wrap:anywhere; margin:0; font:var(--typography-caption); color:var(--color-muted-foreground); }
 .usage-empty-panel { display:grid; gap:var(--space-content); padding:var(--space-page); background:var(--color-card); border:1px solid var(--color-line-soft); border-radius:var(--rounded-control); }
 .usage-toolbar { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; display:flex; align-items:center; flex-wrap:nowrap; gap:var(--space-related); padding:0; font-size:var(--typography-body-font-size); font-weight:var(--weight-medium); }
 @media (pointer:coarse) {
@@ -72,7 +72,6 @@
 .usage-search [data-slot=input-group] { width:100%; }
 /* The search button stays inside the toolbar: the addon's negative end margin grows with root text and pushed it past a 320px page. */
 .usage-search [data-slot=input-group-addon][data-align=inline-end] { margin-right:0; }
-.usage-search-clear { color:var(--color-muted-foreground); font:var(--typography-caption); text-decoration:none; }
 .usage-comparison { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; padding:0; }
 .usage-chart-legend { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-compact); margin:0; }
 .usage-legend-item { display:flex; align-items:center; gap:var(--space-micro); min-width:0; max-width:100%; }
@@ -100,9 +99,9 @@
 .usage-day-detail dl>div { display:flex; flex-wrap:wrap; column-gap:var(--space-related); }
 .usage-day-detail dd { margin:0; }
 .usage-chart-bar { cursor:pointer; }
-.usage-chart-bar:focus-visible { stroke:var(--color-foreground); stroke-width:2; outline:none; }
+[data-chart-day]:focus-visible { outline:none; }
+[data-chart-day]:focus-visible>.usage-day-hit { stroke:var(--color-ring); stroke-width:2; vector-effect:non-scaling-stroke; }
 .usage-unknown-mark { fill:transparent; stroke:var(--color-muted-foreground); stroke-width:1; stroke-dasharray:3 2; }
-.usage-unknown-mark:focus-visible { outline:none; stroke:var(--color-foreground); stroke-width:1; }
 .usage-chart-x { display:flex; align-items:flex-start; color:var(--color-muted-foreground); font:var(--typography-caption); }
 .usage-chart-x>span { position:relative; display:flex; flex-direction:column; align-items:center; flex:1 1 0; min-width:0; min-height:28px; gap:var(--space-tight); container-type:inline-size; }
 .usage-day-tick { display:block; width:var(--control-divider); height:var(--space-micro); background:var(--color-muted-foreground); }
@@ -150,7 +149,7 @@
   .usage-detail-table .mobile-field-label { display:inline; color:var(--color-muted-foreground); font-size:var(--typography-caption-font-size); margin:0; }
   .usage-detail-table .usage-record :is(.usage-record-identity strong,.record-subline) { overflow-wrap:anywhere; }
   .usage-detail-table .usage-record-cost strong { white-space:nowrap; }
-  .usage-comparison,.usage-toolbar,.usage-filter-context { padding:0; }
+  .usage-comparison,.usage-toolbar { padding:0; }
 }
 
 @container console-main (min-width:960px) {

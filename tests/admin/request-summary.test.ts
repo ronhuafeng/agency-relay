@@ -62,6 +62,32 @@ describe("request list key and connection filters", () => {
     for (const bad of ["audit_key=bad%20key", "audit_credential=a%27--"]) expect(() => parseRequestHistoryQuery(f.url(`&${bad}`))).toThrow();
   });
 
+  it("keeps the result filter while one connection is selected", async () => {
+    const f = setup();
+    f.request({ id: "a-ok", credential_id: "team-a" });
+    f.request({ id: "a-error", credential_id: "team-a", status: "error" });
+    f.request({ id: "b-error", credential_id: "team-b", status: "error" });
+    expect((await history(f, "&audit_credential=team-a&audit_result=error")).rows.map(row => row.id)).toEqual(["a-error"]);
+  });
+
+  it("finds an account by its email in any case and says when there is no such account", async () => {
+    const f = setup();
+    f.request({ id: "mine" });
+    f.request({ id: "theirs", user_id: "other", key_id: "other-key" });
+    const read = async (query: string) => {
+      const { doc } = await f.open(`/admin?view=requests${query}`);
+      return { rows: [...doc.querySelectorAll("[data-request-record]")].map(row => row.getAttribute("data-request-record")), empty: doc.querySelector("[data-request-empty]")?.getAttribute("data-request-empty") ?? null,
+        keys: [...doc.querySelectorAll('select[name="audit_key"] option')].map(option => option.getAttribute("value")).filter(Boolean).sort() };
+    };
+    expect(await read("&audit_user=Member@Example.com")).toEqual({ rows: ["mine"], empty: null, keys: ["member-ci", "member-laptop"] });
+    expect(await read("&audit_user=nobody@example.com")).toEqual({ rows: [], empty: "account", keys: [] });
+    // A key of another account never makes that account's keys the choices.
+    const mixed = await read("&audit_user=member&audit_key=other-key");
+    expect(mixed.rows).toEqual([]);
+    expect(mixed.keys).toEqual(expect.arrayContaining(["member-ci", "member-laptop"]));
+    expect((await read("&audit_cursor=gone&audit_direction=older")).empty).toBe("position");
+  });
+
   it("offers the filtered account's own keys, never another account's", async () => {
     const f = setup();
     const { doc, response } = await f.open("/admin?view=requests&audit_user=member@example.com");

@@ -1,4 +1,5 @@
 /** The request-history page grammar. Pure: the organization page grammar reads it once. */
+import { canonicalMailbox } from "../auth/mailbox";
 import { isSafePublicId, isUtcDay } from "./public-id";
 
 export const REQUEST_HISTORY_FIELDS = ["record", "audit_from", "audit_to", "audit_plan", "audit_user", "audit_key", "audit_credential", "audit_result", "audit_request", "audit_request_type", "audit_record_id", "audit_cursor", "audit_direction"] as const;
@@ -43,7 +44,7 @@ export function parseRequestHistoryQuery(url: URL): RequestHistoryQuery {
   const cursor = get("audit_cursor");
   if (cursor && !safeId(cursor)) throw new Error("invalid request history cursor");
   if (!cursor && url.searchParams.has("audit_direction")) throw new Error("missing request history cursor");
-  const query: RequestHistoryQuery = { record: record || null, from, to, plan, user, key, credential, result, request, requestType, recordId, cursor: cursor || null, direction };
+  const query: RequestHistoryQuery = { record: record || null, from, to, plan, user: canonicalMailbox(user) ?? user, key, credential, result, request, requestType, recordId, cursor: cursor || null, direction };
   if (from && to && from > to) throw new RequestHistoryDateRangeError(query);
   return query;
 }

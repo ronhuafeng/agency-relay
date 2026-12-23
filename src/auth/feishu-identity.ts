@@ -1,6 +1,7 @@
 import { asRecord as record } from "../records";
 import type { AppDependencies } from "../types";
-import { canonicalMailbox, organizationDomain } from "./principal";
+import { canonicalMailbox } from "./mailbox";
+import { organizationDomain } from "./principal";
 
 /** Feishu OAuth: the code exchange and the organization identity it yields. */
 const AUTHORIZE_URL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize";

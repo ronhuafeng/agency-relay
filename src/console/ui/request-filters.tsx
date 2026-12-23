@@ -32,6 +32,8 @@ function appliedRange(from: string, to: string): string {
   return "显示全部保留记录";
 }
 
+const DATE_ORDER_ERROR = "结束日期不能早于开始日期。";
+
 export function RequestFiltersView({control}: {readonly control: RequestFiltersControl}) {
   const q = control.query;
   const [expanded, setExpanded] = useState(Boolean(q.request || q.recordId));
@@ -52,6 +54,9 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
   const exactCount = Number(Boolean(q.request)) + Number(Boolean(q.recordId));
   const filtered = Boolean(q.from || q.to || q.plan || q.user || q.key || q.credential || q.result || q.request || q.recordId);
   const connections = control.connections ?? [], keys = control.keys ?? [];
+  const endDate = useRef<HTMLInputElement>(null), keyChoice = useRef<HTMLSelectElement>(null);
+  // Native validation keeps a reversed range on the page and moves to the end date.
+  useEffect(() => { endDate.current?.setCustomValidity(dateOrderError ? DATE_ORDER_ERROR : ""); }, [dateOrderError]);
   useEffect(() => {
     const current = form.current;
     if (!current) return;
@@ -64,14 +69,16 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
     current.addEventListener("console:restore", restore);
     return () => current.removeEventListener("console:restore", restore);
   }, []);
-  return <form ref={form} id={SECTION.requestHistory} tabIndex={-1} method="get" action={`${control.action}#request-history`} data-dashboard-search="" className="board-form request-filters" aria-label="筛选请求记录" onInput={event=>readDates(event.currentTarget)}>
+  return <form ref={form} method="get" action={`${control.action}#${SECTION.requestHistory}`} data-dashboard-search="" className="board-form request-filters" aria-label="筛选请求记录" onInput={event=>readDates(event.currentTarget)}>
     <input type="hidden" name="view" value="requests" />
     <div className="request-filter-content" data-request-filters-enhanced={String(enhanced)} data-exact-expanded={String(expanded)}>
       <div className="request-filter-primary">
         <Field><FieldLabel htmlFor="request-person">账号</FieldLabel><Input id="request-person" name="audit_user" placeholder="邮箱或账号 ID" defaultValue={q.user} maxLength={254}
-          pattern={/\s*[^\u0000-\u0020\u007f]*\s*/.source} title="请输入完整的邮箱或账号 ID，中间不能有空格。" /></Field>
+          pattern={/\s*[^\u0000-\u0020\u007f]*\s*/.source} title="请输入完整的邮箱或账号 ID，中间不能有空格。"
+          // A key belongs to one account, so another account starts at every key.
+          onChange={() => { if (keyChoice.current) keyChoice.current.value = ""; }} /></Field>
         <Field><FieldLabel htmlFor="request-key">密钥</FieldLabel>
-          <NativeSelect id="request-key" name="audit_key" defaultValue={q.key ?? ""} disabled={!keys.length && !q.key} aria-describedby={!keys.length && !q.key ? "request-key-help" : undefined}>
+          <NativeSelect ref={keyChoice} id="request-key" name="audit_key" defaultValue={q.key ?? ""} disabled={!keys.length && !q.key} aria-describedby={!keys.length && !q.key ? "request-key-help" : undefined}>
             <option value="">{keys.length || q.key ? "全部密钥" : "先按账号筛选"}</option>
             {q.key && !keys.some(key => key.id === q.key) ? <option value={q.key}>{q.key}</option> : null}
             {keys.map(key => <option key={key.id} value={key.id}>{key.label}</option>)}
@@ -94,7 +101,7 @@ export function RequestFiltersView({control}: {readonly control: RequestFiltersC
             : <span className="caption">已应用路由　{route}</span>)}
         </div></Field>
         <Field><FieldLabel htmlFor="request-from">开始日期（UTC）</FieldLabel><Input id="request-from" type="date" name="audit_from" defaultValue={q.from} max="9998-12-31" aria-invalid={dateOrderError || undefined} aria-describedby={dateOrderError ? "request-date-error" : undefined} /></Field>
-        <Field><FieldLabel htmlFor="request-to">结束日期（UTC）</FieldLabel><Input id="request-to" type="date" name="audit_to" defaultValue={q.to} max="9998-12-31" aria-invalid={dateOrderError || undefined} aria-describedby={dateOrderError ? "request-date-error" : undefined} />{dateOrderError ? <FieldError id="request-date-error">结束日期不能早于开始日期。</FieldError> : null}</Field>
+        <Field><FieldLabel htmlFor="request-to">结束日期（UTC）</FieldLabel><Input ref={endDate} id="request-to" type="date" name="audit_to" defaultValue={q.to} max="9998-12-31" aria-invalid={dateOrderError || undefined} aria-describedby={dateOrderError ? "request-date-error" : undefined} />{dateOrderError ? <FieldError id="request-date-error">{DATE_ORDER_ERROR}</FieldError> : null}</Field>
         <div className="request-range" data-request-range={q.from || q.to ? `${q.from}/${q.to}` : "all"}>{q.from && q.to && q.from > q.to ? null : <span className="caption">{appliedRange(q.from, q.to)}</span>}<RequestScope retentionDays={control.retentionDays}/></div>
         {q.result ? <input type="hidden" name="audit_result" value={q.result}/> : null}
       </div>

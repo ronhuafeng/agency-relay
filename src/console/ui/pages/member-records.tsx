@@ -17,7 +17,10 @@ import { Input } from "../components/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 import { Icon } from "../icon";
 import { StateWord } from "../state-word";
-import { TimelineEntryMissing, TimelineList, timelineCut } from "../timeline-list";
+import { SECTION } from "../../sections";
+import { PUBLIC_ID_PATTERN } from "../../public-id";
+import { TaskClose } from "../task-workspace";
+import { entryAnchor, TimelineEntryMissing, TimelineList, timelineCut } from "../timeline-list";
 import { UsagePage, type UsagePageModel } from "./usage";
 import { MemberPageHead } from "./member-home";
 import { surfaceOf } from "../../../plans/execution-plans";
@@ -40,7 +43,7 @@ function KeyFilter({ keys, selected, view, hidden }: { readonly keys: readonly {
   </form>;
 }
 
-function DenialAside({ denial, now }: { readonly denial: MemberDenialDetail; readonly now: Date }) {
+function DenialAside({ denial, closeHref, now }: { readonly denial: MemberDenialDetail; readonly closeHref: string; readonly now: Date }) {
   const scope = useMemberScope();
   const { help, next } = denialWords(denial.code);
   const credit = denial.code === "surface_credit_exhausted";
@@ -48,8 +51,8 @@ function DenialAside({ denial, now }: { readonly denial: MemberDenialDetail; rea
   const action = next?.action;
   // A service account has no personal subscription to repair.
   const applicable = next && !(scope.service && action?.view === "credentials");
-  return <aside className="sheet span-4 timeline-selection" aria-labelledby="member-denial" data-denial-reason={denial.code}>
-    <div className="sheet-head"><h2 id="member-denial">为什么被拒</h2></div>
+  return <aside className="sheet span-4 timeline-selection" id={SECTION.timelineDetail} tabIndex={-1} aria-labelledby="member-denial" data-denial-reason={denial.code}>
+    <div className="sheet-head"><h2 id="member-denial">为什么被拒</h2><TaskClose href={closeHref}/></div>
     <div className="sheet-pad">
       <p><strong>{denial.services}：{denial.reason}。</strong></p>
       <p className="caption">{help ?? "请求在到达上游前被 Relay 拒绝。需要帮助时，把时间和原因告诉管理员。"}</p>
@@ -85,7 +88,8 @@ export function MemberTimelinePage({ model, query, now }: { readonly model: Memb
     denials: timeline.totals.denials ? `至少 ${formatNumber(timeline.totals.denials)}` : "0"
   };
   const selection = timeline.selection;
-  const selected = denial ? model.denialEntry : selection?.id ?? null;
+  const selected = denial || selection ? query.entry! : null;
+  const closeHref = `${href({ entry: null })}#${entryAnchor(query.entry ?? "")}`;
   const wider = MEMBER_TIMELINE_WINDOWS.find(candidate => candidate === WIDER_TIMELINE_WINDOW[window]);
   return <>
     <MemberPageHead section="records" view="timeline" />
@@ -100,15 +104,15 @@ export function MemberTimelinePage({ model, query, now }: { readonly model: Memb
       </div>
       {query.entry && !denial && !selection ? <TimelineEntryMissing widerHref={wider ? href({ kind: null, window: wider, entry: query.entry }) : null} /> : null}
       <section className={`sheet ${denial || selection ? "span-8" : "span-12"}`} aria-label="记录">
-        <TimelineList days={timeline.days} selectedId={selected} entryHref={id => href({ entry: id })} empty={`${WINDOW_LABEL[window]}内没有记录。`} />
+        <TimelineList days={timeline.days} selectedId={selected} entryHref={id => `${href({ entry: id })}#${SECTION.timelineDetail}`} empty={`${WINDOW_LABEL[window]}内没有记录。`} />
         <div className="sheet-foot">
           <span className="caption">{timelineCut(timeline)}{`请求与被拒保留 ${timeline.retentionDays} 天。被拒次数按时段合并，显示为“至少”。`}</span>
           {wider ? <a className="text-link" href={href({ window: wider })}>更早的记录<Icon name="arrow" /></a> : null}
         </div>
       </section>
-      {denial ? <DenialAside denial={denial} now={now} />
-        : selection ? <aside className="sheet span-4 timeline-selection" aria-labelledby="member-entry">
-          <div className="sheet-head"><h2 id="member-entry">{selection.title}</h2><a className="text-link" href={href({ entry: null })}>关闭</a></div>
+      {denial ? <DenialAside denial={denial} closeHref={closeHref} now={now} />
+        : selection ? <aside className="sheet span-4 timeline-selection" id={SECTION.timelineDetail} tabIndex={-1} aria-labelledby="member-entry">
+          <div className="sheet-head"><h2 id="member-entry">{selection.title}</h2><TaskClose href={closeHref}/></div>
           <div className="sheet-pad"><dl className="fact-list">{selection.facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd className={label === "记录 ID" ? "technical" : undefined}>{value}</dd></Fragment>)}</dl></div>
         </aside> : null}
     </div>
@@ -147,7 +151,8 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
           <input type="hidden" name="view" value="requests" />
           {query.key ? <input type="hidden" name="key" value={query.key} /> : null}
           <label htmlFor="member-request-id">请求 ID</label>
-          <div className="member-key-filter-row"><Input id="member-request-id" name="request" type="search" defaultValue={query.request ?? ""} placeholder="请求 ID 或记录 ID" maxLength={128} autoComplete="off" /><Button type="submit" variant="outline">查找</Button></div>
+          <div className="member-key-filter-row"><Input id="member-request-id" name="request" type="search" defaultValue={query.request ?? ""} placeholder="请求 ID 或记录 ID" maxLength={128} autoComplete="off"
+            pattern={`\\s*(?:${PUBLIC_ID_PATTERN})?\\s*`} title="请输入请求 ID 或记录 ID，以字母或数字开头，可包含点、冒号、下划线和连字符。" /><Button type="submit" variant="outline">查找</Button></div>
         </form>
       </div>
       {query.record && !detail ? <p className="span-12 member-filter-note" role="status" data-request-detail="missing">没有找到这条请求记录，可能已过保留期。<a className="text-link" href={href({})}>查看全部请求</a></p> : null}
@@ -159,7 +164,7 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
         {model.rows.length ? <Table className="member-request-table" aria-labelledby="member-requests">
           <TableHeader><TableRow><TableHead>时间</TableHead><TableHead>操作</TableHead><TableHead>密钥</TableHead><TableHead>结果</TableHead><TableHead className="numeric">耗时</TableHead></TableRow></TableHeader>
           <TableBody>{model.rows.map(row => <TableRow key={row.id} data-request-record={row.id} aria-selected={detail?.id === row.id ? "true" : undefined}>
-            <TableCell><a href={href({ record: row.id })}><time dateTime={row.at}>{formatRecentInstant(row.at, now)}</time></a></TableCell>
+            <TableCell><a id={`request-${row.id}`} href={`${href({ record: row.id })}#${SECTION.requestDetail}`} data-row-link=""><time dateTime={row.at}>{formatRecentInstant(row.at, now)}</time></a></TableCell>
             <TableCell><span className="two-line"><span>{row.operation}</span><span className="caption">{serviceLabel(row.surface)} · {row.method} {row.path}</span></span></TableCell>
             <TableCell>{row.keyName}</TableCell>
             <TableCell><StateWord {...requestResult(row)} />{row.status !== "ok" ? <span className="caption member-request-reason">{row.reason}</span> : null}</TableCell>
@@ -168,12 +173,12 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
         </Table> : <p className="sheet-pad">{filtered || query.before ? "没有符合条件的请求。" : `最近 ${model.retentionDays} 天没有放行的请求。`}</p>}
         <div className="sheet-foot">
           <span className="caption">{`保留 ${model.retentionDays} 天。被拒的请求不在这里，按原因记在时间线上。`}</span>
-          {model.older ? <a className="text-link" href={href({ before: model.older })}>更早的请求<Icon name="arrow" /></a>
-            : query.before ? <a className="text-link" href={href({ before: null })}>回到最新</a> : null}
+          {query.before ? <a className="text-link" href={href({ before: null })}>回到最新</a> : null}
+          {model.older ? <a className="text-link" href={href({ before: model.older })}>更早的请求<Icon name="arrow" /></a> : null}
         </div>
       </section>
-      {detail ? <aside className="sheet span-4 timeline-selection" aria-labelledby="member-request-detail" data-request-detail={detail.id}>
-        <div className="sheet-head"><h2 id="member-request-detail">{detail.operation}</h2><a className="text-link" href={href({})}>关闭</a></div>
+      {detail ? <aside className="sheet span-4 timeline-selection" id={SECTION.requestDetail} tabIndex={-1} aria-labelledby="member-request-detail" data-request-detail={detail.id}>
+        <div className="sheet-head"><h2 id="member-request-detail">{detail.operation}</h2><TaskClose href={`${href({})}#request-${detail.id}`}/></div>
         <div className="sheet-pad"><dl className="fact-list">
           <dt>时间</dt><dd>{formatOperatorInstant(detail.at)}</dd>
           <dt>结果</dt><dd><StateWord {...requestResult(detail)} />{detail.status !== "ok" ? <span className="caption"> · {detail.reason}</span> : null}</dd>

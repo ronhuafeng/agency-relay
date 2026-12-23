@@ -35,11 +35,11 @@ function historyRecord(record: RequestRecord, listUrl: string): RequestHistoryRe
     credentialKey: record.credentialId ? `${executionPlanById(record.plan)!.credentialSlot}:${record.credentialId}` : null };
 }
 
-/** The page's filters as the record reader takes them. A connection filter lists every result. */
+/** The page's filters as the record reader takes them. */
 function historyFilters(query: RequestHistoryQuery): RequestRecordFilters {
   return {
     from: query.from, to: query.to, plans: query.plan ? [query.plan] : undefined, user: query.user, key: query.key, credential: query.credential,
-    result: !query.credential && (query.result === "ok" || query.result === "error") ? query.result : undefined,
+    result: query.result === "ok" || query.result === "error" ? query.result : undefined,
     request: query.request, correlationOnly: query.requestType === "correlation", recordId: query.recordId,
     record: query.record, cursor: query.cursor, direction: query.direction
   };
