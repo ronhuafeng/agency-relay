@@ -41,7 +41,7 @@ async function open(env: Env, search: string, now = NOW) {
   return page.document;
 }
 
-const requests = (document: Document) => document.querySelector("section[aria-labelledby=inbox-requests]")!;
+const requests = (document: Document) => document.querySelector("section#inbox-requests")!;
 const totals = (document: Document) => [...requests(document).querySelectorAll(".metric-row strong")].map(node => node.textContent);
 const revision = (document: Document) => document.querySelector("main")?.getAttribute("data-console-revision");
 
@@ -53,7 +53,7 @@ describe("inbox request totals", () => {
     // first-day, today and final are inside; final alone is a failure.
     expect(totals(implicit)).toEqual(["3", "1", "0"]);
     expect(totals(explicit)).toEqual(totals(implicit));
-    expect(requests(implicit).querySelector('.segmented a[aria-current="true"]')?.getAttribute("href")).toBe("/admin?view=inbox&range=7d");
+    expect(requests(implicit).querySelector('.segmented a[aria-current="true"]')?.getAttribute("href")).toBe("/admin?view=inbox&range=7d#inbox-requests");
   });
 
   it("leads each total to exactly the records it counts", async () => {

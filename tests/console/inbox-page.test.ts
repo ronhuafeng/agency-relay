@@ -46,7 +46,7 @@ describe("inbox", () => {
     const { env } = setup();
     const inbox = await open(env, "");
     const item = [...inbox.querySelectorAll(".attention-list > li")].find(li => li.textContent?.includes("Team Codex"));
-    expect(text(item?.querySelector("h3"))).toBe("需要重新连接");
+    expect(text(item?.querySelector("h2"))).toBe("需要重新连接");
     expect(text(item)).toContain("影响 1 把密钥、1 个账号。此后至少 23 次请求被拒。");
     const action = item?.querySelector("a");
     expect(text(action)).toBe("重新连接");
@@ -81,7 +81,7 @@ describe("inbox", () => {
     db.sqlite.prepare("UPDATE credentials SET status = 'active' WHERE id = 'team'").run();
     db.sqlite.prepare("DELETE FROM admission_denials").run();
     const inbox = await open(env, "");
-    const conditions = [...inbox.querySelectorAll(".attention-list h3")].map(text);
+    const conditions = [...inbox.querySelectorAll(".attention-list h2")].map(text);
     expect(conditions).not.toContain("需要重新连接");
     expect(inbox.querySelector('[data-nav-group="inbox"] .nav-count')?.textContent ?? "0").toBe(String(conditions.length));
   });

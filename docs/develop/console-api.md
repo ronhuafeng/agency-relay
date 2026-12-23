@@ -20,7 +20,7 @@ This map starts at the browser. It covers calls made by the website, including n
 
 | View | Server read | Available decision |
 | --- | --- | --- |
-| `home` | `loadMemberHome`: attention in the member's scope (`readAttention`), service availability and allowance, recent records | Act on what stopped the member's keys, see each service's state and the latest records. |
+| `home` | `loadMemberHome`: attention in the member's scope (`readAttention`), service availability and allowance (`readMemberAccess`), recent records; the member's own tools (`readRuntimeMember`) | Act on what stopped the member's keys, see each service's and tool's state and the latest records. |
 | `catalog` | The shared operations catalog (`loadCatalogPage`) in member scope: services the owner's live keys reach, records of the owner only | Find an operation, whether it can be called now and why not, and the owner's latest result. |
 | `timeline` | `loadMemberTimeline`: the owner's changes, denials and requests, and a shared connection only as the service it affected | Read what changed and what was refused, newest first. |
 | `requests` | [`readRequestRecords`](../../src/console/request-records.ts) in the owner's scope: the owner's records only, in SQL, without the connection that served them | Inspect one request and its charged admission. |

@@ -51,7 +51,8 @@ Service states must distinguish:
 | Enabled, remaining credits | Organization permits chargeable work; key/bound-account readiness is still separate. |
 | Monthly allowance exhausted | No chargeable admission until the allowance changes or the next UTC month; show reset time. |
 | Administrator setup required | Entitlement exists but a default needed for new key creation is not usable. |
-| Existing key unavailable | Its stored binding or key lifecycle prevents use; a different current default does not repair it. |
+| Existing key unavailable | Its stored binding or key lifecycle prevents use; a different current default does not repair it. The service is unavailable only when this holds for every live key that includes it. |
+| Service account disabled | All its keys stop; only an administrator can enable it. |
 | Unknown/unavailable | A required read failed; never display a fabricated zero or an empty inventory. |
 
 Inventory, credit allowance explanation, new-default metadata and task observations have independent failure states. A default or credit read failure cannot hide already-known keys or their rename/revoke controls. Existing keys use their own stored binding; new defaults affect only new issuance. Per-account metadata is deduplicated without refreshing TokenAuthority or probing providers. Metadata eligibility is not provider health.

@@ -26,6 +26,8 @@ import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, Sideba
 import { Badge } from "./ui/components/badge";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import {readRuntimeMember} from "../runtime/member";
+import type {RuntimeMemberModel} from "../runtime/oauth";
+import {runtimeInstallations} from "../runtime/profiles";
 import {RuntimeMemberPage} from "./ui/pages/runtime";
 import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./read-authority";
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
@@ -147,6 +149,12 @@ export function memberSecretPage(input: {
   return html(200, input.requestId, body, input.principal, "keys", input.service);
 }
 
+const NO_TOOLS: RuntimeMemberModel = {installations: [], consents: [], activity: [], rejections: []};
+/** The signed-in member's own tools; a deployment that declares no tool service has nothing to ask. */
+async function readHomeTools(env: Env, request: Request): Promise<RuntimeMemberModel> {
+  return runtimeInstallations(env).length ? readRuntimeMember(env, request) : NO_TOOLS;
+}
+
 async function renderView(input: {
   request: Request;
   env: Env;
@@ -170,8 +178,11 @@ async function renderView(input: {
       return {body: createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "credentials"}), createElement(PersonalSubscriptionsPage, {model})), data: model};
     }
     case "home": {
-      const model = await loadMemberHome(input.env, space, input.now, (read, error) => trace.degraded(read, error));
-      return {body: createElement(MemberHomePage, {model}), data: model};
+      const [model, tools] = await Promise.all([
+        loadMemberHome(input.env, space, input.now, (read, error) => trace.degraded(read, error)),
+        input.service ? NO_TOOLS : readHomeTools(input.env, input.request).catch((error: unknown) => { trace.degraded("tools", error); return null; })
+      ]);
+      return {body: createElement(MemberHomePage, {model, tools}), data: {model, tools}};
     }
     case "catalog": {
       const serviceId = input.service?.id;

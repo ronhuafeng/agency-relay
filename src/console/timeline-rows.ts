@@ -320,7 +320,8 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
         title: `至少 ${formatNumber(entry.count)} 次请求被拒 · ${denialReason(entry.reason)}`,
         caption: [where, who.join("、")].filter(Boolean).join(" · ") || (scope === "api_key" ? "" : `${formatNumber(entry.keys)} 把密钥`),
         status: null, merged: true, entryId: null,
-        link: context.member ? null : { label: "展开", href: adminHref("timeline", { kind_filter: "denials", window: "1d", ...(entry.credentialId ? { subject: `credential:${entry.credentialId}` } : {}) }) }
+        // Without a connection there is no narrower page to open.
+        link: context.member || !entry.credentialId ? null : { label: "展开", href: adminHref("timeline", { kind_filter: "denials", window: "1d", subject: `credential:${entry.credentialId}` }) }
       };
     }
     case "requests": {

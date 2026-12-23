@@ -1,10 +1,9 @@
-import { Fragment } from "react";
 import type { Attention } from "../../attention";
 import { attentionCopy, attentionOrder } from "../../attention-copy";
 import type { InboxModel } from "../../inbox-data";
 import type { DashboardRange } from "../../admin-location";
 import { formatNumber } from "../../format";
-import { Button } from "../components/button";
+import { AttentionList } from "../attention-list";
 import { adminHref } from "../href";
 import { Icon } from "../icon";
 import { TimelineList } from "../timeline-list";
@@ -12,36 +11,16 @@ import { SECTION } from "../../sections";
 
 const RANGES = [["1d", "1 天"], ["7d", "7 天"], ["30d", "30 天"]] as const;
 
-function AttentionList({ attention, now }: { readonly attention: Attention; readonly now: Date }) {
-  const items = attention.items.map(item => ({ ...item, copy: attentionCopy(item, now) })).sort(attentionOrder);
-  if (!items.length) return <p className="attention-none">现在没有需要处理的事。</p>;
-  return <ul className="attention-list">{items.map(item => <li key={item.id} data-attention={item.id}>
-    <div className="attention-body">
-      <p className="eyebrow" data-tone={item.copy.tone}><Icon name={item.copy.tone === "bad" ? "close" : "attention"} /><span className="sr-only">{item.copy.tone === "bad" ? "需要处理：" : "需要留意："}</span>{item.copy.object}</p>
-      <h3>{item.copy.title}</h3>
-      {item.copy.detail ? <p>{item.copy.detail}</p> : null}
-      {item.copy.impact ? <p className="caption">{item.copy.impact}</p> : null}
-    </div>
-    {item.copy.action ? <Button asChild variant={item.copy.tone === "bad" ? "default" : "outline"}><a href={item.copy.action.href} data-dashboard-link="">{item.copy.action.label}</a></Button> : <span />}
-  </li>)}</ul>;
-}
-
 /** What the inbox checked, in one line under the list: every kind of object and how many of it. */
 function CheckedScope({ checked }: { readonly checked: Attention["checked"] }) {
-  const rows: Array<[string, number, string]> = [
-    ["上游连接", checked.credentials, adminHref("credentials")],
-    ["新密钥的默认连接", checked.services, `${adminHref("credentials")}#${SECTION.issuanceDefaults}`],
-    ["上游来源", checked.upstreams, adminHref("catalog", { by: "source" })],
-    ["工具服务", checked.tools, adminHref("runtime")],
-    ["启用的账号", checked.users, adminHref("people")],
-    ["服务账号", checked.serviceAccounts, adminHref("people", { kind: "service" })],
-    ["有效密钥", checked.keys, adminHref("people")]
+  const counts: Array<[string, number]> = [
+    ["上游连接", checked.credentials], ["新密钥的默认连接", checked.services], ["上游来源", checked.upstreams], ["工具服务", checked.tools],
+    ["启用的账号", checked.users], ["服务账号", checked.serviceAccounts], ["有效密钥", checked.keys]
   ];
-  return <div className="sheet-foot"><p className="caption" data-checked-scope="">已检查 {rows.map(([label, count, href], index) =>
-    <Fragment key={label}>{index ? " · " : null}<a href={href} data-dashboard-link="">{label} {formatNumber(count)}</a></Fragment>)}</p></div>;
+  return <div className="sheet-foot"><p className="caption" data-checked-scope="">已检查 {counts.map(([label, count]) => `${label} ${formatNumber(count)}`).join(" · ")}</p></div>;
 }
 
-/** One section whose read failed; the others still show what is known. */
+/** One section whose read failed; the others still show what is known. Its link has no fragment: from this same address that would only scroll, not read again. */
 function Unreadable({ what, range }: { readonly what: string; readonly range: DashboardRange }) {
   return <p className="sheet-pad" role="alert" data-read-state="unavailable">{what}暂时无法读取。<a className="text-link" href={adminHref("inbox", { range: range.trend.key })}>重新读取</a></p>;
 }
@@ -49,14 +28,16 @@ function Unreadable({ what, range }: { readonly what: string; readonly range: Da
 export function InboxPage({ inbox, range, now }: { readonly inbox: InboxModel; readonly range: DashboardRange; readonly now: Date }) {
   const { from, to } = range.trend;
   const requests = inbox.requests;
+  const items = (inbox.attention?.items ?? []).map(item => ({ ...item, copy: attentionCopy(item, now) })).sort(attentionOrder)
+    .map(({ id, copy }) => ({ id, copy, action: copy.action && { ...copy.action, primary: copy.tone === "bad" } }));
   return <>
     <div className="page-stack inbox-page">
-        <section className="sheet" aria-label="待处理">{inbox.attention ? <><AttentionList attention={inbox.attention} now={now} /><CheckedScope checked={inbox.attention.checked} /></>
+        <section className="sheet" aria-label="待处理">{inbox.attention ? <>{items.length ? <AttentionList items={items} /> : <p className="attention-none">现在没有需要处理的事。</p>}<CheckedScope checked={inbox.attention.checked} /></>
           : <Unreadable what="需要处理的事" range={range} />}</section>
-        <section className="sheet" aria-labelledby="inbox-requests">
+        <section className="sheet" id={SECTION.inboxRequests} tabIndex={-1} aria-labelledby="inbox-requests-title">
           <div className="sheet-head">
-            <h2 id="inbox-requests">请求</h2>
-            <nav className="segmented" aria-label="时段">{RANGES.map(([key, label]) => <a key={key} href={adminHref("inbox", { range: key })} data-dashboard-link="" aria-current={range.trend.key === key ? "true" : undefined}>{label}</a>)}</nav>
+            <h2 id="inbox-requests-title">请求</h2>
+            <nav className="segmented" aria-label="时段">{RANGES.map(([key, label]) => <a key={key} href={adminHref("inbox", { range: key }, SECTION.inboxRequests)} data-dashboard-link="" aria-current={range.trend.key === key ? "true" : undefined}>{label}</a>)}</nav>
           </div>
           {requests ? <div className="metric-row">
             <div><span className="caption">已放行的请求</span><strong>{formatNumber(requests.admitted)}</strong>

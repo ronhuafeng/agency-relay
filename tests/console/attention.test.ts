@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished } from "vitest";
 import { readAttention } from "../../src/console/attention";
 import { createTestD1 } from "../support/sqlite-d1";
-import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
+import { seedCredential, seedCreditUsage, seedKey, seedPersonalConnection, seedUser, setAllowance } from "../support/rows";
 
 // Each condition is seeded on its own and the expected item written out; when the state that
 // makes it true is repaired, the item is gone on the next read.
@@ -46,7 +46,7 @@ describe("attention", () => {
       object: { type: "credential", id: "team", label: "Team", personal: false, source: "chatgpt" },
       condition: "reauth_required", since: "2026-12-21T10:00:00.000Z",
       cause: { changeId: "chg_now", action: "credential.reauth_required", actorKind: "system" },
-      impact: { keys: 3, users: 2, denials: 20 }
+      impact: { keys: 3, users: 2, denials: 20, services: ["codex"] }
     });
 
     db.sqlite.exec("UPDATE credentials SET status = 'active' WHERE id = 'team'");
@@ -73,14 +73,29 @@ describe("attention", () => {
     expect(items[0]).toMatchObject({ condition: "expired", since: "2026-12-21T09:00:00.000Z" });
   });
 
-  it("lists every service without a usable default, and a proxied origin while the proxy is not configured", async () => {
+  it("lists every service that has no connection yet, and a proxied origin while the proxy is not configured", async () => {
     const { env } = setup({});
     const { items, checked } = await readAttention(env, { role: "admin" }, NOW);
     expect(of(items)).toEqual([
-      "service:codex:no_usable_default", "service:grok:no_usable_default", "service:xai:no_usable_default",
+      "service:codex:no_connection", "service:grok:no_connection", "service:xai:no_connection",
       "upstream:chatgpt:proxy_not_ready"
     ]);
     expect(checked).toMatchObject({ services: 3, upstreams: 6, credentials: 0, tools: 0 });
+  });
+
+  it("asks for a default only when a usable connection can be chosen, and otherwise says it on the blocked connection", async () => {
+    const { db, env } = setup();
+    seedCredential(db, { id: "codex-ok" });
+    seedCredential(db, { id: "grok-broken", capability_source: "grok", status: "reauth_required" });
+    const read = async () => {
+      const { items } = await readAttention(env, { role: "admin" }, NOW);
+      return { ids: of(items), without: items.find(item => item.id === "credential:grok-broken:reauth_required")?.impact.services };
+    };
+    // Choosing a Grok default is impossible, and reconnecting the one Grok connection is already an item.
+    expect(await read()).toEqual({ ids: ["credential:grok-broken:reauth_required", "service:codex:no_usable_default"], without: ["grok", "xai"] });
+    seedCredential(db, { id: "grok-ok", capability_source: "grok" });
+    expect(await read()).toEqual({ without: undefined,
+      ids: ["credential:grok-broken:reauth_required", "service:codex:no_usable_default", "service:grok:no_usable_default", "service:xai:no_usable_default"] });
   });
 
   it("reports an origin whose latest test through the egress in force failed, and not an older failure", async () => {
@@ -100,6 +115,7 @@ describe("attention", () => {
   it("groups today's denials by reason into accounts or keys, ignoring other reasons and other days", async () => {
     const { db, env, denial } = setup();
     for (const id of ["wang", "li"]) seedUser(db, { id });
+    setAllowance(db, 0);
     denial("k1", "wang", "", "surface_credit_exhausted", 30, "2026-12-21T08:12:00.000Z", "2026-12-21T11:02:00.000Z");
     denial("k2", "li", "", "surface_credit_exhausted", 11, "2026-12-21T09:00:00.000Z", "2026-12-21T10:00:00.000Z");
     denial("k3", "li", "", "api_key_expired", 2, "2026-12-21T07:00:00.000Z", "2026-12-21T07:01:00.000Z");
@@ -110,29 +126,53 @@ describe("attention", () => {
       { id: "api_keys:api_key_expired:denied_today", object: { type: "api_keys", ids: ["k3"] }, condition: "denied_today",
         reason: "api_key_expired", since: "2026-12-21T07:00:00.000Z", impact: { users: 1, keys: 1, denials: 2 } },
       { id: "users:surface_credit_exhausted:denied_today", object: { type: "users", ids: ["li", "wang"] }, condition: "denied_today",
-        reason: "surface_credit_exhausted", since: "2026-12-21T08:12:00.000Z", impact: { users: 2, keys: 2, denials: 41 } }
+        reason: "surface_credit_exhausted", since: "2026-12-21T08:12:00.000Z", impact: { users: 2, keys: 2, denials: 41, services: ["codex"] } }
     ]);
+  });
+
+  it("drops a refused account once what refused it no longer holds, for each account reason", async () => {
+    const { db, env, denial } = setup();
+    for (const id of ["spent", "closed", "gone"]) seedUser(db, { id });
+    setAllowance(db, 50);
+    seedCreditUsage(db, { user_id: "spent", surface_grant: "surface:codex", period_start: "2026-12-01", consumed_credits: 50 });
+    setAllowance(db, "disabled", { user_id: "closed", surface_grant: "surface:codex" });
+    db.sqlite.exec("UPDATE users SET status = 'disabled' WHERE id = 'gone'");
+    for (const [id, reason] of [["spent", "surface_credit_exhausted"], ["closed", "surface_disabled"], ["gone", "user_inactive"]] as const) {
+      denial(`k_${id}`, id, "", reason, 2, "2026-12-21T09:00:00.000Z", "2026-12-21T10:00:00.000Z");
+    }
+    const refused = async () => (await readAttention(env, { role: "admin" }, NOW)).items
+      .flatMap(item => item.condition === "denied_today" && item.object.type === "users" ? item.object.ids : []).sort();
+    expect(await refused()).toEqual(["closed", "gone", "spent"]);
+    setAllowance(db, 51, { user_id: "spent", surface_grant: "surface:codex" });
+    expect(await refused()).toEqual(["closed", "gone"]);
+    setAllowance(db, "unlimited", { user_id: "closed", surface_grant: "surface:codex" });
+    expect(await refused()).toEqual(["gone"]);
+    db.sqlite.exec("UPDATE users SET status = 'active' WHERE id = 'gone'");
+    expect(await refused()).toEqual([]);
   });
 
   it("reports keys expiring within 14 days that were used in the last 7, and service accounts without an active manager", async () => {
     const { db, env } = setup();
-    seedUser(db, { id: "wang" });
+    seedUser(db, { id: "wang", email: "wang@example.test" });
     seedUser(db, { id: "gone", status: "disabled" });
     for (const [id, owner] of [["svc_ok", "wang"], ["svc_gone", "gone"], ["svc_none", null]] as const) {
       seedUser(db, { id, account_kind: "service", display_name: id });
       db.sqlite.prepare("INSERT INTO service_account_owners (service_user_id, owner_user_id, revision, updated_at) VALUES (?, ?, 1, ?)").run(id, owner, NOW.toISOString());
     }
-    seedKey(db, { id: "soon_used", user_id: "wang", expires_at: "2027-01-02T00:00:00.000Z", last_used_at: "2026-12-20T00:00:00.000Z" });
+    seedKey(db, { id: "soon_used", user_id: "wang", name: "CI", expires_at: "2027-01-02T00:00:00.000Z", last_used_at: "2026-12-20T00:00:00.000Z" });
     seedKey(db, { id: "edge_used", user_id: "wang", expires_at: "2027-01-04T11:08:00.000Z", last_used_at: "2026-12-14T11:08:00.000Z" });
     seedKey(db, { id: "soon_idle", user_id: "wang", expires_at: "2027-01-02T00:00:00.000Z", last_used_at: "2026-12-14T11:07:59.999Z" });
     seedKey(db, { id: "later_used", user_id: "wang", expires_at: "2027-01-04T11:08:00.001Z", last_used_at: "2026-12-20T00:00:00.000Z" });
+    // Stopped by its account, so its expiry is not what stops it.
+    seedKey(db, { id: "gone_used", user_id: "gone", expires_at: "2026-12-30T00:00:00.000Z", last_used_at: "2026-12-20T00:00:00.000Z" });
     const { items, checked } = await readAttention(env, { role: "admin" }, NOW);
     expect(items.filter(item => item.id === "api_keys:expiring_in_use" || item.id === "users:no_manager")).toEqual([
       { id: "api_keys:expiring_in_use", object: { type: "api_keys", ids: ["soon_used", "edge_used"] }, condition: "expiring_in_use",
-        since: null, impact: { keys: 2, earliest: "2027-01-02T00:00:00.000Z" } },
+        since: null, impact: { keys: 2,
+          earliest: { id: "soon_used", userId: "wang", owner: "wang@example.test", name: "CI", expiresAt: "2027-01-02T00:00:00.000Z" } } },
       { id: "users:no_manager", object: { type: "users", ids: ["svc_gone", "svc_none"] }, condition: "no_manager", since: null, impact: { users: 2 } }
     ]);
-    expect(checked).toMatchObject({ keys: 4, serviceAccounts: 3 });
+    expect(checked).toMatchObject({ keys: 5, serviceAccounts: 3 });
   });
 
   it("tells a member a service stopped while their live key's shared connection cannot serve, a pending one included", async () => {
@@ -146,6 +186,26 @@ describe("attention", () => {
     seedKey(db, { id: "k_expired", user_id: "wang", expires_at: "2026-12-21T11:07:59.999Z", bindings: { "surface:grok": "grok-team" } });
     const { items } = await readAttention(env, { role: "member", userIds: ["wang"] }, NOW);
     expect(of(items).filter(id => id.startsWith("service:"))).toEqual(["service:codex:unavailable"]);
+  });
+
+  it("counts the member's blocked keys beside those that still work, with the refusals of the blocked connection only", async () => {
+    const { db, env, denial } = setup();
+    seedUser(db, { id: "wang" });
+    seedCredential(db, { id: "broken", status: "reauth_required", at: "2026-12-20T08:00:00.000Z" });
+    seedCredential(db, { id: "healthy" });
+    seedKey(db, { id: "k_ci", user_id: "wang", bindings: { "surface:codex": "broken" } });
+    seedKey(db, { id: "k_desk", user_id: "wang", bindings: { "surface:codex": "healthy" } });
+    denial("k_ci", "wang", "broken", "credential_paused", 2, "2026-12-20T09:00:00.000Z", "2026-12-20T09:30:00.000Z", "2026-12-20");
+    denial("k_ci", "wang", "broken", "reauth_required", 3, "2026-12-21T09:00:00.000Z", "2026-12-21T09:30:00.000Z");
+    denial("k_desk", "wang", "healthy", "surface_credit_exhausted", 40, "2026-12-21T10:00:00.000Z", "2026-12-21T10:30:00.000Z");
+    const { items } = await readAttention(env, { role: "member", userIds: ["wang"] }, NOW);
+    expect(items.find(item => item.object.type === "service")).toMatchObject({
+      impact: { keys: 1, liveKeys: 2, denials: 5 }, refusal: { day: "2026-12-21", reason: "reauth_required" }
+    });
+    // Restoring the connection would not bring back the keys of a disabled account.
+    db.sqlite.exec("UPDATE users SET status = 'disabled' WHERE id = 'wang'");
+    const stopped = await readAttention(env, { role: "member", userIds: ["wang"] }, NOW);
+    expect(stopped.items.filter(item => item.object.type === "service")).toEqual([]);
   });
 
   it("names a pause as the cause only while nothing else keeps the member's service from working", async () => {
@@ -173,6 +233,7 @@ describe("attention", () => {
     seedPersonalConnection(db, { credential_id: "theirs", owner_user_id: "li" });
     seedKey(db, { id: "k_wang", user_id: "wang", bindings: { "surface:codex": "team" } });
     seedKey(db, { id: "k_li", user_id: "li", bindings: { "surface:codex": "team" } });
+    setAllowance(db, 0);
     denial("k_wang", "wang", "team", "surface_credit_exhausted", 3, "2026-12-21T09:00:00.000Z", "2026-12-21T09:30:00.000Z");
     denial("k_li", "li", "team", "surface_credit_exhausted", 8, "2026-12-21T08:00:00.000Z", "2026-12-21T09:30:00.000Z");
 
