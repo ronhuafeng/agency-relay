@@ -55,7 +55,7 @@ describe("timeline", () => {
   });
 
   it("keeps the window's bounds and filters by kind", async () => {
-    const { env } = ledger();
+    const { env, db } = ledger();
     const changes = await readTimeline(env, { role: "admin" }, { ...WINDOW, kinds: new Set(["change"]) });
     // chg_before is one millisecond before the window.
     expect(changes.entries.map(entry => entry.kind === "change" && entry.id)).toEqual(["chg_reauth", "chg_li", "chg_key"]);
@@ -67,9 +67,12 @@ describe("timeline", () => {
     ]);
     const limited = await readTimeline(env, { role: "admin" }, { ...WINDOW, kinds: new Set(["change"]), limit: 2 });
     expect(limited).toMatchObject({ more: { change: true, probe: false }, entries: [{ id: "chg_reauth" }, { id: "chg_li" }] });
-    // What a member reads can be cut by a connection's change as well as by their own.
-    const mine = await readTimeline(env, { role: "member", userIds: ["wang"] }, { ...WINDOW, since: "2026-12-21T00:00:00.000Z", kinds: new Set(["change"]), limit: 1 });
-    expect(mine.more).toEqual({ change: false, probe: false });
+    // A member's own changes are all listed here; the connection's second event is what the limit cuts.
+    const mine = () => readTimeline(env, { role: "member", userIds: ["wang"] }, { ...WINDOW, since: "2026-12-21T00:00:00.000Z", kinds: new Set(["change"]), limit: 1 });
+    expect((await mine()).more.change).toBe(false);
+    db.sqlite.prepare(`INSERT INTO control_changes (id, at, actor_kind, action, result, meta, subjects)
+      VALUES ('chg_recovered', '2026-12-21T10:30:00.000Z', 'system', 'credential.refresh_recovered', 'ok', '{}', '[["credential","team"]]')`).run();
+    expect(await mine()).toMatchObject({ more: { change: true, probe: false }, entries: [{ kind: "service_impact", id: "chg_recovered" }] });
   });
 
   it("lists the records one operation wrote in one instant with the last written first", async () => {

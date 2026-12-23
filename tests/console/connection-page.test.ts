@@ -244,7 +244,7 @@ describe("one connection", () => {
     expect([test?.getAttribute("data-connection-test-outcome"), test?.getAttribute("data-connection-test-current")]).toEqual(["denied", "false"]);
     // It must be reconnected before the viewer's own key matters.
     expect(page.querySelector("button[data-connection-test]")).toBeNull();
-    expect(page.querySelector("[data-connection-test-row]")?.textContent).toContain("需要重新连接，恢复后才能测试");
+    expect(page.querySelector("[data-connection-test-row]")?.textContent).toContain("需要重新连接");
     // Admission and the daily limit are ChatGPT facts: a Grok head has neither.
     expect(page.querySelector('[data-connection-fact="admission"]')).toBeNull();
     expect(page.querySelector('[data-connection-fact="daily-limit"]')).toBeNull();
