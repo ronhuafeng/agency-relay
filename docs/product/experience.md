@@ -319,13 +319,13 @@ credential fields are write-only and enhanced submission clears them immediately
 They are never saved as drafts or exported to members.
 The Feishu form accepts App ID and App Secret; saving them rebinds the installation.
 The tool editor counts the full draft, including matches outside the visible
-list, and a draft restored after navigation is still shown against the saved tools. Before either an enhanced or a native save, the administrator can review
-each newly enabled high-risk write tool and the number being disabled. A stale
+list, and a draft restored after navigation is still shown against the saved
+tools. Before either an enhanced or a native save, the administrator can review each newly enabled high-risk write tool and the number being disabled. A stale
 revision or lost response leads to a read of the current configuration.
 
 Member access search and pagination run in SQL, not on an all-organization client
-payload. Accounts that hold access come first. Browser grants and renewals create non-expiring access. Existing timed
-grants keep their UTC deadline and appear expired afterwards. Revocation preserves
+payload. Accounts with a grant come first. Browser grants and renewals create
+non-expiring access. Existing timed grants keep their UTC deadline and appear expired afterwards. Revocation preserves
 the access revision history. Only
 eligible active organization humans can receive a grant; existing access for an
 ineligible human remains visible for revocation. A retired installation is final.
