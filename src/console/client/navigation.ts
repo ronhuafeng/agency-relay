@@ -119,9 +119,23 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     const url = link ? new URL(link.href, location.href) : null;
     contexts.set(entry, { url: currentUrl.href, scroll: scrollY, focusLink: url && url.origin === currentUrl.origin && url.pathname === currentUrl.pathname && !link?.hasAttribute("download") ? url.href : null });
   };
-  const position = (url: URL, context?: Context): void => {
+  /** The page's link to an address. One in a closed group is revealed, because focus cannot enter the group. */
+  const linkTo = (matches: (link: HTMLAnchorElement) => boolean): HTMLAnchorElement | undefined => {
+    for (const link of main().querySelectorAll<HTMLAnchorElement>("a[href]")) {
+      const group = link.closest<HTMLDetailsElement>("details:not([open])");
+      if (!matches(link) || !visible(group ?? link)) continue;
+      if (group) group.open = true;
+      return link;
+    }
+    return undefined;
+  };
+  /** Focus and scroll after a transition: a closed detail returns to the row that opens it, a restored
+   * page to the link that left it, and any other address to its fragment or its heading. */
+  const position = (url: URL, context?: Context, closed?: URL): void => {
     updateInset(); const target = url.hash ? document.getElementById(url.hash.slice(1)) : null; const section = visible(target) ? target : null;
-    const link = context?.focusLink ? Array.from(main().querySelectorAll<HTMLAnchorElement>("a[href]")).find((link) => link.href === context.focusLink && visible(link)) : undefined;
+    const opener = closed && closed.search !== url.search ? linkTo(link => link.pathname === closed.pathname && link.search === closed.search) : undefined;
+    // A link to the page's own address only read it again: it is not where the reader was.
+    const link = opener ?? (context?.focusLink && context.focusLink !== url.href ? linkTo(link => link.href === context.focusLink) : undefined);
     const destination = link ?? section ?? main().querySelector<HTMLElement>("[data-person-detail] [autofocus],[data-credential-detail] [autofocus]") ?? heading();
     if (section instanceof HTMLDetailsElement) section.open = true; focus(destination);
     if (context) scrollTo({ top: context.scroll, behavior: "instant" }); else if (section) section.scrollIntoView(); else scrollTo({ top: 0, behavior: "instant" });
@@ -177,7 +191,8 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
         throw new Error("network");
       }
       if (!retainConsoleActor(doc)) return;
-      const closeContext = source?.hasAttribute("data-task-close") ? [...contexts.values()].reverse().find(context => {
+      const closed = source?.hasAttribute("data-task-close") ? currentUrl : undefined;
+      const closeContext = closed ? [...contexts.values()].reverse().find(context => {
         const saved = new URL(context.url); return saved.pathname === url.pathname && saved.search === url.search;
       }) : undefined;
       const context = mode === "push" ? closeContext : contexts.get(mode === "back" ? next?.relayEntry ?? "" : entry);
@@ -186,7 +201,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
       else if (mode === "back") { entry = next?.relayEntry ?? crypto.randomUUID(); depth = next?.relayDepth ?? 0; history.replaceState(state(), "", url); }
       else history.replaceState(state(), "", url);
       const changed = drafts.restore(shell());
-      notice(changed ? "部分表单选项已改变，请检查当前值。" : "", changed ? "stale" : "success"); position(url, context);
+      notice(changed ? "部分表单选项已改变，请检查当前值。" : "", changed ? "stale" : "success"); position(url, context, closed);
     } catch (error) {
       if (requestSequence !== sequence) return;
       const reason = error instanceof Error ? error.message : "network";

@@ -151,6 +151,32 @@ describe("fresh in-document task navigation", () => {
     history.back();
     await expectRecovery("login", "/login?return=%2Fadmin%3Fview%3Dpeople");
   });
+  it("opens a detail at its fragment and closes it onto the row that opened it, even in a closed group", async () => {
+    const list = (detail = "") => dashboardHtml("catalog", `<details><summary>Group</summary>${["a", "b"].map(id =>
+      `<a id="row-${id}" data-task-link href="/admin?view=catalog&op=${id}#detail">${id}</a>`).join("")}</details>${detail}`);
+    const pages: Record<string, string> = Object.fromEntries(["a", "b"].map(id =>
+      [id, list(`<aside id="detail"><a id="close" data-task-link data-task-close href="/admin?view=catalog">Close ${id}</a></aside>`)]));
+    vi.stubGlobal("fetch", vi.fn(async (address: string) => new Response(pages[new URL(address).searchParams.get("op") ?? ""] ?? list())));
+    document.documentElement.innerHTML = new DOMParser().parseFromString(list(), "text/html").documentElement.innerHTML;
+    history.replaceState(null, "", "/admin?view=catalog"); start();
+    for (const id of ["a", "b"]) {
+      element(`#row-${id}`, HTMLAnchorElement).click();
+      await vi.waitFor(() => expect(document.querySelector("#close")?.textContent).toBe(`Close ${id}`));
+      expect(document.activeElement?.id).toBe("detail");
+    }
+    // The second detail was opened from the first: closing returns to its own row, not the first one's.
+    element("#close", HTMLAnchorElement).click();
+    await vi.waitFor(() => expect(document.querySelector("#close")).toBeNull());
+    expect(document.activeElement?.id).toBe("row-b"); expect(element("details", HTMLDetailsElement).open).toBe(true);
+  });
+  it("focuses the object's heading after a link that reads the same address again", async () => {
+    const page = dashboardHtml("people", '<a id="tab" data-dashboard-link href="/admin?view=people">Tab</a><a id="read" data-dashboard-link data-task-link href="/admin?view=people">Read again</a>');
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(page)));
+    document.documentElement.innerHTML = new DOMParser().parseFromString(page, "text/html").documentElement.innerHTML; start();
+    const old = element("#read", HTMLAnchorElement); old.click();
+    await vi.waitFor(() => expect(old.isConnected).toBe(false));
+    expect(document.activeElement?.tagName).toBe("H1");
+  });
   it("moves to a section without fetching and opens a details destination", () => {
     document.querySelector("main")?.insertAdjacentHTML("beforeend", '<nav class="section-links"><a href="#keys">密钥</a></nav><details id="keys"><summary>详情</summary></details>');
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch); start(); element(".section-links a", HTMLAnchorElement).click();
