@@ -407,8 +407,8 @@ full timeline page names every object.
 | 设置 (member) | Which keys, subscriptions and tools do I hold? | Tabs 密钥与客户端 (creation above the inventory; the row toggle is the only open/close control; an open key explains only the services it cannot use now; configuring a client writes its files locally), 个人订阅 and 工具. A delegated service account has only 密钥与客户端. |
 
 On narrow containers, stack the retained collection and task in reading order.
-Selection focuses the task; close restores the collection's safe context when
-available. Breakpoints respond to usable container width and text
+Selection focuses the task; close returns focus to the row that opened it, opening
+that row's group if it is closed. Breakpoints respond to usable container width and text
 magnification, not a presumed device. Reflow must preserve selection and safe
 in-document drafts. Native document departure has the separate privacy lifecycle
 defined in the product contract.
