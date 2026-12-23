@@ -73,11 +73,8 @@
 
 /* Key: one row per service with its connection and the choice of another. */
 .key-bindings>li { align-items:start; padding-block:var(--space-compact); }
-.key-binding-change { justify-self:end; min-width:0; }
-.key-binding-change>summary { display:flex; align-items:center; justify-content:flex-end; min-height:var(--control-target); min-width:44px; color:var(--color-ring); cursor:pointer; }
-.key-binding-change[open] { grid-column:1/-1; justify-self:stretch; }
-.key-binding-form { display:flex; align-items:end; gap:var(--space-related); min-width:0; }
-.key-binding-form>.radix-field { flex:1 1 auto; min-width:0; }
+.key-bindings>li>div:has(>.task-editor) { justify-self:end; min-width:0; }
+.key-bindings>li>div:has(>.task-editor[open]) { grid-column:1/-1; justify-self:stretch; }
 .key-configure>.setup-workbench { border-radius:var(--rounded-container); }
 
 @container console-main (max-width:900px) {
@@ -89,7 +86,6 @@
   .people-table :is(th,td):last-child,.person-credit-table :is(th,td):last-child { padding-right:var(--space-content); }
   .credit-editor-row>td { padding-inline:var(--space-content); }
   .account-access { grid-template-columns:minmax(0,1fr); gap:var(--space-content); }
-  .key-binding-form { flex-wrap:wrap; }
 }
 
 /* On a phone each account or service is one block: name first, then labelled facts. */

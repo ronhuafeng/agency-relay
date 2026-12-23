@@ -90,7 +90,7 @@ test('a staged new-key draft returns with the switch showing what the form submi
   expect(await submitted()).toEqual(['codex']);
 
   // Collapsing the task is an in-document departure that keeps the draft.
-  await page.getByRole('link', {name:'收起创建密钥', exact:true}).click();
+  await page.getByRole('link', {name:'取消', exact:true}).click();
   await expect(page).not.toHaveURL(/task=/);
   await expect(form).toHaveCount(0);
   await page.goBack();

@@ -14,7 +14,7 @@ import type { RetirementPreview } from "../../../auth/credential-defaults";
 import { capabilitySourceLabel, surfaceSource, type CapabilitySource } from "../../../auth/credential-policy";
 import { AccountDossier } from "../account-dossier";
 import { CredentialDailyUsage } from "../credential-daily-usage";
-import { AddAccountIsland } from "../islands";
+import { AddAccountIsland, TaskEditorIsland } from "../islands";
 import { Button } from "../components/button";
 import { Label } from "../components/label";
 import { NativeSelect, NativeSelectOption } from "../components/native-select";
@@ -122,8 +122,6 @@ function DefaultRows({ model }: { readonly model: CredentialsPageModel }) {
       const options = model.credentials.filter(credential => credential.capability_source === surfaceSource(grant));
       const current = options.find(credential => credential.id === row?.credential_id);
       const name = PRODUCT_ACCESS[surface].label;
-      const formId = `default-${surface}`;
-      const eligible = options.some(credential => credential.defaultEligible);
       const warning: Confirmation = { primary: `更改 ${name} 的新密钥默认连接？${surface === "xai" ? "新密钥需获准使用所选连接。" : ""}`, details: `现有密钥保持原绑定，更换的密钥复制原绑定。${surface === "xai" ? "请在「成员与服务」查看账号是否已获准使用新连接。" : ""}` };
       const state = !current ? { tone: "bad" as const, label: row?.credential_id ? "当前连接无法读取" : "未设置" }
         : unserved.has(PRODUCT_ACCESS[surface].id) ? { tone: "bad" as const, label: current.projection.admissionState === "paused" ? "已暂停接收请求" : current.projection.statusLabel }
@@ -132,20 +130,17 @@ function DefaultRows({ model }: { readonly model: CredentialsPageModel }) {
         <strong>{name}</strong>
         {current ? <a href={credentialDashboardUrl(model.canonicalUrl, current.key)} data-dashboard-link="">{presentText(current.label)}{disambiguation(current, options)}</a> : <span className="caption">没有默认连接</span>}
         <StateWord {...state} />
-        <details className="connection-default-change">
-          <summary>更改<span className="sr-only"> {name} 的新密钥默认连接</span></summary>
-          <form id={formId} method="post" action={`/admin/ui/credential-defaults/${surface}`} data-action="credential-default" {...confirmationAttributes(warning)} data-confirm-credential="">
-            <input type="hidden" name="confirm" value="1" />
-            <Label htmlFor={`${formId}-credential`}>{name} 新密钥的默认连接</Label>
-            <NativeSelect id={`${formId}-credential`} name="credential_id" defaultValue={current?.id ?? ""} required disabled={!eligible}>
-              <NativeSelectOption value="" disabled>{row?.credential_id ? "当前连接无法读取" : "未设置 · 请选择连接"}</NativeSelectOption>
-              {options.map(credential => <NativeSelectOption key={credential.key} value={credential.id} disabled={!credential.defaultEligible} data-admission-state={credential.projection.admissionState ?? undefined}>{presentText(credential.label)} · {credential.projection.statusLabel}{credential.projection.admissionState === "paused" ? " · 已暂停" : ""}{disambiguation(credential, options)}</NativeSelectOption>)}
-            </NativeSelect>
-            {eligible ? null : <p className="caption">请先添加一个兼容的上游连接。</p>}
-            <ConfirmationFallback message={warning.primary} details={warning.details} />
-            <Button type="submit" variant="outline" disabled={!eligible} aria-label={`保存 ${name} 默认连接`}>保存</Button>
-          </form>
-        </details>
+        <TaskEditorIsland control={{
+          id: `default-${surface}`, label: "更改", accessibleLabel: `更改 ${name} 的新密钥默认连接`, submitLabel: `保存 ${name} 默认连接`,
+          action: `/admin/ui/credential-defaults/${surface}`, dataAction: "credential-default", fields: [], hidden: { confirm: "1" },
+          confirmation: warning.primary, confirmationDetails: warning.details, confirmCredential: true,
+          blocked: options.some(credential => credential.defaultEligible) ? undefined : "请先添加一个兼容的上游连接。",
+          select: { id: `default-${surface}-credential`, name: "credential_id", label: `${name} 新密钥的默认连接`, required: true, value: current?.id ?? "", options: [
+            { value: "", label: row?.credential_id ? "当前连接无法读取" : "未设置 · 请选择连接", disabled: true },
+            ...options.map(credential => ({ value: credential.id, disabled: !credential.defaultEligible, state: credential.projection.admissionState ?? undefined,
+              label: `${presentText(credential.label)} · ${credential.projection.statusLabel}${credential.projection.admissionState === "paused" ? " · 已暂停" : ""}${disambiguation(credential, options)}` }))
+          ] }
+        }} />
       </li>;
     })}
   </ul>;
