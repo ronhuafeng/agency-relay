@@ -40,8 +40,8 @@ function PolicyRow({row}: {readonly row: CreditTableRow}) {
   return <>
     <TableRow data-credit-user={control.personId} data-credit-surface={surface} data-credit-mode={state?.mode}>
       <TableCell><strong>{control.clientLabel}</strong></TableCell>
-      <TableCell data-label="额度"><span className="two-line"><span data-credit-cap="">{cap}</span>
-        <span className="caption" data-credit-source={state?.source ?? "unread"}>{state?.source === "personal" ? "个人额度" : state?.source === "organization" ? "组织默认" : state ? "未配置" : "无法读取"}</span></span></TableCell>
+      <TableCell data-label="额度"><span className="two-line" data-credit-source={state?.source ?? "unread"}><span data-credit-cap="">{cap}</span>
+        {state?.source === "personal" ? <span className="caption">个人额度</span> : null}</span></TableCell>
       <TableCell data-label="本月已用"><span className="two-line"><span data-credit-used="">{!state ? "无法读取" : limited ? `${formatNumber(state.consumed_credits)} / ${formatNumber(state.monthly_allowance!)}` : formatNumber(state.consumed_credits)}</span>
         {share !== null ? <Progress aria-label={`${control.clientLabel} 本月已用额度占比`} value={share} data-full={share >= 100 ? "true" : undefined}/> : null}</span></TableCell>
       <TableCell data-label="连接" data-access-client={surface} data-access-state={row.keyAccess}>{row.connections.length ? <span className="two-line">{row.connections.map(connection => connection.href

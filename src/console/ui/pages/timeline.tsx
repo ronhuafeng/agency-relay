@@ -23,7 +23,6 @@ export function TimelinePage({ timeline }: { readonly timeline: TimelinePageMode
   const wider = WIDER[timeline.window];
   const selection = timeline.selection;
   return <>
-    <p className="page-intro">谁在什么时候改了什么，以及它前后的请求和被拒。四类记录按对象和时间合并读取。</p>
     <div className="page-grid">
       <div className="timeline-filters span-12">
         {timeline.subject ? <div className="timeline-subject">
@@ -41,7 +40,7 @@ export function TimelinePage({ timeline }: { readonly timeline: TimelinePageMode
         <TimelineList days={timeline.days} selectedId={selection?.id ?? null} entryHref={id => href({ entry: id })}
           empty={allChanges ? "还没有记录到变更。" : `${WINDOW_LABEL[timeline.window]}内没有记录。`} />
         <div className="sheet-foot">
-          <span className="caption">{allChanges ? `全部变更永久保留；请求、被拒和连接测试保留 ${timeline.retentionDays} 天。` : "请求和被拒按原因与时段合并成一行；变更和连接测试逐条列出。"}</span>
+          <span className="caption">{`变更长期保留；请求、被拒和连接测试保留 ${timeline.retentionDays} 天。`}</span>
           {timeline.more || wider ? <a className="text-link" href={href({ window: wider ?? timeline.window })} data-dashboard-link="">更早的记录<Icon name="arrow" /></a> : null}
         </div>
       </section>

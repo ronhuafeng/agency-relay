@@ -2,7 +2,6 @@
    fold by capability or upstream source, the upstream source table and the selected operation. */
 
 .catalog-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:var(--space-compact) var(--space-content); max-width:1128px; margin-bottom:var(--space-compact); }
-.catalog-head .page-intro { margin:0; flex:1 1 320px; }
 
 .catalog-scope { flex-direction:row; flex-wrap:wrap; align-items:flex-end; gap:var(--space-content); }
 .catalog-scope-form,.catalog-search { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-compact); min-width:0; }

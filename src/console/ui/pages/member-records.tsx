@@ -20,9 +20,6 @@ import { UsagePage, type UsagePageModel } from "./usage";
 import { MemberPageHead } from "./member-home";
 import { surfaceOf } from "../../../plans/execution-plans";
 
-const INTRO = "你的请求、被拒的原因，以及影响到你的变更。";
-const SERVICE_INTRO = "这个服务账号的请求、被拒的原因，以及影响到它的变更。";
-
 /** A key filter that works without script: a native select and a submit. */
 function KeyFilter({ keys, selected, view, hidden }: { readonly keys: readonly { id: string; label: string }[]; readonly selected: string | null; readonly view: "timeline" | "requests"; readonly hidden: Readonly<Record<string, string | null>> }) {
   const scope = useMemberScope();
@@ -101,7 +98,7 @@ export function MemberTimelinePage({ model, query, now }: { readonly model: Memb
   const selected = denial ? model.denialEntry : selection?.id ?? null;
   const wider = MEMBER_TIMELINE_WINDOWS.find(candidate => candidate === WIDER_TIMELINE_WINDOW[window]);
   return <>
-    <MemberPageHead section="records" view="timeline" intro={scope.service ? SERVICE_INTRO : INTRO} />
+    <MemberPageHead section="records" view="timeline" />
     <div className="page-grid">
       <div className="timeline-filters span-12">
         <KeyFilter keys={model.keys} selected={query.key ?? null} view="timeline" hidden={{ kind: query.kind ?? null, window: query.window ?? null }} />
@@ -156,7 +153,7 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
   const detail = model.detail;
   const filtered = query.key || query.result || query.day || query.request || query.op;
   return <>
-    <MemberPageHead section="records" view="requests" intro={scope.service ? SERVICE_INTRO : INTRO} />
+    <MemberPageHead section="records" view="requests" />
     <div className="page-grid">
       <div className="timeline-filters span-12">
         <KeyFilter keys={model.keys} selected={query.key ?? null} view="requests" hidden={{ result: query.result ?? null, day: query.day ?? null, request: query.request ?? null, op: query.op ?? null }} />
@@ -176,7 +173,7 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
         {model.operation ? <>只看「{model.operation}」的请求。</> : null}{query.day ? <>只看 {query.day} UTC 的请求。</> : null}{query.request ? <>只看请求编号 <code>{query.request}</code>。</> : null}
         <a className="text-link" href={scope.location("requests", { key: query.key, result: query.result })}>清除</a></p> : null}
       <section className={`sheet ${detail ? "span-8" : "span-12"}`} aria-labelledby="member-requests">
-        <div className="sheet-head"><h2 id="member-requests">{scope.service ? "请求" : "我的请求"}</h2><span className="caption">{`最近 ${model.retentionDays} 天 · 每页 25 条`}</span></div>
+        <h2 className="sr-only" id="member-requests">{scope.service ? "请求" : "我的请求"}</h2>
         {model.rows.length ? <Table className="member-request-table" aria-labelledby="member-requests">
           <TableHeader><TableRow><TableHead>时间</TableHead><TableHead>操作</TableHead><TableHead>密钥</TableHead><TableHead>结果</TableHead><TableHead className="numeric">耗时</TableHead></TableRow></TableHeader>
           <TableBody>{model.rows.map(row => <TableRow key={row.id} data-request-record={row.id} aria-selected={detail?.id === row.id ? "true" : undefined}>
@@ -186,9 +183,9 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
             <TableCell><RequestState status={row.status} />{row.status !== "ok" ? <span className="caption member-request-reason">{row.reason}</span> : null}</TableCell>
             <TableCell className="numeric">{row.latencyMs === null ? "—" : `${formatNumber(row.latencyMs)} ms`}</TableCell>
           </TableRow>)}</TableBody>
-        </Table> : <p className="sheet-pad">{filtered || query.before ? "没有符合条件的请求。" : `最近 ${model.retentionDays} 天没有放行的请求。被拒的请求不在这里，见时间线。`}</p>}
+        </Table> : <p className="sheet-pad">{filtered || query.before ? "没有符合条件的请求。" : `最近 ${model.retentionDays} 天没有放行的请求。`}</p>}
         <div className="sheet-foot">
-          <span className="caption">这里只有放行到上游的请求；被拒的请求按原因记在时间线上。</span>
+          <span className="caption">{`保留 ${model.retentionDays} 天。被拒的请求不在这里，按原因记在时间线上。`}</span>
           {model.older ? <a className="text-link" href={href({ before: model.older })}>更早的请求<Icon name="arrow" /></a>
             : query.before ? <a className="text-link" href={href({ before: null })}>回到最新</a> : null}
         </div>
@@ -247,9 +244,8 @@ function MemberQuota({ states }: { readonly states: ReadFact<SurfaceCreditState[
 }
 
 export function MemberUsagePage({ model, credits }: { readonly model: UsagePageModel; readonly credits: ReadFact<SurfaceCreditState[]> }) {
-  const scope = useMemberScope();
   return <>
-    <MemberPageHead section="records" view="usage" intro={scope.service ? SERVICE_INTRO : INTRO} />
+    <MemberPageHead section="records" view="usage" />
     <MemberQuota states={credits} />
     <UsagePage model={model} />
   </>;

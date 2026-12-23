@@ -43,7 +43,6 @@ export function LoginEntry({ action = "/login" }: { readonly action?: string }) 
     <main id={SECTION.content} className="login-main" tabIndex={-1}>
       <section className="login-hero" aria-labelledby="login-heading">
         <div className="login-copy">
-          <div className="login-clients" ><Icon name="setup"/>组织成员登录</div>
           <h1 id="login-heading"><span>接入团队的</span><span>AI 服务。</span></h1>
           <p className="login-lead">选择组织已开通的服务，配置客户端或连接团队工具。</p>
           <form method="post" action={action} className="login-action">

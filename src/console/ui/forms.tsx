@@ -161,6 +161,7 @@ export function MemberKeyForm({ model }: { readonly model: MemberKeyFormModel })
         <SelectView control={{...model.codexConnection, required: enhanced && model.codexConnection.required}} /> : null}
       <p id="member-xai-impact" className="caption member-xai-impact">xAI API 可访问上游团队共享资源，并可签发短期凭据。撤销此 Relay 密钥后，已签发的上游凭据仍可能有效。</p>
       <SelectView control={model.expiry} />
+      <p className="caption">密钥只在创建时显示一次，并绑定到创建时的默认连接。</p>
       <div className="person-form-actions"><Button type="submit" disabled={!model.canCreate || enhanced && selection.size===0}>创建密钥</Button><Button asChild variant="ghost" hidden data-member-enhanced-only><a href={model.returnHref} data-member-create-close>取消</a></Button></div>
     </form>
 }

@@ -259,14 +259,14 @@ interface TimelineRowContext {
 const hm = (iso: string) => iso.slice(11, 16);
 const span = (from: string | null, to: string | null) => from && to && hm(from) !== hm(to) ? `${hm(from)} – ${hm(to)}` : hm(to ?? from ?? "");
 
-/** What a change did, as a state word beside it. */
+/** A change that did not simply take effect, as a state word beside it; one that did needs none. */
 function changeStatus(entry: Extract<TimelineEntry, { kind: "change" }>): TimelineRow["status"] {
   if (entry.actor.kind === "system") {
-    return entry.action === "credential.refresh_recovered" ? { tone: "ok", label: "状态变化" } : { tone: "bad", label: "状态变化" };
+    return entry.action === "credential.refresh_recovered" ? null : { tone: "bad", label: "状态变化" };
   }
   if (entry.result !== "ok") return { tone: "bad", label: "未生效" };
   if (entry.action === "runtime.credential.staged") return { tone: "warn", label: "等待确认" };
-  return { tone: "ok", label: "已生效" };
+  return null;
 }
 
 function timelineRow(entry: TimelineEntry, context: TimelineRowContext): TimelineRow {
@@ -293,7 +293,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
         : entry.action === "credential.refresh_failed" ? `${services} 的团队连接自动刷新失败` : `${services} 的团队连接状态变化`;
       return {
         key: entry.id, at: entry.at, time: hm(entry.at), icon: "system", kind: "system", title, caption: "系统",
-        status: entry.action === "credential.refresh_recovered" ? { tone: "ok", label: "恢复" } : { tone: "bad", label: "状态变化" },
+        status: entry.action === "credential.refresh_recovered" ? null : { tone: "bad", label: "状态变化" },
         link: null, merged: false, entryId: null
       };
     }
@@ -307,7 +307,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
         key: entry.id, at: entry.at, time: hm(entry.at), icon: "probe", kind: "probe",
         title: `${target}${origin ? "出口测试" : target.endsWith("连接") ? "测试" : "连接测试"}${status.label === "通过" ? "通过" : outcome === "running" ? "测试中" : "未通过"}`,
         caption: `${label(["user", entry.actor])} · 经${entry.egress === "proxy" ? "代理" : "直连"}出口`,
-        status, link: null, merged: false, entryId: entry.id
+        status: status.tone === "ok" ? null : status, link: null, merged: false, entryId: entry.id
       };
     }
     case "denials": {

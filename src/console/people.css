@@ -9,11 +9,10 @@
 .people-page .two-line a,.object-crumb a,.people-table a { color:var(--color-ring); text-decoration:underline; text-decoration-color:var(--color-border); text-underline-offset:3px; }
 
 /* List: intro and creation, tabs as links, the search and kind chips above the table. */
-.people-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:var(--space-content); }
-.people-head .page-intro { margin:0; flex:1 1 360px; }
+.people-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--space-related) var(--space-content); border-bottom:1px solid var(--color-border); }
+.people-tabs { display:flex; gap:var(--space-micro); }
 .people-head .people-create { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-related); }
 .people-head .people-create-content { flex-basis:100%; }
-.people-tabs { display:flex; gap:var(--space-micro); border-bottom:1px solid var(--color-border); }
 .people-tabs a { display:flex; align-items:center; min-height:var(--control-target); padding:0 var(--space-compact); margin-bottom:calc(var(--control-divider) * -1); color:var(--color-muted-foreground); text-decoration:none; border-bottom:3px solid transparent; }
 .people-tabs a[aria-current] { color:var(--color-foreground); font-weight:var(--typography-label-font-weight); border-bottom-color:var(--color-primary); }
 .people-bar { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-content); }
@@ -28,6 +27,7 @@
 .people-table :is(th,td):nth-child(2) { width:10%; }
 .people-table :is(th,td):nth-child(3) { width:18%; }
 .people-table :is(th,td):nth-child(4) { width:8%; }
+.people-table .state-word { white-space:normal; }
 .people-table td { border-top:1px solid var(--color-line-soft); }
 .people-table .empty { margin:0; color:var(--color-muted-foreground); }
 .people-page .sheet>[data-slot=table-container] { border-radius:inherit; }
@@ -76,7 +76,9 @@
 
 /* Key: one row per service with its connection and the choice of another. */
 .key-bindings>li { align-items:start; padding-block:var(--space-compact); }
-.key-bindings>li { grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); }
+.key-binding-change { justify-self:end; min-width:0; }
+.key-binding-change>summary { display:flex; align-items:center; justify-content:flex-end; min-height:var(--control-target); min-width:44px; color:var(--color-ring); cursor:pointer; }
+.key-binding-change[open] { grid-column:1/-1; justify-self:stretch; }
 .key-binding-form { display:flex; align-items:end; gap:var(--space-related); min-width:0; }
 .key-binding-form>.radix-field { flex:1 1 auto; min-width:0; }
 .key-configure>.setup-workbench { border-radius:var(--rounded-container); }
@@ -84,13 +86,13 @@
 @container console-main (max-width:900px) {
   .people-page { gap:var(--space-content); }
   .people-page>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-content)); }
-  .people-head .people-create { justify-content:flex-start; }
+  .people-tabs { display:flex; gap:var(--space-micro); }
+.people-head .people-create { justify-content:flex-start; }
   .people-bar .chip-group { flex:1 1 100%; }
   .people-table :is(th,td):first-child,.person-credit-table :is(th,td):first-child { padding-left:var(--space-content); }
   .people-table :is(th,td):last-child,.person-credit-table :is(th,td):last-child { padding-right:var(--space-content); }
   .credit-editor-row>td { padding-inline:var(--space-content); }
   .account-access { grid-template-columns:minmax(0,1fr); gap:var(--space-content); }
-  .key-bindings>li { grid-template-columns:minmax(0,1fr); }
   .key-binding-form { flex-wrap:wrap; }
 }
 

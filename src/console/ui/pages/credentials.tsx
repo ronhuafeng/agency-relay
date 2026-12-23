@@ -153,21 +153,17 @@ function DefaultRows({ model }: { readonly model: CredentialsPageModel }) {
 
 function ConnectionList({ model, now }: { readonly model: CredentialsPageModel; readonly now: Date }) {
   return <>
-    <div className="connections-intro">
-      <p className="page-intro">Relay 用来向上游发请求的共享连接，以及新密钥默认绑定到哪一条。</p>
-      <Button asChild variant={model.credentials.length ? "outline" : "default"}><a href={adminHref("credentials", { task: "add-credential" })} data-dashboard-link="" data-task-link=""><Icon name="plus" />添加上游连接</a></Button>
-    </div>
     <div className="page-grid">
       <section className="sheet span-12" id={SECTION.credentialsList} tabIndex={-1} aria-labelledby="connections-title">
-        <div className="sheet-head"><h2 id="connections-title">共享连接</h2></div>
+        <div className="sheet-head"><h2 id="connections-title">共享连接</h2>
+          <Button asChild variant={model.credentials.length ? "outline" : "default"}><a href={adminHref("credentials", { task: "add-credential" })} data-dashboard-link="" data-task-link=""><Icon name="plus" />添加上游连接</a></Button></div>
         {model.connections === null && model.credentials.length ? <p className="sheet-pad" role="alert" data-read-state="unavailable">绑定、请求和连接测试暂时无法读取。<a href={model.canonicalUrl} data-dashboard-link="">重新读取</a></p> : null}
         {model.credentials.length ? <ConnectionRows model={model} now={now} /> : <p className="sheet-pad" data-empty="none">还没有上游连接。添加一条连接后，新密钥才能使用对应的服务。</p>}
-        <div className="sheet-foot"><span className="caption">成员的个人订阅由本人连接和管理，不在这里列出。</span></div>
       </section>
       <section className="sheet span-12" id={SECTION.issuanceDefaults} tabIndex={-1} aria-labelledby="defaults-title">
         <div className="sheet-head"><h2 id="defaults-title">新密钥的默认连接</h2><span className="caption">只影响之后创建的密钥；已有密钥保持原来的绑定</span></div>
         <DefaultRows model={model} />
-        <p className="connection-note"><Icon name="attention" /><span>xAI 的请求由团队内所有获授权的账号共用同一个上游身份，账号之间不隔离。授予 xAI 连接权限前请确认这一点。</span></p>
+        <p className="connection-note"><Icon name="attention" /><span>xAI API 的请求由团队内所有获授权的账号共用同一个上游身份，账号之间不隔离。授予 xAI 连接权限前请确认这一点。</span></p>
       </section>
     </div>
   </>;
@@ -332,7 +328,7 @@ function ConnectionHead({ model, connection, facts, now }: { readonly model: Cre
     <p className="connection-hint" data-operator-hint="true" data-credential-hint="" role="status" hidden={!hint}>{hint}</p>
     <a className="text-link" data-credential-read-current="" data-dashboard-link="" data-task-link="" href={cancelUrl} hidden>查看当前连接</a>
     {authorizing ? <AuthorizingStrip connection={connection} routes={routes} cancelUrl={cancelUrl} returnHref={returnHref} /> : <HeadFacts model={model} connection={connection} facts={facts} now={now} />}
-    {connection.capability_source === "grok" ? <p className="connection-note"><Icon name="attention" /><span>这条连接同时用于 xAI。xAI 的请求由团队内所有获授权的账号共用同一个上游身份，账号之间不隔离。</span></p> : null}
+    {connection.capability_source === "grok" ? <p className="connection-note"><Icon name="attention" /><span>这条连接同时用于 xAI API。xAI API 的请求由团队内所有获授权的账号共用同一个上游身份，账号之间不隔离。</span></p> : null}
   </ObjectHead>;
 }
 

@@ -2,8 +2,6 @@
 .shell main[data-dashboard-view=requests] [data-dashboard-panel] { display:grid; gap:var(--space-content); min-width:0; container:request-workspace / inline-size; }
 .completion-chart,.request-collection,.request-filters { border-radius:var(--rounded-container); }
 .request-collection>[data-slot=table-container] { border-radius:inherit; }
-.completion-chart[data-completion-state=needs-plan] { display:flex; flex-wrap:wrap; align-items:center; padding-block:var(--space-related); background:transparent; border-color:transparent; }
-.completion-chart[data-completion-state=needs-plan] h2 { font:var(--typography-label); }
 .completion-chart { display:grid; gap:var(--space-compact); min-width:0; padding:var(--space-content); background:var(--color-card); border:1px solid var(--color-border); }
 .completion-chart-head { display:grid; gap:var(--space-micro); }
 .completion-chart h2 { margin:0; font:var(--typography-section-title); }
@@ -58,7 +56,6 @@
 .request-exact-filters { padding-top:var(--space-content); border-top:1px solid var(--color-line-soft); }
 /* Page head: what the list holds, beside the period it shows. */
 .request-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related) var(--space-content); max-width:1128px; }
-.request-head .page-intro { margin:0; }
 .request-page .request-filter-sheet { min-width:0; }
 .request-results { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); }
 .request-results .chip-group { flex:0 1 auto; }

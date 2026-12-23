@@ -21,7 +21,7 @@ import { Icon } from "../icon";
 import { StateWord } from "../state-word";
 import { consoleErrorMessage } from "../messages";
 import { SECTION } from "../../sections";
-import { MemberPageHead, SETTINGS_INTRO } from "./member-home";
+import { MemberPageHead } from "./member-home";
 
 const label = (surface: SurfaceId) => PRODUCT_ACCESS[surface].label;
 const scopeNames = (scopes: readonly string[]) => scopes.map(surfaceOf);
@@ -71,6 +71,12 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
     : item.replacement.reason === "permission" ? "此密钥的 xAI 连接未获授权。请联系管理员。"
     : item.replacement.reason === "binding" ? reconnectBinding ? "重新授权个人连接后可更换密钥" : "绑定连接需管理员处理"
     : "当前额度政策不允许更换";
+  const bindingProblem = {"not-granted":"此密钥的连接未获授权，请联系管理员",paused:"连接已暂停接收请求，请联系管理员",missing:"未绑定连接，请联系管理员",unavailable:"绑定连接需管理员处理","personal-reauth":<a href={memberHref("credentials")}>在个人订阅重新授权</a>,unknown:<a href={memberHref("keys",key.id)}>重新读取绑定状态</a>,ready:null};
+  // A service that works needs no line here: the key's row already names it.
+  const limited = item.bindings.map(binding => {
+    const entitlement = item.preflight.find(test => test.surface === binding.surface)?.entitlement ?? "unknown";
+    return {binding, permission: entitlement === "eligible" ? null : entitlement === "zero" ? "额度为 0，只能使用不计额度的操作" : entitlement === "unknown" ? "服务权限暂时无法读取" : "服务未开放"};
+  }).filter(({binding, permission}) => permission !== null || binding.state !== "ready");
   const replaceMessage = `更换 ${key.key_prefix}？将创建一个新密钥替换它。`;
   const replaceDetails = key.lifecycle.state === "active" ? "旧密钥在到期或被撤销前仍然有效；确认新密钥可用后，再撤销旧密钥。" : "旧密钥不会恢复有效。";
   return <section className="member-key-detail" data-key-detail={key.id} aria-label={`管理密钥 ${key.name}`}>
@@ -87,19 +93,11 @@ function KeyDetail({item,now,ownerEmail}: {item:MemberKeyFact;now:Date;ownerEmai
       </li>; })}</ul>
       <p className="caption">新旧密钥需要分别撤销。</p>
     </section>}
-    <section className="key-diagnosis" aria-label="连接和权限"><h3>连接和权限</h3>
-      {item.bindings.map(binding => {
-        const check=item.preflight.find(test=>test.surface===binding.surface);
-        const permission=check?.entitlement==="eligible" ? "服务已开放" : check?.entitlement==="zero" ? "额度为 0" :
-          !check || check.entitlement==="unknown" ? "服务权限未知" : "服务未开放";
-        return <div key={binding.surface} role={binding.state === "unknown" ? "alert" : undefined} data-binding-surface={binding.surface} data-binding-state={binding.state}>
-          <strong>{label(binding.surface)}</strong> · {permission} · {{"not-granted":"此密钥的连接未获授权，请联系管理员",paused:"连接已暂停接收请求，请联系管理员",missing:"未绑定连接，请联系管理员",unavailable:"绑定连接需管理员处理","personal-reauth":<a href={memberHref("credentials")}>在个人订阅重新授权</a>,unknown:<a href={memberHref("keys",key.id)}>重新读取绑定状态</a>,ready:"已绑定连接"}[binding.state]}
-          {binding.state==="ready" && check?.entitlement==="eligible" && key.lifecycle.state==="active" && !serviceDisabled &&
-            <a className="action-link" href={keySetupHref(scope,key,binding.surface)}>核对客户端配置<Icon name="arrow"/></a>}
-        </div>;
-      })}
-      <p className="caption">绑定状态不能证明调用成功。<a className="action-link" href={memberHref("usage")}>核对本月剩余额度<Icon name="arrow"/></a></p>
-    </section>
+    {limited.length > 0 && <section className="key-diagnosis" aria-label="连接和权限"><h3>现在不能使用的服务</h3>
+      {limited.map(({binding, permission}) => <div key={binding.surface} role={binding.state === "unknown" ? "alert" : undefined} data-binding-surface={binding.surface} data-binding-state={binding.state}>
+        <strong>{label(binding.surface)}</strong> · {[permission, bindingProblem[binding.state]].filter(Boolean).map((part, index) => <Fragment key={index}>{index > 0 && " · "}{part}</Fragment>)}
+      </div>)}
+    </section>}
     <div className="key-edit-actions">
       <TaskEditorIsland control={{id:`rename-${key.id}`,label:"重命名",icon:"edit",action:memberKeyAction("rename",scope.prefix,key.id),submitLabel:"保存名称",fields:[{label:"密钥名称",name:"name",value:key.name,required:true,maxLength:64}],hidden}}/>
       {item.replacement.allowed && !serviceDisabled ? <TaskEditorIsland control={{id:`replace-${key.id}`,label:"更换密钥",icon:"refresh",action:memberKeyAction("replace",scope.prefix,key.id),submitLabel:"更换",fields:[],select:expiryControl(now,`replace-expiry-${key.id}`),hidden:{...hidden,submission_id:generateId("submit")},confirmation:scope.service ? `服务账号 ${scope.service.display_name}（${scope.service.id}）：${replaceMessage}` : replaceMessage,confirmationDetails:replaceDetails,replacedKeyState:key.lifecycle.state}}/> : key.status === "active" ? <p className="caption" data-replacement-state={replacementReason}>{replacementHint}</p> : null}
@@ -138,7 +136,7 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
   const setupClient = (client && (!available || available.includes(client as never)) ? client : available?.length === 1 ? available[0] : undefined) as ProductAccessId | undefined;
   const bindingNote: Record<string, string> = {"not-granted":"连接未获授权",paused:"连接已暂停",missing:"未绑定连接",unavailable:"连接需管理员处理","personal-reauth":"个人订阅需重新授权",unknown:"绑定状态未知"};
   return <>
-    <MemberPageHead section="settings" view="keys" intro={scope.service ? "这个服务账号的密钥和客户端配置。" : SETTINGS_INTRO} />
+    <MemberPageHead section="settings" view="keys" />
     <div className="page-grid">
     <div className="member-key-workspace span-12" data-selected-key={String(Boolean(selectedId))}>
     <section className="sheet member-key-inventory" id={SECTION.memberKeyInventory} tabIndex={-1} aria-labelledby="member-key-title" data-member-key-collection={memberHref("keys")}>
@@ -165,23 +163,16 @@ export function MemberKeysPage({model, now, selectedId, ownerEmail, personalCode
         {selectedId && model.keys.known && !model.keys.value.some(item=>item.key.id===selectedId) ? <TableRow data-member-key-missing><TableCell colSpan={6}><p data-key-state="missing">没有这个密钥。<a href={memberHref("keys")}>查看密钥列表</a></p></TableCell></TableRow> : null}
         {selectedId && createRow}
       </TableBody></Table>
-      <div className="sheet-foot"><span className="caption">更换会创建一把同样设置的新密钥。重命名、更换和撤销在每把密钥的详情里。</span>
-      {model.keys.known && model.keys.value.length > 0 ? <div className="member-bulk-actions"><Button variant="ghost" aria-label={`撤销${scope.label("全部密钥")}`} title={`撤销${scope.label("全部密钥")}`} popoverTarget="key-bulk-actions"><Icon name="revoke"/>撤销全部</Button><div id="key-bulk-actions" popover="auto" className="key-action-popover"><RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke-all",scope.prefix)} message={`撤销${scope.label("全部密钥")}？`} details="此账号的全部密钥将永久失效。其他账号的密钥仍按原状态认证。已开始的任务可能继续。" submitLabel={`撤销${scope.label("全部密钥")}`} primary/></div></div> : null}</div>
+      {model.keys.known && model.keys.value.length > 0 ? <div className="sheet-foot"><span/><div className="member-bulk-actions"><Button variant="ghost" aria-label={`撤销${scope.label("全部密钥")}`} title={`撤销${scope.label("全部密钥")}`} popoverTarget="key-bulk-actions"><Icon name="revoke"/>撤销全部</Button><div id="key-bulk-actions" popover="auto" className="key-action-popover"><RevokeForm ownerEmail={ownerEmail} action={memberKeyAction("revoke-all",scope.prefix)} message={`撤销${scope.label("全部密钥")}？`} details="此账号的全部密钥将永久失效。其他账号的密钥仍按原状态认证。已开始的任务可能继续。" submitLabel={`撤销${scope.label("全部密钥")}`} primary/></div></div></div> : null}
     </section>
     </div>
-    <section className="sheet span-8" id="member-client-setup" tabIndex={-1} aria-labelledby="member-client-title">
+    <section className="sheet span-12" id="member-client-setup" tabIndex={-1} aria-labelledby="member-client-title">
       <div className="sheet-head"><h2 id="member-client-title">配置客户端</h2></div>
       <div className="sheet-pad">
-        {selected ? <p>为 <strong>{selected.key.name}</strong> · <code>{selected.key.key_prefix}</code> 生成本机配置。使用创建时保存的完整密钥；生成的文件不会验证连接。<a href={memberHref("keys")}>改为通用配置</a></p>
-          : <p>选择客户端，生成本机配置文件，再填入创建时复制的密钥。要为某把密钥生成，点它那一行的配置按钮。</p>}
+        {selected ? <p>为 <strong>{selected.key.name}</strong> · <code>{selected.key.key_prefix}</code> 生成本机配置。<a href={memberHref("keys")}>改为通用配置</a></p> : null}
         <SyncTask recoveryHref={view => scope.href(view)} newKeyHref={client => scope.location("keys", {client})} client={setupClient} available={available}/>
-        <p className="caption">配置好后发一次请求，结果会出现在「记录」里。没有出现，说明请求没有到达 Relay。</p>
       </div>
-      <div className="sheet-foot"><span className="caption">密钥只在创建时显示一次；找不到完整密钥时，更换一把。</span><a className="text-link" href={scope.href("requests")}>{scope.service ? "查看请求" : "查看我的请求"}<Icon name="arrow"/></a></div>
-    </section>
-    <section className="sheet span-4" aria-labelledby="member-key-rules">
-      <div className="sheet-head"><h2 id="member-key-rules">密钥规则</h2></div>
-      <ul className="value-rows">{["密钥内容只在创建时显示一次", "默认 90 天到期", `同时最多 ${formatNumber(KEY_FAMILY_CAP)} 把有效密钥`, "新密钥绑定到当时的默认连接"].map(rule => <li key={rule}><span>{rule}</span><Icon name="check"/></li>)}</ul>
+      <div className="sheet-foot"><span className="caption">配置后发一次请求，结果会出现在请求记录里；没有出现，说明请求没有到达 Relay。</span><a className="text-link" href={scope.href("requests")}>{scope.service ? "查看请求" : "查看我的请求"}<Icon name="arrow"/></a></div>
     </section>
     </div>
   </>;

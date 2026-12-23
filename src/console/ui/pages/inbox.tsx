@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Attention } from "../../attention";
 import { attentionCopy, attentionOrder } from "../../attention-copy";
 import type { InboxModel } from "../../inbox-data";
@@ -6,8 +7,8 @@ import { formatNumber } from "../../format";
 import { Button } from "../components/button";
 import { adminHref } from "../href";
 import { Icon } from "../icon";
-import { StateWord } from "../state-word";
 import { TimelineList } from "../timeline-list";
+import { SECTION } from "../../sections";
 
 const RANGES = [["1d", "1 天"], ["7d", "7 天"], ["30d", "30 天"]] as const;
 
@@ -25,47 +26,27 @@ function AttentionList({ attention, now }: { readonly attention: Attention; read
   </li>)}</ul>;
 }
 
-/** The checked scope: every kind of object the inbox looked at, and whether any of it needs action. */
-function CheckedScope({ attention }: { readonly attention: Attention }) {
-  const { items, checked } = attention;
-  const count = (predicate: (item: Attention["items"][number]) => boolean) => items.filter(predicate).length;
-  const ids = (type: "users" | "api_keys", condition?: string) => new Set(items.flatMap(item =>
-    item.object.type === type && (!condition || item.condition === condition) ? item.object.ids : [])).size;
-  const credentials = new Set(items.flatMap(item => item.object.type === "credential" ? [item.object.id] : [])).size;
-  const services = count(item => item.object.type === "service");
-  const upstreams = count(item => item.object.type === "upstream");
-  const tools = count(item => item.object.type === "tool");
-  const deniedUsers = ids("users", "denied_today");
-  const expiring = ids("api_keys", "expiring_in_use") + ids("api_keys", "denied_today");
-  const unmanaged = ids("users", "no_manager");
-  const rows: Array<{ label: string; href: string; state: { tone: "ok" | "bad" | "warn"; label: string } }> = [
-    { label: `上游连接 · ${formatNumber(checked.credentials)} 条`, href: adminHref("credentials"),
-      state: credentials ? { tone: "bad", label: `${formatNumber(credentials)} 条需要处理` } : { tone: "ok", label: "都在服务" } },
-    { label: `新密钥的默认连接 · ${formatNumber(checked.services)} 个服务`, href: adminHref("credentials"),
-      state: services ? { tone: "bad", label: `${formatNumber(services)} 个没有可用连接` } : { tone: "ok", label: "都已设置" } },
-    { label: `上游来源 · ${formatNumber(checked.upstreams)} 个`, href: adminHref("catalog", { by: "source" }),
-      state: upstreams ? { tone: "warn", label: `${formatNumber(upstreams)} 个需要处理` } : { tone: "ok", label: "出口正常" } },
-    { label: `工具服务 · ${formatNumber(checked.tools)} 个`, href: adminHref("runtime"),
-      state: tools ? { tone: "warn", label: `${formatNumber(tools)} 个需要处理` } : { tone: "ok", label: "都已就绪" } },
-    { label: `账号 · ${formatNumber(checked.users)} 个`, href: adminHref("people"),
-      state: deniedUsers ? { tone: "warn", label: `${formatNumber(deniedUsers)} 个被拒` } : { tone: "ok", label: "今天无人被拒" } },
-    { label: `密钥 · ${formatNumber(checked.keys)} 把`, href: adminHref("people"),
-      state: expiring ? { tone: "warn", label: `${formatNumber(expiring)} 把需要留意` } : { tone: "ok", label: "没有即将到期的在用密钥" } },
-    { label: `服务账号 · ${formatNumber(checked.serviceAccounts)} 个`, href: adminHref("people", { kind: "service" }),
-      state: unmanaged ? { tone: "warn", label: `${formatNumber(unmanaged)} 个没有管理人` } : { tone: "ok", label: "都有管理人" } }
+/** What the inbox checked, in one line under the list: every kind of object and how many of it. */
+function CheckedScope({ checked }: { readonly checked: Attention["checked"] }) {
+  const rows: Array<[string, number, string]> = [
+    ["上游连接", checked.credentials, adminHref("credentials")],
+    ["新密钥的默认连接", checked.services, `${adminHref("credentials")}#${SECTION.issuanceDefaults}`],
+    ["上游来源", checked.upstreams, adminHref("catalog", { by: "source" })],
+    ["工具服务", checked.tools, adminHref("runtime")],
+    ["启用的账号", checked.users, adminHref("people")],
+    ["服务账号", checked.serviceAccounts, adminHref("people", { kind: "service" })],
+    ["有效密钥", checked.keys, adminHref("people")]
   ];
-  return <ul className="value-rows">{rows.map(row => <li key={row.label}><a href={row.href} data-dashboard-link="">{row.label}</a><StateWord {...row.state} /></li>)}</ul>;
+  return <div className="sheet-foot"><p className="caption" data-checked-scope="">已检查 {rows.map(([label, count, href], index) =>
+    <Fragment key={label}>{index ? " · " : null}<a href={href} data-dashboard-link="">{label} {formatNumber(count)}</a></Fragment>)}</p></div>;
 }
 
 export function InboxPage({ inbox, range, now }: { readonly inbox: InboxModel; readonly range: DashboardRange; readonly now: Date }) {
-  const count = inbox.attention.items.length;
   const { from, to } = range.trend;
   const requests = inbox.requests;
   return <>
-    <p className="page-intro">{count ? `现在仍然成立、需要管理员处理的 ${formatNumber(count)} 件事。条件消失后，条目自动消失。` : "所有检查都通过。出现需要处理的事时，会列在这里。"}</p>
-    <div className="page-grid">
-      <div className="page-stack span-8">
-        <section className="sheet" aria-label="待处理"><AttentionList attention={inbox.attention} now={now} /></section>
+    <div className="page-stack inbox-page">
+        <section className="sheet" aria-label="待处理"><AttentionList attention={inbox.attention} now={now} /><CheckedScope checked={inbox.attention.checked} /></section>
         <section className="sheet" aria-labelledby="inbox-requests">
           <div className="sheet-head">
             <h2 id="inbox-requests">请求</h2>
@@ -87,11 +68,6 @@ export function InboxPage({ inbox, range, now }: { readonly inbox: InboxModel; r
           </div>
           <TimelineList days={inbox.changes} flat empty="还没有记录到变更。" />
         </section>
-      </div>
-      <aside className="sheet span-4" aria-labelledby="inbox-scope">
-        <div className="sheet-head"><h2 id="inbox-scope">已检查的范围</h2></div>
-        <CheckedScope attention={inbox.attention} />
-      </aside>
     </div>
   </>;
 }

@@ -42,7 +42,6 @@
   padding-block: clamp(var(--control-target), 6.2vh, calc(5 * var(--space-content)));
 }
 .login-copy { min-width: 0; }
-.login-clients { display:flex; align-items:center; gap:var(--space-related); margin-bottom:var(--space-content); font:var(--typography-label); color:var(--color-muted-foreground); }
 .login-copy h1 {
   margin: 0;
   font: var(--typography-page-title-font-weight) clamp(var(--size-hero), 5.45vw, var(--size-hero-max))/var(--leading-display) var(--font-sans);

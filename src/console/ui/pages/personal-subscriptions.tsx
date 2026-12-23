@@ -14,15 +14,20 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
   const connected = model.connections.length > 0;
   // Connecting is the page's primary action only until a connection exists.
   const connect = <Card className="subscription-connect">
-    <CardContent><p>连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p>
+    <CardContent>{connected ? null : <p>连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p>}
       <form method="post" action="/me/credentials/connect"><Button type="submit" variant={connected ? "outline" : "default"}>连接 ChatGPT</Button></form></CardContent></Card>;
   // The settings heading and its 个人订阅 tab name this page.
   return <div className="view-stack">
     {!connected && connect}
-    {connected && <p className="caption" data-plan-allowance="unavailable">这里只统计经 Relay 的请求。ChatGPT 订阅剩余额度：上游未提供。</p>}
+    {connected && <p className="caption" data-plan-allowance="unavailable">只统计经 Relay 的请求。上游未提供订阅的剩余额度。</p>}
     {[...model.connections].sort((a,b)=>Number(b.status==="reauth_required")-Number(a.status==="reauth_required")).map(connection => {
       const endpoint = "/me/credentials/" + encodeURIComponent(connection.id);
       const disconnected = connection.status === "disconnected";
+      // One row per key: the live ones, then ended keys that still have recorded usage.
+      const recorded = new Map(connection.usage.map(row => [row.keyId, row]));
+      const live = new Set(connection.activeKeys.map(key => key.id));
+      const rows = [...connection.activeKeys.map(key => ({id: key.id, name: key.name, prefix: key.key_prefix, usage: recorded.get(key.id)})),
+        ...connection.usage.filter(row => !live.has(row.keyId)).map(row => ({id: row.keyId, name: row.keyName, prefix: null, usage: row}))];
       const confirmation = {
         primary: `断开「${connection.label}」？`,
         details: "Relay 会停止接受所列密钥的新请求。已开始的请求可能继续。你可以重新授权同一账号，或在 ChatGPT 设置中撤销授权。"
@@ -32,18 +37,15 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
         <CardContent>
           {connection.status==="active" &&
             <Button asChild variant="outline"><a href={memberLocationHref("keys", {client: "codex", connection: connection.id})+"#member-key-form"}>创建 Codex 密钥</a></Button>}
-          <h3>关联的有效密钥</h3>
-          {connection.activeKeys.length ? <ul>{connection.activeKeys.map(key =>
-            <li key={key.id}><a href={memberHref("keys", key.id)}>{key.name}</a> <code>{key.key_prefix}</code></li>)}</ul> : <p>没有关联的有效密钥。</p>}
-          {connection.usage.length ? <Table aria-label="此连接经 Relay 记录的用量">
+          {rows.length ? <Table aria-label="使用此连接的密钥">
             <TableHeader><TableRow><TableHead>密钥</TableHead><TableHead>已记录请求</TableHead><TableHead>已记录 token</TableHead><TableHead>计量覆盖</TableHead></TableRow></TableHeader>
-            <TableBody>{connection.usage.map(row => <TableRow key={row.keyId}>
-              <TableCell><a href={memberHref("keys", row.keyId)}>{row.keyName}</a></TableCell>
-              <TableCell>{formatNumber(row.requests)}</TableCell>
-              <TableCell data-usage-tokens={row.totalTokens === null ? "unavailable" : "recorded"}>{row.totalTokens === null ? "未取得" : formatNumber(row.totalTokens)}</TableCell>
-              <TableCell>{formatNumber(row.measured)} / {formatNumber(row.requests)}</TableCell>
+            <TableBody>{rows.map(({id, name, prefix, usage}) => <TableRow key={id}>
+              <TableCell><a href={memberHref("keys", id)}>{name}</a>{prefix ? <> <code>{prefix}</code></> : <span className="caption"> · 已失效</span>}</TableCell>
+              <TableCell>{usage ? formatNumber(usage.requests) : "—"}</TableCell>
+              <TableCell data-usage-tokens={!usage ? "none" : usage.totalTokens === null ? "unavailable" : "recorded"}>{!usage ? "—" : usage.totalTokens === null ? "未取得" : formatNumber(usage.totalTokens)}</TableCell>
+              <TableCell>{usage ? `${formatNumber(usage.measured)} / ${formatNumber(usage.requests)}` : "—"}</TableCell>
             </TableRow>)}</TableBody>
-          </Table> : <p className="caption">没有当前保留期内的用量记录。</p>}
+          </Table> : <p>没有关联的有效密钥。</p>}
           {disconnected ? <p role="status" data-connection-recovery="disconnected">
             Relay 已停止使用此连接。你可以重新授权同一账号，或在 ChatGPT 的「设置 → 安全与登录 → 使用 ChatGPT 登录」撤销授权。
             <a href="https://chatgpt.com/" rel="noreferrer"> 打开 ChatGPT</a>

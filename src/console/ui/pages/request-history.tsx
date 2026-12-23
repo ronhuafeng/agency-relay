@@ -109,11 +109,11 @@ function windowCopy(window: CompletionWindow): string {
   if (window.capped) return "所选 UTC 日期超过 48 小时。此图只显示其中最近的 48 小时，表格仍使用所选日期。";
   return "此图使用所选 UTC 日期内的成功记录。";
 }
-function CompletionChart({ model, retryHref }: { readonly model: CompletionTimeModel; readonly retryHref: string }) {
+/** The completion interval of one Responses route; without a route there is nothing to compare. */
+function CompletionChart({ model, retryHref }: { readonly model: Exclude<CompletionTimeModel, { state: "needs-plan" }>; readonly retryHref: string }) {
   const ready = model.state === "ready" ? model : null;
   return <section className="completion-chart" aria-label="完成时间" data-completion-chart="" data-completion-state={model.state} data-completion-reason={model.state === "not-applicable" ? model.reason : undefined} data-completion-minimum={COMPLETION_SAMPLE_MINIMUM} data-completion-window={ready?.window.source} data-completion-capped={ready ? String(ready.window.capped) : undefined} data-completion-window-start={ready?.window.start} data-completion-window-end={ready?.window.end} data-completion-plotted={ready ? String(ready.buckets.some(bucket => bucket.sufficient)) : undefined}>
     <header className="completion-chart-head"><h2>完成时间</h2>{ready && <p className="completion-chart-note">纵轴是记录耗时（秒），包含约 3 秒的首事件下限，不是纯输出时间。横轴是生成令牌（输出 + 推理）。</p>}</header>
-    {model.state === "needs-plan" ? <p className="completion-chart-note">选择一条 Responses 路由后显示耗时分布。</p> : null}
     {model.state === "not-applicable" ? <p className="completion-chart-note">{model.reason === "request" ? "按精确请求标识筛选时不计算。" : "结果筛选为失败时不计算。"}</p> : null}
     {model.state === "unavailable" ? <p role="alert">暂时无法读取。<a href={retryHref}>重新读取</a></p> : null}
     {ready ? <><p className="completion-chart-note">{windowCopy(ready.window)}</p><CompletionPlot buckets={ready.buckets} /></> : null}
@@ -207,7 +207,6 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
   const selected = Boolean(q.record);
   return <>
     <div className="request-head">
-      <p className="page-intro">{`已放行的每一次请求，保留 ${model.retentionDays} 天。不保存提示词和响应内容。`}</p>
       <nav className="segmented" aria-label="时段">{PERIODS.map(([size, label]) => {
         const from = utcDay(now.getTime() - (size - 1) * DAY_MS);
         return <a key={size} href={list({ audit_from: from, audit_to: today })} data-dashboard-link="" aria-current={q.from === from && q.to === today ? "true" : undefined}>{label}</a>;
@@ -225,7 +224,7 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
           <a key={key} href={list({ audit_result: value || null })} data-dashboard-link="" data-result-filter={key} aria-current={q.result === value ? "true" : undefined}>{label}{counts ? <b>{formatNumber(counts[key])}</b> : null}</a>)}</nav>
         {counts ? null : <span className="caption">按账号、密钥、连接或编号筛选时不显示计数。</span>}
       </div>
-      {q.result !== "error" ? <div className="span-12"><CompletionChart model={completion} retryHref={retryHref} /></div> : null}
+      {q.result !== "error" && completion.state !== "needs-plan" ? <div className="span-12"><CompletionChart model={completion} retryHref={retryHref} /></div> : null}
       <section className={`sheet ${selected ? "span-8" : "span-12"} request-collection`} aria-label="请求">
         <Table className="request-table" scrollLabel="保留的请求记录" role="table" aria-label="保留的请求记录"><colgroup><col className="request-time-column"/><col className="request-person-column"/><col className="request-operation-column"/><col className="request-result-column"/><col className="request-latency-column"/><col className="request-inspect-column"/></colgroup>
           <TableHeader role="rowgroup"><TableRow role="row"><TableHead scope="col">时间 · UTC</TableHead><TableHead scope="col">账号 · 密钥</TableHead><TableHead scope="col">操作</TableHead><TableHead scope="col">结果</TableHead><TableHead scope="col" className="number">耗时</TableHead><TableHead scope="col"><span className="sr-only">查看</span></TableHead></TableRow></TableHeader>
@@ -242,7 +241,7 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
           })}</TableBody></Table>
         {!model.rows.length ? <p role="status" data-request-empty={filtered ? "filter" : "none"}>{filtered ? "没有符合筛选的保留记录。仅凭这次查询无法判断重新调用是否会重复执行。可以清除筛选查看其他记录。" : "没有保留的请求记录。不代表没有发生请求。"}</p> : null}
         <div className="sheet-foot">
-          <span className="caption">{model.rows.length ? `显示 ${formatNumber(model.rows.length)} 条，按时间从新到旧。` : "按时间从新到旧。"}</span>
+          <span className="caption">{model.rows.length ? `显示 ${formatNumber(model.rows.length)} 条，保留 ${model.retentionDays} 天，不含提示词和响应内容。` : `保留 ${model.retentionDays} 天，不含提示词和响应内容。`}</span>
           {model.previousUrl || model.nextUrl || q.cursor ? <nav aria-label="请求记录分页" className="request-pagination">
             {model.previousUrl ? <a className="text-link" data-dashboard-link="" href={`${model.previousUrl}#request-history`}>较新记录</a> : null}
             {model.nextUrl ? <a className="text-link" data-dashboard-link="" href={`${model.nextUrl}#request-history`}>更早的请求</a> : null}

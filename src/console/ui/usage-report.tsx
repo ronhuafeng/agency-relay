@@ -55,6 +55,7 @@ export function UsageReport({control, exportScope, groups}: {
   readonly groups?: readonly UsageGroup[];
 }) {
   const costColumn = control.records.some(record => costFact(record) !== undefined);
+  const partial = control.records.some(partialCoverage);
   return (
     <section aria-label="用量" className="usage-report view-stack" data-dashboard-mode="observe" data-view-role="usage">
       {(exportScope !== undefined || control.truncated) && <p id="usage-export-scope" className={control.truncated ? "caption" : "sr-only"}>
@@ -62,7 +63,7 @@ export function UsageReport({control, exportScope, groups}: {
       </p>}
       {control.records.length > 0 ? <>
         {control.truncated ? <p className="usage-report-tools" data-usage-truncated="">当前列表未显示全部记录。</p> : null}
-        {control.records.some(partialCoverage) ? <p className="caption" data-usage-partial="">部分记录计量不完整，打开记录查看覆盖范围。</p> : null}
+        {partial || costColumn ? <p className="caption">{partial ? <span data-usage-partial="">部分记录计量不完整，打开记录查看覆盖范围。</span> : null}{costColumn ? "参考费用不是账单。" : null}</p> : null}
         {groups ? groups.map(group => (
           <details key={group.key} open className="usage-group">
             <summary>

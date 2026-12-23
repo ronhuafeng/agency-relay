@@ -18,7 +18,7 @@ export const MEMBER_SECTIONS = {
 export type MemberSection = keyof typeof MEMBER_SECTIONS;
 
 /** Every personal page field, in the order a location is written after `view`. */
-const MEMBER_FIELDS = ["key", "client", "connection", "kind", "window", "entry", "result", "day", "request", "record", "before", "range", "surface", "q", "show", "op", "installation", "section", "consent"] as const;
+const MEMBER_FIELDS = ["key", "client", "connection", "kind", "window", "entry", "result", "day", "request", "record", "before", "range", "surface", "q", "show", "op", "installation", "section"] as const;
 export type MemberField = typeof MEMBER_FIELDS[number];
 
 /** The personal pages, in display order: the section that contains each, its title (also its tab
@@ -32,7 +32,7 @@ export const MEMBER_VIEWS = {
   usage: { section: "records", title: "用量与额度", fields: ["range", "q"], styles: ["usage"] },
   keys: { section: "settings", title: "密钥与客户端", fields: ["key", "client", "connection"] },
   credentials: { section: "settings", title: "个人订阅", personalOnly: true, fields: [] },
-  integrations: { section: "settings", title: "工具", personalOnly: true, fields: ["installation", "section", "consent"] }
+  integrations: { section: "settings", title: "工具", personalOnly: true, fields: ["installation", "section"] }
 } as const satisfies Record<string, { section: MemberSection; title: string; personalOnly?: true; fields: readonly MemberField[]; styles?: readonly ["usage"] }>;
 export type MemberView = keyof typeof MEMBER_VIEWS;
 

@@ -76,7 +76,9 @@ describe("independent member Home reads", () => {
     const response = await open();
     expect(response.status).toBe(200);
     const doc = new JSDOM(await response.text()).window.document;
-    expect(doc.querySelector('[data-member-view="home"] [data-member-attention]')).not.toBeNull();
+    // Nothing needs the member, so Home opens on what they can use.
+    expect(doc.querySelector('[data-member-view="home"] #member-services')).not.toBeNull();
+    expect(doc.querySelector('[data-member-attention]')).toBeNull();
     expect(doc.querySelector('#member-delegated')).toBeNull();
     expect(doc.querySelector('[data-delegated-read-state="unknown"]')).toBeNull();
   });
@@ -103,7 +105,9 @@ describe("independent member Home reads", () => {
     expect(doc.querySelector('[data-service-id]')?.getAttribute('data-service-id')).toBe(service.id);
     expect(doc.querySelector('[aria-label="当前服务账号"] code')?.textContent).toBe(service.id);
     expect(doc.querySelector('[aria-label="当前服务账号"]')?.textContent).not.toContain(otherService.id);
-    expect(doc.querySelector('[data-member-view="home"] [data-member-attention]')).not.toBeNull();
+    // Nothing needs the member, so Home opens on what they can use.
+    expect(doc.querySelector('[data-member-view="home"] #member-services')).not.toBeNull();
+    expect(doc.querySelector('[data-member-attention]')).toBeNull();
     expect(doc.querySelector('#member-delegated')).toBeNull();
     expect(doc.querySelector('[data-delegated-read-state="unknown"]')).toBeNull();
     expect(doc.querySelector('a[href="/admin?area=me&view=keys&key=home-key"]')).toBeNull();
