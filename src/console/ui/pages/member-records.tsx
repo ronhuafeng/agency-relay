@@ -164,7 +164,7 @@ export function MemberRequestsPage({ model, query, now }: { readonly model: Memb
         {model.rows.length ? <Table className="member-request-table" aria-labelledby="member-requests">
           <TableHeader><TableRow><TableHead>时间</TableHead><TableHead>操作</TableHead><TableHead>密钥</TableHead><TableHead>结果</TableHead><TableHead className="numeric">耗时</TableHead></TableRow></TableHeader>
           <TableBody>{model.rows.map(row => <TableRow key={row.id} data-request-record={row.id} aria-selected={detail?.id === row.id ? "true" : undefined}>
-            <TableCell><a id={`request-${row.id}`} href={`${href({ record: row.id })}#${SECTION.requestDetail}`} data-row-link=""><time dateTime={row.at}>{formatRecentInstant(row.at, now)}</time></a></TableCell>
+            <TableCell><a id={`request-${row.id}`} href={`${href({ record: row.id })}#${SECTION.requestDetail}`} data-dashboard-link="" data-task-link="" data-row-link=""><time dateTime={row.at}>{formatRecentInstant(row.at, now)}</time></a></TableCell>
             <TableCell><span className="two-line"><span>{row.operation}</span><span className="caption">{serviceLabel(row.surface)} · {row.method} {row.path}</span></span></TableCell>
             <TableCell>{row.keyName}</TableCell>
             <TableCell><StateWord {...requestResult(row)} />{row.status !== "ok" ? <span className="caption member-request-reason">{row.reason}</span> : null}</TableCell>
