@@ -272,8 +272,15 @@ describe("attention", () => {
     const read = async () => (await readAttention(env, { role: "member", userIds: ["wang"] }, NOW)).items;
     expect(await read()).toEqual([]);
     db.sqlite.exec("UPDATE users SET console_session_epoch = console_session_epoch + 1 WHERE id = 'wang'");
-    // The connection's own row did not change, so when it stopped is not known.
+    // Nothing records when it stopped: the connection's own row still carries its last authorization.
     expect(await read()).toMatchObject([{ id: "credential:mine:reauth_required", since: null }]);
+    db.sqlite.exec("UPDATE credentials SET status = 'reauth_required' WHERE id = 'mine'");
+    expect(await read()).toMatchObject([{ id: "credential:mine:reauth_required", since: null }]);
+    // Disconnecting it is the member's own decision and leaves nothing to authorize.
+    for (const status of ["reauth_required", "active"]) {
+      db.sqlite.exec(`UPDATE credentials SET status = '${status}' WHERE id = 'mine'; UPDATE personal_codex_connections SET vault_id = NULL`);
+      expect(await read()).toEqual([]);
+    }
   });
 
   it("shows a member their own personal connection, keys and denials, and a shared connection only as the service it stopped", async () => {

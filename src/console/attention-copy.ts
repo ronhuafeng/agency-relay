@@ -66,7 +66,7 @@ export function attentionCopy(item: AttentionItem, now: Date, member = false): A
       const systemCause = item.cause?.actorKind === "system";
       switch (item.condition) {
         case "reauth_required": return { tone: "bad", object: name, title: object.personal ? "需要重新授权" : humanStatusLabel("reauth_required"), impact: impactLine(item.impact), action: reconnect,
-          detail: since ? systemCause ? `${since} 自动刷新被上游拒绝，连接转为需要${object.personal ? "重新授权" : "重新连接"}。` : `${since} 起需要${object.personal ? "重新授权" : "重新连接"}。` : null };
+          detail: since ? systemCause ? `${since} 自动刷新被上游拒绝，连接转为需要重新连接。` : `${since} 起需要重新连接。` : null };
         case "expired": return { tone: "bad", object: name, title: humanStatusLabel("expired"), impact: impactLine(item.impact), action: reconnect,
           detail: since ? `${since} 到期，自动刷新没有续上。` : null };
         case "refresh_failing": return { tone: "warn", object: name, title: "自动刷新持续失败", impact: impactLine(item.impact), action: open,
