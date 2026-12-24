@@ -2,11 +2,7 @@
    the record filters and the key settings sheets. Shared sheet, timeline and attention geometry
    comes from object-pages.css. */
 
-.member-page { display:flex; flex-direction:column; gap:var(--space-page); min-width:0; }
-.member-heading { display:flex; flex-direction:column; gap:var(--space-compact); }
 .member-body>*,.member-scope-bar { max-width:1128px; }
-.member-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:var(--space-content); }
-.member-head h1 { margin:0; font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); }
 
 .page-grid>.span-7 { grid-column:span 7; }
 .page-grid>.span-5 { grid-column:span 5; }

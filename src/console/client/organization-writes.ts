@@ -56,7 +56,7 @@ export function organizationWrites(navigation: TaskController): WriteScope {
           const unknownLink = doc.querySelector<HTMLAnchorElement>('[data-console-recovery] a');
           const publicUnknown = Boolean(publicLayout && unknownTarget && unknownLink && consoleReturnTarget(unknownLink.getAttribute("href") ?? "") === unknownTarget
             && doc.querySelector('[data-console-recovery] [data-console-outcome="unknown"]')
-            && !doc.querySelector('[data-console-actor-id],[data-console-email],[data-dashboard-nav],[data-member-nav],[data-dashboard-view],[data-member-view],.identity,form,[data-ui-props],script[type="application/json"],[data-one-time-key]'));
+            && !doc.querySelector('[data-console-actor-id],[data-console-email],[data-dashboard-nav],[data-member-nav],[data-dashboard-view],[data-member-view],.account-identity,form,[data-ui-props],script[type="application/json"],[data-one-time-key]'));
           if (terminal && incomingMain && (publicUnknown
             || terminal.dataset.consoleTerminalResult !== "unknown" && (response.ok || response.status === 403) && knownTarget)) {
             navigation.discardDraft(form); navigation.dispose(); endConsoleRuntime();

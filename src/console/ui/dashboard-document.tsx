@@ -12,6 +12,7 @@ import { PeoplePage } from "./pages/people";
 import {RuntimeAdminPage} from "./pages/runtime";
 import { MutationNotice } from "./mutation-notice";
 import { Icon } from "./icon";
+import { PageHead } from "./page-parts";
 import { adminHref, viewHref } from "./href";
 import { formatRecentInstant } from "../format";
 import { requestResult } from "../request-outcome";
@@ -33,8 +34,20 @@ function DashboardPage({model}: {readonly model: ConsolePageModel}) {
     case "usage": return <UsagePage model={model} organization />;
   }
 }
+/** Views whose page does not bring its own head yet. */
+const TITLED: ReadonlySet<ConsolePageModel["view"]> = new Set([
+  "inbox",
+  "people",
+  "credentials",
+  "catalog",
+  "runtime",
+  "timeline",
+  "requests",
+  "usage",
+  "search",
+]);
 export function DashboardContent({model}: {readonly model: ConsolePageModel}) {
-  return <><MutationNotice flash={model.mutationFlash} /><DashboardPage model={model} /></>;
+  return <><MutationNotice flash={model.mutationFlash} />{TITLED.has(model.view) && !objectPage(model) ? <PageHead title={dashboardViewTitle(model.view)} /> : null}<DashboardPage model={model} /></>;
 }
 function Navigation({model}: {readonly model: DashboardChromeModel}) {
   const range = isRangedView(model.view) ? model.range?.trend.key : undefined;
@@ -59,7 +72,7 @@ function objectPage(model: DashboardChromeModel | ConsolePageModel): boolean {
 export function renderDashboardDocument(model: DashboardChromeModel | ConsolePageModel, nonce: string, content: ReactNode, revision?: string): string {
   const ranged = isRangedView(model.view);
   return consoleDocument({
-    layout: "organization", title: model.documentTitle, heading: objectPage(model) ? undefined : dashboardViewTitle(model.view), appEnabled: model.appEnabled,
+    layout: "organization", title: model.documentTitle, appEnabled: model.appEnabled,
     styles: dashboardViewStyles(model.view),
     email: model.operatorLabel, nav: <Navigation model={model} />,
     view: model.view, range: ranged ? (model as DashboardChromeModel).range?.trend.key : undefined, navigationUrl: model.canonicalUrl, mutation: model.mutationFlash?.kind,

@@ -8,11 +8,11 @@ let dispose: (() => void) | null = null;
 beforeEach(() => {
   history.replaceState(null, "", "/admin?area=me&view=keys");
   document.body.className = "console-simple";
-  document.body.innerHTML = '<header class="site-header"><div class="identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="user"></div></header><nav data-member-nav><a href="/admin">首页</a></nav><main id="content"><form method="post" action="/me/keys"><input name="name" value="测试密钥"><button type="submit">创建密钥</button></form></main>';
+  document.body.innerHTML = '<header class="site-header"><div class="account-identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="user"></div></header><nav data-member-nav><a href="/admin">首页</a></nav><main id="content"><form method="post" action="/me/keys"><input name="name" value="测试密钥"><button type="submit">创建密钥</button></form></main>';
   browserLayout();
 });
 afterEach(() => {dispose?.(); dispose = null; vi.restoreAllMocks(); vi.unstubAllGlobals();});
-const html = (body: string): string => `<!doctype html><html><head><title>我的密钥 · Agency Relay</title></head><body class="console-simple"><header class="site-header"><div class="identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="user"></div></header><main id="content">${body}</main></body></html>`;
+const html = (body: string): string => `<!doctype html><html><head><title>我的密钥 · Agency Relay</title></head><body class="console-simple"><header class="site-header"><div class="account-identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="user"></div></header><main id="content">${body}</main></body></html>`;
 /** The server's acknowledgement of a member key command (memberMutationPage). */
 const confirmed = (keysHref: string): string => `<section data-member-result="confirmed" data-member-return="${keysHref.replaceAll("&", "&amp;")}"><p>acknowledged</p></section>`;
 describe("member mutation outcomes", () => {
@@ -119,7 +119,7 @@ describe("member mutation outcomes", () => {
       expect(action.pathname).toBe("/login");
       expect(action.searchParams.get("return")).toBe("/admin?area=me&view=keys");
     }else expect(action.pathname+action.search).toBe("/admin?area=me&view=keys");
-    expect(document.querySelector(".shell,.identity,input,form,[data-member-feedback]")).toBeNull();
+    expect(document.querySelector(".shell,.account-identity,input,form,[data-member-feedback]")).toBeNull();
     expect(document.querySelector("[data-console-outcome]")?.getAttribute("data-console-outcome")).toBe("rejected");
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({method:"POST"}));

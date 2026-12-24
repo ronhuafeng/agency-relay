@@ -10,7 +10,20 @@ export function ActionMenu({ id, name, children }: { readonly id: string; readon
   </div>;
 }
 
-/** Submits the form around it. `danger` ends access: red text here, the filled button only in its confirmation. */
-export function ActionMenuItem({ icon, danger = false, children }: { readonly icon: IconName; readonly danger?: boolean; readonly children: ReactNode }) {
-  return <button type="submit" data-slot="dropdown-menu-item" data-variant={danger ? "danger" : undefined}><Icon name={icon} />{children}</button>;
+interface ActionMenuItemProps {
+  readonly icon: IconName;
+  /** Ends access: red text here, the filled button only in its confirmation. */
+  readonly danger?: boolean;
+  /** Opens a page or a form in the page; without it the item submits the form around it. */
+  readonly href?: string;
+  /** Why the action cannot be used now. The item stays in the menu, disabled, and says so. */
+  readonly blocked?: string | null;
+  readonly children: ReactNode;
+}
+
+export function ActionMenuItem({ icon, danger = false, href, blocked, children }: ActionMenuItemProps) {
+  const hooks = { "data-slot": "dropdown-menu-item", "data-variant": danger ? "danger" : undefined } as const;
+  const content = <><Icon name={icon} />{blocked ? <span>{children}<small>{blocked}</small></span> : children}</>;
+  return href && !blocked ? <a {...hooks} href={href} data-dashboard-link="" data-task-link="">{content}</a>
+    : <button type="submit" {...hooks} disabled={blocked ? true : undefined}>{content}</button>;
 }

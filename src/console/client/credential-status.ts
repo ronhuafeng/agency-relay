@@ -90,15 +90,18 @@ export function initializeCredentialStatus(): () => void {
     const stale = root.querySelector("form[data-credential-refresh]") ? !status?.refreshable : status?.state !== rendered;
     root.querySelectorAll<HTMLElement>("[data-credential-read-current]").forEach(link => { link.hidden = !stale || root.dataset.oauthPending === "true"; });
   };
-  // A state word repeats its tone in color and glyph; the page's template holds each tone's glyph.
+  // The page's template holds the glyph of each exceptional tone.
   const updateStateWord = (label: HTMLElement, tone: StatusTone): void => {
     const word = label.closest<HTMLElement>("[data-credential-tone]");
     const next = tone === "neutral" ? "no" : tone;
     if (!word || word.dataset.tone === next) return;
     word.dataset.tone = next;
+    // Only an exception has a glyph and colour; an expected state is plain words.
+    word.classList.toggle("bad", next === "bad");
+    word.classList.toggle("warn", next === "warn");
+    word.querySelector(":scope > svg")?.remove();
     const glyph = document.querySelector<HTMLTemplateElement>("template[data-state-glyphs]")?.content.querySelector(`[data-glyph="${next}"] svg`);
-    const icon = word.querySelector(":scope > svg");
-    if (glyph && icon) icon.replaceWith(glyph.cloneNode(true));
+    if (glyph) word.prepend(glyph.cloneNode(true));
   };
   const updateAdmission = (root: HTMLElement, status: CredentialStatus | undefined): void => {
     if (status) root.querySelectorAll<HTMLElement>("[data-credential-admission]").forEach(badge => { badge.hidden = status.admissionState !== "paused"; });

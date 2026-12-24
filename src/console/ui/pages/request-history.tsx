@@ -204,7 +204,7 @@ export function RequestHistory({ model, completion, summary, choices, now, retry
   const latest = <a className="text-link" data-dashboard-link="" href={list({})}>最新一页</a>;
   return <>
     <div className="request-head">
-      <nav className="segmented" aria-label="时段">{PERIODS.map(([size, label]) => {
+      <nav className="segment" aria-label="时段">{PERIODS.map(([size, label]) => {
         const from = utcDay(now.getTime() - (size - 1) * DAY_MS);
         return <a key={size} href={list({ audit_from: from, audit_to: today }, "")} data-dashboard-link="" aria-current={q.from === from && q.to === today ? "true" : undefined}>{label}</a>;
       })}</nav>

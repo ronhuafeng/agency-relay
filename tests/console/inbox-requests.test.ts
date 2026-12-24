@@ -53,7 +53,7 @@ describe("inbox request totals", () => {
     // first-day, today and final are inside; final alone is a failure.
     expect(totals(implicit)).toEqual(["3", "1", "0"]);
     expect(totals(explicit)).toEqual(totals(implicit));
-    expect(requests(implicit).querySelector('.segmented a[aria-current="true"]')?.getAttribute("href")).toBe("/admin?view=inbox&range=7d#inbox-requests");
+    expect(requests(implicit).querySelector('.segment a[aria-current="true"]')?.getAttribute("href")).toBe("/admin?view=inbox&range=7d#inbox-requests");
   });
 
   it("leads each total to exactly the records it counts", async () => {

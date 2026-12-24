@@ -52,13 +52,6 @@
 /* A name, address or ID without a break of its own wraps inside its row. */
 :is(.two-line,.value-rows>li,.attention-body,.timeline-body,.sheet-pad>p) { overflow-wrap:anywhere; }
 
-/* State words: the word carries the meaning; color and glyph repeat it. */
-.state-word { display:inline-flex; align-items:center; gap:var(--space-control); font-weight:var(--typography-label-font-weight); white-space:nowrap; }
-.state-word .ui-icon { width:16px; height:16px; }
-.state-word[data-tone=ok] { color:var(--color-ok); }
-.state-word[data-tone=bad] { color:var(--color-destructive); }
-.state-word[data-tone=warn] { color:var(--color-warn); }
-.state-word[data-tone=no] { color:var(--color-muted-foreground); font-weight:inherit; }
 
 .eyebrow { display:flex; align-items:center; gap:var(--space-control); margin:0; font:var(--typography-caption); color:var(--color-muted-foreground); }
 .eyebrow .ui-icon { width:16px; height:16px; }
@@ -102,24 +95,6 @@
   .object-page { gap:var(--space-content); }
   .object-page>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-content)); }
 }
-
-/* Page tabs: links to one task region each, 16px above that region because they belong to it.
-   What every tab shares stands above them as an ordinary region. The strip scrolls sideways on a
-   narrow container instead of wrapping; the scroll box wraps the list so the list's rule and the
-   current tab's underline are not clipped. */
-.page-tabs { display:flex; flex-direction:column; gap:var(--space-content); min-width:0; }
-.page-tabs-scroll { overflow-x:auto; scrollbar-width:none; }
-.page-tabs-list { flex-wrap:nowrap; width:max-content; min-width:100%; max-width:none; }
-.page-tab-count { color:var(--color-muted-foreground); font:var(--typography-caption); font-variant-numeric:tabular-nums; }
-/* A phone fits five short tabs by tightening their sides; each keeps its 44px target. */
-@container console-main (max-width:480px) {
-  .page-tabs-list>[data-slot=tabs-trigger] { padding-inline:var(--space-related); }
-}
-
-/* Segmented choice of a range: native links, the current one filled. */
-.segmented { display:inline-flex; box-shadow:inset 0 0 0 1px var(--color-border); border-radius:var(--rounded-control); background:var(--color-card); }
-.segmented a { display:flex; align-items:center; min-height:var(--control-target); padding:0 var(--space-compact); color:var(--color-muted-foreground); text-decoration:none; white-space:nowrap; }
-.segmented a[aria-current] { background:var(--color-primary); color:var(--color-primary-foreground); font-weight:var(--typography-label-font-weight); }
 
 /* Attention: one item per condition, its sentence beside its one action. */
 .attention-list { list-style:none; margin:0; padding:0; }

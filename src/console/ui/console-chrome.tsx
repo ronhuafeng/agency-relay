@@ -26,7 +26,7 @@ export function ObjectSearchForm({query}: {readonly query?: string}) {
 }
 function ObjectFinder() {
   return <div className="object-finder">
-    <Button variant="outline" popoverTarget="object-search" aria-label="快速查找"><Search aria-hidden="true" className="ui-icon"/><span>快速查找</span></Button>
+    <Button variant="ghost" popoverTarget="object-search" aria-label="快速查找"><Search aria-hidden="true" className="ui-icon"/><span>快速查找</span></Button>
     <div popover="auto" id="object-search" className="object-search" role="dialog" aria-labelledby="object-search-title">
       <header><h2 id="object-search-title">快速查找</h2><Button variant="ghost" popoverTarget="object-search" popoverTargetAction="hide">关闭</Button></header>
       <ObjectSearchForm/>
@@ -43,6 +43,6 @@ export function ConsoleNavigation({member = false, current, children, email, rol
     <input className="nav-toggle" type="checkbox" id="console-navigation-toggle" aria-label="显示导航" aria-controls="console-navigation-items" aria-describedby="console-current-page" />
     <label className="nav-toggle-label" htmlFor="console-navigation-toggle"><Icon name="menu" /><strong id="console-current-page">{current}</strong></label>
     <SidebarContent className="console-navigation-items" id="console-navigation-items">{children}</SidebarContent>
-    {email ? <SidebarFooter className="console-nav-account"><div className="identity" data-console-actor-id={actorId ?? undefined} data-console-email={email} data-console-role={role}><div className="identity-person"><AccountMenuIsland control={{email,role:role ?? "user",switches}}/></div></div></SidebarFooter> : null}
+    {email ? <SidebarFooter className="console-nav-account"><div className="account-identity" data-console-actor-id={actorId ?? undefined} data-console-email={email} data-console-role={role}><div className="account-person"><AccountMenuIsland control={{email,role:role ?? "user",switches}}/></div></div></SidebarFooter> : null}
   </Sidebar>;
 }

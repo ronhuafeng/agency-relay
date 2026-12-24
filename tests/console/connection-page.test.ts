@@ -103,12 +103,12 @@ describe("上游连接 list", () => {
 
     const defaults = (surface: string) => document.querySelector(`#issuance-defaults [data-default-surface="${surface}"]`)!;
     expect(defaults("chatgpt").querySelector("a")?.getAttribute("href")).toContain("credential=chatgpt%3Ateam");
-    expect(defaults("chatgpt").querySelector(".state-word")?.getAttribute("data-tone")).toBe("ok");
+    expect(defaults("chatgpt").querySelector(".state")?.getAttribute("data-tone")).toBe("ok");
     expect(defaults("grok").querySelector("a[href*='credential=']")).toBeNull();
-    expect(defaults("grok").querySelector(".state-word")?.getAttribute("data-tone")).toBe("bad");
+    expect(defaults("grok").querySelector(".state")?.getAttribute("data-tone")).toBe("bad");
     // xAI's default cannot serve while its connection needs reconnecting.
     expect(defaults("xai").querySelector("a")?.getAttribute("href")).toContain("credential=grok%3Agrok-team");
-    expect(defaults("xai").querySelector(".state-word")?.getAttribute("data-tone")).toBe("bad");
+    expect(defaults("xai").querySelector(".state")?.getAttribute("data-tone")).toBe("bad");
     expect(defaults("xai").querySelector<HTMLFormElement>("form")?.getAttribute("action")).toBe("/admin/ui/credential-defaults/xai");
   });
 
@@ -220,7 +220,7 @@ describe("one connection", () => {
     expect(timeline.querySelector('[data-action="credential.chatgpt_create"]')?.textContent).toContain("09:00");
     const requests = timeline.querySelector('[data-record-kind="requests"]')!;
     expect(text(requests.querySelector(".connection-record-count"))).toBe("2 次请求");
-    expect(text(requests.querySelector(".state-word"))).toBe("1 失败");
+    expect(text(requests.querySelector(".state"))).toBe("1 失败");
     expect(requests.querySelector("a")?.getAttribute("href")).toBe("/admin?view=requests&audit_from=2026-12-21&audit_to=2026-12-21&audit_credential=team");
     expect(timeline.querySelector(".sheet-head a")?.getAttribute("href")).toBe("/admin?view=timeline&subject=credential%3Ateam");
   });

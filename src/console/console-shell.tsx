@@ -10,9 +10,8 @@ import { SECTION } from "./sections";
 
 interface ConsoleDocumentInput {
   readonly title: string;
-  /** standalone: the page brings its own frame. organization: grouped navigation, a page heading and the task panel. */
+  /** standalone: the page brings its own frame. organization: grouped navigation and the task panel; the page brings its own head. */
   readonly layout?: "standalone" | "organization";
-  readonly heading?: string;
   readonly styles?: readonly (keyof typeof consolePagePaths)[];
   readonly navigationUrl?: string;
   readonly range?: string;
@@ -55,7 +54,6 @@ export function consoleDocument(input: ConsoleDocumentInput): string {
             <SidebarProvider className="shell" data-dashboard-nav={organization ? "grouped" : input.navigationUrl ? "horizontal" : undefined}>
               {input.nav}
               <main id={SECTION.content} className="console-main" tabIndex={-1} data-dashboard-view={input.view} data-dashboard-range={input.range} data-dashboard-url={input.navigationUrl} data-dashboard-mutation={input.mutation} data-console-read-url={input.readUrl} data-console-revision={input.dataRevision}>
-                {input.heading ? <h1 className="workspace-title">{input.heading}</h1> : null}
                 {input.navigationUrl ? <div className="dashboard-notice" data-dashboard-notice="" role="status" aria-live="polite" aria-atomic="true" hidden><span data-notice-message=""/><a hidden>打开页面</a>{organization ? <Button type="button" variant="outline" hidden data-stop-waiting="true">停止等待</Button> : null}</div> : null}
                 {organization ? <div data-dashboard-panel="">{input.main}</div> : input.main}
               </main>

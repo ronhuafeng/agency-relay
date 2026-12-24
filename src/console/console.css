@@ -108,12 +108,12 @@ button,input,select,textarea { font:inherit; }
 input,select,textarea { scroll-margin-block:100px; }
 input::placeholder,textarea::placeholder { color:var(--color-muted-foreground); opacity:1; }
 .ui-icon { width:20px; height:20px; flex:0 0 auto; vertical-align:middle; }
-.identity { min-width:0; justify-content:flex-end; gap:var(--space-compact); text-align:right; font-size:var(--typography-technical-font-size); display:flex; flex:0 0 auto; margin-left:auto; align-items:center; }
-.identity-person { text-align:left; min-width:0; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-micro) var(--space-compact); display:flex; flex:0 0 auto; margin-left:auto; align-items:center; }
-.identity strong { min-width:0; overflow-wrap:anywhere; font-weight:var(--typography-label-font-weight); max-width:none; }
-.identity-role { color:var(--color-muted-foreground); white-space:nowrap; font-size:var(--typography-caption-font-size); }
-.identity a { display:inline-flex; align-items:center; justify-content:center; min-width:44px; flex:0 0 auto; min-height:44px; padding-inline:var(--space-related); border-radius:var(--rounded-control); color:inherit; font-weight:var(--typography-label-font-weight); text-decoration:none; }
-.identity a:hover { background:var(--color-accent); color:var(--color-foreground); }
+.account-identity { min-width:0; justify-content:flex-end; gap:var(--space-compact); text-align:right; font-size:var(--typography-technical-font-size); display:flex; flex:0 0 auto; margin-left:auto; align-items:center; }
+.account-person { text-align:left; min-width:0; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-micro) var(--space-compact); display:flex; flex:0 0 auto; margin-left:auto; align-items:center; }
+.account-identity strong { min-width:0; overflow-wrap:anywhere; font-weight:var(--typography-label-font-weight); max-width:none; }
+.account-role { color:var(--color-muted-foreground); white-space:nowrap; font-size:var(--typography-caption-font-size); }
+.account-identity a { display:inline-flex; align-items:center; justify-content:center; min-width:44px; flex:0 0 auto; min-height:44px; padding-inline:var(--space-related); border-radius:var(--rounded-control); color:inherit; font-weight:var(--typography-label-font-weight); text-decoration:none; }
+.account-identity a:hover { background:var(--color-accent); color:var(--color-foreground); }
 .shell { display:block; min-width:0; min-height:calc(100dvh - var(--header-h)); }
 .shell:not(:has(> .nav-rail)) { display:block; }
 /* A page outside the workspace: the brand and one card share an edge, and a phone keeps a gutter. */
@@ -141,8 +141,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 .board-form textarea { min-height:100px; }
 .board-form>label,.board-form fieldset { min-width:0; }
 .table-wrap { overflow:auto; max-width:100%; }
-/* Reading pages keep a measure. Tables keep the workspace. */
-.shell main.console-main[data-dashboard-view=usage] { max-width:880px; }
 /* Workspace boundaries do not jump when a different page is selected. */
 @media (min-width:1000px) {
   body:has(.shell) :is(.site-header, .shell) { width:min(1920px,100%); margin-inline:auto; }
@@ -160,9 +158,9 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 }
 @media (max-width:599px) {
   html { scroll-padding-bottom:16px; }
-  .identity { grid-template-columns:minmax(0,1fr) auto; align-items:center; justify-content:stretch; font-size:var(--typography-technical-font-size); display:flex; flex:0 0 auto; margin-left:auto; }
-  .identity-person { justify-content:flex-start; }
-  .identity strong {  font-size:var(--typography-technical-font-size); }
+  .account-identity { grid-template-columns:minmax(0,1fr) auto; align-items:center; justify-content:stretch; font-size:var(--typography-technical-font-size); display:flex; flex:0 0 auto; margin-left:auto; }
+  .account-person { justify-content:flex-start; }
+  .account-identity strong {  font-size:var(--typography-technical-font-size); }
   .panel-head { display:flex;   }
   .panel-head h3 { font-size:var(--size-metric); }
   .panel-head .meta { font-size:var(--typography-technical-font-size); }
@@ -172,7 +170,6 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
   .site-header { padding-top:env(safe-area-inset-top); padding-left:max(calc(var(--space-page) + var(--space-micro)),env(safe-area-inset-left)); padding-right:max(calc(var(--space-page) + var(--space-micro)),env(safe-area-inset-right)); }
   .shell { padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); }
   .nav-rail { padding-bottom:max(var(--space-compact),env(safe-area-inset-bottom)); }
-  .shell main.console-main { padding-bottom:max(calc(3 * var(--space-content)),env(safe-area-inset-bottom)); }
 }
 
 /* Task sections use one boundary; controls remain adjacent to their object. */
@@ -262,7 +259,7 @@ form[aria-busy=true] :is(button,a)[aria-disabled=true],form[aria-busy=true] butt
 
 /* Member objects sit in the shared shell. */
 .console-simple h2 { margin:0; font-size:var(--size-metric); font-weight:var(--typography-section-title-font-weight); letter-spacing:-.03em; line-height:var(--typography-page-title-line-height); }
-.console-simple .lede, .console-simple .note, .shell .gate :is(.lede,.note) { margin:0; color:var(--color-muted-foreground); font-size:var(--typography-body-font-size); line-height:var(--typography-body-line-height); }
+.console-simple .lede, .shell .gate :is(.lede,.note) { margin:0; color:var(--color-muted-foreground); font-size:var(--typography-body-font-size); line-height:var(--typography-body-line-height); }
 .console-simple [data-member-view] > h1 + .lede { margin-top:calc(-1 * var(--space-content)); }
 .shell .gate > h2 { margin:0; font:var(--typography-page-title); }
 .console-simple .panel > h1 + .lede,
@@ -412,7 +409,6 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 /* Task-sized administrator workspaces. The document owns scrolling. */
 
 /* Remaining task workspaces use the document for scrolling, not nested inventories. */
-.shell main.console-main:is([data-dashboard-view=people],[data-dashboard-view=requests],[data-dashboard-view=usage]) { max-width:none; }
 .console-simple [data-member-view=keys] { container:member-workspace / inline-size; }
 .member-key-inventory { min-width:0; display:grid; gap:var(--space-content); align-content:start; }
 .console-simple [data-member-view] .section-links { margin:0; }
@@ -440,3 +436,4 @@ html[data-console-authority-pending] body > :not([data-console-authority-status]
 @import "./people.css";
 @import "./records-pages.css";
 @import "./member-pages.css";
+@import "./patterns.css";

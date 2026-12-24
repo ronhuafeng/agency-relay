@@ -7,6 +7,7 @@ import type { RuntimeMemberModel } from "../../../runtime/oauth";
 import { AttentionList } from "../attention-list";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
+import { PageHead } from "../page-parts";
 import { PageTabs } from "../page-tabs";
 import { StateWord } from "../state-word";
 import { RuntimeServiceRows } from "./runtime";
@@ -17,13 +18,10 @@ import type { ReactNode } from "react";
 export function MemberPageHead({ section, view, action }: { readonly section: MemberSection; readonly view: MemberView; readonly action?: ReactNode }) {
   const scope = useMemberScope();
   const tabs = memberSectionViews(section, Boolean(scope.service));
-  return <div className="member-heading">
-    <header className="member-head">
-      <h1>{MEMBER_SECTIONS[section].label}</h1>
-      {action}
-    </header>
+  return <>
+    <PageHead title={MEMBER_SECTIONS[section].label} actions={action} />
     {tabs.length > 1 ? <PageTabs label={MEMBER_SECTIONS[section].label} current={view} tabs={tabs.map(tab => ({ id: tab, label: memberViewTitle(tab), href: scope.href(tab) }))} /> : null}
-  </div>;
+  </>;
 }
 
 function Meter({ used, cap, label }: { readonly used: number; readonly cap: number | null; readonly label: string }) {

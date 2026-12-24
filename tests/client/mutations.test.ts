@@ -130,7 +130,7 @@ describe("bounded mutation outcomes", () => {
     try {
       const navigation = start(); const form = element("form",HTMLFormElement); submit(form);
       await vi.waitFor(() => expect(document.querySelector('[data-console-recovery] [data-console-outcome="unknown"]')).not.toBeNull());
-      expect(document.querySelector('.shell,.identity,[data-ui-props],[data-console-actor-id],form')).toBeNull();
+      expect(document.querySelector('.shell,.account-identity,[data-ui-props],[data-console-actor-id],form')).toBeNull();
       expect(document.activeElement).toBe(document.querySelector("h1"));
       expect(location.pathname + location.search).toBe(target); expect(ended).toHaveBeenCalledOnce();
       expect(navigation.discardDraft).toHaveBeenCalledWith(form); expect(fetch).toHaveBeenCalledOnce();
@@ -142,7 +142,7 @@ describe("bounded mutation outcomes", () => {
     const fetch = vi.fn().mockResolvedValue(response); vi.stubGlobal("fetch",fetch);
     const navigation = start(); submit(element("form",HTMLFormElement));
     await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
-    expect(document.querySelector('[data-console-actor-id],.identity,[data-dashboard-nav],[data-ui-props],form')).toBeNull();
+    expect(document.querySelector('[data-console-actor-id],.account-identity,[data-dashboard-nav],[data-ui-props],form')).toBeNull();
     expect(document.querySelector('[data-console-recovery] [data-console-outcome]')?.getAttribute("data-console-outcome")).toBe("unknown");
     expect(location.pathname + location.search).toBe(target); expect(navigation.showMutationResult).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledOnce();

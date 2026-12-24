@@ -144,7 +144,7 @@ describe("one account", () => {
       ["credits", "?view=people&person=wang"], ["keys", "?view=people&person=wang&section=keys"], ["access", "?view=people&person=wang&section=access"],
       ["identity", "?view=people&person=wang&section=identity"], ["timeline", "?view=people&person=wang&section=timeline"]]);
     expect(doc.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute("data-page-tab")).toBe("credits");
-    expect(text(doc.querySelector('[data-page-tab="keys"] .page-tab-count'))).toBe("1");
+    expect(text(doc.querySelector('[data-page-tab="keys"] .quiet'))).toBe("1");
 
     const codex = doc.querySelector('[data-credit-allowances] [data-credit-surface="codex"]')!;
     expect(text(codex.querySelector('[data-label="连接"]'))).toBe("Team Codex");

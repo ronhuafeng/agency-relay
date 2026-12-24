@@ -73,7 +73,7 @@ describe("inbox", () => {
     expect(metrics(await open(env, "?range=30d"))).toEqual(["4", "2", "至少 23"]);
     const today = await open(env, "?range=1d");
     expect(metrics(today)).toEqual(["1", "0", "至少 23"]);
-    expect(today.querySelector('.segmented a[aria-current="true"]')?.textContent).toBe("1 天");
+    expect(today.querySelector('.segment a[aria-current="true"]')?.textContent).toBe("1 天");
   });
 
   it("states that nothing needs action when every condition is repaired", async () => {

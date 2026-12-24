@@ -1,10 +1,11 @@
 import { requestHistoryFilterOptions } from "./request-history";
 import { RequestHistoryDateRangeError } from "./request-history-query";
 import { readAttention } from "./attention";
-import { adminLocationSearch, DashboardInputError, dashboardDocumentTitle, dashboardReadView, isRangedView, parseAdminLocation, type AdminLocation } from "./admin-location";
+import { adminLocationSearch, DashboardInputError, dashboardDocumentTitle, dashboardReadView, dashboardViewTitle, isRangedView, parseAdminLocation, type AdminLocation } from "./admin-location";
 import { createElement, Fragment, type ComponentProps } from "react";
 import { DashboardContent, renderDashboardDocument } from "./ui/dashboard-document";
 import { MutationNotice } from "./ui/mutation-notice";
+import { PageHead } from "./ui/page-parts";
 import { loadDashboard, type DashboardMutationFlash, type ConsoleInput } from "./dashboard-data";
 import { base64UrlEncode } from "../crypto";
 import { consoleDocument } from "./console-shell";
@@ -114,7 +115,7 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
     const requestId = trace.id;
     const notice = createElement(MutationNotice, {flash: input.mutationFlash, unread: true});
     const recovery = createElement(ReadError, {...READ_UNAVAILABLE, retryUrl: base.canonicalUrl, requestId, heading: "h2"});
-    const response = htmlResponse(renderDashboardDocument(page, nonce, createElement(Fragment, null, notice, recovery)), 503, nonce, true, input.url.origin);
+    const response = htmlResponse(renderDashboardDocument(page, nonce, createElement(Fragment, null, notice, createElement(PageHead, {title: dashboardViewTitle(view)}), recovery)), 503, nonce, true, input.url.origin);
     response.headers.set("x-request-id", requestId);
     return response;
   }

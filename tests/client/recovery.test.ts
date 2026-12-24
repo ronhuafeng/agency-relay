@@ -10,7 +10,7 @@ import {initializeRecovery} from '../../src/console/client/recovery';
 let stop = () => {};
 beforeEach(() => {
   history.replaceState(null, '', '/admin?area=me&view=keys&key=exact#content');
-  document.body.innerHTML = '<header class="site-header"><div class="identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="user"></div></header><div class="shell"><main id="content"><form><input value="unfinished"><section data-one-time-key>INVALID-DISPLAY-ONLY</section></form></main></div>';
+  document.body.innerHTML = '<header class="site-header"><div class="account-identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="user"></div></header><div class="shell"><main id="content"><form><input value="unfinished"><section data-one-time-key>INVALID-DISPLAY-ONLY</section></form></main></div>';
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
 });
 afterEach(() => {stop(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
@@ -19,7 +19,7 @@ it('discards private DOM on departure and offers a stable exact GET without fetc
   // Deterministic handler test only; this synthetic event is not BFCache evidence.
   window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));
   expect(dispose).toHaveBeenCalledTimes(1); expect(fetch).not.toHaveBeenCalled();
-  expect(document.querySelector('.shell,.identity,[data-one-time-key]')).toBeNull();
+  expect(document.querySelector('.shell,.account-identity,[data-one-time-key]')).toBeNull();
   expect(document.querySelector('[data-console-recovery] a')?.getAttribute('href')).toBe('/admin?area=me&view=keys&key=exact#content');
 });
 it('keeps unfinished work when a fresh foreground check confirms the same current authority', async () => {
@@ -51,14 +51,14 @@ it.each([
   await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
   expect(document.querySelector('[data-console-recovery]')?.getAttribute('data-recovery-state')).toBe(state);
   expect(document.activeElement?.tagName).toBe('H1');
-  expect(document.querySelector('.shell,.identity,form,[data-one-time-key]')).toBeNull();
+  expect(document.querySelector('.shell,.account-identity,form,[data-one-time-key]')).toBeNull();
   expect(document.body.textContent?.includes('登录已失效')).toBe(state === 'login');
   expect(fetch).toHaveBeenCalledOnce();
 });
 it('uses an accepted replacement header for the same actor on the next foreground read', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({user:{id:'actor-A',email:'viewer@example.test',role:'admin',status:'active'}})));
   const dispose = vi.fn(); stop = initializeRecovery(dispose);
-  document.querySelector('.site-header')!.outerHTML = '<header class="site-header"><div class="identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="admin"></div></header>';
+  document.querySelector('.site-header')!.outerHTML = '<header class="site-header"><div class="account-identity" data-console-actor-id="actor-A" data-console-email="viewer@example.test" data-console-role="admin"></div></header>';
   document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(document.querySelector<HTMLElement>('.shell')?.hidden).toBe(false));
   expect(document.querySelector('input')?.value).toBe('unfinished'); expect(dispose).not.toHaveBeenCalled();
@@ -66,7 +66,7 @@ it('uses an accepted replacement header for the same actor on the next foregroun
 it.each([['changed role',200,{user:{id:'actor-A',email:'viewer@example.test',role:'admin',status:'active'}}],['changed account',200,{user:{id:'actor-A',email:'other@example.test',role:'user',status:'active'}}],['expired session',403,{error:{code:'admin_auth_required'}}]] as const)('clears stale authority on %s without automatic navigation or writes', async (_name,status,body) => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body,{status}))); stop = initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
-  expect(document.querySelector('.shell,.identity,[data-one-time-key]')).toBeNull();
+  expect(document.querySelector('.shell,.account-identity,[data-one-time-key]')).toBeNull();
   const url = new URL(document.querySelector<HTMLAnchorElement>('[data-console-recovery] a')!.href);
   expect(status === 403 ? url.searchParams.get('return') : url.pathname+url.search+url.hash).toBe('/admin?area=me&view=keys&key=exact#content');
 });
@@ -76,7 +76,7 @@ it('does not restore stale DOM if an earlier authority read finishes after depar
   stop = initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new PageTransitionEvent('pagehide'));
   resolve(Response.json({user:{id:'actor-A',email:'viewer@example.test',role:'user',status:'active'}}));
   await new Promise(done => setTimeout(done, 0));
-  expect(document.querySelector('.shell,.identity,[data-one-time-key]')).toBeNull();
+  expect(document.querySelector('.shell,.account-identity,[data-one-time-key]')).toBeNull();
 });
 
 it.each([['unchanged',200,'active'],['transferred',404,'active'],['expired',403,'active'],['disabled',200,'disabled'],['unavailable',503,'active']] as const)('checks delegated service authority separately from the human: %s', async (scenario,status,currentStatus) => {
@@ -94,7 +94,7 @@ it.each([['unchanged',200,'active'],['transferred',404,'active'],['expired',403,
     expect(dispose).not.toHaveBeenCalled(); expect(document.querySelector('input')?.value).toBe('unfinished');
   } else {
     await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
-    expect(dispose).toHaveBeenCalledTimes(1); expect(document.querySelector('.shell,.identity')).toBeNull();
+    expect(dispose).toHaveBeenCalledTimes(1); expect(document.querySelector('.shell,.account-identity')).toBeNull();
     const action = new URL(document.querySelector<HTMLAnchorElement>('[data-console-recovery] a')!.href);
     if (scenario === 'expired') {
       expect(document.querySelector('[data-console-recovery]')?.getAttribute('data-recovery-state')).toBe('login');
@@ -116,21 +116,21 @@ it('ignores a late service authorization result after departure', async () => {
   vi.stubGlobal('fetch',fetch); stop = initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2)); window.dispatchEvent(new PageTransitionEvent('pagehide'));
   resolve(Response.json({service:{id:'svc_one',status:'active'}})); await new Promise(done => setTimeout(done,0));
-  expect(document.querySelector('.shell,.identity')).toBeNull(); expect(document.querySelector('[data-console-recovery]')).not.toBeNull();
+  expect(document.querySelector('.shell,.account-identity')).toBeNull(); expect(document.querySelector('[data-console-recovery]')).not.toBeNull();
 });
 
 it.each([[503,{error:{code:'unavailable'}}],[200,{user:{id:'actor-A',email:'viewer@example.test'}}]] as const)('treats an unavailable or incomplete human authority read as unknown (%s)', async (status,body) => {
   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(Response.json(body,{status}))); stop = initializeRecovery(vi.fn()); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(document.querySelector('[data-console-recovery]')).not.toBeNull());
   expect(document.querySelector('[data-console-recovery]')?.getAttribute('data-recovery-state')).toBe('unavailable');
-  expect(document.querySelector('.shell,.identity')).toBeNull();
+  expect(document.querySelector('.shell,.account-identity')).toBeNull();
 });
 
 it('never restores a former actor after the same mailbox is reassigned to another stable identity', async () => {
   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(Response.json({user:{id:'actor-B',email:'viewer@example.test',role:'user',status:'active'}})));
   const dispose=vi.fn(); stop=initializeRecovery(dispose); document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(()=>expect(dispose).toHaveBeenCalledOnce());
-  expect(document.querySelector('.shell,.identity,input,[data-one-time-key]')).toBeNull();
+  expect(document.querySelector('.shell,.account-identity,input,[data-one-time-key]')).toBeNull();
   expect(document.querySelector('[data-console-recovery]')).not.toBeNull();
 });
 
@@ -266,7 +266,7 @@ it.each([
   stop=initializeRecovery(vi.fn()); window.dispatchEvent(new PageTransitionEvent('pagehide'));
   expect(document.querySelector('[data-console-recovery] a')?.getAttribute('href')).toBe(target);
   expect(document.querySelector('[data-console-outcome]')?.getAttribute('data-console-outcome')).toBe('confirmed');
-  expect(document.querySelector('[data-one-time-key],.shell,.identity')).toBeNull();
+  expect(document.querySelector('[data-one-time-key],.shell,.account-identity')).toBeNull();
 });
 
 it.each([

@@ -23,7 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { ConfirmationFallback, Field, ReturnField, confirmationAttributes, type Confirmation } from "../fields";
 import { Icon } from "../icon";
 import { InventoryPages } from "../inventory";
-import { StateWord, TONE_GLYPH, type Tone } from "../state-word";
+import { StateWord, EXCEPTION_GLYPH, type Tone } from "../state-word";
 import { accountHref, adminHref, credentialDashboardUrl, credentialHref, inventoryUrl } from "../href";
 import { PageTabs } from "../page-tabs";
 import type { PageSection } from "../../admin-location";
@@ -62,7 +62,7 @@ function ConnectionState({ projection }: { readonly projection: AuthManagementPr
 }
 
 function GlyphTemplate() {
-  return <template data-state-glyphs="">{(Object.keys(TONE_GLYPH) as Tone[]).map(tone => <span key={tone} data-glyph={tone}><Icon name={TONE_GLYPH[tone]} /></span>)}</template>;
+  return <template data-state-glyphs="">{Object.entries(EXCEPTION_GLYPH).map(([tone, glyph]) => <span key={tone} data-glyph={tone}><Icon name={glyph} /></span>)}</template>;
 }
 
 function PausedMark({ connection }: { readonly connection: Connection }) {

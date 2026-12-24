@@ -93,7 +93,7 @@ export function initializeRecovery(dispose: () => void): () => void {
     for (const [region, left, top] of saved.regions) if (region.isConnected) { region.scrollLeft = left; region.scrollTop = top; }
     window.scrollTo(saved.x, saved.y);
   };
-  const privateNodes = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('.shell,.identity'));
+  const privateNodes = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('.shell,.account-identity'));
   const mask = (pending: boolean): void => {
     document.documentElement.toggleAttribute('data-console-authority-pending', pending);
     document.body.inert = pending;

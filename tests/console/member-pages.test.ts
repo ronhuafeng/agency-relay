@@ -49,9 +49,9 @@ describe("member console pages", () => {
     // 我的请求 is a tab of 记录, so 记录 is the current location rather than the current page.
     const requests = (await open("/admin?area=me&view=requests")).doc;
     expect(nav(requests)).toEqual([["首页", null], ["接口", null], ["记录", "location"], ["设置", null]]);
-    expect([...requests.querySelectorAll(".member-heading [data-page-tab]")].map(link => [link.textContent, link.getAttribute("aria-current")]))
+    expect([...requests.querySelectorAll(".tabs [data-page-tab]")].map(link => [link.textContent, link.getAttribute("aria-current")]))
       .toEqual([["时间线", null], ["我的请求", "page"], ["用量与额度", null]]);
-    expect([...(await open("/admin?area=me&view=keys")).doc.querySelectorAll(".member-heading [data-page-tab]")].map(link => link.getAttribute("href")))
+    expect([...(await open("/admin?area=me&view=keys")).doc.querySelectorAll(".tabs [data-page-tab]")].map(link => link.getAttribute("href")))
       .toEqual(["/admin?area=me&view=keys", "/admin?area=me&view=credentials", "/admin?area=me&view=integrations"]);
     // The retired pages are not pages any more.
     for (const view of ["setup", "credits"]) await open(`/admin?area=me&view=${view}`, "member", 404);
@@ -348,7 +348,7 @@ describe("member console pages", () => {
     request.run("own-ok", null, "member", "mine", "ok", 200, 5, hour(10));
     const prefix = `/me/service-accounts/${service.id}`;
     const keys = (await open(`${prefix}?view=keys`)).doc;
-    expect(keys.querySelector(".member-heading [data-page-tab]")).toBeNull();
+    expect(keys.querySelector(".tabs [data-page-tab]")).toBeNull();
     expect(keys.querySelector("#member-client-setup [data-local-config-sync]")).not.toBeNull();
     for (const view of ["credentials", "integrations"]) await open(`${prefix}?view=${view}`, "member", 404);
     // Disabling the account stops its unexpired key: both pages count none and home names the account, not the key.

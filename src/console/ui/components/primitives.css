@@ -45,8 +45,10 @@
 [data-slot=checkbox][data-state=checked]:hover:not(:disabled) { background:var(--color-primary); }
 [data-slot=checkbox][data-state=checked] { background:var(--color-primary); color:var(--color-primary-foreground); border-color:var(--color-border); }
 /* Each meter is paired with its numeric value. */
-[data-slot=progress] { height:8px; border:0; border-radius:var(--rounded-control); background:var(--color-line-soft); }
+[data-slot=progress] { height:6px; min-width:80px; border:0; border-radius:var(--rounded-control); background:var(--color-line-soft); }
 [data-slot=progress-indicator] { background:var(--color-ring); transition:none; }
+/* A limit reached or nearly reached is a date or a limit, never a fault. */
+[data-slot=progress][data-level=warn] [data-slot=progress-indicator] { background:var(--color-warn); }
 /* The switch has a rectangular hit area. Only the visible track is rounded. */
 [data-slot=switch] { position:relative; min-height:var(--control-target); min-width:48px; height:var(--control-target); width:48px; padding:var(--space-micro); border:0; border-radius:var(--rounded-none); box-shadow:none; background:transparent; transition:none; }
 [data-slot=switch]::before { content:""; position:absolute; inset:8px 0; border:2px solid var(--color-foreground); border-radius:var(--rounded-control); background:var(--color-secondary); }
@@ -95,6 +97,9 @@
 [data-slot=dropdown-menu-item][data-highlighted],[data-slot=dropdown-menu-item]:hover { background:var(--color-accent); }
 button[data-slot=dropdown-menu-item] { width:100%; border:0; background:none; color:inherit; font:inherit; text-align:start; }
 button[data-slot=dropdown-menu-item]:is(:hover,:focus-visible) { background:var(--color-accent); }
+[data-slot=dropdown-menu-item]>span { display:grid; gap:var(--space-tight); }
+[data-slot=dropdown-menu-item] small { color:var(--color-muted-foreground); font:var(--typography-caption); }
+[data-slot=dropdown-menu-item]:disabled { opacity:1; color:var(--color-muted-foreground); }
 [data-slot=dropdown-menu-item] .ui-icon { width:16px; height:16px; color:var(--color-muted-foreground); }
 [data-slot=dropdown-menu-item][data-variant=danger],[data-slot=dropdown-menu-item][data-variant=danger] .ui-icon { color:var(--color-destructive); }
 /* The borderless trigger's label, not its padding, meets the edge of the row it ends. */

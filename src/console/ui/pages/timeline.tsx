@@ -35,7 +35,7 @@ export function TimelinePage({ timeline }: { readonly timeline: TimelinePageMode
           {TIMELINE_KINDS.map(kind => allChanges && kind !== "change" ? null :
             <TimelineKindChip key={kind} kind={kind} href={href({ kind_filter: kind })} current={timeline.kind === kind} timeline={timeline} />)}
         </nav>
-        <nav className="segmented" aria-label="时段">{TIMELINE_WINDOWS.map(window => <a key={window} href={href({ window })} data-dashboard-link="" aria-current={timeline.window === window ? "true" : undefined}>{WINDOW_LABEL[window]}</a>)}</nav>
+        <nav className="segment" aria-label="时段">{TIMELINE_WINDOWS.map(window => <a key={window} href={href({ window })} data-dashboard-link="" aria-current={timeline.window === window ? "true" : undefined}>{WINDOW_LABEL[window]}</a>)}</nav>
       </div>
       {timeline.entry && !selection ? <TimelineEntryMissing widerHref={wider ? href({ kind_filter: null, window: wider, entry: timeline.entry }) : null} /> : null}
       <section className={`sheet ${selection ? "span-8" : "span-12"}`} aria-label="记录">

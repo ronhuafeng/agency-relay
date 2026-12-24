@@ -37,7 +37,7 @@ export function InboxPage({ inbox, range, now }: { readonly inbox: InboxModel; r
         <section className="sheet" id={SECTION.inboxRequests} tabIndex={-1} aria-labelledby="inbox-requests-title">
           <div className="sheet-head">
             <h2 id="inbox-requests-title">请求</h2>
-            <nav className="segmented" aria-label="时段">{RANGES.map(([key, label]) => <a key={key} href={adminHref("inbox", { range: key }, SECTION.inboxRequests)} data-dashboard-link="" aria-current={range.trend.key === key ? "true" : undefined}>{label}</a>)}</nav>
+            <nav className="segment" aria-label="时段">{RANGES.map(([key, label]) => <a key={key} href={adminHref("inbox", { range: key }, SECTION.inboxRequests)} data-dashboard-link="" aria-current={range.trend.key === key ? "true" : undefined}>{label}</a>)}</nav>
           </div>
           {requests ? <div className="metric-row">
             <div><span className="caption">已放行的请求</span><strong>{formatNumber(requests.admitted)}</strong>

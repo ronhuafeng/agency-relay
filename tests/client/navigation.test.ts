@@ -22,7 +22,7 @@ function startWithRecovery(): void { const current = start(); stopRecovery = ini
 async function expectRecovery(state: string, href: string): Promise<void> {
   await vi.waitFor(() => expect(document.querySelector(`[data-recovery-state="${state}"]`)).not.toBeNull());
   expect(document.querySelector("[data-console-recovery] a")?.getAttribute("href")).toBe(href);
-  expect(document.querySelector(".shell,.identity,[data-console-actor-id]")).toBeNull();
+  expect(document.querySelector(".shell,.account-identity,[data-console-actor-id]")).toBeNull();
 }
 describe("fresh in-document task navigation", () => {
   it("uses a fresh GET, changes the current view and focuses its heading", async () => {
@@ -58,7 +58,7 @@ describe("fresh in-document task navigation", () => {
       link.href = target;
       link.click();
       await vi.waitFor(() => expect(document.querySelector('[data-recovery-state="unavailable"]')).not.toBeNull());
-      expect(document.querySelector(".shell,.identity,[data-console-actor-id]")).toBeNull();
+      expect(document.querySelector(".shell,.account-identity,[data-console-actor-id]")).toBeNull();
       expect(document.querySelector("[data-console-recovery] a")?.getAttribute("href")).toBe(target);
       expect(document.querySelector("[data-console-recovery]")?.textContent).toContain(id);
       expect(fetch).toHaveBeenCalledOnce();
@@ -105,16 +105,16 @@ describe("fresh in-document task navigation", () => {
   });
   it.each([["管理员", "成员"], ["成员", "管理员"]])("refreshes the outer identity for an accepted personal response (%s to %s)", async (previousRole, currentRole) => {
     element(".shell nav", HTMLElement).setAttribute("data-member-nav", "true");
-    document.querySelector(".site-header")!.outerHTML = `<header class="site-header"><div class="identity" data-console-actor-id="actor-A" data-console-email="person@example.test" data-console-role="${previousRole === "管理员" ? "admin" : "user"}"><span class="identity-person"><strong>person@example.test</strong><span class="identity-role">${previousRole}</span></span></div></header>`;
+    document.querySelector(".site-header")!.outerHTML = `<header class="site-header"><div class="account-identity" data-console-actor-id="actor-A" data-console-email="person@example.test" data-console-role="${previousRole === "管理员" ? "admin" : "user"}"><span class="account-person"><strong>person@example.test</strong><span class="account-role">${previousRole}</span></span></div></header>`;
     const incoming = new DOMParser().parseFromString(dashboardHtml("usage"), "text/html");
     incoming.querySelector("nav")!.setAttribute("data-member-nav", "true");
-    incoming.querySelector(".site-header")!.outerHTML = `<header class="site-header"><div class="identity" data-console-actor-id="actor-A" data-console-email="person@example.test" data-console-role="${currentRole === "管理员" ? "admin" : "user"}"><span class="identity-person"><strong>person@example.test</strong><span class="identity-role">${currentRole}</span></span></div></header>`;
+    incoming.querySelector(".site-header")!.outerHTML = `<header class="site-header"><div class="account-identity" data-console-actor-id="actor-A" data-console-email="person@example.test" data-console-role="${currentRole === "管理员" ? "admin" : "user"}"><span class="account-person"><strong>person@example.test</strong><span class="account-role">${currentRole}</span></span></div></header>`;
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(incoming.documentElement.outerHTML, {headers: {"Content-Type": "text/html"}})));
     start(); element("#task-usage-link", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(document.querySelector("main")?.dataset.dashboardView).toBe("usage"));
-    expect(document.querySelector(".identity-role")?.textContent).toBe(currentRole);
-    expect(document.querySelector<HTMLElement>(".identity")?.dataset.consoleRole).toBe(currentRole === "管理员" ? "admin" : "user");
-    expect(document.querySelector(".identity-person strong")?.textContent).toBe("person@example.test");
+    expect(document.querySelector(".account-role")?.textContent).toBe(currentRole);
+    expect(document.querySelector<HTMLElement>(".account-identity")?.dataset.consoleRole).toBe(currentRole === "管理员" ? "admin" : "user");
+    expect(document.querySelector(".account-person strong")?.textContent).toBe("person@example.test");
     expect(element("[data-dashboard-notice]", HTMLElement).dataset.state).not.toBe("error");
   });
   it("retains a personal usage range as explicitly stale on a member-shell read failure", async () => {
@@ -136,7 +136,7 @@ describe("fresh in-document task navigation", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({error: {code: "user_inactive"}}, {status: 403})));
     startWithRecovery(); element("#task-account-link", HTMLAnchorElement).click();
     await vi.waitFor(() => expect(document.querySelector('[data-recovery-state="authority"]')).not.toBeNull());
-    expect(document.querySelector("[data-usage-range-label],.shell,.identity")).toBeNull();
+    expect(document.querySelector("[data-usage-range-label],.shell,.account-identity")).toBeNull();
   });
   it("keeps unrelated private content for an object-specific denial", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({error: {code: "object_denied"}}), {status: 403}))); start(); element("#task-account-link", HTMLAnchorElement).click();

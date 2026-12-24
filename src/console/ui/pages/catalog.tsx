@@ -205,7 +205,7 @@ export function CatalogPage({ catalog }: { readonly catalog: CatalogPageModel })
   const source = catalog.by === "source";
   return <>
     <div className="catalog-head">
-      <nav className="segmented" aria-label="分组方式">
+      <nav className="segment" aria-label="分组方式">
         <a href={catalog.byHrefs.capability} data-dashboard-link="" aria-current={source ? undefined : "true"}>按能力</a>
         <a href={catalog.byHrefs.source} data-dashboard-link="" aria-current={source ? "true" : undefined}>按上游来源</a>
       </nav>

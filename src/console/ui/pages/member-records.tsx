@@ -96,7 +96,7 @@ export function MemberTimelinePage({ model, query, now }: { readonly model: Memb
           <a href={href({ kind: null })} aria-current={query.kind === undefined ? "true" : undefined}>全部</a>
           {MEMBER_TIMELINE_KINDS.map(kind => <TimelineKindChip key={kind} kind={kind} href={href({ kind })} current={query.kind === kind} timeline={timeline} />)}
         </nav>
-        <nav className="segmented" aria-label="时段">{MEMBER_TIMELINE_WINDOWS.map(candidate => <a key={candidate} href={href({ window: candidate })} aria-current={window === candidate ? "true" : undefined}>{WINDOW_LABEL[candidate]}</a>)}</nav>
+        <nav className="segment" aria-label="时段">{MEMBER_TIMELINE_WINDOWS.map(candidate => <a key={candidate} href={href({ window: candidate })} aria-current={window === candidate ? "true" : undefined}>{WINDOW_LABEL[candidate]}</a>)}</nav>
       </div>
       {query.entry && !denial && !selection ? <TimelineEntryMissing widerHref={wider ? href({ kind: null, window: wider, entry: query.entry }) : null} /> : null}
       <section className={`sheet ${denial || selection ? "span-8" : "span-12"}`} aria-label="记录">
