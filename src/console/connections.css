@@ -82,5 +82,7 @@
   .connection-defaults tr:has(>.act[data-phone=top])>:first-child { flex-basis:calc(100% - 60px); }
   /* The account's own target ends where the key's line begins. */
   .connections .connection-keys th[scope=row]:not(:has(.sub)) { padding-bottom:var(--space-control); }
+  /* The target grows from the line, whose height no font changes. */
+  .connections .connection-keys a.name:not([data-row-link]) { display:inline-block; }
   .connections .connection-keys a.name:not([data-row-link])::after { inset-block:calc(-1 * var(--space-roomy)) calc(-1 * var(--space-compact)); }
 }
