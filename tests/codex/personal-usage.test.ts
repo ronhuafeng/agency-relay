@@ -9,7 +9,7 @@ const NOW = new Date("2026-12-20T08:00:00.000Z");
 const FIRST = "2026-11-21", BEFORE = "2026-11-20";
 const RESPONSES = "codex.responses";
 
-interface AuditRow { plan_id: string; user_id: string; key_id: string; credential_id: string | null; total_tokens: number | null; day: string; probe: boolean }
+interface AuditRow { plan_id: string; user_id: string; key_id: string; credential_id: string | null; day: string; probe: boolean }
 
 function fixture() {
   const statements: { sql: string; values: readonly unknown[] }[] = [];
@@ -29,8 +29,8 @@ function fixture() {
   const rows: AuditRow[] = [];
   const add = (row: AuditRow) => {
     rows.push(row);
-    db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, total_tokens, status, created_at, usage_observer, is_probe)
-      VALUES (?, ?, ?, ?, ?, ?, 'ok', ?, ?, ?)`).run(`audit_${rows.length}`, row.plan_id, row.user_id, row.key_id, row.credential_id, row.total_tokens,
+    db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, status, created_at, usage_observer, is_probe)
+      VALUES (?, ?, ?, ?, ?, 'ok', ?, ?, ?)`).run(`audit_${rows.length}`, row.plan_id, row.user_id, row.key_id, row.credential_id,
       `${row.day}T00:00:00.000Z`, row.plan_id.endsWith(".responses") ? "responses" : "none", Number(row.probe));
   };
   let seed = 23;
@@ -39,7 +39,7 @@ function fixture() {
     const key = ["a1", "a2", "a3", "b1"][next(4)]!, owner = key === "b1" ? "bob" : "alice";
     add({ plan_id: [RESPONSES, RESPONSES, "codex.models"][next(3)]!, user_id: owner, key_id: key,
       credential_id: [...(owner === "alice" ? ["pa1", "pa2"] : ["pb1"]), "shared"][next(owner === "alice" ? 3 : 2)]!,
-      total_tokens: next(4) === 0 ? null : next(1000), day: [BEFORE, FIRST, "2026-12-01", "2026-12-20"][next(4)]!, probe: false });
+      day: [BEFORE, FIRST, "2026-12-01", "2026-12-20"][next(4)]!, probe: false });
   }
   const principal = (id: string): ConsolePrincipal => ({ id, email: `${id}@seeded.invalid`, role: "user", status: "active", sessionEpoch: 0 });
   return { env: { DB: db.binding } as Env, db, rows, principal, statements };
@@ -55,19 +55,11 @@ function expectedRequests(rows: readonly AuditRow[], owner: string) {
   return counts;
 }
 
-/** Responses tokens over all of the owner's own subscriptions, beside how many requests recorded them. */
-function expectedTokens(rows: readonly AuditRow[], owner: string) {
-  const own = rows.filter(row => row.user_id === owner && row.day >= FIRST && row.plan_id === RESPONSES && row.credential_id?.startsWith("p"));
-  const measured = own.filter(row => row.total_tokens !== null);
-  return { requests: own.length, measured: measured.length, total: measured.reduce((sum, row) => sum + row.total_tokens!, 0) };
-}
-
-it.each(["alice", "bob"])("counts %s's own requests per connection and key, and their recorded tokens, over 30 UTC days", async owner => {
+it.each(["alice", "bob"])("counts %s's own requests per connection and key over 30 UTC days", async owner => {
   const f = fixture();
   const view = await readPersonalSubscriptions(f.env, f.principal(owner), NOW);
   expect(Object.fromEntries(view.connections.map(connection => [connection.id, Object.fromEntries(connection.keys.map(key => [key.id, key.requests]))])))
     .toEqual(expectedRequests(f.rows, owner));
-  expect(view.tokens).toEqual(expectedTokens(f.rows, owner));
   if (owner === "alice") expect(view.connections[0]!.keys.map(key => [key.id, key.name, key.key_prefix !== null])).toEqual([["a1", "key a1", true], ["a2", "key a2", false], ["a3", "key a3", false]]);
 });
 
@@ -112,7 +104,6 @@ it("keeps connections and their keys when the ledgers cannot be read", async () 
   const failures: unknown[] = [];
   const view = await readPersonalSubscriptions(f.env, f.principal("alice"), NOW, error => failures.push(error));
   expect(failures).toHaveLength(1);
-  expect(view.tokens).toBeNull();
   expect(view.connections.map(connection => [connection.id, connection.keys.map(key => [key.id, key.requests])])).toEqual([["pa1", [["a1", null]]], ["pa2", []]]);
 });
 

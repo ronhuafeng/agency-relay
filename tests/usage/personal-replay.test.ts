@@ -36,5 +36,4 @@ it("counts a replayed commit of one personal attempt once, in the audit, the dai
   const view = await readPersonalSubscriptions(env, { id: "member", email: "member@example.test", role: "user", status: "active", sessionEpoch: 0 }, NOW);
   expect(view.connections).toHaveLength(1);
   expect(view.connections[0]!.keys).toEqual([{ id: "key", name: "laptop", key_prefix: expect.any(String), requests: 1 }]);
-  expect(view.tokens).toEqual({ requests: 1, measured: 1, total: 4 });
 });

@@ -164,10 +164,10 @@ describe("personal ChatGPT sign-in boundaries", () => {
     expect((await j.complete("ada", await j.begin("ada"), "plan-ada")).status).toBe(303);
     const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     onTestFinished(() => log.mockRestore());
-    j.f.db.failReads("usage_daily");
+    j.f.db.failReads("request_outcomes_hourly");
     const response = await j.web("ada", "/me/credentials");
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ tokens: null, connections: [{ status: "active" }] });
+    expect(await response.json()).toMatchObject({ connections: [{ status: "active" }] });
     expect(log.mock.calls.map(([line]) => JSON.parse(String(line)) as { event: string; read?: string })).toContainEqual(expect.objectContaining({ event: "console_read_degraded", read: "personal_usage" }));
   });
 

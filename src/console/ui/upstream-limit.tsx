@@ -27,11 +27,16 @@ export function instant(value: string | number | null | undefined): ReactNode {
   if (!Number.isFinite(date.getTime())) return null;
   return <time dateTime={date.toISOString()}>{formatOperatorInstant(date.toISOString())}</time>;
 }
-/** A window named by its length: "5 小时", "7 天"; otherwise by its place. */
+/** A window named by its length, otherwise by its place. */
 export function windowName(seconds: number | null, fallback: string): string {
-  if (seconds && seconds % 86_400 === 0) return `${seconds / 86_400} 天窗口`;
-  if (seconds && seconds % 3_600 === 0) return `${seconds / 3_600} 小时窗口`;
-  return fallback;
+  const length = windowLength(seconds);
+  return length ? `${length}窗口` : fallback;
+}
+/** "5 小时", "7 天"; null when the length is not a whole number of either. */
+export function windowLength(seconds: number | null): string | null {
+  if (seconds && seconds % 86_400 === 0) return `${seconds / 86_400} 天`;
+  if (seconds && seconds % 3_600 === 0) return `${seconds / 3_600} 小时`;
+  return null;
 }
 /** Only the reported parts of a reset: how long until it, and when. */
 export function Reset({ after, at }: { readonly after: number | null | undefined; readonly at: string | number | null | undefined }) {

@@ -138,7 +138,6 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
       await f.ctx.flush();
       const read=await subscriptions(owner);
       expect(read.connections[0]!.keys).toMatchObject([{id:key.key.id,requests:count}]);
-      expect(read.tokens).toEqual({requests:count,measured:count-1,total:count===1?0:4});
       input.push({role:"assistant",content:"fixture output"},{role:"user",content:"next fixture turn"});
     }
     expect((await view(owner))[0]?.keys).toMatchObject([{id:key.key.id,key_prefix:expect.any(String)}]);
