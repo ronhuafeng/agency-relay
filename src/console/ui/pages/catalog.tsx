@@ -12,7 +12,7 @@ import { ConfirmationFallback, confirmationAttributes } from "../fields";
 import { Icon } from "../icon";
 import { StateWord } from "../state-word";
 import { SECTION } from "../../sections";
-import { MemberPageHead } from "./member-home";
+import { MemberPageHead } from "../member-head";
 import { useMemberScope } from "../../member-scope";
 
 const EGRESS_SETTLE_SECONDS = POLICY_BOUND_MS / 1000;

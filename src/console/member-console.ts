@@ -33,9 +33,12 @@ import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./read-authori
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
 import {ConsoleRead} from "./read-recovery";
 import { MemberKeysPage, MemberSecretPage } from "./ui/pages/member";
-import { MemberHomePage, MemberPageHead } from "./ui/pages/member-home";
+import { MemberPageHead } from "./ui/member-head";
+import { MemberHomePage } from "./ui/pages/member-home";
 import { MemberCatalogPage } from "./ui/pages/catalog";
-import { MemberRequestsPage, MemberTimelinePage, MemberUsagePage } from "./ui/pages/member-records";
+import { MemberRequestsPage } from "./ui/pages/member-requests";
+import { MemberTimelinePage } from "./ui/pages/member-timeline";
+import { MemberUsagePage } from "./ui/pages/member-usage";
 
 /** The personal pages whose in-document tasks the client's navigation runs: a detail opened beside its list, a usage range, a tool write. */
 const TASK_VIEWS: ReadonlySet<MemberView> = new Set(["catalog", "timeline", "requests", "usage", "integrations"]);

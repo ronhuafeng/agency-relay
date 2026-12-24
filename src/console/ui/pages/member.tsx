@@ -23,7 +23,7 @@ import { Icon } from "../icon";
 import { StateWord } from "../state-word";
 import { consoleErrorMessage } from "../messages";
 import { SECTION } from "../../sections";
-import { MemberPageHead } from "./member-home";
+import { MemberPageHead } from "../member-head";
 
 const label = (surface: SurfaceId) => PRODUCT_ACCESS[surface].label;
 const scopeNames = (scopes: readonly string[]) => scopes.map(surfaceOf);

@@ -1,4 +1,5 @@
-import { MEMBER_SECTIONS, memberHref, memberSectionViews, memberViewTitle, type MemberSection, type MemberView } from "../../member-href";
+import { memberHref } from "../../member-href";
+import { MemberPageHead } from "../member-head";
 import { allowanceUsed, type MemberHomeModel } from "../../member-data";
 import { serviceLabel } from "../../client-setup";
 import { useMemberScope } from "../../member-scope";
@@ -7,22 +8,9 @@ import type { RuntimeMemberModel } from "../../../runtime/oauth";
 import { AttentionList } from "../attention-list";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
-import { PageHead } from "../page-parts";
-import { PageTabs } from "../page-tabs";
 import { StateWord } from "../state-word";
 import { RuntimeServiceRows } from "./runtime";
 import { TimelineList } from "../timeline-list";
-import type { ReactNode } from "react";
-
-/** A member page's heading and, in a section of several pages, its tabs. */
-export function MemberPageHead({ section, view, action }: { readonly section: MemberSection; readonly view: MemberView; readonly action?: ReactNode }) {
-  const scope = useMemberScope();
-  const tabs = memberSectionViews(section, Boolean(scope.service));
-  return <>
-    <PageHead title={MEMBER_SECTIONS[section].label} actions={action} />
-    {tabs.length > 1 ? <PageTabs label={MEMBER_SECTIONS[section].label} current={view} tabs={tabs.map(tab => ({ id: tab, label: memberViewTitle(tab), href: scope.href(tab) }))} /> : null}
-  </>;
-}
 
 function Meter({ used, cap, label }: { readonly used: number; readonly cap: number | null; readonly label: string }) {
   if (cap === null || cap <= 0) return null;
