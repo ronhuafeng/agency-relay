@@ -15,6 +15,7 @@ import type { SubscriptionAllowanceControl } from "./subscription-allowance";
 
 /** The props each island's server renders and its client hydrates from the same build. */
 export interface IslandProps {
+  "mcp-tools": import("../../verification/mcp-types").McpChoice[];
   "people-create": PeopleCreateControl;
   "credit-table": readonly CreditTableRow[];
   "task-editor": TaskEditorControl;
@@ -39,6 +40,7 @@ interface IslandDefinition<K extends IslandKind> {
 }
 
 const DEFINITIONS = {
+  "mcp-tools": {root: () => "mcp-tools-root", view:"lazy"},
   "people-create": {root: () => "people-create-root", className: "people-create-root", view: control => <PeopleCreateView control={control}/>},
   "credit-table": {root: () => "person-credit-table-root", view: rows => <CreditTableView rows={rows}/>},
   "task-editor": {root: control => `${control.id}-root`, view: control => <TaskEditorView control={control}/>},

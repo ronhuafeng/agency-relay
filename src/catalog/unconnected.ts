@@ -26,7 +26,21 @@ export const UNCONNECTED_CAPABILITIES: readonly {
     id: "sign_in",
     name: "授权",
     references: [
-      "GET /oauth/authorize"
+      "GET /oauth/authorize",
+      "POST /oauth/token",
+      "POST /oauth/revoke",
+      "POST /api/accounts/deviceauth/usercode",
+      "POST /api/accounts/deviceauth/token",
+      "GET /api/accounts/v1/user-auth-credential/whoami"
+    ]
+  },
+  {
+    id: "agent_identity",
+    name: "Agent 身份",
+    references: [
+      "GET /backend-api/wham/agent-identities/jwks",
+      "POST /api/accounts/v1/agent/register",
+      "POST /api/accounts/v1/agent/{agent_runtime_id}/task/register"
     ]
   },
   {

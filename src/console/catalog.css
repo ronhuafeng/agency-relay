@@ -46,3 +46,19 @@
 }
 .catalog-links { display:flex; gap:var(--space-page); }
 .catalog-reference { display:grid; gap:var(--space-micro); }
+
+.mcp-tools { min-width:0; overflow-wrap:anywhere; }
+.mcp-tools>div { border-top:1px solid var(--color-line-soft); }
+.mcp-tools>div>button {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:var(--space-related);
+  text-align:left;
+  min-height:var(--control-target);
+  width:100%;
+  padding:var(--space-compact);
+  cursor:pointer;
+}
+.mcp-tools>div>button:is(:hover,[aria-expanded=true]) { background:var(--color-accent); }

@@ -38,7 +38,7 @@ export function initializeBackgroundRefresh(apply: (doc: Document) => void): () 
     return editedForms.size > 0 || changedTabs.size > 0
       || active instanceof Element && active.matches("[data-chart-day]")
       || active instanceof HTMLElement && active.matches("input,textarea,select,button,a[href],summary")
-      || Boolean(root.querySelector('[data-draft-state]:not([hidden]),[data-slot=collapsible-content][data-state=open],details[open],[data-usage-group][data-toggled],#member-key-form:target,[data-credit-editor-state=open],[data-dashboard-notice][data-state=error]:not([hidden])'))
+      || Boolean(root.querySelector('#mcp-tools-root [data-mcp-active],[data-draft-state]:not([hidden]),[data-slot=collapsible-content][data-state=open],details[open],[data-usage-group][data-toggled],#member-key-form:target,[data-credit-editor-state=open],[data-dashboard-notice][data-state=error]:not([hidden])'))
       || Array.from(document.querySelectorAll('[popover]:popover-open,[role=dialog],[role=alertdialog],[data-slot=dropdown-menu-content]')).some(visible)
       || Boolean(document.querySelector<HTMLInputElement>("#console-navigation-toggle")?.checked)
       || Array.from(root.querySelectorAll<HTMLInputElement>('input[type=password]')).some(input => input.value !== "");

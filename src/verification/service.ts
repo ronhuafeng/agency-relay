@@ -15,6 +15,7 @@ import { HttpError } from "../errors";
 import { listExecutionPlans } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 import type { AppDependencies, RequestContext } from "../types";
+import { personalMcp } from "./mcp";
 import { attempt } from "./attempt";
 import { catalog, scenarioFor } from "./catalog";
 
@@ -102,6 +103,42 @@ export async function verification(
     };
   }
   const { action, upstream, egress, operation, connection, generation, seq } = body;
+  const check = async () => {
+    const active = await verifyConsoleAccess(request, env, deps.now());
+    if (active?.id !== user.id || active.role !== user.role || active.sessionEpoch !== user.sessionEpoch)
+      throw forbidden();
+  };
+  if (action === "mcp.list" || action === "mcp.call") {
+    const plan = plans.find(p => p.id === "codex.personal_mcp_post");
+    const choice = choices.find(c => c.kind === "personal" && c.connection === connection &&
+      c.generation === generation && c.grant === plan?.surfaceGrant);
+    if (!plan?.personalOnly || !choice || request.method !== "POST" || body.confirm !== true ||
+        Object.keys(body).some(k => !["action","connection","generation","confirm","execute","tool","arguments"].includes(k))) throw forbidden();
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(90000)]);
+    const guard = async () => {
+      await check();
+      if (signal.aborted || !(await probeConnections(env,user,deps.now())).some(c =>
+        c.connection === connection && c.kind === "personal" && c.generation === generation &&
+        c.keyId === choice.keyId && c.grant === choice.grant)) throw forbidden();
+    };
+    const pending: Promise<unknown>[] = [];
+    try {
+      return await personalMcp(db,user.id,choice,body,async (headers,payload) => {
+        await guard();
+        const candidate = await findEndUserAuthByKeyId(env,choice.keyId);
+        if (candidate?.apiKey.user_id !== user.id) throw forbidden();
+        const auth = assertKeyAdmits(candidate,choice.grant,deps.now());
+        const context: RequestContext = {requestId:crypto.randomUUID(),startedAt:deps.now().getTime(),probe:true};
+        const send: typeof fetch = async (input,init) => {
+          await guard();
+          if (context.credential?.id !== connection || String(context.credential?.generation) !== generation) throw forbidden();
+          return deps.fetch(input,{...init,signal,redirect:"manual"});
+        };
+        return executeCodexPlan(new Request("https://" + plan.hostname + plan.path,{method:"POST",headers,body:payload,signal}),
+          env,{waitUntil:p => {pending.push(p);}}, {...deps,fetch:send},context,auth,plan);
+      },guard,deps.now);
+    } finally { await Promise.all(pending); }
+  }
   if (
     request.method !== "POST" ||
     body.confirm !== true ||
@@ -125,11 +162,6 @@ export async function verification(
   )
     throw forbidden();
   const u = UPSTREAMS[upstream as UpstreamId];
-  const check = async () => {
-    const active = await verifyConsoleAccess(request, env, deps.now());
-    if (active?.id !== user.id || active.role !== user.role || active.sessionEpoch !== user.sessionEpoch)
-      throw forbidden();
-  };
   await check();
   if (action === "switch" || action === "restore") {
     if (typeof seq !== "number") throw forbidden();

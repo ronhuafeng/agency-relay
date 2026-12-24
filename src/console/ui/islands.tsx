@@ -37,3 +37,5 @@ export function MemberKeyFormIsland({model}: {readonly model: MemberKeyFormModel
 export function CopySecretIsland({control}: {readonly control: CopySecretControl}) { return <Island kind="copy-secret" value={control}/>; }
 export function SubscriptionAllowanceIsland({control}: {readonly control: SubscriptionAllowanceControl}) { return <Island kind="subscription-allowance" value={control}/>; }
 export function DisclosureIsland({control}: {readonly control: DisclosureControl}) { return <Island kind="disclosure" value={control}/>; }
+
+export function McpToolsIsland({choices}:{readonly choices:IslandProps["mcp-tools"]}) { return <Island kind="mcp-tools" value={choices}/>; }

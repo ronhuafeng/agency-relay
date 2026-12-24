@@ -251,7 +251,8 @@ function operationPath(operation: CatalogOperation): string {
 }
 
 function filterText(operation: CatalogOperation, capability: string): string {
-  return [operation.name, operation.id, capability, serviceLabel(operation.surface), ...operation.routes.flatMap(route => [route.path, ...route.aliases]), ...operation.references.map(reference => reference.text)]
+  return [operation.name, operation.id, capability, serviceLabel(operation.surface),
+    ...(operation.protocol === "mcp" ? ["MCP Connector Operation 发现工具 应用与工具 initialize notifications/initialized tools/list tools/call"] : []), ...operation.routes.flatMap(route => [route.path, ...route.aliases]), ...operation.references.map(reference => reference.text)]
     .join(" ").normalize("NFKC").toLocaleLowerCase();
 }
 
@@ -553,6 +554,7 @@ export interface MemberCapability {
 }
 
 export interface MemberCatalogOperation {
+  mcp?: import("../verification/mcp-types").McpChoice[];
   id: string;
   name: string;
   service: string;
@@ -696,6 +698,12 @@ export async function loadMemberCatalogPage(env: Env, viewer: { ownerId: string;
 
   // The operation is one of the listed service; another service's operation is not this page's.
   const chosen = query.op && service ? ofService.find(operation => operation.id === query.op) ?? null : null;
+  const operation = chosen && service ? memberOperation(chosen, service, mergeRecords(chosen, records), now, links, here()) : null;
+  if (operation?.id === "codex.personal_mcp" && links.credentials !== null) {
+    operation.mcp = (await probeConnections(env,{id:viewer.ownerId,role:"user"},now))
+      .filter(c => c.kind === "personal" && c.grant === "surface:codex")
+      .map(({connection,label,generation}) => ({connection,label,generation}));
+  }
   return {
     scope: "member", q, surface, service: surface ? serviceLabel(surface) : "", surfaceMissing: query.surface !== null && requested === null,
     services: viewer.services.map(entry => ({ id: entry.id, label: serviceLabel(entry.id), href: links.page({ surface: entry.id, q: q || null, show: null, op: null }) })),
@@ -703,7 +711,7 @@ export async function loadMemberCatalogPage(env: Env, viewer: { ownerId: string;
     stopped, groups, personal: personal.length ? { capabilities: personal, access: personalAccess, action: personalAccess && subscriptionAction(personalAccess, links) } : null,
     rows, days: REQUEST_RETENTION_DAYS, listed: listed.length, hidden: hides && !showAll ? personalOnly : 0,
     showHref: hides ? here({ show: showAll ? null : "all" }) : null,
-    operation: chosen && service ? memberOperation(chosen, service, mergeRecords(chosen, records), now, links, here()) : null,
+    operation,
     operationMissing: query.op !== null && chosen === null, keysHref: links.keys
   };
 }
@@ -720,6 +728,10 @@ function memberOperation(operation: CatalogOperation, service: MemberCatalogServ
     example: [
       route!, `Host: ${PROVIDER_RELAY_PROFILES[operation.surface].hostname}`, "Authorization: Bearer $RELAY_KEY",
       // The catalog records no body format, so the example states none.
+      ...(operation.protocol === "mcp" ? [
+        "Content-Type: application/json", "Accept: application/json, text/event-stream", "X-OpenAI-Product-Sku: codex", "",
+        JSON.stringify({jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-06-18",capabilities:{},clientInfo:{name:"agency-relay",version:"1"}}}, null, 2)
+      ] : []),
       ...(operation.protocol === "websocket" ? ["Connection: Upgrade", "Upgrade: websocket"] : [])
     ],
     needs: {

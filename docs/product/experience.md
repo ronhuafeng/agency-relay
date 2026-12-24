@@ -402,6 +402,8 @@ repository access; browser-local file generation still requires JavaScript.
 
 A member's 接口 page reads the same operations catalog as an administrator's 接口目录, scoped to the services the member's live keys reach, including untested and personal-only operations. A service account cannot connect a personal subscription, so its page leaves personal-only operations out. Opening an operation shows its public method, path and a call example without granting access or invoking a provider. See [Product surfaces](surfaces.md#capability-discovery).
 
+On the personal MCP operation page, the member chooses a bound subscription before discovery. Search and filter the returned tools locally. A tool check shows its arguments, selected subscription and potential side effects before one explicit confirmation. Discovery, validation and an external task's completion are separate outcomes. See [Capability discovery](surfaces.md#capability-discovery).
+
 Member Home blockers and their existing next actions are visible beside the affected service. Known keys remain manageable under independent credit/default read failures. Service configuration links retain a validated client choice on the client setup page; an entry without a client requires an explicit selection, unless its key can serve only one. A retained success of a plan that settles at its response headers establishes HTTP acceptance; one that settles at its body establishes that the body reached the client. Neither is completed client work. Recent evidence retains exact key, plan and time.
 
 Usage keeps results primary, with one per-record detail for cost basis, measurement scope, coverage and cache share. A service label distinguishes equivalent model names across sources; no cross-authority bill is implied.

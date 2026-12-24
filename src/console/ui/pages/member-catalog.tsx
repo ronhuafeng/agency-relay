@@ -1,3 +1,4 @@
+import { McpToolsIsland } from "../islands";
 import { Fragment } from "react";
 import { unread, type MemberCapability, MemberCatalogOperation, MemberCatalogPageModel, MemberCatalogRow } from "../../catalog-data";
 import { formatNumber } from "../../format";
@@ -75,6 +76,7 @@ function OperationPage({ operation, own }: { readonly operation: MemberCatalogOp
     <Crumb steps={[{ label: scope.title("接口"), href: operation.closeHref, closes: true }]} />
     <PageHead title={operation.name} identity={operation.service} actions={action ? <Button asChild><a href={action.href} data-link="operation-action">{action.label}</a></Button> : null} />
     {access.code === "metadata-ready" ? null : <CatalogNote tone={access.tone} data-access={access.code}><span>{unread(access) ? "状态暂时无法读取，不能确认现在能否调用" : <>现在不能调用：<Reason access={access} service={operation.service} /></>}。{access.code === "exhausted" ? "需要更多额度请联系管理员。" : null}</span></CatalogNote>}
+    {operation.mcp ? <McpToolsIsland choices={operation.mcp}/> : null}
     <section className="sheet" aria-labelledby="operation-example">
       <div className="sheet-head"><h2 id="operation-example">调用示例</h2></div>
       <div className="sheet-body catalog-example">

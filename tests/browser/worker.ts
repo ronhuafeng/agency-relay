@@ -303,6 +303,9 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       seedCredential(db, { id, kind: "personal", label: "ChatGPT · fixture", at: NOW });
       seedPersonalConnection(db, { credential_id: id, owner_user_id: "member" });
     },
+    bindPersonal(id: string) {
+      seedKey(db, {id:"key-"+id,user_id:"member",at:NOW,bindings:{"surface:codex":id}});
+    },
     /** The member authorizes the same personal connection again. */
     reconnectPersonal(id: string) {
       db.sqlite.prepare("UPDATE personal_codex_connections SET credential_generation = credential_generation + 1 WHERE credential_id = ?").run(id);
