@@ -1,12 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { PersonalAllowance } from "../../codex/personal-allowance";
+import { formatOperatorInstant } from "../format";
 import { Button } from "./components/button";
 import { Progress } from "./components/progress";
 import { StateWord } from "./state-word";
-import { Reset, Stat, limitName, percent, planName, windowName } from "./upstream-limit";
+import { duration, limitName, percent, planName, windowLength } from "./upstream-limit";
 
 /** `generation` tells one authorization of the connection from the next. */
 export interface SubscriptionAllowanceControl { readonly id: string; readonly generation: number }
+/** The place in the connection's heading that the plan joins once it is read. */
+export const subscriptionPlanId = (id: string): string => `${id}-plan`;
 interface Read { readonly allowance: PersonalAllowance | null; readonly at: number }
 
 /** Reads of this document, by authorization. A background refresh that replaces the page shows the same read again:
@@ -36,6 +40,8 @@ export function SubscriptionAllowanceView({ control: { id, generation } }: { rea
   const [reused, setReused] = useState(false);
   const [retries, setRetries] = useState(0);
   const [now, setNow] = useState(Date.now);
+  const [heading, setHeading] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => { setHeading(document.getElementById(subscriptionPlanId(id))); }, [id]);
   const region = useRef<HTMLDivElement>(null); const retry = useRef<HTMLButtonElement>(null); const refocus = useRef(false);
   useLayoutEffect(() => {
     const known = reads.get(key);
@@ -64,25 +70,27 @@ export function SubscriptionAllowanceView({ control: { id, generation } }: { rea
   const passed = allowance?.windows.some(({ resetsInSeconds: wait }) => wait !== null && wait > 0 && elapsed >= wait) ?? false;
   const state = !read ? "pending" : !allowance ? "unread" : passed ? "passed" : "read";
   const again = () => { if (!read) return; reads.delete(key); setRead(null); setRetries(retries + 1); };
-  return <div ref={region} id={`${id}-allowance`} tabIndex={-1} role="group" aria-label="剩余额度" className={state === "read" ? undefined : "subscription-allowance-note"} data-allowance={state}>
+  return <div ref={region} id={`${id}-allowance`} tabIndex={-1} role="group" aria-label="剩余额度" className={state === "read" ? "subscription-allowance" : "subscription-allowance-note"} data-allowance={state}>
     <p className={state === "read" ? "sr-only" : "caption"} role="status">{state === "read" ? reused ? null : "已读取剩余额度。" : state === "unread" ? "剩余额度暂时无法读取。"
       : state === "passed" ? "已到重置时间，之前读取的剩余额度不再准确。"
       : <><span className="scripted-only">正在读取剩余额度…</span><span className="unscripted-only">剩余额度暂时无法读取。</span><noscript>启用 JavaScript 后可读取剩余额度。</noscript></>}</p>
     {state === "unread" || state === "passed" || (state === "pending" && retries > 0)
       ? <Button ref={retry} type="button" variant="outline" aria-disabled={state === "pending"} onClick={again}>重新读取</Button> : null}
-    {state === "read" && allowance ? <div className="upstream-stats subscription-allowance">
-      <Stat label="计划"><strong className="upstream-value">{planName(allowance.plan) ?? "—"}</strong>
-        {allowance.state ? <StateWord tone="bad" label={allowance.state === "limit_reached" ? "已达限额" : "不允许使用"} /> : null}
-        {allowance.windows.length ? null : <span className="caption">ChatGPT 没有报告剩余额度</span>}</Stat>
-      {allowance.windows.map((window, index) => {
-        const length = windowName(window.seconds, "限额");
-        const label = window.name === null ? length : `${limitName(window.name)} · ${length}`;
-        return <Stat key={`${index}-${label}`} label={label}>
-          <span className="upstream-figure"><span className="caption">剩余</span><strong>{percent(window.remainingPercent)}</strong></span>
-          <Progress value={window.remainingPercent} aria-label={`${label}剩余 ${percent(window.remainingPercent)}`} />
-          <Reset after={window.resetsInSeconds === null ? null : Math.max(0, window.resetsInSeconds - elapsed)} at={window.resetsAt} />
-        </Stat>;
-      })}
-    </div> : null}
+    {state === "read" && allowance ? <>
+      {allowance.state ? <p><StateWord tone="bad" label={allowance.state === "limit_reached" ? "已达限额" : "ChatGPT 不允许此账号使用 Codex"} /></p> : null}
+      {allowance.windows.length ? <ul>{allowance.windows.map((window, index) => {
+        const length = windowLength(window.seconds);
+        const label = `${[window.name === null ? null : limitName(window.name), length].filter(Boolean).join(" · ")}额度剩余`;
+        const wait = window.resetsInSeconds === null ? null : duration(Math.max(0, window.resetsInSeconds - elapsed));
+        const reset = new Date((window.resetsAt ?? NaN) * 1000);
+        const at = Number.isFinite(reset.getTime()) ? reset.toISOString() : null;
+        return <li key={`${index}-${label}`}>
+          <span className="subscription-share"><strong>{percent(window.remainingPercent)}</strong>{label}</span>
+          {at ? <time dateTime={at} title={formatOperatorInstant(at)}>{wait ? `${wait}后重置` : `${formatOperatorInstant(at)} 重置`}</time> : wait ? <span className="caption">{wait}后重置</span> : null}
+          <Progress value={window.remainingPercent} aria-label={label} />
+        </li>;
+      })}</ul> : <p className="caption">ChatGPT 没有报告剩余额度。</p>}
+    </> : null}
+    {heading && allowance?.plan ? createPortal(` ${planName(allowance.plan)}`, heading) : null}
   </div>;
 }

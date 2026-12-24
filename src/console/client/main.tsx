@@ -56,6 +56,10 @@ function confirmationItems(form: HTMLFormElement): string[] {
   return Array.from(form.querySelectorAll("[data-approval-item]"), item => item.textContent ?? "");
 }
 
+function popoverTrigger(menu: HTMLElement): HTMLButtonElement | null {
+  return document.querySelector(`button[popovertarget="${CSS.escape(menu.id)}"]`);
+}
+
 function ConfirmDialog() {
   const returnFocus = useRef<HTMLElement | null>(null);
   const [pending, setPending] = useState<PendingConfirmation | null>(null);
@@ -77,7 +81,10 @@ function ConfirmDialog() {
       event.preventDefault();
       event.stopPropagation();
       const submitter = event instanceof SubmitEvent && event.submitter instanceof HTMLElement ? event.submitter : null;
-      returnFocus.current = submitter;
+      // An open menu would cover the dialog; its button takes the focus back.
+      const menu = submitter?.closest<HTMLElement>("[popover]");
+      menu?.hidePopover();
+      returnFocus.current = menu ? popoverTrigger(menu) : submitter;
       setPending({
         form,
         submitter,
@@ -270,7 +277,9 @@ function initializeSubscriptionForms(): void {
   document.addEventListener("submit", event => {
     if (event.defaultPrevented || !(event.target instanceof HTMLFormElement) || !event.target.matches('form[action^="/me/credentials/"]')) return;
     if (!(event.submitter instanceof HTMLButtonElement)) return;
-    pressed = event.submitter;
+    const menu = event.submitter.closest<HTMLElement>("[popover]");
+    pressed = menu && !menu.matches(":popover-open") ? popoverTrigger(menu) : event.submitter;
+    if (!pressed) return;
     pressed.disabled = true;
     pressed.setAttribute("aria-busy", "true");
   });

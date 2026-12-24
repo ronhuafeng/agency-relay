@@ -102,6 +102,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       idFromName: (name: string) => name,
       get: (id: string) => ({
         getOwnerAccessToken: async () => ({ ok: true as const, value: { access_token: "synthetic-personal-token-never-sent" } }),
+        discardPersonalGrant: async () => {},
         fresh: async () => {
           const source = (db.sqlite.prepare("SELECT capability_source FROM credentials WHERE id = ?").get(id) as { capability_source: string } | undefined)?.capability_source;
           if (source === "chatgpt") return { ok: true as const, value: { access_token: "synthetic-provider-token-never-sent" } };

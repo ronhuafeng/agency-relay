@@ -298,8 +298,9 @@ an explicit selection on a new key. Relay names the two refusals apart:
 `personal_account_mismatch` when a reconnection returns another account, and
 `personal_account_connected` when a new connection returns one already added.
 
-The connection's name carries the account email its last sign-in reported, or
-none when ChatGPT reported none. Only the owner's own pages and `/me` reads
+The connection's card carries the account email its last sign-in reported, or
+none when ChatGPT reported none. Part of the connection ID is added only where
+two connections would otherwise look the same. Only the owner's own pages and `/me` reads
 return it; no organization page or operator read does.
 
 `GET /me/credentials/{connection}/allowance` answers the owner with the plan,

@@ -44,7 +44,9 @@ test("loads the remaining allowance after the page, recovers from a failed read 
     await held.entered;
     // The connection and its actions are usable while ChatGPT has not answered.
     await expect(page.locator('[data-allowance="pending"]')).toBeVisible();
+    await page.getByRole("button", { name: /^管理/ }).click();
     await expect(page.getByRole("button", { name: "重新授权", exact: true })).toBeEnabled();
+    await page.keyboard.press("Escape");
   } finally { held.release(503); }
   await expect(page.locator('[data-allowance="unread"]')).toBeVisible();
   await expect(page.getByRole("progressbar")).toHaveCount(0);
@@ -102,6 +104,39 @@ test("reads the allowance again after the connection is authorized again under a
   await page.clock.fastForward(120_000);
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "90");
   expect(worker.requests.filter(request => request.path === `/me/credentials/${id}/allowance`)).toHaveLength(2);
+});
+
+test("disconnects from the connection's menu after a confirmation that can be cancelled", async ({ page, worker }) => {
+  const id = "personal_00000000-0000-4000-8000-000000000001", path = `/me/credentials/${id}/disconnect`;
+  worker.connectPersonal(id);
+  worker.stubCodexAllowance(70, "2026-06-26T00:00:00Z");
+  const sent = () => worker.requests.filter(request => request.path === path).length;
+  await page.goto("/admin?area=me&view=credentials");
+  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "30");
+  const manage = page.getByRole("button", { name: /^管理/ }), disconnect = page.getByRole("button", { name: "断开连接", exact: true });
+  await expect(disconnect).toBeHidden();
+  await manage.click();
+  await disconnect.click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  // The menu the action came from is closed, so its button has the focus.
+  await expect(manage).toBeFocused();
+  expect(sent()).toBe(0);
+  await manage.click();
+  await disconnect.click();
+  await dialog.getByRole("button", { name: "断开连接", exact: true }).click();
+  await expect(page.locator(`#${id}`)).toHaveAttribute("data-connection-status", "disconnected");
+  expect(sent()).toBe(1);
+});
+
+test("keeps a limit whose reported reset is not a date", async ({ page, worker }) => {
+  const id = "personal_00000000-0000-4000-8000-000000000001";
+  worker.connectPersonal(id);
+  await page.route(`**/me/credentials/${id}/allowance`, route => route.fulfill({ json: { allowance: { plan: "synthetic", state: null,
+    windows: [{ name: null, seconds: 604_800, remainingPercent: 30, resetsInSeconds: null, resetsAt: 1.79e15 }] } } }));
+  await page.goto("/admin?area=me&view=credentials");
+  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "30");
+  await expect(page.locator("[data-allowance] time")).toHaveCount(0);
 });
 
 test("a page whose runtime cannot load does not claim that the allowance is being read", async ({ page, worker }) => {

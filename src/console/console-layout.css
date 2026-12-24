@@ -316,27 +316,40 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .section-task { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related); margin-block-end:var(--space-related); }
 .section-task a { display:inline-flex; align-items:center; min-height:var(--control-target); gap:var(--space-related); text-decoration:none; color:var(--color-muted-foreground); }
 .section-task a:hover { color:var(--color-foreground); text-decoration:underline; }
-.subscription-overview { display:flex; }
-.subscription-overview,.sheet-pad.subscription-recovery { flex-flow:row wrap; align-items:center; justify-content:space-between; gap:var(--space-compact) var(--space-content); }
-:is(.subscription-overview,.subscription-recovery)>p { flex:1 1 24rem; min-width:0; margin:0; text-wrap:pretty; }
-.subscription-name,.subscription-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); min-width:0; }
-.subscription-actions form { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); }
-.subscription-allowance,.subscription-allowance-note { border-bottom:1px solid var(--color-line-soft); }
-@container console-main (max-width:640px) { .subscription-allowance>.upstream-stat:first-child:nth-last-child(odd) { grid-column:1/-1; } }
+.sheet-pad.subscription-recovery { flex-flow:row wrap; align-items:center; justify-content:space-between; gap:var(--space-compact) var(--space-content); }
+.subscription-recovery>p { flex:1 1 24rem; min-width:0; margin:0; text-wrap:pretty; }
+.sheet-head.subscription-head { flex-wrap:nowrap; }
+.subscription-head>:last-child:not(:first-child) { flex:none; align-self:flex-start; }
+.subscription-name { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); min-width:0; overflow-wrap:anywhere; }
+/* A connection's plan is what is left of it: the share is the largest figure on the page. */
+.subscription-allowance { padding:var(--space-content) var(--space-section) var(--space-section); }
+.subscription-name h2 { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 var(--space-compact); }
+.subscription-name .caption { min-width:0; font-weight:var(--typography-body-font-weight); }
+.subscription-allowance>p { margin:0; }
+.subscription-allowance>ul { list-style:none; display:grid; gap:var(--space-section); margin:0; padding:0; }
+.subscription-allowance>p:not(.sr-only)+* { margin-top:var(--space-compact); }
+.subscription-allowance li { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:var(--space-related) var(--space-content); }
+.subscription-allowance [data-slot=progress] { flex:1 0 100%; }
+.subscription-allowance time { color:var(--color-muted-foreground); }
+.subscription-share strong { margin-inline-end:var(--space-related); font-size:var(--size-display); line-height:var(--leading-display); font-weight:var(--weight-black); font-variant-numeric:tabular-nums; }
 .subscription-allowance-note { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); min-height:56px; padding:var(--space-related) var(--space-section); }
 .subscription-allowance-note p { margin:0; }
+.subscription-keys { border-top:1px solid var(--color-line-soft); }
+.value-rows.subscription-keys>li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--space-micro) var(--space-content); }
+.subscription-keys a:has(.ui-icon) { display:inline-flex; align-items:center; gap:var(--space-related); }
+/* A short list of an object's actions, opened beside its button; without anchoring it opens centered. */
+.action-menu { margin:auto; width:max-content; max-width:calc(100vw - 32px); padding:var(--space-related); border:var(--control-divider) solid var(--color-pixel); border-radius:var(--rounded-control); background:var(--color-card); color:var(--color-foreground); box-shadow:var(--shadow-overlay); }
+.action-menu:popover-open { display:grid; gap:var(--space-related); }
+.action-menu form { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); margin:0; }
+.action-menu [type=submit] { flex:1; }
+@supports (position-area:block-end) { .action-menu { inset:auto; margin:var(--space-micro) 0; position-area:block-end span-inline-start; position-try-fallbacks:flip-block; } }
 /* Text about work the client does gives way when the client cannot start it. */
 .unscripted-only { display:none; }
 :is(:root[data-runtime=failed],[data-load-failed]) .unscripted-only { display:inline; }
 :is(:root[data-runtime=failed],[data-load-failed]) .scripted-only { display:none; }
 @media (scripting:none) { .scripted-only { display:none; } }
-.subscription-empty { margin:0; color:var(--color-muted-foreground); }
-.subscription-keys :is(th,td):first-child { padding-left:var(--space-section); }
-.subscription-keys :is(th,td):last-child { padding-right:var(--space-section); }
 @container console-main (max-width:900px) {
-  .subscription-allowance-note { padding-inline:var(--space-content); }
-  .subscription-keys :is(th,td):first-child { padding-left:var(--space-content); }
-  .subscription-keys :is(th,td):last-child { padding-right:var(--space-content); }
+  :is(.subscription-allowance,.subscription-allowance-note,.value-rows.subscription-keys>li) { padding-inline:var(--space-content); }
 }
 .member-credit-value { flex:none; white-space:nowrap; font-variant-numeric:tabular-nums; }
 

@@ -10,7 +10,7 @@ import { consoleReturnTarget } from "../../src/console/return-target";
 describe("member personal subscriptions", () => {
   type Model = Parameters<typeof PersonalSubscriptionsPage>[0]["model"];
   const show = (model: Partial<Model>) => {
-    document.body.innerHTML = renderToStaticMarkup(createElement(PersonalSubscriptionsPage, {model: {retentionDays: 30, tokens: {requests: 0, measured: 0, total: 0}, countedFrom: null, connections: [], ...model}}));
+    document.body.innerHTML = renderToStaticMarkup(createElement(PersonalSubscriptionsPage, {model: {retentionDays: 30, countedFrom: null, connections: [], ...model}}));
   };
   const mine: Model["connections"][number] = {id: "mine", generation: 1, label: "我的连接", email: "mine@example.test", status: "active", cause: null,
     keys: [{id: "affected", name: "开发", key_prefix: "relay_123", requests: 1234}, {id: "ended", name: "旧密钥", key_prefix: null, requests: 5}]};
@@ -24,8 +24,8 @@ describe("member personal subscriptions", () => {
     // The settings heading around this page names it; the page adds no second top-level heading.
     expect(document.querySelector('h1')).toBeNull();
     // A connection names the account to sign in with, when the last sign-in reported it; those needing the member come first.
-    expect([...document.querySelectorAll("section[data-connection-status]")].map(section => [section.id, section.querySelector("h2")!.textContent])).toEqual([
-      ["renamed", "改邮箱后的连接"], ["expired", "失效的连接"], ["mine", "我的连接（mine@example.test）"], ["disconnected", "旧连接"]]);
+    expect([...document.querySelectorAll("section[data-connection-status]")].map(section => section.id)).toEqual(["renamed", "expired", "mine", "disconnected"]);
+    expect(document.querySelector("#mine h2")!.textContent).toContain("mine@example.test");
     const forms = [...document.forms].map(form => form.getAttribute("action"));
     expect(forms).toContain("/me/credentials/mine/disconnect");
     expect(forms).not.toContain("/me/credentials/disconnected/disconnect");
@@ -33,8 +33,10 @@ describe("member personal subscriptions", () => {
     expect(document.querySelector('[role="status"] a[href="https://chatgpt.com/"]')).not.toBeNull();
     const disconnect = document.querySelector<HTMLFormElement>('form[action="/me/credentials/mine/disconnect"]')!;
     expect(new FormData(disconnect).get("confirm")).toBe("1");
-    expect([...document.querySelectorAll("#mine tbody tr")].map(row => [row.querySelector("a")!.getAttribute("href"), row.querySelector("td:last-child")!.textContent])).toEqual([
-      ["/admin?area=me&view=keys&key=affected", "1,234"], ["/admin?area=me&view=keys&key=ended", "5"]]);
+    const rows = [...document.querySelectorAll("#mine li")].map(row => [row.querySelector("a")!.getAttribute("href"), row.textContent] as const).slice(0, 2);
+    expect(rows.map(([href]) => href)).toEqual(["/admin?area=me&view=keys&key=affected", "/admin?area=me&view=keys&key=ended"]);
+    expect(rows[0]![1]).toMatch(/(^|\D)1,234(\D|$)/);
+    expect(rows[1]![1]).toMatch(/(^|\D)5(\D|$)/);
     // Only a serving connection can take a new key.
     expect([...document.querySelectorAll('a[href*="client=codex"]')].map(link => link.closest("section")!.id)).toEqual(["mine"]);
     // Every connection that cannot serve requests says how to recover, and why it stopped; an active one says nothing.
@@ -43,6 +45,11 @@ describe("member personal subscriptions", () => {
     expect(recovery("disconnected")?.dataset.connectionRecovery).toBe("disconnected");
     expect([recovery("renamed")?.dataset.recoveryCause, recovery("expired")?.dataset.recoveryCause]).toEqual(["relay_login", "authorization"]);
     expect(recovery("renamed")?.textContent).not.toBe(recovery("expired")?.textContent);
+    // Only a connection that cannot serve asks for its owner on the page itself; a healthy one keeps its actions in its menu.
+    const inMenu = (id: string, command: string) => document.querySelector(`form[action="/me/credentials/${id}/${command}"]`)!.closest("[popover]") !== null;
+    expect(["renamed", "expired", "disconnected", "mine"].map(id => inMenu(id, "reconnect"))).toEqual([false, false, false, true]);
+    expect(["renamed", "mine"].map(id => inMenu(id, "disconnect"))).toEqual([true, true]);
+    for (const menu of document.querySelectorAll("[popover].action-menu")) expect(document.querySelectorAll(`button[popovertarget="${menu.id}"]`)).toHaveLength(1);
     // Reauthorizing leads only where it is what the connection needs; disconnecting never looks stronger than it.
     const action = (id: string, command: string) => document.querySelector(`form[action="/me/credentials/${id}/${command}"] button[type="submit"]`)?.getAttribute("data-variant");
     expect([action("renamed", "reconnect"), action("mine", "reconnect"), action("disconnected", "reconnect")]).toEqual(["default", "outline", "outline"]);
@@ -57,31 +64,35 @@ describe("member personal subscriptions", () => {
     expect(document.querySelector("[data-allowance]")!.textContent).not.toMatch(/\d/);
   });
 
-  it("heads request counts with the period they cover", () => {
-    const heading = () => document.querySelector("#mine th:last-child")!.textContent;
-    show({connections: [mine]});
-    expect(heading()).toContain("30 天");
-    show({countedFrom: "2026-12-02", connections: [mine]});
-    expect(heading()).toContain("12 月 2 日");
-    expect(heading()).not.toContain("30 天");
+  it("tells connections apart by account, and by ID only where the account does not", () => {
+    const heads = (...accounts: [string, string | null][]) => {
+      show({connections: accounts.map(([id, email]) => ({...mine, id, email, label: `ChatGPT · ${id.slice(-8)}`}))});
+      return accounts.map(([id]) => document.querySelector(`#${id} h2`)!.textContent!);
+    };
+    expect(heads(["personal_aaaa1111", null])[0]).not.toContain("aaaa1111");
+    const [one, other] = heads(["personal_aaaa1111", "a@example.test"], ["personal_bbbb2222", "b@example.test"]);
+    expect(one).toContain("a@example.test");
+    expect(one! + other).not.toMatch(/aaaa1111|bbbb2222/);
+    for (const email of [null, "same@example.test"]) {
+      const [first, second] = heads(["personal_aaaa1111", email], ["personal_bbbb2222", email]);
+      expect(first).toContain("aaaa1111");
+      expect(second).toContain("bbbb2222");
+    }
   });
 
-  it.each([
-    ["every request recorded", {requests: 3, measured: 3, total: 1500}, "recorded", ["1,500"], ["3/3"]],
-    ["some requests recorded", {requests: 3, measured: 2, total: 1500}, "recorded", ["1,500", "2/3"], []],
-    ["a recorded zero", {requests: 3, measured: 3, total: 0}, "recorded", ["0 令牌"], []],
-    ["no request recorded", {requests: 3, measured: 0, total: 0}, "unavailable", [], ["0 令牌", "0/3"]],
-    ["no request", {requests: 0, measured: 0, total: 0}, "none", [], ["0 令牌"]],
-    ["ledgers unread", null, "unread", [], ["0"]]
-  ] as const)("never shows missing tokens as zero: %s", (_, tokens, state, shown, hidden) => {
-    show({tokens, connections: [{...mine, keys: [{id: "affected", name: "开发", key_prefix: "relay_123", requests: tokens && tokens.requests}]}]});
-    const usage = document.querySelector<HTMLElement>("[data-usage-tokens]")!;
-    expect(usage.dataset.usageTokens).toBe(state);
-    for (const text of shown) expect(usage.textContent).toContain(text);
-    for (const text of hidden) expect(usage.textContent).not.toContain(text);
-    // Recovery stays available whatever happened to the counts, and an unread count is not a zero.
+  it("gives each request count the period it covers", () => {
+    const count = () => document.querySelector("#mine li")!.textContent;
+    show({connections: [mine]});
+    expect(count()).toContain("30 天");
+    show({countedFrom: "2026-12-02", connections: [mine]});
+    expect(count()).toContain("12 月 2 日");
+    expect(count()).not.toContain("30 天");
+  });
+
+  it("keeps recovery available and shows no number when requests could not be read", () => {
+    show({connections: [{...mine, keys: [{id: "affected", name: "开发", key_prefix: "relay_123", requests: null}]}]});
+    expect(document.querySelector("#mine li")!.textContent).not.toMatch(/\d/);
     expect(document.querySelector('form[action="/me/credentials/mine/reconnect"]')).not.toBeNull();
-    if (tokens === null) expect(document.querySelector("#mine tbody td:last-child")!.textContent).not.toMatch(/\d/);
   });
 
   it("submits the personal connection choice from the native form", () => {
