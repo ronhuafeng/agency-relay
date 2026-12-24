@@ -49,8 +49,8 @@ test("personal tools stay with their subscription and never run on discovery or 
   const area = page.getByRole("region", { name: "MCP 工具" });
   // The generated subscription name already ends with its short ID. A namesake still needs its own ID.
   const subscriptions = area.getByLabel("个人订阅");
-  await expect(subscriptions.getByRole("option", {name:"ChatGPT · onal-one",exact:true})).toHaveCount(1);
-  await expect(subscriptions.getByRole("option", {name:/onal-two$/})).toHaveCount(1);
+  await expect(subscriptions.getByRole("option", { name: "ChatGPT · onal-one", exact: true })).toHaveCount(1);
+  await expect(subscriptions.getByRole("option", { name: /^onal-two/ })).toHaveCount(1);
   await subscriptions.selectOption("personal-one");
   await area.getByRole("button", { name: "发现工具" }).click();
   await expect(area.getByText("sound.list_voices")).toBeVisible();
