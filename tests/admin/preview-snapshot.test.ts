@@ -180,6 +180,22 @@ it("rolls back earlier inventory, report rows and default replacement when the f
   } finally { db.close(); }
 });
 
+it("keeps the captured token ledger exact beside the requests it was built from", () => {
+  const source = createTestD1(), local = createTestD1();
+  try {
+    const stamp = "2026-10-04T00:00:00Z";
+    seedUser(source, { id: "person", email: "person@example.test", at: "t" });
+    seedCredential(source, { id: "team", at: "t" });
+    seedKey(source, { id: "key", user_id: "person", key_prefix: "invalid-preview", key_hash: "invalid", at: "t", bindings: { "surface:codex": "team" } });
+    for (const id of ["one", "two"]) source.sqlite.prepare(`INSERT INTO request_audit (id,user_id,key_id,credential_id,plan_id,usage_observer,status,total_tokens,created_at)
+      VALUES (?,'person','key','team','codex.responses','responses','ok',10,?)`).run(id, stamp);
+    const snapshot: PreviewSnapshot = { capturedAt: stamp, domain: "example.test", tables: {} };
+    for (const query of snapshotQueries("person@example.test")) snapshot.tables[query.table] = source.sqlite.prepare(query.sql).all() as PreviewSnapshot["tables"][string];
+    importSnapshot(local.sqlite, snapshot);
+    expect(local.sqlite.prepare("SELECT requests,total_tokens FROM usage_daily").all()).toEqual([{ requests: 2, total_tokens: 20 }]);
+  } finally { source.close(); local.close(); }
+});
+
 it("restores a retained xAI binding after revoke and grants with no bound keys, scoped to the selected person", () => {
   const source = createTestD1(), local = createTestD1();
   try {

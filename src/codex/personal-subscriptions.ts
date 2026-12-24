@@ -64,21 +64,26 @@ export async function readActivePersonalConnections(env:Env, principal:ConsolePr
  * keeps one group for all of a member's own subscriptions, so tokens have no split by connection. */
 async function readPersonalUsage(env:Env, ownerId:string, now:Date) {
   const to=isoDay(now), from=isoDay(new Date(now.getTime()-(REQUEST_RETENTION_DAYS-1)*86_400_000));
-  const [requests,tokens]=await env.DB.batch([
+  const [requests,tokens,ledger]=await env.DB.batch([
     env.DB.prepare(`SELECT o.credential_id AS connection, o.key_id AS id, k.name, SUM(o.requests) AS requests
       FROM personal_codex_connections c CROSS JOIN request_outcomes_hourly o ON o.credential_id=c.credential_id
       JOIN api_keys k ON k.id=o.key_id AND k.user_id=c.owner_user_id
       WHERE c.owner_user_id=? AND o.hour>=? AND o.hour<? GROUP BY o.credential_id,o.key_id ORDER BY k.created_at,k.id`)
       .bind(ownerId,...outcomeDayHours(from,to)),
     env.DB.prepare(`SELECT COALESCE(SUM(requests),0) AS requests, COALESCE(SUM(token_measurements),0) AS measured, COALESCE(SUM(total_tokens),0) AS total
-      FROM usage_daily WHERE user_id=? AND plan_id='codex.responses' AND credential_id='' AND day>=? AND day<=?`).bind(ownerId,from,to)
+      FROM usage_daily WHERE user_id=? AND plan_id='codex.responses' AND credential_id='' AND day>=? AND day<=?`).bind(ownerId,from,to),
+    env.DB.prepare("SELECT substr(MIN(hour),1,10) AS day FROM request_outcomes_hourly")
   ]);
+  const first=(ledger!.results[0] as unknown as {day:string|null}).day;
   return {requests:requests!.results as unknown as {connection:string;id:string;name:string;requests:number}[],
+    // The hourly ledger was not filled with the requests made before it existed.
+    countedFrom:first && first>from ? first : null,
     tokens:tokens!.results[0] as unknown as {requests:number;measured:number;total:number}};
 }
 
 /** The owner's connections with the keys that use them. `tokens` and a key's `requests` are null when the
- * ledgers could not be read, which leaves every recovery action on the page. */
+ * ledgers could not be read, which leaves every recovery action on the page. `countedFrom` is the UTC day
+ * request counts begin when that is later than the period's own first day. */
 export async function readPersonalSubscriptions(env:Env, principal:ConsolePrincipal, now=new Date(), degraded:(error:unknown)=>void=()=>{}) {
   const [[connections,keys],usage]=await Promise.all([env.DB.batch([
     env.DB.prepare(connectionsSql).bind(principal.id,principal.sessionEpoch),
@@ -87,7 +92,7 @@ export async function readPersonalSubscriptions(env:Env, principal:ConsolePrinci
       WHERE c.owner_user_id=? AND ${liveKeySql("k")} ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now))
   ]),readPersonalUsage(env,principal.id,now).catch((error:unknown)=>{ degraded(error); return null; })]);
   const live=keys!.results as unknown as {connection:string;id:string;name:string;key_prefix:string}[];
-  return {retentionDays:REQUEST_RETENTION_DAYS, tokens:usage?.tokens ?? null, connections:(connections!.results as unknown as Omit<PersonalConnectionView,"keys">[]).map(connection=>{
+  return {retentionDays:REQUEST_RETENTION_DAYS, tokens:usage?.tokens ?? null, countedFrom:usage?.countedFrom ?? null, connections:(connections!.results as unknown as Omit<PersonalConnectionView,"keys">[]).map(connection=>{
     const own=live.filter(key=>key.connection===connection.id), used=usage?.requests.filter(row=>row.connection===connection.id) ?? [];
     // One row per key: the live ones, then keys that no longer use the connection but did in the period.
     return {...connection, keys:[

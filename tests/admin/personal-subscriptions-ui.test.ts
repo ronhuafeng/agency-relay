@@ -10,7 +10,7 @@ import { consoleReturnTarget } from "../../src/console/return-target";
 describe("member personal subscriptions", () => {
   type Model = Parameters<typeof PersonalSubscriptionsPage>[0]["model"];
   const show = (model: Partial<Model>) => {
-    document.body.innerHTML = renderToStaticMarkup(createElement(PersonalSubscriptionsPage, {model: {retentionDays: 30, tokens: {requests: 0, measured: 0, total: 0}, connections: [], ...model}}));
+    document.body.innerHTML = renderToStaticMarkup(createElement(PersonalSubscriptionsPage, {model: {retentionDays: 30, tokens: {requests: 0, measured: 0, total: 0}, countedFrom: null, connections: [], ...model}}));
   };
   const mine: Model["connections"][number] = {id: "mine", label: "我的连接", email: "mine@example.test", status: "active", cause: null,
     keys: [{id: "affected", name: "开发", key_prefix: "relay_123", requests: 1234}, {id: "ended", name: "旧密钥", key_prefix: null, requests: 5}]};
@@ -47,6 +47,15 @@ describe("member personal subscriptions", () => {
     const action = (id: string, command: string) => document.querySelector(`form[action="/me/credentials/${id}/${command}"] button[type="submit"]`)?.getAttribute("data-variant");
     expect([action("renamed", "reconnect"), action("mine", "reconnect"), action("disconnected", "reconnect")]).toEqual(["default", "outline", "outline"]);
     expect([action("renamed", "disconnect"), action("mine", "disconnect")]).toEqual(["danger", "danger"]);
+  });
+
+  it("heads request counts with the period they cover", () => {
+    const heading = () => document.querySelector("#mine th:last-child")!.textContent;
+    show({connections: [mine]});
+    expect(heading()).toContain("30 天");
+    show({countedFrom: "2026-12-02", connections: [mine]});
+    expect(heading()).toContain("12 月 2 日");
+    expect(heading()).not.toContain("30 天");
   });
 
   it.each([

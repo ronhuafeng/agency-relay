@@ -71,6 +71,24 @@ it.each(["alice", "bob"])("counts %s's own requests per connection and key, and 
   if (owner === "alice") expect(view.connections[0]!.keys.map(key => [key.id, key.name, key.key_prefix !== null])).toEqual([["a1", "key a1", true], ["a2", "key a2", false], ["a3", "key a3", false]]);
 });
 
+it("keeps another member's key off the owner's connection", async () => {
+  const f = fixture();
+  f.db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, status, created_at, usage_observer, is_probe)
+    VALUES ('foreign', ?, 'bob', 'b1', 'pa1', 'ok', ?, 'responses', 0)`).run(RESPONSES, `${FIRST}T00:00:00.000Z`);
+  const view = await readPersonalSubscriptions(f.env, f.principal("alice"), NOW);
+  expect(view.connections.flatMap(connection => connection.keys.map(key => key.id))).not.toContain("b1");
+});
+
+it("says from which day requests are counted when the ledger is younger than the period", async () => {
+  const f = fixture();
+  expect((await readPersonalSubscriptions(f.env, f.principal("alice"), NOW)).countedFrom).toBeNull();
+  // As a database whose requests before 2 December were never counted.
+  f.db.sqlite.exec("DELETE FROM request_outcomes_hourly WHERE hour < '2026-12-02'");
+  f.db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, status, created_at, usage_observer, is_probe)
+    VALUES ('first', ?, 'bob', 'b1', 'pb1', 'ok', '2026-12-02T09:30:00.000Z', 'responses', 0)`).run(RESPONSES);
+  expect((await readPersonalSubscriptions(f.env, f.principal("alice"), NOW)).countedFrom).toBe("2026-12-02");
+});
+
 it("lists a live key that sent nothing with zero requests", async () => {
   const f = fixture();
   seedKey(f.db, { id: "quiet", user_id: "bob", name: "quiet", bindings: { "surface:codex": "pb1" } });

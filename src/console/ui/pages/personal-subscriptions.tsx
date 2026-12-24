@@ -27,13 +27,13 @@ function SubscriptionUsage({ tokens, days }: { readonly tokens: Model["tokens"];
   </p>;
 }
 
-function Subscription({ connection, days }: { readonly connection: Model["connections"][number]; readonly days: number }) {
+function Subscription({ connection, period }: { readonly connection: Model["connections"][number]; readonly period: string }) {
   const { id, status, cause, keys } = connection;
   const endpoint = "/me/credentials/" + encodeURIComponent(id);
   const name = personalConnectionLabel(connection);
   const confirmation = {
     primary: `断开「${name}」？`,
-    details: "Relay 会停止接受所列密钥的新请求。已开始的请求可能继续。你可以重新授权同一账号，或在 ChatGPT 设置中撤销授权。"
+    details: "使用此连接的密钥将不能再发出新的 Codex 请求。已开始的请求可能继续。你可以重新授权同一账号，或在 ChatGPT 设置中撤销授权。"
   };
   const reconnect = <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant={status === "reauth_required" ? "default" : "outline"}>重新授权</Button></form>;
   return <section className="sheet" id={id} tabIndex={-1} aria-labelledby={`${id}-name`} data-connection-status={status}>
@@ -52,7 +52,7 @@ function Subscription({ connection, days }: { readonly connection: Model["connec
       {reconnect}
     </div>}
     {keys.length ? <Table className="subscription-keys" aria-label="使用此连接的密钥">
-      <TableHeader><TableRow><TableHead scope="col">密钥</TableHead><TableHead scope="col" className="number">近 {days} 天请求</TableHead></TableRow></TableHeader>
+      <TableHeader><TableRow><TableHead scope="col">密钥</TableHead><TableHead scope="col" className="number">{period}请求</TableHead></TableRow></TableHeader>
       <TableBody>{keys.map(key => <TableRow key={key.id}>
         <TableCell><a href={memberHref("keys", key.id)}>{key.name}</a>{key.key_prefix ? <> <code>{key.key_prefix}</code></> : <span className="caption"> · 已不使用此连接</span>}</TableCell>
         <TableCell className="number">{key.requests === null ? "—" : formatNumber(key.requests)}</TableCell>
@@ -78,11 +78,12 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
     <p>连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p>
     <form method="post" action="/me/credentials/connect"><Button type="submit">连接 ChatGPT</Button></form>
   </div></section>;
+  const period = model.countedFrom ? `${Number(model.countedFrom.slice(5, 7))} 月 ${Number(model.countedFrom.slice(8))} 日起的` : `近 ${model.retentionDays} 天`;
   return <div className="view-stack">
     <div className="subscription-overview"><SubscriptionUsage tokens={model.tokens} days={model.retentionDays} />
       <form method="post" action="/me/credentials/connect"><Button type="submit" variant="outline">连接另一个 ChatGPT 账号</Button></form></div>
     {[...model.connections].sort((a,b)=>Number(b.status==="reauth_required")-Number(a.status==="reauth_required"))
-      .map(connection => <Subscription key={connection.id} connection={connection} days={model.retentionDays} />)}
+      .map(connection => <Subscription key={connection.id} connection={connection} period={period} />)}
   </div>;
 }
 
