@@ -27,14 +27,14 @@
 }
 .request-filters { display:block; padding:var(--space-content); margin:0; max-width:none; width:100%; background:var(--color-card); border:1px solid var(--color-border); }
 .request-filter-content { display:grid; gap:var(--space-content); }
-/* Fields wrap by their own minimum width: dates share a row and service shares one with result on a phone.
-   The applied range follows the dates there and the whole field row where all four fit. */
+/* Fields wrap by their own minimum width; the two dates wrap as one pair,
+   stacked only where a pair does not fit, and the applied range follows them. */
 .request-filter-primary,.request-exact-filters { display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--space-compact); }
 .request-filter-primary>[data-slot=field] { flex:2 1 136px; }
 .request-filter-primary>[data-slot=field]:has([name=audit_plan]) { flex:3 1 176px; }
-.request-filter-primary>[data-slot=field]:has([name=audit_result]) { flex:1.6 1 112px; }
+.request-dates { display:flex; flex-wrap:wrap; flex:4 1 284px; gap:var(--space-compact); min-width:0; }
+.request-dates>[data-slot=field] { flex:1 1 136px; }
 .request-range { display:flex; align-items:center; gap:var(--space-micro); flex-basis:100%; margin:0; }
-@container request-workspace (min-width:640px) { .request-range { order:1; } }
 .request-exact-filters>[data-slot=field] { flex:1 1 200px; }
 .request-filters [data-slot=field] { min-width:0; gap:var(--space-related); }
 .request-filters [data-slot=field-label] { font:var(--typography-caption); color:var(--color-muted-foreground); }

@@ -268,8 +268,6 @@ export interface TimelineRow {
   link: { label: string; href: string } | null;
   /** A day's requests row: its counts, for a row that compares days. */
   requests?: { total: number; failed: number };
-  /** Rows that merge many records are set apart from single records. */
-  merged: boolean;
   /** The change, test or member's refusal group this row is, for selecting it. */
   entryId: string | null;
   /** A change's action, as a stable hook; null for every other row. */
@@ -338,7 +336,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
       return {
         key: entry.id, at: entry.at, time: hm(entry.at), icon: system ? "system" : "edit", kind: system ? "system" : "change",
         title: describeChange(entry, labels, context.scope), caption: describeActor(entry, labels, context.scope), status: changeStatus(entry),
-        link: null, merged: false, entryId: entry.id
+        link: null, entryId: entry.id
       };
     }
     case "service_impact": {
@@ -349,7 +347,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
       return {
         key: entry.id, at: entry.at, time: hm(entry.at), icon: "system", kind: "system", title, caption: "系统",
         status: entry.action === "credential.refresh_recovered" ? null : { tone: "bad", label: "状态变化" },
-        link: null, merged: false, entryId: null
+        link: null, entryId: null
       };
     }
     case "probe": {
@@ -361,7 +359,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
         key: entry.id, at: entry.at, time: hm(entry.at), icon: "probe", kind: "probe",
         title: `${target}${origin ? "出口测试" : target.endsWith("连接") ? "测试" : "连接测试"}${status.label === "通过" ? "通过" : outcome === "running" ? "测试中" : "未通过"}`,
         caption: `${label(["user", entry.actor])} · 经${entry.egress === "proxy" ? "代理" : "直连"}出口`,
-        status: status.tone === "ok" ? null : status, link: null, merged: false, entryId: entry.id
+        status: status.tone === "ok" ? null : status, link: null, entryId: entry.id
       };
     }
     case "denials": {
@@ -373,7 +371,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
         key: `denials:${entry.day}:${entry.reason}:${entry.credentialId}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "revoke", kind: "denials",
         title: `至少 ${formatNumber(entry.count)} 次请求被拒 · ${denialReason(entry.reason)}`,
         caption: [where, who.join("、")].filter(Boolean).join(" · ") || (scope === "api_key" ? "" : `${formatNumber(entry.keys)} 把密钥`),
-        status: null, merged: true, entryId: null, link: null
+        status: null, entryId: null, link: null
       };
     }
     case "requests": {
@@ -382,7 +380,7 @@ function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<Timeline
       return {
         key: `requests:${entry.day}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "requests", kind: "requests",
         title: `${formatNumber(entry.total)} 次请求，${formatNumber(entry.failed)} 次失败`, caption: presentText(bySurface),
-        status: null, merged: true, entryId: null, requests: { total: entry.total, failed: entry.failed },
+        status: null, entryId: null, requests: { total: entry.total, failed: entry.failed },
         link: filter && { label: "在请求记录中查看", href: adminHref("requests", { ...filter, audit_from: entry.day, audit_to: entry.day }) }
       };
     }

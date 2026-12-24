@@ -12,7 +12,7 @@ export const entryAnchor = (id: string) => `entry-${id}`;
 
 function Row({ row, selected, inPage = false, entryHref, compact = false }: { readonly row: TimelineRow; readonly selected: boolean; readonly inPage?: boolean; readonly entryHref?: (id: string) => string; readonly compact?: boolean }) {
   const title = row.entryId && entryHref ? <a id={inPage ? entryAnchor(row.entryId) : undefined} href={entryHref(row.entryId)} data-dashboard-link="" data-task-link={inPage ? "" : undefined} data-row-link="">{row.title}</a> : row.title;
-  return <li className="timeline-row" data-action={row.action ?? undefined} data-merged={row.merged ? "true" : undefined} aria-current={selected ? "true" : undefined}>
+  return <li className="timeline-row" data-action={row.action ?? undefined} aria-current={selected ? "true" : undefined}>
     <time dateTime={row.at}>{compact ? row.when : row.time}</time>
     <span className="timeline-glyph" role="img" aria-label={KIND_LABEL[row.kind]}><Icon name={row.icon} /></span>
     <div className="timeline-body"><p>{title}</p>{row.caption ? <p className="caption">{row.caption}</p> : null}</div>
