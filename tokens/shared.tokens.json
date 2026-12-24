@@ -281,34 +281,6 @@
         "value": 28,
         "unit": "px"
       }
-    },
-    "hero-min": {
-      "$type": "dimension",
-      "$value": {
-        "value": 44,
-        "unit": "px"
-      }
-    },
-    "hero": {
-      "$type": "dimension",
-      "$value": {
-        "value": 58,
-        "unit": "px"
-      }
-    },
-    "hero-compact": {
-      "$type": "dimension",
-      "$value": {
-        "value": 65,
-        "unit": "px"
-      }
-    },
-    "hero-max": {
-      "$type": "dimension",
-      "$value": {
-        "value": 86,
-        "unit": "px"
-      }
     }
   },
   "weight": {
@@ -337,69 +309,6 @@
     "reading": {
       "$type": "number",
       "$value": 1.7
-    },
-    "mark": {
-      "$type": "number",
-      "$value": 0.85
-    }
-  },
-  "motion": {
-    "feedback": {
-      "$type": "duration",
-      "$value": {
-        "value": 160,
-        "unit": "ms"
-      }
-    },
-    "cycle": {
-      "$type": "duration",
-      "$value": {
-        "value": 4600,
-        "unit": "ms"
-      }
-    },
-    "stagger": {
-      "$type": "duration",
-      "$value": {
-        "value": 1250,
-        "unit": "ms"
-      }
-    },
-    "trail": {
-      "$type": "duration",
-      "$value": {
-        "value": 95,
-        "unit": "ms"
-      }
-    }
-  },
-  "easing": {
-    "exit": {
-      "$type": "cubicBezier",
-      "$value": [
-        0,
-        0,
-        0.58,
-        1
-      ]
-    },
-    "both": {
-      "$type": "cubicBezier",
-      "$value": [
-        0.42,
-        0,
-        0.58,
-        1
-      ]
-    },
-    "linear": {
-      "$type": "cubicBezier",
-      "$value": [
-        0,
-        0,
-        1,
-        1
-      ]
     }
   },
   "layout": {
@@ -407,13 +316,6 @@
       "$type": "dimension",
       "$value": {
         "value": 1120,
-        "unit": "px"
-      }
-    },
-    "landing-width": {
-      "$type": "dimension",
-      "$value": {
-        "value": 1280,
         "unit": "px"
       }
     },

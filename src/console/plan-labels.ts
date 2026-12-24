@@ -1,14 +1,11 @@
-import { executionPlanById, surfaceOf, type ExecutionPlan, type UsageObserver } from "../plans/execution-plans";
-import { PRODUCT_ACCESS, serviceLabel, type ProductAccessId } from "./client-setup";
+import { executionPlanById, surfaceOf, type ExecutionPlan } from "../plans/execution-plans";
+import { PRODUCT_ACCESS, type ProductAccessId } from "./client-setup";
 
 interface PlanLabels {
   /** The client surface of the plan. */
   profile: ProductAccessId;
   clientLabel: (typeof PRODUCT_ACCESS)[ProductAccessId]["label"];
-  usageLabel: string;
 }
-
-const USAGE_KIND: Readonly<Record<UsageObserver, string | null>> = { responses: "响应", image: "图像", video: "视频", none: null };
 
 /** Every recorded plan id is a catalog plan. */
 function catalogPlan(planId: string): ExecutionPlan {
@@ -22,8 +19,7 @@ export function planLabels(planId: string): PlanLabels {
   const plan = catalogPlan(planId);
   const surface = surfaceOf(plan.surfaceGrant);
   const clientLabel = PRODUCT_ACCESS[surface].label;
-  const kind = surface === "codex" ? null : USAGE_KIND[plan.usageObserver];
-  return { profile: surface, clientLabel, usageLabel: kind ? `${serviceLabel(surface)} ${kind}` : clientLabel };
+  return { profile: surface, clientLabel };
 }
 
 /**

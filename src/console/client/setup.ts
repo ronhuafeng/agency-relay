@@ -26,7 +26,7 @@ export function initializeSetup(): void {
       const status = document.createElement("p");
       status.dataset.setupFeedback = "";
       status.setAttribute("role", "status");
-      form.append(status);
+      form.querySelector("button[type=submit]")?.after(status);
       const clear = (): void => { status.textContent = ""; status.dataset.setupFeedback = ""; status.hidden = true; };
       for (const event of ["input", "change", "console:restore"]) form.addEventListener(event, clear);
       feedback = status;

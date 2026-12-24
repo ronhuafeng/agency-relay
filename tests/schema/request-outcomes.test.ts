@@ -4,6 +4,7 @@ import { readOperationRecords, readUpstreamSources } from "../../src/catalog/rec
 import { loadInbox } from "../../src/console/inbox-data";
 import { ConsoleRead } from "../../src/console/read-recovery";
 import { readRequestSummary } from "../../src/console/request-summary";
+import { requestPeriod } from "../../src/console/request-period";
 import { parseRequestHistoryQuery } from "../../src/console/request-history-query";
 import { readTimeline } from "../../src/timeline/timeline";
 import { queryRequestAttemptState } from "../../src/usage/queries";
@@ -62,11 +63,12 @@ it("serves every console read of request totals by seeking the hourly outcomes, 
   }
   await queryRequestAttemptState(env, { from: "2026-12-15", to: "2026-12-21" });
   for (const search of ["", "&audit_from=2026-12-15&audit_to=2026-12-21&audit_plan=codex.responses"]) {
-    await readRequestSummary(env, parseRequestHistoryQuery(new URL(`https://console.invalid/admin?view=requests${search}`)), NOW);
+    const query = parseRequestHistoryQuery(new URL(`https://console.invalid/admin?view=requests${search}`));
+    await readRequestSummary(env, query, requestPeriod(query, NOW)!);
   }
   await loadInbox(env, { trend: { key: "7d", from: "2026-12-15", to: "2026-12-21" } } as never, NOW, new ConsoleRead(undefined, "inbox"));
   const outcomes = bound.filter(({ sql }) => /\brequest_outcomes_hourly\b/.test(sql));
-  expect(outcomes.length).toBeGreaterThanOrEqual(14);
+  expect(outcomes.length).toBeGreaterThanOrEqual(13);
   for (const { sql, values } of outcomes) {
     const details = plan(db.sqlite, sql, values);
     expect(details.filter(detail => /\brequest_audit\b/.test(detail)), sql).toEqual([]);

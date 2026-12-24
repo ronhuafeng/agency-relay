@@ -34,7 +34,7 @@ type PeopleKind = typeof PEOPLE_KINDS[number];
 export interface PeopleRow {
   id: string; email: string | null; role: "admin" | "user"; status: string; account_kind: "human" | "service";
   display_name: string | null; created_at: string; can_sign_in?: boolean;
-  owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null; owner_name?: string | null;
+  owner_user_id?: string | null; owner_email?: string | null; owner_status?: string | null;
   requests: number; failed: number; denied: number; denial_reasons: number; top_reason: string | null; keys: number;
   /** The services it can use now; null when unread. */
   services: SurfaceId[] | null;
@@ -46,13 +46,13 @@ interface PeopleCounts { everyone: number; human: number; admin: number; service
 export type CredentialCondition = Pick<CredentialRow, "status" | "admission_state" | "expires_at">;
 
 /** What one account or one key did today through one service, and the connections it uses there. */
-export interface SurfaceToday {
+interface SurfaceToday {
   surface: SurfaceId;
   requests: number; failed: number; denied: number; topReason: string | null;
   connections: Array<CredentialCondition & { id: string; label: string; source: CapabilitySource; personal: boolean }>;
 }
 
-export interface ToolEligibility { id: string; label: string; configured: boolean; service: string | null; access: "granted" | "revoked" | "expired" | "none"; expires_at: string | null }
+export interface ToolEligibility { id: string; label: string; configured: boolean; access: "granted" | "revoked" | "expired" | "none"; expires_at: string | null }
 
 export interface PeopleModel {
   tab: "accounts" | "defaults";
@@ -71,11 +71,8 @@ export interface PeopleModel {
   selectedPersonId: string | null;
   /** `can_sign_in`: a person whose mailbox is in the organization domain. */
   selectedUser: (ConsolePerson & { can_sign_in?: boolean }) | null;
-  addingPerson: boolean;
-  addingService: boolean;
-  givingAccess: boolean;
-  /** The key's client configuration task is open. */
-  configuring: boolean;
+  /** The task open on the page, whose form stands under its head or replaces a key's page. */
+  task: AdminQuery["task"] | null;
   /** The selected account's key page; read on its 密钥 tab only. */
   keyPage: DashboardPage<DashboardListedKey> | null;
   keys: DashboardListedKey[];
@@ -92,17 +89,18 @@ export interface PeopleModel {
   /** Today per service for the selected account, or for the selected key on its page; null when unread. */
   today: SurfaceToday[] | null;
   tools: ToolEligibility[] | null;
-  lastRequestAt: string | null;
+  /** The account made no request in the 30 days requests are kept; false when that is not known. */
+  idle: boolean;
 
   selectedKeyId: string | null;
   selectedKey: DashboardKey | null;
-  /** Facts the client configuration task needs; present while it is open. */
+  /** Facts the client configuration task needs; present while one is open. */
   setup: {
     verifications: KeyClientVerificationRow[] | null;
     replacement: MemberKeyFact["replacement"] | null;
     preflight: MemberKeyFact["preflight"] | null;
   } | null;
-  /** The selected key's latest records, or the account's on its 时间线 tab. */
+  /** The selected key's latest records while none of its tasks is open, or the account's on its 时间线 tab. */
   timeline: TimelinePageModel | null;
 }
 
@@ -121,8 +119,8 @@ const KIND_FILTER: Record<PeopleKind, string> = {
   disabled: "u.status = 'disabled'"
 };
 
-/** The list, most refused first, then busiest; each row with today's totals. */
-async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; page: number; pageSize: number }, now: Date): Promise<DashboardPage<PeopleRow>> {
+/** The list, most refused first, then busiest, then who can still use something; each row with today's totals. */
+async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; page: number }, now: Date): Promise<DashboardPage<PeopleRow>> {
   const result = await env.DB.prepare(`WITH requests AS (
       SELECT user_id, SUM(requests) AS requests, SUM(CASE WHEN status = 'error' THEN requests ELSE 0 END) AS failed
       FROM request_outcomes_hourly WHERE hour >= ?2 GROUP BY user_id
@@ -136,7 +134,7 @@ async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; p
       SELECT k.user_id, COUNT(*) AS keys FROM api_keys k WHERE ${liveKeySql("k", "?3")} GROUP BY k.user_id
     )
     SELECT u.id, u.email, u.role, u.status, u.account_kind, u.display_name, u.created_at,
-      o.owner_user_id, m.email AS owner_email, m.status AS owner_status, m.display_name AS owner_name,
+      o.owner_user_id, m.email AS owner_email, m.status AS owner_status,
       COALESCE(r.requests, 0) AS requests, COALESCE(r.failed, 0) AS failed,
       COALESCE(d.denied, 0) AS denied, COALESCE(d.reasons, 0) AS denial_reasons, d.top_reason, COALESCE(k.keys, 0) AS keys
     FROM users AS u
@@ -147,13 +145,13 @@ async function peoplePage(env: Env, input: { kind: PeopleKind; search: string; p
     LEFT JOIN keys AS k ON k.user_id = u.id
     WHERE ${KIND_FILTER[input.kind]}
       AND (instr(lower(u.id), lower(?4)) > 0 OR instr(lower(COALESCE(u.email, '')), lower(?4)) > 0 OR instr(lower(COALESCE(u.display_name, '')), lower(?4)) > 0)
-    ORDER BY COALESCE(d.denied, 0) DESC, COALESCE(r.requests, 0) DESC, u.created_at DESC, u.id ASC
+    ORDER BY COALESCE(d.denied, 0) DESC, COALESCE(r.requests, 0) DESC, u.status = 'disabled', COALESCE(k.keys, 0) DESC, u.created_at DESC, u.id ASC
     LIMIT ?5 OFFSET ?6`)
-    .bind(day(now), `${day(now)}T00`, now.toISOString(), input.search, input.pageSize + 1, (input.page - 1) * input.pageSize)
+    .bind(day(now), `${day(now)}T00`, now.toISOString(), input.search, DASHBOARD_PEOPLE_PAGE_SIZE + 1, (input.page - 1) * DASHBOARD_PEOPLE_PAGE_SIZE)
     .all<Omit<PeopleRow, "services">>();
-  const rows = result.results.slice(0, input.pageSize);
+  const rows = result.results.slice(0, DASHBOARD_PEOPLE_PAGE_SIZE);
   const usable = rows.length ? await readUsableServices(env, rows.map(row => row.id), now).catch(() => null) : null;
-  return { rows: rows.map(row => ({ ...row, services: usable && SURFACE_IDS.filter(surface => usable.has(`${row.id} ${surfaceGrant(surface)}`)) })), page: input.page, hasNext: result.results.length > input.pageSize };
+  return { rows: rows.map(row => ({ ...row, services: usable && SURFACE_IDS.filter(surface => usable.has(`${row.id} ${surfaceGrant(surface)}`)) })), page: input.page, hasNext: result.results.length > DASHBOARD_PEOPLE_PAGE_SIZE };
 }
 
 /** Each `account service` pair whose charged requests admission lets through now: the account is
@@ -224,14 +222,14 @@ async function readToday(env: Env, scope: { userId: string; keyId?: string }, no
 async function readTools(env: Env, userId: string, now: Date): Promise<ToolEligibility[]> {
   const declared = runtimeInstallations(env);
   if (!declared.length) return [];
-  const rows = await env.DB.prepare(`SELECT i.id, i.label, i.state, a.state AS access, a.expires_at
+  const rows = await env.DB.prepare(`SELECT i.id, i.label, a.state AS access, a.expires_at
     FROM runtime_installations AS i LEFT JOIN runtime_installation_access AS a ON a.installation_id = i.id AND a.user_id = ?
     WHERE i.id IN (${declared.map(() => "?").join(",")})`).bind(userId, ...declared.map(row => row.id))
-    .all<{ id: string; label: string; state: string; access: "granted" | "revoked" | null; expires_at: string | null }>();
+    .all<{ id: string; label: string; access: "granted" | "revoked" | null; expires_at: string | null }>();
   return declared.map(declaration => {
     const row = rows.results.find(candidate => candidate.id === declaration.id);
     const access = row?.access ? runtimeAccessState({ state: row.access, expires_at: row.expires_at }, now) : "none";
-    return { id: declaration.id, label: row?.label ?? declaration.label, configured: Boolean(row), service: row?.state ?? null, access, expires_at: row?.expires_at ?? null };
+    return { id: declaration.id, label: row?.label ?? declaration.label, configured: Boolean(row), access, expires_at: row?.expires_at ?? null };
   });
 }
 
@@ -240,9 +238,8 @@ async function liveKeyCount(env: Env, userId: string, now: Date): Promise<number
   return row?.n ?? 0;
 }
 
-async function lastRequest(env: Env, userId: string): Promise<string | null> {
-  const row = await env.DB.prepare("SELECT MAX(created_at) AS at FROM request_audit WHERE user_id = ?").bind(userId).first<{ at: string | null }>();
-  return row?.at ?? null;
+async function hasNoRequests(env: Env, userId: string): Promise<boolean> {
+  return await env.DB.prepare("SELECT 1 FROM request_audit WHERE user_id = ? LIMIT 1").bind(userId).first() === null;
 }
 
 export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?: ConsoleRead): Promise<PeopleModel> {
@@ -251,12 +248,11 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
   const tab = query.tab === "defaults" ? "defaults" : "accounts";
   const section: PageSection<"people"> = query.section as PageSection<"people"> | undefined ?? "credits";
   const kind = (query.kind ?? "everyone") as PeopleKind;
-  const pageSize = Number(query.page_size ?? DASHBOARD_PEOPLE_PAGE_SIZE);
   const emptyPage = { rows: [], page: 1, hasNext: false };
   const listing = person === null && tab === "accounts";
 
   const [page, counts, defaults, impact, selectedUser] = await Promise.all([
-    listing ? peoplePage(env, { kind, search: query.q ?? "", page: Number(query.page ?? 1), pageSize }, now) : emptyPage,
+    listing ? peoplePage(env, { kind, search: query.q ?? "", page: Number(query.page ?? 1) }, now) : emptyPage,
     listing ? peopleCounts(env, now).catch(() => null) : null,
     // The defaults are the tab itself: when they cannot be read the page is unavailable, not empty.
     tab === "defaults" ? listOrganizationCreditDefaults(env) : null,
@@ -266,9 +262,10 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
   const user = selectedUser ? { ...selectedUser, can_sign_in: isOrganizationLoginUser(env, selectedUser) } : null;
   const onKey = Boolean(user && keyId !== null);
   const onAccount = Boolean(user && keyId === null);
+  const configuring = onKey && task !== null;
   // Everything that depends only on the selected account or key is read together; the key list and
-  // the timeline only for the tab that shows them.
-  const [accessKeys, keyPage, liveKeys, creditStates, selectedKey, serviceIdentity, assignedServiceImpact, xaiAccess, today, tools, last, timeline] = await Promise.all([
+  // the timeline only for the tab or page that shows them.
+  const [accessKeys, keyPage, liveKeys, creditStates, selectedKey, serviceIdentity, assignedServiceImpact, xaiAccess, today, tools, idle, timeline] = await Promise.all([
     user ? dashboardAccessKeys(env, user.id) : [],
     onAccount && section === "keys" ? dashboardKeyPage(env, { person: user!.id, search: query.key_q ?? "", page: Number(query.key_page ?? 1) }, now).catch(() => null) : emptyPage,
     onAccount ? liveKeyCount(env, user!.id, now).catch(() => null) : null,
@@ -283,15 +280,14 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
     user ? listXaiAccess(env, user.id).catch(() => null) : [],
     user ? readToday(env, { userId: user.id, keyId: keyId ?? undefined }, now).catch(() => null) : null,
     onAccount && user!.account_kind === "human" ? readTools(env, user!.id, now).catch(() => null) : [],
-    onAccount ? lastRequest(env, user!.id).catch(() => null) : null,
-    onKey || onAccount && section === "timeline" ? loadTimelinePage(env, { role: "admin" }, { subject: keyId !== null ? ["api_key", keyId] : ["user", user!.id], window: "30d", limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now).catch(() => null) : null
+    onAccount ? hasNoRequests(env, user!.id).catch(() => false) : false,
+    onKey && !configuring || onAccount && section === "timeline" ? loadTimelinePage(env, { role: "admin" }, { subject: keyId !== null ? ["api_key", keyId] : ["user", user!.id], window: "30d", limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now).catch(() => null) : null
   ]);
-  const configuring = Boolean(selectedKey && task === "configure-client");
   const needsCredentials = Boolean(selectedKey || user && task === "give-access");
   const [credentialBindings, credentials, access] = await Promise.all([
     selectedKey ? dashboardKeyBindings(env, [selectedKey.id]) : [],
     needsCredentials ? listCredentials(env).catch(() => null) : [],
-    configuring ? readMemberAccess(env, selectedKey!.user_id, now, false, (read, error) => trace?.degraded(read, error)) : null
+    configuring && selectedKey ? readMemberAccess(env, selectedKey.user_id, now, false, (read, error) => trace?.degraded(read, error)) : null
   ]);
   const fact = access?.keys.known ? access.keys.value.find(entry => entry.key.id === selectedKey?.id) : null;
   const ownerManaged = selectedKey?.personal_codex_bound === 1;
@@ -300,13 +296,13 @@ export async function loadPeople(input: ConsoleInput, query: AdminQuery, trace?:
     users: page.rows.map(row => ({ ...row, can_sign_in: isOrganizationLoginUser(env, row) })),
     peoplePage: page, accessKeys,
     selectedPersonId: person, selectedUser: user,
-    addingPerson: task === "add-person", addingService: task === "add-service", givingAccess: task === "give-access", configuring,
+    task,
     keyPage, keys: keyPage?.rows ?? [], liveKeys, creditStates, xaiAccess, credentials, credentialBindings,
     ...(serviceIdentity ? { serviceOwner: serviceIdentity[0], serviceOwnerCandidates: serviceIdentity[1], serviceOwnerKeys: serviceIdentity[2] } : {}),
     ...(assignedServiceImpact ? { assignedServiceImpact } : {}),
-    today, tools, lastRequestAt: last,
+    today, tools, idle,
     selectedKeyId: keyId, selectedKey,
-    setup: configuring && access ? {
+    setup: access ? {
       verifications: fact?.tasks.known ? fact.tasks.value : null,
       replacement: ownerManaged ? { allowed: false, reason: "binding" } : fact?.replacement ?? null,
       preflight: ownerManaged ? fact?.preflight.filter(check => check.surface !== "codex") ?? null : fact?.preflight ?? null

@@ -78,7 +78,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     document.title = doc.title;
     const header = document.querySelector(".site-header"); const nextHeader = doc.querySelector(".site-header");
     if (header && nextHeader) header.replaceWith(nextHeader);
-    initialize(shell());
+    initialize(shell()); showCurrent();
   };
   const pending = (): boolean => main().dataset.mutationPending === "true";
   const listeners = new AbortController(); const signal = listeners.signal;
@@ -93,10 +93,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
   history.replaceState(state(), "", currentUrl); history.scrollRestoration = "manual";
   const updateInset = (): void => {
     const header = document.querySelector<HTMLElement>(".site-header"); const region = document.querySelector<HTMLElement>("[data-dashboard-notice]");
-    const report = document.querySelector<HTMLElement>(".usage-page");
-    const sticky = report?.querySelector(".usage-query")?.getBoundingClientRect().height
-      || report?.querySelector(".usage-period")?.getBoundingClientRect().height || 0;
-    const inset = sticky + (header?.getBoundingClientRect().height ?? 0) + (region && !region.hidden ? region.getBoundingClientRect().height + 8 : 0) + 16;
+    const inset = (header?.getBoundingClientRect().height ?? 0) + (region && !region.hidden ? region.getBoundingClientRect().height + 8 : 0) + 16;
     document.documentElement.style.setProperty("--dashboard-scroll-inset", `${inset}px`);
   };
   const notice = (message: string, kind = "info", url: URL | null = null, label = "打开页面", errorCode?: string): void => {
@@ -109,9 +106,7 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     const stop = region.querySelector<HTMLElement>("[data-stop-waiting]"); if (stop) stop.hidden = kind !== "pending"; updateInset();
   };
   const visible = (element: HTMLElement | null | undefined): element is HTMLElement => Boolean(element?.getClientRects().length);
-  // An object page's h1 is its object; another page's is its view.
-  const heading = (): HTMLElement => ["[data-setup-detail] h2", ".object-head h1", "h1"]
-    .map(selector => Array.from(main().querySelectorAll<HTMLElement>(selector)).find(visible)).find(Boolean) ?? required(main().querySelector<HTMLElement>("h1"), "heading missing");
+  const heading = (): HTMLElement => Array.from(main().querySelectorAll<HTMLElement>("h1")).find(visible) ?? required(main().querySelector<HTMLElement>("h1"), "heading missing");
   const focus = (destination: HTMLElement): void => { if (!destination.matches("input,select,textarea,button,a[href]")) destination.tabIndex = -1; destination.focus({ preventScroll: true }); };
   const save = (source: HTMLAnchorElement | null = null): void => {
     drafts.capture(shell());
@@ -129,6 +124,14 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
       return link;
     }
     return undefined;
+  };
+  /** A strip wider than the page starts at its current choice, so that a filter in force is in view. */
+  const showCurrent = (): void => {
+    for (const strip of main().querySelectorAll<HTMLElement>(".filters,.tabs")) {
+      const current = strip.querySelector<HTMLElement>("[aria-current]"); if (!current || strip.scrollWidth <= strip.clientWidth) continue;
+      const outer = strip.getBoundingClientRect(), inner = current.getBoundingClientRect();
+      if (inner.left < outer.left || inner.right > outer.right) strip.scrollLeft += inner.left - outer.left - (outer.width - inner.width) / 2;
+    }
   };
   /** Focus and scroll after a transition: a closed detail returns to the row that opens it, a restored
    * page to the link that left it, and any other address to its fragment or its heading. */
@@ -259,13 +262,14 @@ export function createTaskController(initialize: (root: ParentNode) => void, dra
     const context = JSON.parse(returned) as Context; const saved = new URL(context.url);
     if (saved.pathname === currentUrl.pathname && saved.search === currentUrl.search) position(currentUrl, context);
   }
+  showCurrent();
   return {
     notice, currentUrl: () => new URL(currentUrl), discardDraft: (form) => drafts.discard(form),
     setMutationPending: (value) => {
       if (value) { drafts.capture(shell()); sequence++; controller?.abort(); busy = false; main().removeAttribute("aria-busy"); }
       main().dataset.mutationPending = String(value);
       document.querySelectorAll<HTMLInputElement | HTMLButtonElement>("[data-dashboard-search] input,[data-dashboard-search] button").forEach((control) => { control.disabled = value; });
-      document.querySelectorAll("a[data-dashboard-link],.section-links a").forEach((control) => { if (value) control.setAttribute("aria-disabled", "true"); else control.removeAttribute("aria-disabled"); });
+      document.querySelectorAll("a[data-dashboard-link]").forEach((control) => { if (value) control.setAttribute("aria-disabled", "true"); else control.removeAttribute("aria-disabled"); });
     },
     showMutationResult: (doc, form) => {
       const result = required(doc.querySelector<HTMLElement>(shellSelector), "result missing"); const resultMain = required(result.querySelector<HTMLElement>("main#content"), "main missing");

@@ -46,9 +46,9 @@ test('quiet reads retain unchanged content and apply changed SQL data without mo
   worker.advanceClock(300000);
   await page.clock.fastForward(300000);
   await expect.poll(() => page.locator('main').getAttribute('data-console-revision')).not.toBe(unchangedRevision);
-  await expect(page.locator('[data-trend-plan="grok.responses"] dl')).toContainText('请求5');
+  await expect(page.locator('[data-usage-series="grok"]')).toHaveAttribute('data-count', '5');
   await expect(page.locator('[data-usage-search]')).toHaveAttribute('data-usage-search', 'grok-observed-zero');
-  await expect(page.locator('[data-trend-plan]')).toHaveCount(1);
+  await expect(page.locator('[data-usage-series]')).toHaveCount(1);
   expect(usageSearches.every(search => search === 'grok-observed-zero')).toBe(true);
   expect(await root!.evaluate(node => node.isConnected)).toBe(false);
   await expect(page.locator('main#content')).toBeFocused();
@@ -60,7 +60,7 @@ test('changed ledger data waits while a chart control is focused', async ({page,
   await page.clock.install({time: new Date(NOW)});
   worker.seedUsageTrends();
   await page.goto('/admin?view=usage&range=7d');
-  const metric = page.getByRole('combobox', {name: '图表指标', exact: true});
+  const metric = page.getByRole('group', {name: '图表指标', exact: true}).getByRole('button', {name: '请求', exact: true});
   await metric.focus();
   const revision = await page.locator('main').getAttribute('data-console-revision');
   worker.recordObservedRequest();
@@ -72,7 +72,7 @@ test('changed ledger data waits while a chart control is focused', async ({page,
   await page.locator('main#content').focus();
   worker.advanceClock(300000);
   await page.clock.fastForward(300000);
-  await expect(page.locator('[data-trend-plan="grok.responses"] dl')).toContainText('请求5');
+  await expect(page.locator('[data-usage-series="grok"]')).toHaveAttribute('data-count', '5');
   await expect(page.locator('[data-console-status]')).toBeHidden();
 });
 
@@ -99,7 +99,7 @@ test('changed ledger data waits while keyboard focus is on a compared day', asyn
   await page.locator('main#content').focus();
   worker.advanceClock(300000);
   await page.clock.fastForward(300000);
-  await expect(page.locator('[data-trend-plan="grok.responses"] dl')).toContainText('请求5');
+  await expect(page.locator('[data-usage-series="grok"]')).toHaveAttribute('data-count', '5');
   await expect.poll(() => page.locator('main').getAttribute('data-console-revision')).not.toBe(revision);
   await expect(page.locator('main#content')).toBeFocused();
   await expect(page.locator('[data-console-status]')).toBeHidden();

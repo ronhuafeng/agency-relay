@@ -1,4 +1,4 @@
-import { openNativeConfirmation, test, expect } from './fixtures';
+import { openNativeConfirmation, test, expect, openManagement } from './fixtures';
 import { ORIGIN } from './worker';
 
 // Feature-owned extension for #354; SQL races and last-admin policy stay in Vitest.
@@ -29,14 +29,16 @@ test('email-only creation rejects foreign/colliding identities and preserves a g
 test.describe('native role/email results', () => {
   test.use({ script: false });
   test('both native writes render their exact outcome and preserve the selected person', async ({ page, worker }) => {
-    await page.goto('/admin?view=people&person=other&section=identity');
+    await page.goto('/admin?view=people&person=other&section=keys');
+    await openManagement(page);
     const role = page.locator('form[action="/admin/ui/users/other/role"]');
     await openNativeConfirmation(role);
     await role.getByRole('checkbox').check();
     await role.getByRole('button', { name: '设为管理员' }).click();
     await expect(page.locator('[data-mutation-flash="user_role"]')).toHaveAttribute('data-role', 'admin');
     expect(worker.person('other@example.test')?.role).toBe('admin');
-    await page.getByRole('button',{name:'更改登录邮箱',exact:true}).click();
+    await openManagement(page);
+    await page.getByRole('link',{name:'更改登录邮箱',exact:true}).click();
     const email = page.locator('form[action="/admin/ui/users/other/email"]');
     await email.getByRole('textbox', { name: '新的组织邮箱' }).fill('renamed@example.test');
     await openNativeConfirmation(email);
@@ -46,14 +48,16 @@ test.describe('native role/email results', () => {
     await expect(page.locator('[data-person-detail]')).toHaveAttribute('data-person-detail', 'other');
     const current = new URL(await page.locator('main').getAttribute('data-dashboard-url') ?? '', ORIGIN);
     expect(current.searchParams.get('person')).toBe('other');
-    expect(current.searchParams.get('section')).toBe('identity');
+    expect(current.searchParams.get('section')).toBe('keys');
+    expect(current.searchParams.has('task')).toBe(false);
     expect(worker.person('renamed@example.test')?.id).toBe('other');
   });
 });
 
 test('self-demotion keeps the confirmed result and hands off to the personal entry', async ({ page, worker }) => {
-  await page.goto('/admin?view=people&person=admin&section=identity');
+  await page.goto('/admin?view=people&person=admin');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
+  await openManagement(page);
   await page.getByRole('button', { name: '设为普通成员' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '设为普通成员' }).click();
   await expect(page.locator('[data-console-terminal-result]')).toHaveAttribute('data-console-terminal-result', 'confirmed');
@@ -62,17 +66,18 @@ test('self-demotion keeps the confirmed result and hands off to the personal ent
   expect(worker.person('admin@example.test')?.role).toBe('user');
   await page.getByRole('link', { name: '打开密钥与客户端' }).click();
   // The confirmed outcome must lead to the member UI, not a raw metadata API.
-  await expect(page.getByRole('heading', { name: '我的密钥', exact: true })).toBeVisible();
+  await expect(page.locator('[data-member-view="keys"] [data-first-key]')).toBeVisible();
   expect(worker.requests.filter((request) => request.method === 'POST' && request.path.endsWith('/role'))).toHaveLength(1);
 });
 
 test.describe('390px self-email confirmation', () => {
   test.use({ viewport: { width: 390, height: 900 } });
   test('the dialog names the submitted mailbox, then ends at reauthentication and rejects the old cookie', async ({ page, context, worker }) => {
-    await page.goto('/admin?view=people&person=admin&section=identity');
+    await page.goto('/admin?view=people&person=admin');
     await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
     const oldCookies = await context.cookies();
-    await page.getByRole('button',{name:'更改登录邮箱',exact:true}).click();
+    await openManagement(page);
+    await page.getByRole('link',{name:'更改登录邮箱',exact:true}).click();
     const email = page.getByRole('textbox', { name: '新的组织邮箱' });
     await email.fill('admin.changed@example.test');
     await page.getByRole('button', { name: '迁移邮箱' }).click();
@@ -105,6 +110,7 @@ test('a disabled account keeps its existing key manageable without offering issu
   const person = '/admin?view=people&person=member';
   await page.goto(person);
   const detail = page.locator('[data-person-detail=member]');
+  await openManagement(page);
   await detail.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole('alertdialog').getByRole('button', {name:'停用账号', exact:true}).click();
   await expect(detail.locator('form[data-action="user-status"]')).toHaveAttribute('data-next-status', 'active');
@@ -114,9 +120,10 @@ test('a disabled account keeps its existing key manageable without offering issu
   await expect(detail.getByRole('button', {name:'创建密钥', exact:true})).toHaveCount(0);
   await detail.locator('[data-key-id=member-key]').getByRole('link').first().click();
   const key = page.locator('[data-key-detail="member-key"]');
+  await openManagement(page);
   await expect(key.getByRole('button', {name:'撤销密钥', exact:true})).toBeEnabled();
   await expect(page.locator('form[action$="/replace"]')).toHaveCount(0);
   // The key stays revocable, but neither replacement nor reconfiguration is offered.
   await expect(key.locator('[data-issuance-blocker="account-disabled"]')).toBeVisible();
-  await expect(key.getByRole('link', {name:'更换或配置客户端', exact:true})).toHaveCount(0);
+  await expect(key.locator('a[href*="task=configure"]')).toHaveCount(0);
 });

@@ -1,5 +1,5 @@
 import { consoleClientPath } from "../../src/console/app";
-import { openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor, reopenRestoredConsolePage, acceptUnknownOutcomeRead, expectNoPageOverflow, REVIEW_WIDTHS } from "./fixtures";
+import { openNativeConfirmation, test, expect, authenticate, openMemberCreate, openKeyEditor, reopenRestoredConsolePage, acceptUnknownOutcomeRead, expectNoPageOverflow, REVIEW_WIDTHS, openManagement } from "./fixtures";
 import { ATTACKER_ORIGIN, ORIGIN } from "./worker";
 import { request as apiRequest, type Page } from "@playwright/test";
 
@@ -55,7 +55,7 @@ test('real role projection, cookie, CSRF and own-object routes', async ({ page, 
 
   await authenticate(context, worker, 'member');
   await page.goto('/admin?area=me&view=keys');
-  await expect.poll(() => page.getByRole('heading', { name: '我的密钥', exact: true }).isVisible()).toBe(true);
+  await expect.poll(() => page.getByRole('table', { name: '我的密钥', exact: true }).isVisible()).toBe(true);
   // Identifiers render in attributes as readily as in text, so inspect the serialized page.
   expect(await page.content()).not.toContain('other@example.test');
   expect(await page.content()).not.toContain('fixture-codex');
@@ -124,6 +124,7 @@ for (const width of REVIEW_WIDTHS) {
       await source.click();
       await expect(page.locator('[data-person-detail="person-12"]')).toBeVisible();
       const action = page.locator('form[data-action="user-status"] button[type=submit]');
+      await openManagement(page);
       await action.click();
       const dialog = page.getByRole('alertdialog');
       await expect(dialog).toBeVisible();
@@ -132,7 +133,8 @@ for (const width of REVIEW_WIDTHS) {
       await expect(dialog.getByRole('button', { name: '停用账号', exact: true })).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
-      await expect(action).toBeFocused();
+      // The menu closed for the dialog, so its button takes the focus back.
+      await expect(page.locator('[popovertarget="account-manage"]')).toBeFocused();
       expect(worker.status('person-12')).toBe('active');
       expect(worker.requests.filter((request) => request.method === 'POST')).toHaveLength(0);
       await page.goBack();
@@ -184,7 +186,7 @@ test('native navigation supersedes a pending document and serves distinct unavai
   expect((await unavailableResponse).status()).toBe(503);
   await expect(page.locator('[data-dashboard-unavailable]')).toBeVisible();
   await expect(page.locator('[data-dashboard-unavailable]').getByRole('link', { name: '重新读取' })).toBeVisible();
-  await expect(page.locator('main[data-dashboard-view="timeline"],[data-trend-plan]')).toHaveCount(0);
+  await expect(page.locator('main[data-dashboard-view="timeline"],[data-usage-series]')).toHaveCount(0);
   expect(worker.readFailures('usage')).toBeGreaterThan(0);
   worker.restoreRead('usage');
   worker.expireSessions();
@@ -203,6 +205,7 @@ test('pending admin write, Back and stop waiting never replay the committed oper
   await page.locator('[data-person-detail="other"]').getByRole('link', { name: '创建密钥', exact: true }).click();
   await expect(page).toHaveURL(/person=other&section=keys&task=give-access/);
   const held = worker.hold({ method: 'POST', path: '/admin/ui/users/other/status' });
+  await openManagement(page);
   await page.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole('alertdialog').getByRole('button', { name: '停用账号', exact: true }).click({ clickCount: 2 });
   await held.entered;
@@ -241,6 +244,7 @@ test('pending or unknown native Back can be dismissed or accepted without replay
     if (failures.length) throw new AggregateError(failures, `${choice}: native Back confirmation failed`);
   };
   try {
+    await openManagement(page);
     await page.locator('form[data-action="user-status"] button[type=submit]').click();
     await page.getByRole('alertdialog').getByRole('button', {name:'停用账号',exact:true}).click();
     await held.entered;
@@ -319,22 +323,18 @@ test.describe('member secret lifecycle (no recordings)', () => {
     await expect(page.getByRole('heading', { name: '记录', exact: true, level: 1 })).toBeVisible();
     await page.goBack();
     await page.waitForURL(createdUrl, { waitUntil: 'load' });
-    await expect.poll(() => page.getByRole('heading', { name: '我的密钥', exact: true }).isVisible()).toBe(true);
+    await expect.poll(() => page.locator('[data-key-detail]').isVisible()).toBe(true);
     await expect.poll(() => page.locator('[data-one-time-key]').count()).toBe(0);
     await expect.poll(() => page.locator('[data-created-token]').count()).toBe(0);
     const restored = await page.evaluate(() => (window as unknown as { restoredFromCache: boolean }).restoredFromCache);
     testInfo.annotations.push({ type: 'bfcache', description: restored ? 'Actual persisted pageshow observed' : 'Ordinary Back navigation only; no bfcache claim' });
     await noSecretPersistence(page);
     await ready(page);
-    // The recovered URL selects the newly created key. Collapse it before
-    // locally opening a different exact key for replacement.
-    await expect(page.locator('[data-key-id="member-key"]')).toHaveCount(1);
-    await expect(page.locator('[data-key-detail]:visible')).not.toHaveAttribute('data-key-detail','member-key');
-    await page.locator('tr[data-key-id] a[data-member-key-toggle][aria-expanded=true]').first().click();
-    await expect(page.locator('[data-member-key-row]:not([hidden])')).toHaveCount(0);
-    await ready(page);
-    await page.locator('[data-key-id="member-key"]').getByRole('link', {name:'管理密钥',exact:false}).click();
-  await openKeyEditor(page, 'replace');
+    // The recovered address is the new key's page; another key is opened from the list.
+    await expect(page.locator('[data-key-detail]')).not.toHaveAttribute('data-key-detail','member-key');
+    await page.goto('/admin?area=me&view=keys');
+    await page.locator('[data-key-id="member-key"] th a').click();
+    await openKeyEditor(page, 'replace');
     await page.locator('[data-key-detail="member-key"]').getByRole('button', { name: '更换', exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: '更换', exact: true }).click();
     await expect.poll(() => page.locator('[data-one-time-key]').isVisible()).toBe(true);
@@ -348,7 +348,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
     await expect(page.getByRole('heading', { name: '记录', exact: true, level: 1 })).toBeVisible();
     await page.goBack();
     await page.waitForURL(replacementUrl, { waitUntil: 'load' });
-    await expect.poll(() => page.getByRole('heading', { name: '我的密钥', exact: true }).isVisible()).toBe(true);
+    await expect.poll(() => page.locator('[data-key-detail]').isVisible()).toBe(true);
     await expect.poll(() => page.locator('[data-created-token]').count()).toBe(0);
     expect(worker.countKeys()).toBe(3);
   });
@@ -366,7 +366,7 @@ test.describe('member secret lifecycle (no recordings)', () => {
     await expect(page.locator('[data-member-key-create]').getByRole('button', { name: '创建密钥' })).toBeDisabled();
     held.release();
     await acceptUnknownOutcomeRead(page, page.getByRole('link', { name: '查看当前密钥' }));
-    await expect(page.getByRole('table', { name: '我的密钥', exact: true })).toContainText('Uncertain result');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Uncertain result');
     await expect.poll(() => page.locator('[data-created-token]').count()).toBe(0);
     expect(worker.countKeys()).toBe(2);
     expect(worker.requests.filter((request) => request.method === 'POST' && request.path === '/me/keys')).toHaveLength(1);
@@ -378,10 +378,11 @@ test.describe('native HTML without JavaScript', () => {
   test('read a filtered person and submit a supported status change', async ({ page, worker }) => {
     await page.goto('/admin?view=people');
     await page.getByRole('searchbox', { name: '查找账号' }).fill('other@example.test');
-    await page.getByRole('button', { name: '查找账号' }).click();
+    await page.keyboard.press('Enter');
     await page.locator('[data-user-id="other"]').getByRole('link', { name: 'other@example.test', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'other@example.test', exact: true })).toBeVisible();
     const form = page.locator('[data-action="user-status"]');
+    await openManagement(page);
     await openNativeConfirmation(form);
     await form.getByRole('checkbox').check();
     await form.locator('button[type=submit]').click();

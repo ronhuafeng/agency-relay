@@ -1,5 +1,3 @@
-import { Search } from "lucide-react";
-import { Input } from "./components/input";
 import { Button } from "./components/button";
 import type { ReactNode } from "react";
 import { consoleTheme } from "../generated/console-styles";
@@ -16,17 +14,18 @@ export function AppHead() {
 export function ConsoleHeader({email}: {readonly email?: string}) {
   return email ? <header className="site-header console-status-header"><span className="console-page-status" data-console-status="" role="status" aria-live="polite" hidden/></header> : <header className="site-header"><ConsoleBrand/></header>;
 }
-/** The lookup itself: the popover opens it empty, and the result page keeps it filled for the next try. */
+/** The lookup itself: the popover opens it empty, and the result page keeps it filled for the next try.
+ * Enter submits; the button is for assistive technology. */
 export function ObjectSearchForm({query}: {readonly query?: string}) {
-  return <form className="lookup-form" method="get" action="/admin" role="search" aria-label="跨类型查找">
+  return <form className="lookup" method="get" action="/admin" role="search" aria-label="跨类型查找">
     <input type="hidden" name="view" value="search"/>
-    <Input type="search" name="q" aria-label="请求 ID、账号或连接" placeholder="请求 ID、账号或连接名称" defaultValue={query} required pattern=".*\S.*" title="请输入要查找的内容" maxLength={256} autoComplete="off" autoFocus={query === undefined}/>
-    <Button type="submit">搜索</Button>
+    <label className="search"><Icon name="search"/><input type="search" name="q" aria-label="请求 ID、账号或连接名称" placeholder="请求 ID、账号或连接名称" defaultValue={query} required pattern=".*\S.*" title="请输入要查找的内容" maxLength={256} autoComplete="off" autoFocus={query === undefined}/></label>
+    <button type="submit" className="sr-only" tabIndex={-1}>搜索</button>
   </form>;
 }
 function ObjectFinder() {
   return <div className="object-finder">
-    <Button variant="ghost" popoverTarget="object-search" aria-label="快速查找"><Search aria-hidden="true" className="ui-icon"/><span>快速查找</span></Button>
+    <Button variant="ghost" popoverTarget="object-search" aria-label="快速查找"><Icon name="search"/><span>快速查找</span></Button>
     <div popover="auto" id="object-search" className="object-search" role="dialog" aria-labelledby="object-search-title">
       <header><h2 id="object-search-title">快速查找</h2><Button variant="ghost" popoverTarget="object-search" popoverTargetAction="hide">关闭</Button></header>
       <ObjectSearchForm/>

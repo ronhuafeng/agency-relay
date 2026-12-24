@@ -125,6 +125,16 @@ export class LarkUserGrants {
       : Math.max(grant.access_expires,grant.refresh_expires)>Date.now());
   }
 
+  /** What the member granted, without refreshing or returning a token. */
+  async scopes(authority:LarkUserAuthority):Promise<readonly string[]|null> {
+    const grant=this.grant(authority);
+    if(!grant)return null;
+    try {
+      const {scopes}=await this.open(authority,grant);
+      return Array.isArray(scopes)?scopes:null;
+    } catch { return null; }
+  }
+
   async read(authority:LarkUserAuthority):Promise<LarkUserAccess|null> {
     const grant=this.grant(authority);
     if(!grant)return null;

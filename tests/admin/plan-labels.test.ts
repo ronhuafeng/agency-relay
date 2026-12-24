@@ -2,15 +2,10 @@ import { describe, expect, it } from "vitest";
 import { planLabels, planOkEvidence } from "../../src/console/plan-labels";
 
 describe("recorded plan labels", () => {
-  it("names a plan by its surface's client and separates Grok and xAI usage kinds", () => {
-    expect(planLabels("codex.responses")).toEqual({ profile: "codex", clientLabel: "Codex", usageLabel: "Codex" });
+  it("names a plan by its surface's client", () => {
+    expect(planLabels("codex.responses")).toEqual({ profile: "codex", clientLabel: "Codex" });
     expect(planLabels("grok.responses").clientLabel).toBe("Grok");
     expect(planLabels("xai.video").clientLabel).toBe("xAI API");
-    const kinds = ["grok.responses", "grok.images_generations", "xai.video", "xai.models"].map(id => planLabels(id).usageLabel);
-    expect(new Set(kinds).size).toBe(kinds.length);
-    expect(kinds[0]).toMatch(/^Grok /);
-    expect(kinds[2]).toMatch(/^xAI /);
-    expect(planLabels("xai.models").usageLabel).toBe("xAI API");
   });
 
   it("reads an ok outcome by where the plan settles, whatever its provider", () => {

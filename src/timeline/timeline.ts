@@ -7,8 +7,8 @@ import { operationById } from "../catalog/catalog";
 
 /**
  * The timeline is a read over the four ledgers, not a store of its own. Changes and probes are
- * listed one by one; requests are added up per UTC day and denials per day, reason and connection,
- * so a busy day is one line. Each ledger is read through its own (object, time) index.
+ * listed one by one; requests are added up per UTC day and denials per day, reason and connection
+ * (for a member per day and reason), so a busy day is one line. Each ledger is read through its own (object, time) index.
  */
 
 
@@ -44,6 +44,8 @@ interface DenialsEntry {
   kind: "denials"; day: string; at: string; from: string; to: string; reason: string;
   /** '' when the refusal came before a connection was chosen; '' too when the reader may not see the connection. */
   credentialId: string; count: number; users: number; keys: number;
+  /** Every service the group refused. */
+  surfaceGrants: string[];
 }
 /** A shared connection's system event, as a member sees it: which service it affected, not which connection. */
 interface ServiceImpactEntry {
@@ -243,15 +245,16 @@ function denialFilter(scope: { users?: readonly string[]; subject?: Subject }): 
 async function readDenials(env: Pick<Env, "DB">, scope: { users?: readonly string[]; subject?: Subject }, query: TimelineQuery, member: boolean): Promise<DenialsEntry[]> {
   const filter = denialFilter(scope);
   if (!filter) return [];
-  const rows = (await env.DB.prepare(`SELECT day, reason, credential_id, SUM(denials) AS count, MIN(first_at) AS first, MAX(last_at) AS last,
-      COUNT(DISTINCT user_id) AS users, COUNT(DISTINCT key_id) AS keys
+  // A member is not told which connection refused them, so their refusals are not told apart by it.
+  const credential = member ? "''" : "credential_id";
+  const rows = (await env.DB.prepare(`SELECT day, reason, ${credential} AS connection, SUM(denials) AS count, MIN(first_at) AS first, MAX(last_at) AS last,
+      COUNT(DISTINCT user_id) AS users, COUNT(DISTINCT key_id) AS keys, json_group_array(DISTINCT surface_grant) AS surfaces
     FROM admission_denials WHERE ${filter.sql} AND last_at >= ? AND first_at < ?
-    GROUP BY day, reason, credential_id`)
+    GROUP BY day, reason, connection`)
     .bind(...filter.values, query.since, query.until)
-    .all<{ day: string; reason: string; credential_id: string; count: number; first: string; last: string; users: number; keys: number }>()).results;
+    .all<{ day: string; reason: string; connection: string; count: number; first: string; last: string; users: number; keys: number; surfaces: string }>()).results;
   return rows.map(row => ({
     kind: "denials", day: row.day, at: row.last, from: row.first, to: row.last, reason: row.reason,
-    credentialId: member ? "" : row.credential_id, count: row.count, users: row.users, keys: row.keys
+    credentialId: row.connection, count: row.count, users: row.users, keys: row.keys, surfaceGrants: (JSON.parse(row.surfaces) as string[]).sort()
   }));
 }
-

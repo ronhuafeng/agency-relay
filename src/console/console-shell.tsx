@@ -10,8 +10,8 @@ import { SECTION } from "./sections";
 
 interface ConsoleDocumentInput {
   readonly title: string;
-  /** standalone: the page brings its own frame. organization: grouped navigation and the task panel; the page brings its own head. */
-  readonly layout?: "standalone" | "organization";
+  /** gate: no workspace; the page is a `Gate`. organization: grouped navigation and the task panel; the page brings its own head. */
+  readonly layout?: "gate" | "organization";
   readonly styles?: readonly (keyof typeof consolePagePaths)[];
   readonly navigationUrl?: string;
   readonly range?: string;
@@ -30,7 +30,7 @@ interface ConsoleDocumentInput {
 
 /** The one document for every console page: sign-in, personal pages, organization pages and read errors. */
 export function consoleDocument(input: ConsoleDocumentInput): string {
-  const standalone = input.layout === "standalone";
+  const gate = input.layout === "gate";
   const organization = input.layout === "organization";
   return "<!doctype html>" + renderToString(
     <html lang="zh-CN">
@@ -43,12 +43,11 @@ export function consoleDocument(input: ConsoleDocumentInput): string {
         {organization ? <meta name="description" content="Agency Relay 管理控制台。" /> : null}
         {input.appEnabled ? <AppHead /> : null}
         <link rel="stylesheet" href={consoleStylesheetPath()} />
-        {standalone && <link rel="stylesheet" href={consolePagePaths.standalone} />}
         {input.styles?.map(name => <link key={name} rel="stylesheet" href={consolePagePaths[name]} />)}
       </head>
-      <body id={organization ? "top" : undefined} className={standalone || organization ? undefined : "console-simple"}>
+      <body id={organization ? "top" : undefined} className={gate || organization ? undefined : "console-simple"}>
         <a className="skip-link" href="#content">跳到正文</a>
-        {standalone ? input.main : (
+        {gate ? <main id={SECTION.content} tabIndex={-1}>{input.main}</main> : (
           <>
             <ConsoleHeader email={input.email} />
             <SidebarProvider className="shell" data-dashboard-nav={organization ? "grouped" : input.navigationUrl ? "horizontal" : undefined}>

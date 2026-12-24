@@ -4,14 +4,14 @@
  * authority, and bodies, raw resource IDs, provider account IDs and key hashes never enter it.
  *
  * With an owner, the owner predicate is bound first in every statement, so another account's record
- * cannot be listed, selected, used as a cursor or charged against, whatever the filters name; and the
+ * cannot be listed, opened, used as a cursor or charged against, whatever the filters name; and the
  * connection a record went through is never selected.
  */
 import { executionPlanById, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { operationOfPlan } from "../catalog/catalog";
 import { nextUtcDayStart, nonNegativeIntegerOrNull, utcDayStart } from "../records";
 import { planOkEvidence } from "./plan-labels";
-import { outcomeReason, type OutcomeReasonKind, type RequestCharge } from "./request-outcome";
+import { outcomeReason, type OutcomeReason, type RequestCharge } from "./request-outcome";
 import { isSafePublicId } from "./public-id";
 import { personLabel } from "./format";
 import type { AccountKind } from "../auth/types";
@@ -33,9 +33,6 @@ export interface RequestRecordFilters {
   /** A client correlation or a record number; with `correlationOnly`, a client correlation only. */
   readonly request?: string;
   readonly correlationOnly?: boolean;
-  readonly recordId?: string;
-  /** The selected record, read independently of the listed page. */
-  readonly record?: string | null;
   /** The record the page continues from, in `direction` (default older). */
   readonly cursor?: string | null;
   readonly direction?: "older" | "newer";
@@ -57,17 +54,21 @@ export interface RequestRecord {
   via: "personal" | "team";
   status: "ok" | "error"; upstreamStatus: number | null; errorCode: ProviderAttemptErrorCode | null; latencyMs: number | null;
   tokens: number | null; inputTokens: number | null; cachedTokens: number | null; outputTokens: number | null; reasoningTokens: number | null; costTicks: number | null;
-  reason: string; reasonKind: OutcomeReasonKind;
+  /** Why it failed; null for an ok outcome. */
+  failure: OutcomeReason | null;
 }
 
 export interface RequestRecordPage {
   rows: RequestRecord[];
-  detail: RequestRecord | null;
-  /** The selected record's charge; null without a selection too. */
-  charge: RequestCharge;
   /** The cursors of the adjacent pages: the last and the first listed record. */
   older: string | null;
   newer: string | null;
+}
+
+/** One record by its number, with what it took from the allowance. */
+export interface OpenedRequest {
+  record: RequestRecord;
+  charge: RequestCharge;
 }
 
 interface StoredRequest {
@@ -96,7 +97,6 @@ function selection(owned: boolean): string {
 
 function project(row: StoredRequest): RequestRecord {
   const plan = executionPlanById(row.plan_id)!;
-  const reason = outcomeReason(row);
   return {
     id: row.id, at: row.created_at, requestId: row.request_id !== null && isSafePublicId(row.request_id) ? row.request_id : null,
     plan: plan.id, method: plan.method, path: plan.path, surface: surfaceOf(plan.surfaceGrant),
@@ -107,7 +107,7 @@ function project(row: StoredRequest): RequestRecord {
     status: row.status, upstreamStatus: row.upstream_status, errorCode: row.error_code, latencyMs: nonNegativeIntegerOrNull(row.latency_ms),
     tokens: nonNegativeIntegerOrNull(row.total_tokens), inputTokens: nonNegativeIntegerOrNull(row.input_tokens), cachedTokens: nonNegativeIntegerOrNull(row.cached_input_tokens),
     outputTokens: nonNegativeIntegerOrNull(row.output_tokens), reasoningTokens: nonNegativeIntegerOrNull(row.reasoning_tokens), costTicks: nonNegativeIntegerOrNull(row.provider_cost_usd_ticks),
-    reason: reason.text, reasonKind: reason.kind
+    failure: row.status === "error" ? outcomeReason({ ...row, status: row.status }) : null
   };
 }
 
@@ -125,12 +125,26 @@ async function readCharge(env: Pick<Env, "DB">, selected: StoredRequest): Promis
   }
 }
 
-/** `ownerId`: an owner's own records; connection tests are not among them. Absent: every account's. */
-export async function readRequestRecords(env: Pick<Env, "DB">, scope: { readonly ownerId?: string }, filters: RequestRecordFilters): Promise<RequestRecordPage> {
+/** `ownerId`: an owner's own records. Absent: every account's. */
+interface RequestRecordScope { readonly ownerId?: string }
+
+/** The scope's clause, bound first. A connection test is not an owner's request. */
+function owned({ ownerId }: RequestRecordScope): { where: string[]; values: unknown[] } {
+  return ownerId === undefined ? { where: [], values: [] } : { where: ["a.user_id = ? AND a.is_probe = 0"], values: [ownerId] };
+}
+
+/** The record with this number, read whatever a list's filters are; null when the scope has none. */
+export async function readRequestRecord(env: Pick<Env, "DB">, scope: RequestRecordScope, id: string): Promise<OpenedRequest | null> {
+  const { where, values } = owned(scope);
+  const selected = await env.DB.prepare(`${selection(scope.ownerId !== undefined)} WHERE ${[...where, "a.id = ?"].join(" AND ")} LIMIT 1`)
+    .bind(...values, id).first<StoredRequest>();
+  return selected ? { record: project(selected), charge: await readCharge(env, selected) } : null;
+}
+
+export async function readRequestRecords(env: Pick<Env, "DB">, scope: RequestRecordScope, filters: RequestRecordFilters): Promise<RequestRecordPage> {
   const owner = scope.ownerId;
-  const ownerClause = owner === undefined ? [] : ["a.user_id = ? AND a.is_probe = 0"];
   const ownerValues = owner === undefined ? [] : [owner];
-  const where: string[] = [...ownerClause], values: unknown[] = [...ownerValues];
+  const { where, values } = owned(scope);
   const filter = (sql: string, ...bound: unknown[]) => { where.push(sql); values.push(...bound); };
   if (filters.from) filter("a.created_at >= ?", utcDayStart(filters.from));
   if (filters.to) filter("a.created_at < ?", nextUtcDayStart(filters.to));
@@ -139,11 +153,11 @@ export async function readRequestRecords(env: Pick<Env, "DB">, scope: { readonly
   if (filters.key) filter("a.key_id = ?", filters.key);
   if (filters.credential) filter("a.credential_id = ?", filters.credential);
   if (filters.result) filter("a.status = ?", filters.result);
-  if (filters.recordId) filter("a.id = ?", filters.recordId);
   if (filters.request) {
     if (filters.correlationOnly) filter("a.request_id = ?", filters.request);
     else filter("(a.request_id = ? OR a.id = ?)", filters.request, filters.request);
-  }
+  // The totals beside the list count no connection test, so it holds none; its identifier still finds one.
+  } else if (owner === undefined) filter("a.is_probe = 0");
   const newer = filters.direction === "newer";
   if (filters.cursor) {
     // The cursor is a record in the same scope; any other identifier matches nothing. The leading
@@ -154,18 +168,13 @@ export async function readRequestRecords(env: Pick<Env, "DB">, scope: { readonly
       filters.cursor, ...ownerValues, filters.cursor, ...ownerValues);
   }
   const order = newer ? "ASC" : "DESC";
-  const statement = (clauses: readonly string[]) => `${selection(owner !== undefined)}${clauses.length ? ` WHERE ${clauses.join(" AND ")}` : ""}`;
-  const [list, selected] = await Promise.all([
-    env.DB.prepare(`${statement(where)} ORDER BY a.created_at ${order}, a.id ${order} LIMIT ?`).bind(...values, REQUEST_RECORD_PAGE_SIZE + 1).all<StoredRequest>(),
-    filters.record ? env.DB.prepare(`${statement([...ownerClause, "a.id = ?"])} LIMIT 1`).bind(...ownerValues, filters.record).first<StoredRequest>() : Promise.resolve(null)
-  ]);
-  const charge = selected ? await readCharge(env, selected) : null;
-  const stored = list.results;
+  const stored = (await env.DB.prepare(`${selection(owner !== undefined)}${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY a.created_at ${order}, a.id ${order} LIMIT ?`)
+    .bind(...values, REQUEST_RECORD_PAGE_SIZE + 1).all<StoredRequest>()).results;
   const hasMore = stored.length > REQUEST_RECORD_PAGE_SIZE;
   const rows = stored.slice(0, REQUEST_RECORD_PAGE_SIZE).map(project);
   if (newer) rows.reverse();
   return {
-    rows, detail: selected ? project(selected) : null, charge,
+    rows,
     older: rows.length && (newer ? filters.cursor : hasMore) ? rows.at(-1)!.id : null,
     newer: rows.length && (newer ? hasMore : filters.cursor) ? rows[0]!.id : null
   };

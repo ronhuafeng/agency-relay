@@ -142,9 +142,9 @@ export class RuntimeCredentials extends DurableObject<Env> {
     return this.personal().read(authority);
   }
 
-  async larkUserStatus(authority:LarkUserAuthority):Promise<"connected"|"required"|"app_required"> {
+  async larkUserStatus(authority:LarkUserAuthority):Promise<{status:"connected"|"required"|"app_required";scopes:readonly string[]|null}> {
     this.identity(authority.installation);
-    if(this.personal().connected(authority))return "connected";
-    return await this.larkApp(authority)?"required":"app_required";
+    if(this.personal().connected(authority))return {status:"connected",scopes:await this.personal().scopes(authority)};
+    return {status:await this.larkApp(authority)?"required":"app_required",scopes:null};
   }
 }

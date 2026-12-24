@@ -91,7 +91,7 @@ describe("admin pages, credentials, and audit", () => {
       expect(authResponse.status).toBe(503);
       const body = await authResponse.text();
       expect(body).toContain("data-dashboard-unavailable");
-      expect(body).toMatch(/请求 ID：/);
+      expect(body).toContain(authResponse.headers.get("x-request-id")!);
       expect(body).not.toContain(failure.message);
     } finally {
       logSpy.mockRestore();
@@ -116,11 +116,12 @@ describe("admin pages, credentials, and audit", () => {
     const status = new JSDOM(body).window.document.querySelector<HTMLElement>('[data-credential-detail="chatgpt:shared_default"] [data-credential-status]');
     expect(status?.closest<HTMLElement>("[data-mgmt-state]")?.dataset.mgmtState).toBe("reauth_required");
     expect(status?.textContent?.trim()).not.toBe("");
-    expect(body).toContain("2026-06-23");
+    // An authorization that no longer works has no expiry worth stating; the page asks for a new sign-in.
+    expect(new JSDOM(body).window.document.querySelector('.page-head form[data-action="oauth-chatgpt-start"]')).not.toBeNull();
     expect(body).toContain("ChatGPT");
     expect(body).toContain('data-mgmt-state="reauth_required"');
     expect(body).toContain('data-capability-source="chatgpt"');
-    expect(body).not.toContain('id="usage-details"');
+    expect(body).not.toContain('id="usage-trends"');
     expect(body).not.toContain("ADMIN_SECRET");
 
     const person = await createUser(configuredFixture, "account-choice@example.com");
@@ -398,11 +399,10 @@ describe("admin pages, credentials, and audit", () => {
     const nextHtml = await nextPage.text();
     expect(nextHtml).not.toContain('data-one-time-key="true"');
     expect(nextHtml).not.toContain('data-created-token="true"');
-    expect(nextHtml).toContain("更换密钥并下载配置包");
-    expect(new JSDOM(nextHtml).window.document.querySelector('[data-local-config-sync] fieldset')?.hasAttribute('disabled')).toBe(true);
-    expect(nextHtml).toContain('data-client-verification="grok"');
-    expect(nextHtml).toContain('data-client-verification="grok" data-result="works"');
-    const modelOnly = await admin(fixture, `https://admin.example.test/admin?view=people&person=${modelOnlyUser.user.id}&key=${modelOnlyKey.key.id}&task=configure-client`, { method: "GET" });
+    expect(nextHtml).toContain('data-action="create-setup-package"');
+    const heldPage = await admin(fixture, `https://admin.example.test/admin?view=people&person=${user.user.id}&key=${issued!.id}&task=configure-held-key`, { method: "GET" });
+    expect(await heldPage.text()).toContain('data-client-verification="grok" data-result="works"');
+    const modelOnly = await admin(fixture, `https://admin.example.test/admin?view=people&person=${modelOnlyUser.user.id}&key=${modelOnlyKey.key.id}&task=configure-held-key`, { method: "GET" });
     expect(await modelOnly.text()).toContain('data-client-verification="grok" data-result="not-verified"');
   });
 
@@ -454,11 +454,12 @@ describe("admin pages, credentials, and audit", () => {
       expect([...fixture.db.users.values()].filter(user => user.id !== "usr_dashboard_admin")).toHaveLength(0);
     }
     await adminForm(fixture, url, new URLSearchParams({ email: "alex@example.com" }));
-    // A refused creation keeps the list it was opened from, on either tab.
-    for (const list of ["kind=service&q=build", "tab=defaults"]) {
-      const kept = await adminForm(fixture, url, new URLSearchParams({ email: "alex@example.com", return: `/admin?view=people&${list}` }));
+    // A refused creation keeps the list it was opened from; the defaults tab has no creation of its own.
+    for (const [from, list] of [["kind=service&q=build", "kind=service&q=build"], ["tab=defaults", ""]] as const) {
+      const kept = await adminForm(fixture, url, new URLSearchParams({ email: "alex@example.com", return: `/admin?view=people&${from}` }));
       const page = new URL(new JSDOM(await kept.text()).window.document.querySelector("main")!.getAttribute("data-dashboard-url")!, url);
       expect(page.searchParams.get("task")).toBe("add-person");
+      expect(page.searchParams.get("tab")).toBeNull();
       for (const [field, value] of new URLSearchParams(list)) expect(page.searchParams.get(field)).toBe(value);
     }
     const duplicate = await adminForm(fixture, url, new URLSearchParams({ email: " ALEX@Example.com " }));
@@ -494,7 +495,7 @@ describe("admin pages, credentials, and audit", () => {
     expect(revoked.status).toBe(200);
     const revokedHtml = await revoked.text();
     expect(revokedHtml).toContain(`data-key-detail="${key.key.id}"`);
-    expect(new JSDOM(revokedHtml).window.document.querySelector<HTMLElement>('.object-head .key-state')?.dataset.keyState).toBe('revoked');
+    expect(new JSDOM(revokedHtml).window.document.querySelector<HTMLElement>('[data-key-detail]')?.dataset.keyState).toBe('revoked');
     expect(revokedHtml).not.toContain('data-action="replace-key"');
     expect(revokedHtml).not.toContain('data-action="revoke-key"');
     expect(fixture.db.apiKeys.get(key.key.id)?.status).toBe("revoked");
@@ -717,8 +718,8 @@ describe("admin pages, credentials, and audit", () => {
 
     const access = await admin(fixture, `https://admin.example.test/admin?view=people&person=${user.user.id}`, { method: "GET" });
     const html = await access.text();
-    const grokCredit = (page: string) => [...new JSDOM(page).window.document.querySelectorAll('[data-credit-surface="grok"] :is([data-credit-cap],[data-credit-used])')].map(node=>node.textContent);
-    expect(grokCredit(html)).toEqual(['每月 2','0 / 2']);
+    const grokCredit = (page: string) => [...new JSDOM(page).window.document.querySelectorAll('[data-credit-surface="grok"] [data-credit-source] > p:first-child')].map(node=>node.textContent);
+    expect(grokCredit(html)).toEqual(['0 / 2']);
 
     seedCreditUsage(fixture.db, { user_id: user.user.id, surface_grant: "surface:grok", period_start: "2026-06-01", consumed_credits: 1 });
     const usedAccess = await admin(
@@ -727,7 +728,7 @@ describe("admin pages, credentials, and audit", () => {
       { method: "GET" }
     );
     const usedHtml = await usedAccess.text();
-    expect(grokCredit(usedHtml)).toEqual(['每月 2','1 / 2']);
+    expect(grokCredit(usedHtml)).toEqual(['1 / 2']);
 
     const removed = await admin(
       fixture,
@@ -763,8 +764,7 @@ describe("admin pages, credentials, and audit", () => {
     // Limits belong to the exact selected ChatGPT credential, on its 上游用量与限制 tab.
     expect(html).toContain('data-capability-source="chatgpt"');
     const limits = await (await admin(fixture, "https://admin.example.test/admin?view=credentials&credential=chatgpt%3Ashared_default&section=limits", { method: "GET" })).text();
-    expect(limits).toContain(`data-chatgpt-upstream="true" data-credential-id="${SHARED_CREDENTIAL_ID}"`);
-    expect(limits).toMatch(/data-credential-detail="chatgpt:shared_default"[\s\S]*data-chatgpt-upstream="true"/);
+    expect(new JSDOM(limits).window.document.querySelector('[data-credential-detail="chatgpt:shared_default"] [data-chatgpt-upstream="true"]')?.getAttribute("data-credential-id")).toBe(SHARED_CREDENTIAL_ID);
     expect(html).not.toMatch(/sk-[a-zA-Z0-9]{10,}/);
     expect(html).not.toMatch(/eyJ[a-zA-Z0-9_-]{20,}\./);
 
@@ -836,8 +836,8 @@ describe("admin pages, credentials, and audit", () => {
     expect(html).toContain(">刷新连接<");
     expect(html).toContain(">重新连接<");
     expect(html).toContain(">断开<");
-    // The upstream account is one of the head's facts, on every tab.
-    expect(new JSDOM(html).window.document.querySelector('.object-head [data-connection-fact="upstream-account"] dd')?.textContent).toBe("op@example.com");
+    // The upstream account identifies the connection beside its name, on every tab.
+    expect(new JSDOM(html).window.document.querySelector(".page-head .identity")?.textContent).toContain("op@example.com");
     const state = new JSDOM(html).window.document.querySelector('[data-credential-detail="chatgpt:shared_default"] [data-credential-status]');
     expect(state?.textContent).toBe("已连接");
     // Identity and status are shown together once per credential, beside its own actions.
@@ -1111,11 +1111,11 @@ describe("admin pages, credentials, and audit", () => {
     expect(activeHtml).toContain('data-action="logout-grok"');
     expect(activeHtml).toContain(">刷新连接<");
     expect(activeHtml).toContain(">重新连接<");
-    // Product, credential label, and state remain explicit on the same card.
-    const header = new JSDOM(activeHtml).window.document.querySelector(".object-head");
-    expect(header?.querySelector("h1")?.textContent).toBe("grok-prod");
-    expect(header?.querySelector(".object-meta")?.textContent).toBe("Grok · 共享");
-    const connection = header?.querySelector("[data-credential-status]");
+    // The connection's name and kind are its head; its state is kept beside them for the status push.
+    const card = new JSDOM(activeHtml).window.document.querySelector(`[data-credential-detail="grok:${credential.id}"]`);
+    expect(card?.querySelector(".page-head h1")?.textContent).toBe("grok-prod");
+    expect(card?.querySelector(".page-head .identity")?.textContent).toBe("Grok 连接");
+    const connection = card?.querySelector("[data-credential-status]");
     expect(connection?.textContent).toBe("已连接");
     expect(connection?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("ok");
     expect(activeHtml).toContain(`data-credential-detail="grok:${credential.id}"`);

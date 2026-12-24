@@ -109,7 +109,7 @@ export async function runtimeAuthorizationResponse(request:Request,env:Env):Prom
       }
       const data=reply.body as {id:string;client_id:string;client_name:string;label:string;resource:string;scope:string;email:string;redirect_uri:string;reconnect?:number;
         feishu_installation?:string;feishu_tools?:string[];feishu_service_tag?:string};
-      return new Response(consoleDocument({title:"授权客户端 · Agency Relay",email:data.email,
+      return new Response(consoleDocument({title:"授权客户端 · Agency Relay",layout:"gate",
         main:createElement(RuntimeConsent,{...data,callbackOrigin:new URL(data.redirect_uri).origin,action:url.pathname})}),{headers:{
         // Native same-origin form POST needs a non-null Origin. No referrer is
         // sent to the external client callback under this same-origin policy.
@@ -154,7 +154,7 @@ function refusedStart(request:Request,env:Env,reply:OAuthOutcome):Response {
 }
 
 function consentFailure(status:number,failure:Omit<ComponentProps<typeof RuntimeConsentFailure>,"status">={}):Response {
-  return new Response(consoleDocument({title:"授权未完成 · Agency Relay",main:createElement(RuntimeConsentFailure,{status,...failure})}),{
+  return new Response(consoleDocument({title:"授权未完成 · Agency Relay",layout:"gate",main:createElement(RuntimeConsentFailure,{status,...failure})}),{
     status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer",
       "Content-Security-Policy":"default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow"}

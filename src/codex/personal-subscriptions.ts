@@ -17,7 +17,17 @@ import type { PersonalAllowance, PersonalAllowanceWindow } from "./personal-allo
 import { exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenExpiry } from "./oauth";
 
 /** Which ChatGPT account a personal connection is. The email is the one its last sign-in reported, or null; only its owner's reads return it. */
-export interface PersonalAccount { label: string; email: string | null }
+/** `name` tells the owner's connections apart, see `subscriptionNameSql`. */
+export interface PersonalAccount { name: string; email: string | null }
+/** What every page calls a member's own connection: the email its sign-in reported, with part of its ID where
+ * another of theirs reports the same one; without an email, its stored label. Only its owner may read it.
+ * `credential` is the alias of the connection's `credentials` row. */
+export const subscriptionNameSql = (credential: string): string => `CASE WHEN ${credential}.upstream_email IS NULL THEN ${credential}.label
+  ELSE ${credential}.upstream_email || CASE WHEN EXISTS (SELECT 1 FROM personal_codex_connections AS own_c
+    JOIN personal_codex_connections AS twin_c ON twin_c.owner_user_id = own_c.owner_user_id AND twin_c.credential_id <> own_c.credential_id
+    JOIN credentials AS twin_a ON twin_a.id = twin_c.credential_id
+    WHERE own_c.credential_id = ${credential}.id AND twin_a.upstream_email = ${credential}.upstream_email)
+    THEN ' · ' || substr(${credential}.id, -8) ELSE '' END END`;
 interface PersonalConnectionView extends PersonalAccount {
   id: string; /** Advances with every authorization and disconnect. */ generation: number; status: "active" | "disconnected" | "reauth_required";
   /** For `reauth_required`: the member's Relay login changed since, or ChatGPT no longer accepts the grant. */
@@ -42,11 +52,11 @@ async function login(env:Env, user:ConsolePrincipal, request:Request, now:Date) 
   return [await hmacSha256Hex(env.API_KEY_HASH_PEPPER,cookie),user.id,user.sessionEpoch,nowIso(now),organizationDomainBinding(env)] as const;
 }
 function getTarget(env:Env,id:string,owner:string) {
-  return env.DB.prepare(`SELECT c.vault_id, c.credential_generation, c.subject, c.upstream_account_id, a.label, a.upstream_email AS email
+  return env.DB.prepare(`SELECT c.vault_id, c.credential_generation, c.subject, c.upstream_account_id, ${subscriptionNameSql("a")} AS name, a.upstream_email AS email
     FROM personal_codex_connections c JOIN credentials a ON a.id=c.credential_id WHERE c.credential_id=? AND c.owner_user_id=?`).bind(id,owner).first<Target>();
 }
 /** The principal's own connections and their state, in creation order. */
-const connectionsSql = `SELECT c.credential_id AS id, c.credential_generation AS generation, a.label, a.upstream_email AS email, CASE
+const connectionsSql = `SELECT c.credential_id AS id, c.credential_generation AS generation, ${subscriptionNameSql("a")} AS name, a.upstream_email AS email, CASE
       WHEN c.vault_id IS NULL THEN 'disconnected'
       WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' THEN 'reauth_required' ELSE 'active' END AS status, CASE
       WHEN c.vault_id IS NULL THEN NULL WHEN c.session_epoch<>u.console_session_epoch THEN 'relay_login'
@@ -56,7 +66,7 @@ const connectionsSql = `SELECT c.credential_id AS id, c.credential_generation AS
 
 /** Only the active connections a new key can name: one statement. */
 export async function readActivePersonalConnections(env:Env, principal:ConsolePrincipal): Promise<(PersonalAccount & {id:string})[]> {
-  const rows=await env.DB.prepare(`SELECT id, label, email FROM (${connectionsSql}) WHERE status='active'`)
+  const rows=await env.DB.prepare(`SELECT id, name, email FROM (${connectionsSql}) WHERE status='active'`)
     .bind(principal.id,principal.sessionEpoch).all<PersonalAccount & {id:string}>();
   return rows.results ?? [];
 }
@@ -141,7 +151,7 @@ export async function startPersonalSignIn(env:Env, principal:ConsolePrincipal,re
   if(d1ChangeCount(results[1])!==1) throw conflict();
   return { authorizeUrl: pending.authorize_url, redirectUri: pending.redirect_uri, state: pending.state,
     /** The connection being restored: only the same account restores it. */
-    reconnects: target ? { label: target.label, email: target.email } : null };
+    reconnects: target ? { name: target.name } : null };
 }
 export async function cancelPersonalSignIn(
   env: Env, principal: ConsolePrincipal, request: Request, state: string, now: Date

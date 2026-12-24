@@ -149,7 +149,7 @@ for (const identity of ['member', 'admin'] as const) {
       // token count is already zero on the departing page, so polling it alone
       // can race the history commit and run page.evaluate in a destroyed context.
       await page.waitForURL(returnUrl, { waitUntil: 'load' });
-      if (identity === 'member') await expect.poll(() => page.getByRole('heading', { name: '我的密钥', exact: true }).isVisible()).toBe(true);
+      if (identity === 'member') await expect.poll(() => page.locator('[data-member-view="keys"]').isVisible()).toBe(true);
       await expect.poll(() => page.locator('[data-created-token],[data-one-time-key]').count()).toBe(0);
       expect(await page.evaluate(() => getSelection()?.toString().includes('INVALID-DISPLAY-ONLY'))).toBe(false);
       await noPersistence(page);

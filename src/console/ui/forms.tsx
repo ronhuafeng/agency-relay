@@ -86,10 +86,9 @@ export function CreditPolicyForm({control, initialMode = control.mode, onCancel,
   );
 }
 
-function FormCheckbox({ option, onSelection }: { readonly option: CheckControl; readonly onSelection?:(name:string,checked:boolean)=>void }) {
+function FormCheckbox({ option, describedBy: explanation, onSelection }: { readonly option: CheckControl; readonly describedBy?: string; readonly onSelection?:(name:string,checked:boolean)=>void }) {
   const enhanced = useEnhanced();
   const id = `check-${option.name}-${option.value}`;
-  const explanation = option.name === "surfaces" && option.value === "xai" ? "member-xai-impact" : undefined;
   const [checked, setChecked] = useState(option.checked);
   useEffect(()=>onSelection?.(option.value,checked && !option.disabled),[checked,onSelection,option.value,option.disabled]);
   const input = useRef<HTMLInputElement | null>(null);
@@ -127,7 +126,7 @@ export function AccessChoiceView({ choice }: { readonly choice: AccessChoiceCont
   </div>;
 }
 
-
+/** A new key: its name and validity beside one row per service. A service it cannot include says why in its row. */
 export function MemberKeyForm({ model }: { readonly model: MemberKeyFormModel }) {
   const enhanced=useEnhanced();
   const [selection,setSelection]=useState(()=>new Set(model.surfaces.filter(item=>item.checked && !item.disabled).map(item=>item.value)));
@@ -139,23 +138,34 @@ export function MemberKeyForm({ model }: { readonly model: MemberKeyFormModel })
       return next;
     });
   },[]);
-  return <form className="board-form member-create-editor" method="post" action={model.action} data-member-key-create="true">
-      <h2>创建密钥</h2>
-      <input type="hidden" name="return" value={model.returnHref}/>
-      <input type="hidden" name="submission_id" value={model.submissionId ?? ""}/>
-      {model.lead === null ? null : <p className="lede">{model.lead}</p>}
-      <Label>
-        名称
-        <Input name="name" required maxLength={64} autoComplete="off" />
-      </Label>
-      <fieldset className="service-choices"><legend>选择至少一项服务</legend>
-        <div className="choices">{model.surfaces.map(option=><div key={option.value} className="radix-check"><FormCheckbox option={option} onSelection={onSelection}/></div>)}</div>
+  const connection=model.codexConnection;
+  return <form className="sheet-body key-form" method="post" action={model.action} data-member-key-create="true" autoComplete="off">
+    <input type="hidden" name="return" value={model.returnHref}/>
+    <input type="hidden" name="submission_id" value={model.submissionId ?? ""}/>
+    <div className="key-form-parts">
+      <div className="fields">
+        <div className="field"><Label htmlFor="member-key-name">名称</Label><Input id="member-key-name" name="name" required maxLength={64}/></div>
+        <div className="field"><Label htmlFor={model.expiry.id}>{model.expiry.label}</Label><OptionSelect control={model.expiry}/></div>
+      </div>
+      <fieldset className="key-form-services"><legend>服务</legend>
+        {model.surfaces.map(option=><div key={option.value} className="key-service" data-key-service={option.value}>
+          <div className="radix-check"><FormCheckbox option={option} describedBy={option.reason ? `key-service-${option.value}-reason` : option.value==="xai" ? "member-xai-impact" : undefined} onSelection={onSelection}/></div>
+          {option.reason ? <span className="quiet" id={`key-service-${option.value}-reason`}>{option.reason}</span>
+            : option.value==="codex" && connection && (!enhanced || selection.has("codex")) ? <OptionSelect control={{...connection, required: enhanced && connection.required}} named/>
+            : option.value==="xai" ? <span id="member-xai-impact" className="sub">可以操作团队共享资源，也能签发短期凭据。撤销密钥后，已签发的凭据可能仍然有效。</span> : null}
+        </div>)}
       </fieldset>
-      {model.codexConnection && (!enhanced || selection.has("codex")) ?
-        <SelectView control={{...model.codexConnection, required: enhanced && model.codexConnection.required}} /> : null}
-      <p id="member-xai-impact" className="caption member-xai-impact">xAI API 可访问上游团队共享资源，并可签发短期凭据。撤销此 Relay 密钥后，已签发的上游凭据仍可能有效。</p>
-      <SelectView control={model.expiry} />
-      <p className="caption">密钥只在创建时显示一次。</p>
-      <div className="person-form-actions"><Button type="submit" disabled={!model.canCreate || enhanced && selection.size===0}>创建密钥</Button><Button asChild variant="ghost" hidden data-member-enhanced-only><a href={model.returnHref} data-member-create-close>取消</a></Button></div>
-    </form>
+    </div>
+    <div className="toolbar">
+      <div className="key-form-actions"><Button type="submit" disabled={enhanced && selection.size===0}>创建密钥</Button>{model.cancelHref ? <Button asChild variant="ghost"><a href={model.cancelHref}>取消</a></Button> : null}</div>
+      <span className="quiet">密钥只在创建后显示一次，请当时保存。</span>
+    </div>
+  </form>;
+}
+
+/** `named`: no visible label names the choice, so the control carries it. */
+function OptionSelect({control, named = false}: {readonly control: SelectControl; readonly named?: boolean}) {
+  return <NativeSelect id={control.id} name={control.name} defaultValue={control.value} required={control.required} aria-label={named ? control.label : undefined}>
+    {control.options.map(option => <NativeSelectOption key={option.value} value={option.value} disabled={option.disabled}>{option.label}</NativeSelectOption>)}
+  </NativeSelect>;
 }

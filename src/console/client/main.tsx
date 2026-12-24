@@ -12,7 +12,8 @@ import { initializeCredentialWorkspace } from "./credential-workspace";
 import { consoleWritesBlocked, initializeMutations } from "./mutations";
 import { organizationWrites } from "./organization-writes";
 import { memberWrites } from "./member-writes";
-import { initializeMemberKeyRows, disposeMemberKeyRows } from "./member-key-rows";
+import { initializeFilters } from "./submit-on-change";
+import { initializeUsageGroups } from "./usage-groups";
 import { initializeSetup } from "./setup";
 import { ISLANDS, isIslandKind, type IslandKind, type IslandProps, type IslandRender } from "../ui/island-registry";
 import { ReviewCounts } from "../ui/review-counts";
@@ -92,7 +93,7 @@ function ConfirmDialog() {
           + (form.hasAttribute("data-confirm-path") ? ` 新路径：${new FormData(form).get("path") ?? ""}` : "")
           + (form.hasAttribute("data-confirm-email") ? ` 新邮箱：${new FormData(form).get("email") ?? ""}` : "")
           + (form.hasAttribute("data-confirm-service-owner") ? ` 新的管理人：${form.querySelector<HTMLSelectElement>('select[name="owner_selection"]')?.selectedOptions[0]?.textContent ?? "未选择"}` : "")
-          + (form.hasAttribute("data-confirm-credential") ? ` 选择的连接：${form.querySelector<HTMLSelectElement>('select[name="credential_id"],select[name="replacement_credential_id"]')?.selectedOptions[0]?.textContent ?? "未选择"}` : ""),
+          + (form.hasAttribute("data-confirm-credential") ? ` 选择的连接：${Array.from(form.elements).find((field): field is HTMLSelectElement => field instanceof HTMLSelectElement && ["credential_id", "replacement_credential_id"].includes(field.name))?.selectedOptions[0]?.textContent ?? "未选择"}` : ""),
         details: form.dataset.confirmationDetails ?? "",
         counts: Array.from(form.querySelectorAll<HTMLElement>("[data-approval-summary] [data-review-label]"), item => ({
           label:item.dataset.reviewLabel!,value:item.dataset.reviewValue!
@@ -242,7 +243,6 @@ function prepareControls(scope: ParentNode): void {
       root.render(<FeishuToolTree {...saved}/>);
     }).catch(() => showLoadFailure(tree));
   }
-  initializeMemberKeyRows(scope);
 }
 
 export function mountConsoleDialog(root: Element): () => void {
@@ -257,17 +257,6 @@ export function mountConsoleDialog(root: Element): () => void {
   });
   observer.observe(document.body, { childList: true, subtree: true });
   return () => { observer.disconnect(); dialog.unmount(); for (const reactRoot of hydrated.values()) reactRoot.unmount(); hydrated.clear(); };
-}
-
-// Keep native GETs, history and cancellation. A comparison started in the
-// list should land on the new list, even when its sort order has changed.
-function initializeUsageRanges(root: ParentNode): void {
-  for (const link of root.querySelectorAll<HTMLAnchorElement>(".usage-period-links a")) {
-    link.addEventListener("click", () => {
-      const details = document.getElementById("usage-details");
-      link.hash = details && scrollY > 0 && details.getBoundingClientRect().top < innerHeight * 0.7 ? "usage-details" : "";
-    });
-  }
 }
 
 // A personal subscription's forms are native navigations, some of which wait for the provider:
@@ -303,7 +292,9 @@ if (mount) {
   const unmount = mountConsoleDialog(mount);
   let stop = (): void => {};
   initializeSetup();
-  const initialize = (root: ParentNode): void => { prepareControls(root); initializeUsageRanges(root); initializeCredentialWorkspace(root); };
+  initializeFilters();
+  initializeUsageGroups();
+  const initialize = (root: ParentNode): void => { prepareControls(root); initializeCredentialWorkspace(root); };
   initialize(document);
   let acceptBackground = (doc: Document): void => {
     const next = doc.querySelector(".shell"); const current = document.querySelector(".shell");
@@ -321,7 +312,7 @@ if (mount) {
   } else if (document.querySelector("[data-member-nav]")) { stop = initializeMutations(memberWrites()); initializeSubscriptionForms(); }
   const stopBackground = initializeBackgroundRefresh(doc => acceptBackground(doc));
   const stopCredentials = initializeCredentialStatus();
-  initializeRecovery(() => { stopCredentials(); stopBackground(); stop(); disposeMemberKeyRows(); clearSecrets(); unmount(); });
+  initializeRecovery(() => { stopCredentials(); stopBackground(); stop(); clearSecrets(); unmount(); });
   // Recovery captures the safe GET and known outcome before this independent
   // one-time cleanup removes the result marker. Neither handler replays a POST.
   window.addEventListener("pagehide", clearSecrets);

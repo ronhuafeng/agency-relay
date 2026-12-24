@@ -1,4 +1,4 @@
-import {test,expect,authenticate,openMemberCreate} from './fixtures';
+import { test,expect,authenticate,openMemberCreate, openManagement } from './fixtures';
 
 // Controlled foreground-handler triggers with real browser layout/network/SQL.
 // Neither synthetic visibilitychange nor these reads prove OS resume or BFCache.
@@ -33,6 +33,7 @@ test('an in-flight exact-person task read cannot escape the pending document pri
 test('a confirmed admin write stays masked while identity is pending and is never replayed',async({page,worker})=>{
   await page.goto('/admin?view=people&person=other'); await ready(page);
   const write=worker.hold({method:'POST',path:'/admin/ui/users/other/status'});
+  await openManagement(page);
   await page.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click(); await write.entered;
   expect(worker.status('other')).toBe('disabled');

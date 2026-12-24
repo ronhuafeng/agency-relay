@@ -38,6 +38,7 @@ for(const width of LAYOUT_WIDTHS) {
       await inspect(page,info,'member-keys','member');
       await openMemberCreate(page);
       const form=page.locator('[data-member-key-create]');await form.getByRole('textbox',{name:'名称',exact:true}).focus();
+      await page.keyboard.press('Tab');await expect(form.getByRole('combobox',{name:'有效期',exact:true})).toBeFocused();
       await page.keyboard.press('Tab');await expect(form.getByRole('checkbox',{name:'Codex',exact:true})).toBeFocused();
       if((REVIEW_WIDTHS as readonly number[]).includes(width))await screenshot(page,info,`member-keys-${width}`);
       // No business mutation is needed to measure or show these display fixtures.
@@ -53,7 +54,7 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     await page.locator('[data-user-id="layout-long"]').getByRole('link',{name:'long.person.for.console.layout.and.precise.return@example.test',exact:true}).click();
     await expect(page.locator('[data-person-detail="layout-long"]')).toBeVisible();
     await inspect(page,info,'long-person','admin');
-    await expect(page.locator('.object-crumb').getByRole('link',{name:'成员与服务',exact:true})).toHaveAttribute('href','/admin?view=people');
+    await expect(page.locator('.crumb').getByRole('link',{name:'成员与服务',exact:true})).toHaveAttribute('href','/admin?view=people');
     await page.goBack();await expect(page).toHaveURL(/q=long.person/);await expect(page.locator('tr[data-user-id="layout-long"]')).toBeVisible();
     await page.goto('/admin?view=people&person=member&section=keys');
     expect(await page.locator('[data-advanced-keys]').evaluate(root=>[...root.querySelectorAll('a[data-slot="button"]')].filter(link=>link.checkVisibility()).every(link=>{
@@ -61,19 +62,18 @@ for(const width of REVIEW_WIDTHS)test.describe(`remaining journeys ${width}px`,(
     }))).toBe(true);
     await page.locator('[data-advanced-keys] [data-key-id="member-key"] a').click();
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
-    await page.locator('.object-crumb a[href*="person=member"]').click();await expect(page).toHaveURL(/person=member/);await expect(page).not.toHaveURL(/key=/);
+    await page.locator('.crumb a[href*="person=member"]').click();await expect(page).toHaveURL(/person=member/);await expect(page).not.toHaveURL(/key=/);
     await authenticate(context,worker,'member');
-    for(const view of ['home','catalog','timeline','requests','usage','keys','key-detail'] as const) {
+    for(const view of ['home','catalog','timeline','requests','usage','keys','key-detail','key-setup'] as const) {
       await page.goto(LAYOUT_ROUTES.member[view]);await inspect(page,info,`member-${view}`,'member');
     }
-    const setupHelp=page.locator('[data-task-help="configuration"]');
-    await setupHelp.getByRole('button',{name:'安装与排错',exact:true}).click();
-    await setupHelp.getByRole('link',{name:'查看我的请求',exact:true}).click();
+    await page.goto(LAYOUT_ROUTES.member['key-setup']);
+    await page.locator('[data-task-help="configuration"]').getByRole('link',{name:'我的请求',exact:true}).click();
     await expect(page.locator('[data-member-view="requests"]')).toBeVisible();
     await page.goto(LAYOUT_ROUTES.member.keys);
-    await page.locator('[data-key-id="member-key"]').getByRole('link',{name:'管理密钥',exact:false}).click();
+    await page.locator('[data-key-id="member-key"] th a').click();
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
-    await page.locator('tr[data-key-id] a[data-member-key-toggle][aria-expanded=true]').first().click();await expect(page.locator('[data-member-key-row]:not([hidden])')).toHaveCount(0);
+    await page.getByRole('navigation',{name:'位置',exact:true}).getByRole('link').last().click();await expect(page.locator('tr[data-key-id="member-key"]')).toBeVisible();
     worker.failRead('inventory');await page.reload();await expect(page.locator('[data-read-state="unknown"]')).toBeVisible();
     expect(worker.readFailures('inventory')).toBeGreaterThan(0);
     await inspect(page,info,'unknown-inventory','member');worker.restoreRead('inventory');
@@ -109,20 +109,21 @@ test.describe('200 percent CSS magnification',()=>{
       await page.goto(LAYOUT_ROUTES.admin[scene]);await page.evaluate(()=>{document.documentElement.style.zoom='2';});
       await inspect(page,info,`zoom-${scene}`,'admin',2);
     }
-    const comparison=page.getByRole('group',{name:'分组柱状图 · 已记录令牌',exact:true});await expect(comparison).toBeVisible();
+    const comparison=page.getByRole('group',{name:'每日令牌柱状图',exact:true});await expect(comparison).toBeVisible();
     const day=comparison.locator('[data-chart-day="2026-06-23"]');await day.focus();await expect(day).toBeFocused();
     await screenshot(page,info,'usage-css-zoom-200');
     await page.keyboard.press('Escape');
     await authenticate(context,worker,'member');
-    for(const view of ['keys','key-detail'] as const) {
+    for(const view of ['keys','key-setup','key-detail'] as const) {
       await page.goto(LAYOUT_ROUTES.member[view]);
-      const workspace=page.locator(view==='keys'?'#member-client-setup':'[data-selected-key]');
+      const workspace=page.locator('main .sheet').first();
       expect(await workspace.evaluate(element=>element.getBoundingClientRect().right<=innerWidth)).toBe(true);
       await page.evaluate(()=>{document.documentElement.style.zoom='2';});
       await inspect(page,info,`zoom-member-${view}`,'member',2);
     }
-    const revoke=page.locator('[data-key-detail="member-key"]').getByRole('button',{name:'撤销密钥',exact:true});await revoke.focus();await page.keyboard.press('Enter');
-    const dialog=page.getByRole('alertdialog');await expect(dialog.getByRole('button',{name:'取消'})).toBeFocused();await page.keyboard.press('Escape');await expect(revoke).toBeFocused();
+    const manage=page.getByRole('button',{name:/^管理 密钥 /});await manage.focus();await page.keyboard.press('Enter');
+    await page.locator('#member-key-manage').getByRole('button',{name:'撤销密钥',exact:true}).focus();await page.keyboard.press('Enter');
+    const dialog=page.getByRole('alertdialog');await expect(dialog.getByRole('button',{name:'取消'})).toBeFocused();await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
     expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(0);
   });
 });
@@ -138,18 +139,17 @@ test.describe('selected key safe identity',()=>{
       for(const suffix of ['old','new']) {
         const id=`${owner}-setup-${suffix}`; const prefix=`display_${owner==='member'?'member':'service'}_${suffix}`;
         await page.goto(`${base}keys&key=${id}`);
-        await expect(page.locator(`[data-key-detail="${id}"]`).getByRole('heading',{name:'Workstation',exact:true})).toHaveCount(1);
-        const selectedRow=page.locator(`[data-key-id="${id}"]`);
-        await expect(selectedRow).toHaveAttribute('data-state','selected');
-        await expect(selectedRow.locator('code')).toHaveText(prefix);
-        // The selected row's own toggle is its native close.
-        await expect(selectedRow.locator('a[data-member-key-toggle][aria-current=true]').first()).toHaveAttribute('href',`${base}keys`);
-        if(owner===service) await expect(page.getByRole('complementary',{name:'当前服务账号'})).toContainText('Nightly build');
+        await expect(page.locator('[data-key-detail]')).toHaveAttribute('data-key-detail',id);
+        await expect(page.getByRole('heading',{name:'Workstation',level:1,exact:true})).toHaveCount(1);
+        await expect(page.locator('.page-head .mono')).toHaveText(prefix);
+        if(owner===service) await expect(page.locator('.crumb')).toContainText('Nightly build');
       }
       await inspect(page,info,owner==='member'?'keys-overlap-personal':'keys-overlap-service',owner==='member'?'member':'assigned-service-member');
       await screenshot(page,info,owner==='member'?'keys-overlap-personal':'keys-overlap-service');
-      await page.locator('tr[data-key-id] a[data-member-key-toggle][aria-expanded=true]').first().click();
+      await page.getByRole('navigation',{name:'位置',exact:true}).getByRole('link').last().click();
       await expect(page).toHaveURL(new URL(`${base}keys`,page.url()).href);
+      // The list tells the two apart by the same prefixes.
+      for(const suffix of ['old','new']) await expect(page.locator(`[data-key-id="${owner}-setup-${suffix}"]`)).toContainText(`display_${owner==='member'?'member':'service'}_${suffix}`);
     }
     expect(worker.requests.filter(request=>request.method==='POST')).toHaveLength(0);
   });
@@ -158,32 +158,27 @@ test.describe('selected key safe identity',()=>{
 
 for(const [width,zoom] of [[320,1],[390,1],[1200,1],[1440,1],[1440,2]] as const) test.describe(`selected key long name ${width}px at ${zoom}x`,()=>{
   test.use({identity:'member',script:false,viewport:{width,height:900},colorScheme:'light'});
-  test('a valid unbroken key name stays inside its detail and never overlaps the return action',async({page,worker},info)=>{
+  test('a valid unbroken key name stays inside its row and its page head, clear of the page actions',async({page,worker},info)=>{
     const name='W'.repeat(64);worker.seedSetupOverlap('member',name);
-    await page.goto('/admin?area=me&view=keys&key=member-setup-new');
-    if(zoom!==1)await page.evaluate(value=>{document.documentElement.style.zoom=String(value);},zoom);
-    await page.evaluate(()=>document.fonts.ready);
-    const selected=page.locator('[data-key-detail="member-setup-new"]');
-    await expect(selected.getByRole('heading',{name,exact:true})).toHaveCount(1);
-    await expect(page.locator('[data-key-id="member-setup-new"]')).toHaveAttribute('data-state','selected');
-    await expect(page.locator('[data-key-id="member-setup-new"] code')).toHaveText('display_member_new');
+    const enlarge=()=>page.evaluate(async value=>{if(value!==1)document.documentElement.style.zoom=String(value);await document.fonts.ready;},zoom);
+    await page.goto('/admin?area=me&view=keys');await enlarge();
     expect(await page.getByRole('table',{name:'我的密钥',exact:true}).locator('tr[data-key-id]').evaluateAll(rows=>rows.every(row=>{
-      const column=row.querySelector('td:first-child')!.getBoundingClientRect();
-      const range=document.createRange();range.selectNodeContents(row.querySelector('td:first-child strong')!);
-      return [...range.getClientRects()].every(rect=>rect.left>=column.left-1&&rect.right<=column.right+1);
+      const cell=row.querySelector('th')!.getBoundingClientRect();
+      const range=document.createRange();range.selectNodeContents(row.querySelector('th a')!);
+      return [...range.getClientRects()].every(rect=>rect.left>=cell.left-1&&rect.right<=cell.right+1);
     }))).toBe(true);
-    // The row names the open key; its own manage toggle is the return action beside that name.
-    const geometry=await selected.evaluate(panel=>{
-      const box=panel.getBoundingClientRect();const row=document.querySelector('tr[data-key-id="member-setup-new"]')!;
-      const neighbor=row.querySelector('td:last-child a[data-member-key-toggle]')!.getBoundingClientRect();
-      const range=document.createRange();range.selectNodeContents(row.querySelector('td:first-child strong')!);
-      const rects=[...range.getClientRects()].map(rect=>({left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom}));
-      // Closed native popovers have no painted descendants to contain.
-      const descendants=[...panel.querySelectorAll('code,p,a')].filter(element=>element.checkVisibility()).map(element=>{const rect=element.getBoundingClientRect();return {tag:element.tagName,left:rect.left,right:rect.right};});
-      return {column:{left:box.left,right:box.right,width:box.width},neighbor:{left:neighbor.left,right:neighbor.right,top:neighbor.top,bottom:neighbor.bottom},rects,descendants};
+    await page.goto('/admin?area=me&view=keys&key=member-setup-new');await enlarge();
+    await expect(page.locator('[data-key-detail]')).toHaveAttribute('data-key-detail','member-setup-new');
+    await expect(page.locator('.page-head .mono')).toHaveText('display_member_new');
+    const geometry=await page.locator('main .page-head').evaluate(head=>{
+      const box=head.closest('main')!.getBoundingClientRect();const range=document.createRange();range.selectNodeContents(head.querySelector('h1')!);
+      const rect=({left,right,top,bottom}:DOMRect)=>({left,right,top,bottom});
+      return {column:rect(box),rects:[...range.getClientRects()].map(rect),
+        actions:[...head.querySelectorAll('a[data-slot=button],button')].filter(element=>element.checkVisibility()).map(element=>rect(element.getBoundingClientRect()))};
     });
-    expect(geometry.descendants.every(rect=>rect.left>=geometry.column.left-1&&rect.right<=geometry.column.right+1)).toBe(true);
-    expect(geometry.rects.some(rect=>Math.min(rect.right,geometry.neighbor.right)-Math.max(rect.left,geometry.neighbor.left)>1&&Math.min(rect.bottom,geometry.neighbor.bottom)-Math.max(rect.top,geometry.neighbor.top)>1)).toBe(false);
+    expect(geometry.rects.length).toBeGreaterThan(0);expect(geometry.actions.length).toBeGreaterThan(0);
+    for(const rect of [...geometry.rects,...geometry.actions]) {expect(rect.left).toBeGreaterThanOrEqual(geometry.column.left-1);expect(rect.right).toBeLessThanOrEqual(geometry.column.right+1);}
+    expect(geometry.rects.some(rect=>geometry.actions.some(action=>Math.min(rect.right,action.right)-Math.max(rect.left,action.left)>1&&Math.min(rect.bottom,action.bottom)-Math.max(rect.top,action.top)>1))).toBe(false);
     const report={head,stylesSha256,role:'member',engine:info.project.name,viewport:{width,height:900},theme:'light',zoom,syntheticNameLength:name.length,...geometry};
     const path=info.outputPath('selected-key-descendant-geometry.json');writeFileSync(path,JSON.stringify(report,null,2));await info.attach('selected key text containment',{path,contentType:'application/json'});
     await screenshot(page,info,`key-long-name-${width}-${zoom}x`);
@@ -197,18 +192,17 @@ for(const script of [true,false])for(const {width,zoom} of [{width:320,zoom:1},{
     if(zoom!==1)await page.evaluate(value=>{document.documentElement.style.zoom=String(value);},zoom);
     const result=await page.locator('[data-person-detail] [data-credit-allowances]').evaluate(pane=>{
       const box=pane.getBoundingClientRect();const table=pane.querySelector('table[aria-label=各服务的额度]')!;
-      const region=table.closest('[data-slot=table-container]') as HTMLElement|null;
       const rows=[...table.querySelectorAll('tr[data-credit-surface]')].map(row=>{
         const inside=(element:Element|null)=>{if(!element)return false;const r=element.getBoundingClientRect();return r.width>0&&r.left>=box.left-1&&r.right<=box.right+1;};
-        const name=row.querySelector('td:first-child>strong')!;
-        return {surface:row.getAttribute('data-credit-surface'),cells:['td:nth-child(3)','td:nth-child(4)','td:nth-child(5)'].every(selector=>inside(row.querySelector(selector))),
+        const name=row.querySelector<HTMLElement>('th')!;
+        return {surface:row.getAttribute('data-credit-surface'),cells:['td:nth-child(2)','td:nth-child(3)','td:nth-child(4)','td:nth-child(5)'].every(selector=>!row.querySelector(selector)!.textContent||inside(row.querySelector(selector))),
           edit:inside(row.querySelector('details>summary')),
           overlap:(()=>{const a=row.querySelector('td:nth-child(2)')!.getBoundingClientRect(),b=row.querySelector('td:last-child>details')!.getBoundingClientRect();return a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;})(),
           nameLines:new Set([...name.getClientRects()].map(rect=>Math.round(rect.top))).size};
       });
       const style=getComputedStyle(pane);
       const contentWidth=pane.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
-      return {rows,contentWidth,scrolls:region?region.scrollWidth>region.clientWidth+1:false};
+      return {rows,contentWidth,scrolls:pane.scrollWidth>pane.clientWidth+1};
     });
     expect(result.rows.map(row=>row.surface)).toEqual(['codex','grok','xai']);
     for(const row of result.rows){expect(row.cells&&row.edit,row.surface!).toBe(true);expect(row.overlap,`${row.surface} allowance and edit control`).toBe(false);expect(row.nameLines,row.surface!).toBe(1);}

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { readMemberAccess } from "../../src/console/member-access";
-import { seedCreditUsage, seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
+import { seedCreditUsage, seedCredential, seedKey, seedPersonalConnection, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
 const now = new Date("2026-10-02T00:00:00.000Z");
@@ -164,4 +164,27 @@ it.each([["credentials",["credential_metadata","defaults"]],["request_audit",["t
     expect(unavailable.fired).toBeGreaterThan(0);expect(reported.length).toBeGreaterThan(0);
     expect(new Set(reported.map(([read])=>read))).toEqual(new Set(names));expect(reported.every(([,error])=>error instanceof Error)).toBe(true);
   }finally{db.close();}
+});
+
+it("names a personal connection by its account for its owner alone, with part of its ID where two share an email", async () => {
+  const db=createTestD1();
+  try {
+    seed(db);
+    const account=(id:string,email:string|null)=>{
+      seedCredential(db,{id,kind:"personal",label:`ChatGPT · ${id.slice(-8)}`,at:"t"});
+      db.sqlite.prepare("UPDATE credentials SET upstream_email=? WHERE id=?").run(email,id);
+      seedPersonalConnection(db,{credential_id:id,owner_user_id:"owner"});
+      seedKey(db,{id:`key-${id}`,user_id:"owner",key_hash:`hash-${id}`,name:id,family_id:`family:${id}`,expires_at:"2026-12-01T00:00:00.000Z",at:"t",bindings:{"surface:codex":id}});
+    };
+    account("personal_aaaa1111","shared@example.test"); account("personal_bbbb2222","shared@example.test");
+    account("personal_cccc3333","own@example.test"); account("personal_dddd4444",null);
+    const names=async(reader:"owner"|"administrator")=>{
+      const {keys}=await readMemberAccess({DB:db.binding} as Env,"owner",now,true,()=>{},reader);
+      if(!keys.known)throw new Error("keys unread");
+      return Object.fromEntries(keys.value.flatMap(({key,bindings})=>bindings.flatMap(({via})=>via&&via!=="team"?[[key.name,via.personal]]:[])));
+    };
+    expect(await names("owner")).toEqual({personal_aaaa1111:"shared@example.test · aaaa1111",personal_bbbb2222:"shared@example.test · bbbb2222",
+      personal_cccc3333:"own@example.test",personal_dddd4444:"ChatGPT · dddd4444"});
+    expect(Object.values(await names("administrator")).join()).not.toContain("@");
+  } finally {db.close();}
 });

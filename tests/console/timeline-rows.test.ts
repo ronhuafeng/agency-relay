@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Subject } from "../../src/auth/changes";
 import type { TimelineChange, TimelineEntry } from "../../src/timeline/timeline";
-import { changeValues, describeActor, describeChange, timelineDays } from "../../src/console/timeline-rows";
+import { changeValues, describeActor, describeChange, recentRows, requestRecordsLink, timelineDays } from "../../src/console/timeline-rows";
 
 // On an object's own page its records do not name the object: the page already does. The full
 // timeline names every object, and a change of the object's name keeps the name it changed.
@@ -57,12 +57,12 @@ describe("a timeline scoped to one object", () => {
   });
 
   it("does not count the object itself among those refused", () => {
-    const denials: TimelineEntry = { kind: "denials", day: at.slice(0, 10), at, from: at, to: at, reason: "credit_exhausted", credentialId: "team", count: 17, users: 1, keys: 1 };
-    const caption = (scope?: Subject) => timelineDays([denials], { labels, now: new Date(at), member: false, scope })[0]!.rows[0]!.caption;
-    expect(caption()).toBe("Team Codex · 1 个账号、1 把密钥");
-    expect(caption(["user", "wang"])).toBe("Team Codex · 1 把密钥");
+    const denials: TimelineEntry = { kind: "denials", day: at.slice(0, 10), at, from: at, to: at, reason: "credit_exhausted", credentialId: "team", count: 17, users: 1, keys: 1, surfaceGrants: ["surface:codex"] };
+    const caption = (scope?: Subject) => timelineDays([denials], { labels, now: new Date(at), member: false, scope, requestsLink: () => null })[0]!.rows[0]!.caption;
+    expect(caption()).toBe("Team Codex，1 个账号的 1 把密钥");
+    expect(caption(["user", "wang"])).toBe("Team Codex，1 把密钥");
     expect(caption(["api_key", "k1"])).toBe("Team Codex");
-    expect(caption(["credential", "team"])).toBe("1 个账号、1 把密钥");
+    expect(caption(["credential", "team"])).toBe("1 个账号的 1 把密钥");
   });
 });
 
@@ -93,10 +93,9 @@ describe("what a change recorded", () => {
 });
 
 describe("a day's requests", () => {
-  const requests: TimelineEntry = { kind: "requests", day: at.slice(0, 10), at, from: at, to: at, total: 2, failed: 0, bySurface: { codex: 2 } };
-  const link = (subject?: Subject, member = false) => timelineDays([requests], { labels, now: new Date(at), member, subject })[0]!.rows[0]!.link?.href ?? null;
+  const link = (subject?: Subject) => requestRecordsLink(subject, at.slice(0, 10))?.href ?? null;
 
-  it("link to the requests the row counted, or nowhere when no filter lists them", () => {
+  it("link to the requests the heading counts, or nowhere when no filter lists them", () => {
     const day = "/admin?view=requests&audit_from=2026-12-20&audit_to=2026-12-20";
     expect(link()).toBe(day);
     expect(link(["user", "wang"])).toBe(`${day}&audit_user=wang`);
@@ -104,6 +103,17 @@ describe("a day's requests", () => {
     expect(link(["credential", "team"])).toBe(`${day}&audit_credential=team`);
     // An upstream serves many plans; the request list filters by one.
     expect(link(["upstream", "chatgpt"])).toBeNull();
-    expect(link(["user", "wang"], true)).toBeNull();
+  });
+
+  it("become a row of their own in a list without day headings, newest first by the time each row shows", () => {
+    const day = at.slice(0, 10), time = (hour: string) => `${day}T${hour}:00:00.000Z`;
+    const entries: TimelineEntry[] = [
+      { kind: "requests", day, at: time("10"), from: time("02"), to: time("10"), total: 2, failed: 1, bySurface: { codex: 2 } },
+      { ...change("user.disable", [["user", "wang"]]), at: time("07") },
+      { kind: "denials", day, at: time("11"), from: time("01"), to: time("11"), reason: "surface_credit_exhausted", credentialId: "", count: 9, users: 1, keys: 1, surfaceGrants: ["surface:codex"] }
+    ];
+    const now = new Date(time("12"));
+    const rows = recentRows(timelineDays(entries, { labels, now, member: true, requestsLink: day => ({ label: "", href: `/requests/${day}` }) }), now);
+    expect(rows.map(row => [row.kind, row.link?.href ?? null])).toEqual([["denials", null], ["requests", `/requests/${day}`], ["change", null]]);
   });
 });

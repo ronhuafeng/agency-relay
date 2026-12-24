@@ -18,6 +18,8 @@ export interface TaskEditorControl {
   readonly fields: readonly FieldControl[];
   readonly hidden: Readonly<Record<string, string>>;
   readonly select?: SelectControl;
+  /** What the fields decide, below them. */
+  readonly hint?: string;
   readonly confirmation?: string;
   readonly confirmationDetails?: string;
   readonly confirmEmail?: boolean;
@@ -28,7 +30,7 @@ export interface TaskEditorControl {
   readonly blocked?: string;
   /** Lifecycle state of the key a replacement keeps; "active" means it stays valid until expiry or revocation. */
   readonly replacedKeyState?: string;
-  readonly draftKind?: "person" | "binding";
+  readonly draftKind?: "person" | "service-name" | "binding" | "runtime-rename";
   readonly draftScope?: string;
   /** The task is the page's current one: its form stands open as a sheet, and cancelling goes here. */
   readonly cancelHref?: string;
@@ -60,6 +62,7 @@ export function TaskEditorView({control}: {readonly control: TaskEditorControl})
       {Object.entries(control.hidden).map(([name,value]) => <input key={name} type="hidden" name={name} value={value}/>)}
       {control.fields.map(field => <Field key={field.name} control={field}/>)}
       {control.select ? <SelectView control={control.select}/> : null}
+      {control.hint ? <p className="sub">{control.hint}</p> : null}
       {control.blocked ? <p className="caption">{control.blocked}</p> : null}
       {control.confirmation ? <ConfirmationFallback message={control.confirmation} details={control.confirmationDetails}/> : null}
       <div className="person-form-actions"><Button type="submit" disabled={Boolean(control.blocked)}>{control.submitLabel}</Button>{control.cancelHref ? <Button asChild variant="ghost"><a href={control.cancelHref} data-dashboard-link="" data-task-link="">取消</a></Button>

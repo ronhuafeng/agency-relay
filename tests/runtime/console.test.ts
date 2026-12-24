@@ -213,7 +213,7 @@ it("uses the guarded lifecycle for native admin forms and distinguishes rotation
     });
     const row=()=>f.db.prepare("SELECT label,state,revision,authority_revision FROM runtime_installations WHERE id='google-stitch'").first<{label:string;state:string;revision:number;authority_revision:number}>();
     const initial=(await row())!;
-    const page=await f.runtime.dispatchFetch(`${ISSUER}/admin?view=runtime&installation=google-stitch`,{headers:{Cookie:f.cookies.get("admin")!,Accept:"text/html"}});
+    const page=await f.runtime.dispatchFetch(`${ISSUER}/admin?view=runtime&installation=google-stitch&task=tool-credential`,{headers:{Cookie:f.cookies.get("admin")!,Accept:"text/html"}});
     const html=await page.text();expect(page.status).toBe(200);
     expect(html.includes('type="password"')).toBe(true);expect(html.includes('value="synthetic-stitch-key"')).toBe(false);
     expect(html.includes('name="authority" value="same"')).toBe(true);expect(html.includes('name="authority" value="rebind"')).toBe(true);
@@ -314,16 +314,17 @@ it("offers URL-only setup and distinct authorization facts in the actual persona
     expect(html.includes('[mcp_servers.google-stitch]')).toBe(true);
     expect(html.includes(`url = &quot;${RESOURCE}&quot;`)).toBe(true);
     expect(html.includes("codex mcp login google-stitch")).toBe(true);
-    expect(html.includes("本地 OAuth token")).toBe(true);
-    expect(html).not.toContain("尚无客户端授权");
-    expect(html).not.toContain("尚无传输记录");
-    for(const [section,empty] of [["clients","尚无客户端授权"],["diagnostics","尚无传输记录"]]){
-      const page=await fixture.runtime.dispatchFetch(`${target}&section=${section}`,{headers});
-      expect(page.status).toBe(200);
-      const body=await page.text();
-      expect(body).toContain(empty);
-      expect(body).not.toContain("codex mcp login google-stitch");
-    }
+    // Until a client is authorized the page is its setup; with one it is that client, and setup is one address away.
+    expect(html.includes("data-client-consent")).toBe(false);
+    await authorizedTokens(fixture);
+    const read=async(address:string)=>{const page=await fixture.runtime.dispatchFetch(address,{headers});expect(page.status).toBe(200);return page.text();};
+    const authorized=await read(target);
+    expect(authorized.match(/data-client-consent=/g)).toHaveLength(1);
+    expect(authorized).toContain('data-empty="latest-request"');
+    expect(authorized).not.toContain("codex mcp login google-stitch");
+    const setup=await read(`${target}&section=setup`);
+    expect(setup).toContain("codex mcp login google-stitch");
+    expect(setup).not.toContain("data-client-consent");
     expect(html.includes("synthetic-stitch-key")).toBe(false);
     expect(html.includes("synthetic-feishu-key")).toBe(false);
   } finally {await fixture.dispose();}

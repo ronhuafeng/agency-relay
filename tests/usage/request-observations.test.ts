@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished } from "vitest";
 import { readRequestSummary } from "../../src/console/request-summary";
+import { requestPeriod } from "../../src/console/request-period";
 import { parseRequestHistoryQuery } from "../../src/console/request-history-query";
 import { cleanupRequestAudit, queryRequestAttemptState } from "../../src/usage/queries";
 import { seedCredential, seedKey, seedUser } from "../support/rows";
@@ -107,7 +108,11 @@ function expectedDays(rows: readonly AuditRow[]) {
 /** The request records page's trend over the range. */
 async function days(env: Env) {
   const query = parseRequestHistoryQuery(new URL(`https://console.invalid/admin?view=requests&audit_from=${RANGE.from}&audit_to=${RANGE.to}`));
-  return (await readRequestSummary(env, query, new Date("2026-06-25T12:00:00.000Z"))).trend;
+  const trend = (await readRequestSummary(env, query, requestPeriod(query, new Date("2026-06-25T12:00:00.000Z"))!)).trend!;
+  // The trend has one entry per day of the range; a day without a request counts none.
+  expect(trend.map(day => day.day)).toEqual([...new Set(trend.map(day => day.day))].sort());
+  expect([trend[0]!.day, trend.at(-1)!.day]).toEqual([RANGE.from, RANGE.to]);
+  return trend.filter(day => day.observed > 0);
 }
 
 async function routes(env: Env) {

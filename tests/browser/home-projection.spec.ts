@@ -5,8 +5,8 @@ import { test, expect, expectAccountRole, expectLayout } from "./fixtures";
 const SEEDED = {admitted: "28", failed: "1"};
 const requestTotals = (page: Page) => page.getByRole("region", {name: "请求", exact: true});
 /** The figure beside a link into the request records; its filter, not its wording, names the figure. */
-const total = (page: Page, failed: boolean) => requestTotals(page).locator(".metric-row > div")
-  .filter({has: page.locator(failed ? 'a[href*="view=requests"][href*="audit_result=error"]' : 'a[href*="view=requests"]:not([href*="audit_result"])')}).locator("strong");
+const total = (page: Page, failed: boolean) => requestTotals(page)
+  .locator(failed ? 'a[href*="view=requests"][href*="audit_result=error"]' : 'a[href*="view=requests"]:not([href*="audit_result"])').locator("[data-metric]");
 
 for (const width of [320, 390, 1440]) test.describe(`organization inbox ${width}px`, () => {
   test.use({identity: "admin", viewport: {width, height: 900}, colorScheme: width === 390 ? "dark" : "light"});
@@ -84,27 +84,27 @@ test.describe('member connection recovery',()=>{
     const service=await worker.seedDelegatedService();
     worker.setBoundCredentialStatus('reauth_required');
     await page.goto(`/me/service-accounts/${service}?view=home`);
-    const row=page.locator('[data-member-view="home"] [data-surface=codex]');
+    const home=page.locator('[data-member-view="home"]'), row=home.locator('[data-surface=codex]');
     // No key exists and the default connection is unusable: no first-key action is offered.
     await expect(row).toHaveAttribute('data-service-reason','default-unavailable');
-    await expect(row.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
+    await expect(home.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
     await page.screenshot({path:testInfo.outputPath('safe-member-connection-recovery.png'),fullPage:true,animations:'disabled'});
     await page.goto('/admin?area=me&view=home');
     // An existing key's binding is unusable: the member is told, and is not sent to replace the key.
     const own=page.locator('[data-member-view="home"] [data-surface=codex]');
     await expect(own).toHaveAttribute('data-service-reason','binding-unavailable');
-    await expect(page.locator('[data-member-attention] [data-attention="service:codex:unavailable"]')).toHaveCount(1);
+    await expect(own.locator('[data-attention="service:codex:unavailable"]')).toHaveCount(1);
     await expect(own.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
     worker.setBoundCredentialStatus('active');
     worker.failRead('defaults');
     await page.goto(`/me/service-accounts/${service}?view=home`);
     await expect(row).toHaveAttribute('data-service-reason','default-unknown');
-    await expect(row.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
+    await expect(home.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
     expect(worker.readFailures('defaults')).toBeGreaterThan(0);
     worker.restoreRead('defaults');
     await page.reload();
     await expect(row).toHaveAttribute('data-service-reason','no-key');
-    await row.getByRole('link',{name:/创建密钥/}).click();
+    await home.getByRole('link',{name:/创建密钥/}).click();
     await expect(page).toHaveURL(new RegExp(`/me/service-accounts/${service}\\?view=keys&client=codex#member-key-form`));
     await expect(page.locator('[data-member-key-create]').getByRole('checkbox',{name:'Codex',exact:true})).toBeChecked();
     expect(worker.requests.every(r=>r.method==='GET')).toBe(true);

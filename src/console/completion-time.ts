@@ -1,17 +1,17 @@
 /** Completion-time intervals for the request-records page. One bounded aggregate, no raw rows. */
 import { listExecutionPlans } from "../plans/execution-plans";
 import type { RequestHistoryQuery } from "./request-history-query";
+import type { RequestPeriod } from "./request-period";
+import { nextUtcDayStart, utcDayStart } from "../records";
 
-const DAY_MS = 86_400_000;
 const MAX_WINDOW_MS = 48 * 60 * 60 * 1000;
-const RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const COMPLETION_SAMPLE_MINIMUM = 5;
 
 export const COMPLETION_BUCKETS = [
-  { id: 0, label: "<200" },
+  { id: 0, label: "少于 200" },
   { id: 1, label: "200–999" },
   { id: 2, label: "1,000–3,999" },
-  { id: 3, label: "≥4,000" }
+  { id: 3, label: "4,000 以上" }
 ] as const;
 
 type CompletionBucketId = (typeof COMPLETION_BUCKETS)[number]["id"];
@@ -19,8 +19,8 @@ type CompletionBucketId = (typeof COMPLETION_BUCKETS)[number]["id"];
 export interface CompletionWindow {
   start: string;
   end: string;
+  /** The range is longer than the window, which holds its latest 48 hours. */
   capped: boolean;
-  source: "recent" | "from" | "to" | "range";
 }
 
 export interface CompletionBucketPoint {
@@ -34,41 +34,23 @@ export interface CompletionBucketPoint {
   p90Ms: number | null;
 }
 
+/** Null: the list holds no successful Responses requests of one operation to measure. */
 export type CompletionTimeModel =
-  | { state: "needs-plan" }
-  | { state: "not-applicable"; reason: "result" | "request" }
+  | null
   | { state: "unavailable" }
   | { state: "ready"; window: CompletionWindow; buckets: readonly CompletionBucketPoint[] };
 
-type Applicability = "ready" | "needs-plan" | "result" | "request";
-
-/** Incompatible filters win over a missing Responses plan, so the page does not imply that choosing a plan would chart them. */
-function completionApplicability(query: Pick<RequestHistoryQuery, "plan" | "result" | "request" | "recordId">): Applicability {
-  if (query.result === "error") return "result";
-  if (query.request || query.recordId) return "request";
-  const plan = listExecutionPlans().find(item => item.id === query.plan);
-  return plan?.usageObserver === "responses" ? "ready" : "needs-plan";
+function applicable(query: Pick<RequestHistoryQuery, "plan" | "result" | "request">): boolean {
+  return (query.result === "" || query.result === "ok") && !query.request
+    && listExecutionPlans().find(plan => plan.id === query.plan)?.usageObserver === "responses";
 }
 
-/** Selected UTC dates, capped at 48 hours from the end. One date anchors a 48-hour window. No dates use the last 24 UTC hours. */
-function completionWindow(query: Pick<RequestHistoryQuery, "from" | "to">, now: Date): CompletionWindow {
-  if (!query.from && !query.to) {
-    return { start: new Date(now.getTime() - RECENT_WINDOW_MS).toISOString(), end: now.toISOString(), capped: false, source: "recent" };
-  }
-  if (query.from && !query.to) {
-    const start = Date.parse(`${query.from}T00:00:00.000Z`);
-    return { start: new Date(start).toISOString(), end: new Date(start + MAX_WINDOW_MS).toISOString(), capped: false, source: "from" };
-  }
-  if (!query.from && query.to) {
-    const end = Date.parse(`${query.to}T00:00:00.000Z`) + DAY_MS;
-    return { start: new Date(end - MAX_WINDOW_MS).toISOString(), end: new Date(end).toISOString(), capped: false, source: "to" };
-  }
-  const start = Date.parse(`${query.from}T00:00:00.000Z`);
-  const end = Date.parse(`${query.to}T00:00:00.000Z`) + DAY_MS;
-  if (end - start > MAX_WINDOW_MS) {
-    return { start: new Date(end - MAX_WINDOW_MS).toISOString(), end: new Date(end).toISOString(), capped: true, source: "range" };
-  }
-  return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), capped: false, source: "range" };
+/** The range's own days, or the latest 48 hours of a longer one. A range that includes today ends now,
+ * so its latest 48 hours are the ones just past. */
+function completionWindow(period: RequestPeriod, now: Date): CompletionWindow {
+  const start = Date.parse(utcDayStart(period.from)), lastDayEnd = Date.parse(nextUtcDayStart(period.to));
+  const capped = lastDayEnd - start > MAX_WINDOW_MS, end = Math.max(start, Math.min(lastDayEnd, now.getTime()));
+  return { start: new Date(capped ? end - MAX_WINDOW_MS : start).toISOString(), end: new Date(end).toISOString(), capped };
 }
 
 const aggregate = (userFilter: boolean, keyFilter: boolean, credentialFilter: boolean) => `WITH measured AS (
@@ -140,11 +122,9 @@ function bucketsFrom(rows: readonly Record<string, unknown>[]): readonly Complet
   });
 }
 
-export async function readCompletionTime(env: Env, query: RequestHistoryQuery, now: Date): Promise<CompletionTimeModel> {
-  const applicability = completionApplicability(query);
-  if (applicability === "needs-plan") return { state: "needs-plan" };
-  if (applicability !== "ready") return { state: "not-applicable", reason: applicability };
-  const window = completionWindow(query, now);
+export async function readCompletionTime(env: Env, query: RequestHistoryQuery, period: RequestPeriod | null, now: Date): Promise<CompletionTimeModel> {
+  if (!period || !applicable(query)) return null;
+  const window = completionWindow(period, now);
   try {
     const values: unknown[] = [query.plan, window.start, window.end];
     if (query.user) values.push(query.user, query.user);

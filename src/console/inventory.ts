@@ -5,7 +5,6 @@ import { DASHBOARD_PAGE_SIZE } from "./dashboard-page";
 import { sharedCredentialSql } from "../auth/credential-policy";
 import { liveKeySql } from "../auth/key-state";
 import type { CapabilitySource } from "../auth/credential-policy";
-import { DASHBOARD_PEOPLE_PAGE_SIZE, DASHBOARD_PEOPLE_PAGE_SIZES } from "./admin-location";
 export type DashboardKey = Pick<ApiKeyRow, "id" | "user_id" | "key_prefix" | "status" | "grants" | "expires_at" | "last_used_at" | "created_at"> & { readonly name: string; readonly personal_codex_bound?: 0 | 1 };
 /** `other_version_live`: the key it replaced, or its replacement, still authenticates. */
 export type DashboardListedKey = DashboardKey & { readonly other_version_live: 0 | 1 };
@@ -50,21 +49,17 @@ export async function dashboardCreditImpact(env: Env) {
   return result.results;
 }
 
-export async function dashboardPeoplePage(env: Env, search: string, page: number, kind = "human", pageSize = DASHBOARD_PEOPLE_PAGE_SIZE): Promise<DashboardPage<DashboardPerson>> {
-  const filter = kind === "everyone" ? "1" : kind === "human" ? "account_kind = 'human' AND role = 'user'"
-    : kind === "admin" ? "account_kind = 'human' AND role = 'admin'"
-    : kind === "service" ? "account_kind = 'service'" : null;
-  if (!filter || !DASHBOARD_PEOPLE_PAGE_SIZES.some(size => size === pageSize)) throw new Error("Invalid people inventory query");
-  const result = await env.DB.prepare(
+/** Accounts whose ID, mailbox or name contains `search`, the newest first. */
+export async function searchPeople(env: Env, search: string, limit: number): Promise<DashboardPerson[]> {
+  return (await env.DB.prepare(
     `WITH page AS (SELECT ${USER_ROW_COLUMNS} FROM users
-     WHERE ${filter} AND (instr(lower(id), lower(?)) > 0 OR instr(lower(COALESCE(email, '')), lower(?)) > 0 OR instr(lower(COALESCE(display_name, '')), lower(?)) > 0)
-     ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?)
+     WHERE instr(lower(id), lower(?)) > 0 OR instr(lower(COALESCE(email, '')), lower(?)) > 0 OR instr(lower(COALESCE(display_name, '')), lower(?)) > 0
+     ORDER BY created_at DESC, id ASC LIMIT ?)
      SELECT page.*, assignment.owner_user_id, manager.email AS owner_email, manager.status AS owner_status
      FROM page LEFT JOIN service_account_owners AS assignment ON assignment.service_user_id = page.id
      LEFT JOIN users AS manager ON manager.id = assignment.owner_user_id
      ORDER BY page.created_at DESC, page.id ASC`
-  ).bind(search, search, search, pageSize + 1, (page - 1) * pageSize).all<DashboardPerson>();
-  return { rows: result.results.slice(0, pageSize), page, hasNext: result.results.length > pageSize };
+  ).bind(search, search, search, limit).all<DashboardPerson>()).results;
 }
 
 /** One account's keys, most recently used first; the search matches a key's name, prefix or services. */
@@ -115,7 +110,8 @@ export async function dashboardKeyBindings(env: Env, keyIds: readonly string[]):
   return result.results;
 }
 
-export async function dashboardCredentialKeys(env: Env, source: CapabilitySource, credentialId: string, page: number): Promise<{ page: DashboardPage<DashboardCredentialKey>; total: number }> {
+/** The keys bound to a connection: live ones first, then the revoked and expired ones it still records. */
+export async function dashboardCredentialKeys(env: Env, source: CapabilitySource, credentialId: string, page: number, now: Date): Promise<{ page: DashboardPage<DashboardCredentialKey>; total: number }> {
   const linked = `k.id IN (SELECT b.api_key_id FROM api_key_surface_credentials AS b JOIN credentials a ON a.id=b.credential_id
     WHERE b.credential_id = ? AND ${sharedCredentialSql(source, "a")})`;
   const [count, result] = await Promise.all([
@@ -124,8 +120,8 @@ export async function dashboardCredentialKeys(env: Env, source: CapabilitySource
       `SELECT k.id, k.user_id, k.name, k.key_prefix, k.status, ${keyGrantsSql("k.id")} AS grants, k.expires_at, k.last_used_at, k.created_at, u.status AS user_status,
          u.account_kind AS user_account_kind, u.email AS user_email, u.display_name AS user_display_name
        FROM api_keys AS k JOIN users AS u ON u.id = k.user_id WHERE ${linked}
-       ORDER BY k.user_id ASC, k.created_at DESC, k.id ASC LIMIT ? OFFSET ?`
-    ).bind(credentialId, DASHBOARD_PAGE_SIZE + 1, (page - 1) * DASHBOARD_PAGE_SIZE).all<Projected<DashboardKey & KeyOwner>>()
+       ORDER BY ${liveKeySql("k")} DESC, k.user_id ASC, k.created_at DESC, k.id ASC LIMIT ? OFFSET ?`
+    ).bind(credentialId, now.toISOString(), DASHBOARD_PAGE_SIZE + 1, (page - 1) * DASHBOARD_PAGE_SIZE).all<Projected<DashboardKey & KeyOwner>>()
   ]);
   if (!count) throw new Error("Credential key count unavailable");
   const visible = pageResult(result.results.map(withKeyGrants), page);

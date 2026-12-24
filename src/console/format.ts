@@ -43,11 +43,6 @@ export function personLabel(person: PersonIdentity): string {
   return label;
 }
 
-/** A member's own ChatGPT connection, with the account it signs in to when the last sign-in reported one. */
-export function personalConnectionLabel({ label, email }: { readonly label: string; readonly email: string | null }): string {
-  return email ? `${label}（${email}）` : label;
-}
-
 export function formatUsdTicks(ticks: number): string {
   if (!Number.isSafeInteger(ticks) || ticks < 0) return "超出精确范围";
   const scale = 10_000_000_000n;

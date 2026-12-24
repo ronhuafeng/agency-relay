@@ -59,16 +59,15 @@ test('a changed read waits for an open policy editor even without a changed fiel
 
 test('member creation opens on demand and cancel preserves its safe draft', async ({page, context, worker}) => {
   await authenticate(context,worker,'member');
-  await page.goto('/admin?area=me&view=keys&key=member-key');
+  await page.goto('/admin?area=me&view=keys');
   await expect(page.getByRole('table', {name:'我的密钥', exact:true}).locator('[data-key-id=member-key]')).toBeVisible();
-  await expect(page.locator('[data-key-detail=member-key]')).toBeVisible();
   await expect(page.locator('[data-member-key-create]')).toBeHidden();
   await openMemberCreate(page);
   const form=page.locator('[data-member-key-create]');
   await form.getByRole('textbox',{name:'名称',exact:true}).fill('Unfinished device');
   await form.getByRole('link',{name:'取消',exact:true}).click();
   await expect(form).toBeHidden();
-  await expect(page.locator('a[data-member-create-toggle]')).toBeFocused();
+  await expect(page.getByRole('link', {name:'创建密钥', exact:true})).toBeFocused();
   await openMemberCreate(page);
   await expect(form.getByRole('textbox',{name:'名称',exact:true})).toHaveValue('Unfinished device');
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);

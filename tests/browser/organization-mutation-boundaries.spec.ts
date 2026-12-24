@@ -1,11 +1,12 @@
-import { test, expect } from "./fixtures";
+import { test, expect, openManagement } from "./fixtures";
 import { NOW } from "./worker";
 
 test("an unknown management result blocks other mounted forms until a fresh authorized read", async ({ page, worker }) => {
-  // The account's 账号信息 tab mounts its email form under the head's status form.
-  await page.goto("/admin?view=people&person=other&section=identity");
+  // The email task is a sheet under the head, whose menu holds the status form.
+  await page.goto("/admin?view=people&person=other&task=change-email");
   await expect(page.locator("[data-confirmation-fallback]:not([hidden])")).toHaveCount(0);
   const write = worker.hold({ method: "POST", path: "/admin/ui/users/other/status" });
+  await openManagement(page);
   await page.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole("alertdialog").getByRole("button", { name: "停用账号", exact: true }).click();
   await write.entered;
@@ -14,7 +15,6 @@ test("an unknown management result blocks other mounted forms until a fresh auth
   await expect(page.locator("[data-dashboard-notice]")).toContainText("操作结果尚未确认");
   write.release();
 
-  await page.getByRole("button", { name: "更改登录邮箱", exact: true }).click();
   const email = page.locator('form[action="/admin/ui/users/other/email"]');
   await email.getByRole("textbox", { name: "新的组织邮箱", exact: true }).fill("reviewed.other@example.test");
   await expect(email.getByRole("button", { name: "迁移邮箱", exact: true })).toBeDisabled();
@@ -34,8 +34,7 @@ test("an unknown management result blocks other mounted forms until a fresh auth
   await expect(page.locator('form[data-action="user-status"]')).toHaveAttribute('data-next-status', 'active');
   await expect(page.locator('html')).toHaveAttribute('data-recovery-document', 'unknown-management');
   await expect(page.locator('main#content')).not.toHaveAttribute('data-console-outcome', 'unknown');
-  await page.getByRole("button", { name: "更改登录邮箱", exact: true }).click();
-  await expect(page.locator('form[action="/admin/ui/users/other/email"] button[type="submit"]')).toBeEnabled();
+  await expect(page.locator('#credit-policy-other-codex-editor form[data-action="credit-set"] button[type="submit"]')).toBeEnabled();
   expect(worker.requests.filter(request => request.method === "POST")).toHaveLength(1);
 });
 

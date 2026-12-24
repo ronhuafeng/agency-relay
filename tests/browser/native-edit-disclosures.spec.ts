@@ -37,15 +37,21 @@ test.describe('native edit disclosures', () => {
     expect(await acknowledgement.evaluate(node => getComputedStyle(node).backgroundImage.includes('url('))).toBe(false);
     expect(refused).toEqual([]);
   });
-  test('email task opens by keyboard and keeps input on collapse', async ({page}) => {
-    await page.goto('/admin?view=people&person=other&section=identity');
-    const trigger = page.getByRole('button',{name:'更改登录邮箱',exact:true});
+  test('email task opens from the menu by keyboard, keeps its input beside another task and closes to the account', async ({page}) => {
+    await page.goto('/admin?view=people&person=other');
+    const trigger = page.locator('[popovertarget=account-manage]');
     const email = page.getByRole('textbox',{name:'新的组织邮箱',exact:true});
-    await expect(email).toBeHidden();
+    await expect(email).toHaveCount(0);
     await trigger.focus(); await page.keyboard.press('Space');
+    await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+    await expect(email).toBeFocused();
     await email.fill('unfinished@example.test');
-    await trigger.click(); await expect(email).toBeHidden();
-    await trigger.click(); await expect(email).toHaveValue('unfinished@example.test');
+    // Closing and reopening another disclosure on the page leaves the input alone.
+    const credits = page.getByRole('button',{name:'调整 Codex 额度',exact:true});
+    await credits.press('Enter'); await credits.press('Enter');
+    await expect(email).toHaveValue('unfinished@example.test');
     await expect(page.getByRole('button',{name:'迁移邮箱',exact:true})).toBeVisible();
+    await page.getByRole('link',{name:'取消',exact:true}).click();
+    await expect(email).toHaveCount(0); await expect(page).toHaveURL(/person=other$/);
   });
 });

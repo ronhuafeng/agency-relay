@@ -8,6 +8,7 @@ import { effectiveEgress, policySnapshot } from "../egress/settings";
 import { surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 import { runtimeInstallations } from "../runtime/profiles";
+import { subscriptionNameSql } from "../codex/personal-subscriptions";
 import { personLabel, type PersonIdentity } from "./format";
 
 /**
@@ -34,11 +35,14 @@ type AttentionCondition =
   | "no_manager";
 
 type AttentionObject =
-  | { type: "credential"; id: string; label: string; personal: boolean; source: CapabilitySource }
+  /** `name`: what a member's own subscription is called; never read for a shared connection or another reader.
+   * `sameName`: another connection the reader sees has the same name. */
+  | { type: "credential"; id: string; label: string; personal: boolean; source: CapabilitySource; name?: string; sameName?: true }
   | { type: "service"; id: SurfaceId }
   | { type: "tool"; id: string; label: string }
   | { type: "upstream"; id: UpstreamId }
-  | { type: "users"; ids: string[] }
+  /** `label`: the account's name, when a refusal concerns only one. */
+  | { type: "users"; ids: string[]; label?: string }
   | { type: "api_keys"; ids: string[] };
 
 export interface AttentionItem {
@@ -160,6 +164,7 @@ interface CredentialRow {
   expires_at: string | null; updated_at: string; refresh_event: string | null;
   /** A personal connection stored as active that its owner must authorize again, because their sign-in changed since. */
   signed_out: number;
+  name: string | null;
 }
 
 /**
@@ -172,6 +177,7 @@ async function connectionItems(env: Env, member: readonly string[] | null, now: 
     ? { sql: "c.kind = 'personal' AND c.id IN (SELECT credential_id FROM personal_codex_connections WHERE vault_id IS NOT NULL AND owner_user_id IN (SELECT value FROM json_each(?)))", values: [JSON.stringify(member)] }
     : { sql: "c.kind = 'shared'", values: [] };
   const rows = (await env.DB.prepare(`SELECT c.id, c.label, c.kind, c.capability_source, c.status, c.admission_state, c.expires_at, c.updated_at,
+      ${member ? subscriptionNameSql("c") : "NULL"} AS name,
       c.kind = 'personal' AND c.status = 'active' AND NOT EXISTS (SELECT 1 FROM usable_personal_codex_connections p WHERE p.credential_id = c.id) AS signed_out,
       (SELECT x.action FROM control_change_subjects s JOIN control_changes x ON x.id = s.change_id
         WHERE s.subject_type = 'credential' AND s.subject_id = c.id
@@ -181,7 +187,9 @@ async function connectionItems(env: Env, member: readonly string[] | null, now: 
   const items: AttentionItem[] = [];
   for (const row of rows) {
     for (const condition of connectionConditions(row, now)) {
-      items.push(await connectionItem(env, row, condition, member !== null, now));
+      const item = await connectionItem(env, row, condition, member !== null, now);
+      const sameName = rows.some(other => other.id !== row.id && other.label === row.label);
+      items.push(sameName && item.object.type === "credential" ? { ...item, object: { ...item.object, sameName } } : item);
     }
   }
   return { items, rows, checked: rows.length };
@@ -226,7 +234,7 @@ async function connectionItem(env: Env, row: CredentialRow, condition: Attention
     .bind(row.id, since ?? "", liveAt).first<{ keys: number; users: number; denials: number }>();
   return {
     id: `credential:${row.id}:${condition}`,
-    object: { type: "credential", id: row.id, label: row.label, personal, source: row.capability_source },
+    object: { type: "credential", id: row.id, label: row.label, personal, source: row.capability_source, ...(row.name ? { name: row.name } : {}) },
     condition, since,
     ...(cause ? { cause: { changeId: cause.id, action: cause.action, actorKind: cause.actor_kind } } : {}),
     impact: impact ? { keys: impact.keys, users: impact.users, denials: impact.denials } : {}
@@ -336,7 +344,8 @@ async function upstreamItems(env: Env) {
 async function denialItems(env: Env, member: readonly string[] | null, now: Date): Promise<AttentionItem[]> {
   const scope = member ? { sql: " AND d.user_id IN (SELECT value FROM json_each(?4))", values: [JSON.stringify(member)] } : { sql: "", values: [] };
   const rows = (await env.DB.prepare(`SELECT d.reason, json_group_array(DISTINCT d.user_id) AS users, json_group_array(DISTINCT d.key_id) AS keys,
-      json_group_array(DISTINCT d.surface_grant) AS surfaces, SUM(d.denials) AS denials, MIN(d.first_at) AS since
+      json_group_array(DISTINCT d.surface_grant) AS surfaces, SUM(d.denials) AS denials, MIN(d.first_at) AS since,
+      MIN(u.account_kind) AS account_kind, MIN(u.email) AS email, MIN(u.display_name) AS display_name
     FROM admission_denials d LEFT JOIN users u ON u.id = d.user_id WHERE d.day = ?1 AND d.reason IN (SELECT value FROM json_each(?2))${scope.sql}
       AND CASE d.reason
         WHEN 'surface_credit_exhausted' THEN u.status = 'active' AND ${sqlSurfaceExhausted("d.user_id", "d.surface_grant", "?3")}
@@ -345,16 +354,19 @@ async function denialItems(env: Env, member: readonly string[] | null, now: Date
         ELSE 1 END
     GROUP BY d.reason ORDER BY d.reason`)
     .bind(now.toISOString().slice(0, 10), JSON.stringify([...ACCOUNT_REASONS, ...KEY_REASONS]), monthlyPeriodStart(now), ...scope.values)
-    .all<{ reason: string; users: string; keys: string; surfaces: string; denials: number; since: string }>()).results;
+    .all<{ [K in keyof PersonIdentity]: PersonIdentity[K] | null } & { reason: string; users: string; keys: string; surfaces: string; denials: number; since: string }>()).results;
   return rows.map((row): AttentionItem => {
     const users = (JSON.parse(row.users) as string[]).sort();
     const keys = (JSON.parse(row.keys) as string[]).sort();
     const byKey = (KEY_REASONS as readonly string[]).includes(row.reason);
     const services = row.reason === "surface_credit_exhausted" || row.reason === "surface_disabled"
       ? (JSON.parse(row.surfaces) as string[]).map(surfaceOf).sort() : null;
+    // One account's group holds its own identity; a group of several names none.
+    const { account_kind, email, display_name } = row;
+    const label = users.length === 1 && account_kind ? personLabel({ account_kind, email, display_name }) : undefined;
     return {
       id: `${byKey ? "api_keys" : "users"}:${row.reason}:denied_today`,
-      object: byKey ? { type: "api_keys", ids: keys } : { type: "users", ids: users },
+      object: byKey ? { type: "api_keys", ids: keys } : { type: "users", ids: users, ...(label === undefined ? {} : { label }) },
       condition: "denied_today", reason: row.reason, since: row.since,
       impact: { users: users.length, keys: keys.length, denials: row.denials, ...(services ? { services } : {}) }
     };

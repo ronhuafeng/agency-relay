@@ -25,9 +25,8 @@ for (const width of REVIEW_WIDTHS) test.describe(`semantic typography ${width}px
   test("uses canonical fonts in the body and shared form primitives", async ({page}) => {
     await page.goto("/admin?view=requests");
     await expectTypography(page.locator("body"), "body");
-    await expectTypography(page.getByRole("button", {name: "筛选请求", exact: true}), "label");
+    await expectTypography(page.getByRole("button", {name: "筛选", exact: true}), "label");
     await expectTypography(page.locator("#request-from"), width === 390 ? "input-phone" : "body");
-    // Request-filter captions are an explicit compact composition. Use a standard FieldLabel.
     await page.goto("/admin?view=people&task=add-person");
     await expectTypography(page.locator('[data-slot="field-label"]').first(), "label");
   });

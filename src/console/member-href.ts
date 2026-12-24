@@ -18,8 +18,13 @@ export const MEMBER_SECTIONS = {
 export type MemberSection = keyof typeof MEMBER_SECTIONS;
 
 /** Every personal page field, in the order a location is written after `view`. */
-const MEMBER_FIELDS = ["key", "client", "connection", "kind", "window", "entry", "result", "day", "request", "record", "before", "range", "surface", "q", "show", "op", "installation", "section"] as const;
+const MEMBER_FIELDS = ["key", "task", "client", "connection", "kind", "window", "entry", "result", "day", "request", "record", "before", "range", "surface", "q", "show", "op", "installation", "section"] as const;
 export type MemberField = typeof MEMBER_FIELDS[number];
+
+/** What the keys page does besides showing keys: write a client's configuration, or change the
+ * key named by `key`. */
+export const MEMBER_KEY_TASKS = ["setup", "rename", "replace"] as const;
+export type MemberKeyTask = typeof MEMBER_KEY_TASKS[number];
 
 /** The personal pages, in display order: the section that contains each, its title (also its tab
  * within the section), the fields it accepts besides `view` (and `area` outside a service scope)
@@ -28,23 +33,23 @@ export const MEMBER_VIEWS = {
   home: { section: "home", title: "首页", fields: [] },
   catalog: { section: "catalog", title: "接口", fields: ["surface", "q", "show", "op"] },
   timeline: { section: "records", title: "时间线", fields: ["key", "kind", "window", "entry"] },
-  requests: { section: "records", title: "我的请求", fields: ["key", "result", "day", "request", "record", "before", "op"] },
+  requests: { section: "records", title: "我的请求", fields: ["key", "result", "day", "request", "record", "before", "op"], styles: ["requests"] },
   usage: { section: "records", title: "用量与额度", fields: ["range", "q"], styles: ["usage"] },
-  keys: { section: "settings", title: "密钥与客户端", fields: ["key", "client", "connection"] },
+  keys: { section: "settings", title: "密钥与客户端", fields: ["key", "task", "client", "connection"] },
   credentials: { section: "settings", title: "个人订阅", personalOnly: true, fields: [] },
   integrations: { section: "settings", title: "工具", personalOnly: true, fields: ["installation", "section"] }
-} as const satisfies Record<string, { section: MemberSection; title: string; personalOnly?: true; fields: readonly MemberField[]; styles?: readonly ["usage"] }>;
+} as const satisfies Record<string, { section: MemberSection; title: string; personalOnly?: true; fields: readonly MemberField[]; styles?: readonly ["usage" | "requests"] }>;
 export type MemberView = keyof typeof MEMBER_VIEWS;
 
-/** The page title; within a section of several pages it is also the page's tab. */
-export function memberViewTitle(view: MemberView): string {
-  return MEMBER_VIEWS[view].title;
+/** The page title; within a section of several pages it is also the page's tab. A delegated service account's requests are not the reader's own. */
+export function memberViewTitle(view: MemberView, service: boolean): string {
+  return service && view === "requests" ? "请求记录" : MEMBER_VIEWS[view].title;
 }
 export function memberViewExists(view: MemberView, service: boolean): boolean {
   return !service || !("personalOnly" in MEMBER_VIEWS[view]);
 }
 export function isMemberView(value: string): value is MemberView { return Object.hasOwn(MEMBER_VIEWS, value); }
-export function memberViewStyles(view: MemberView): readonly "usage"[] {
+export function memberViewStyles(view: MemberView): readonly ("usage" | "requests")[] {
   const entry = MEMBER_VIEWS[view];
   return "styles" in entry ? entry.styles : [];
 }

@@ -1,5 +1,5 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
-import { authenticate, test, expect } from "./fixtures";
+import { authenticate, openManagement, test, expect } from "./fixtures";
 
 test("a credential notification updates the open exact detail while retaining its task and an unfinished edit", async ({ page, worker }) => {
   worker.seedAdminLayouts();
@@ -10,11 +10,11 @@ test("a credential notification updates the open exact detail while retaining it
   await expect(detail.locator("[data-credential-status]")).toHaveText("已连接");
   await expect.poll(() => worker.requests.filter(request => request.path === "/admin/credential-status").length).toBeGreaterThan(0);
   await expect.poll(() => Boolean(channel)).toBe(true);
-  const draft = page.getByRole("region", {name: "每日用量", exact: true}).getByRole("spinbutton", {name: "默认每日上限（%）"}); await draft.fill("35"); await draft.focus();
+  const draft = page.getByRole("spinbutton", {name: "默认上限（%）", exact: true}); await draft.fill("35"); await draft.focus();
   await page.evaluate(() => {
     (window as unknown as {credentialTask: unknown}).credentialTask = {
       main: document.querySelector("main#content"), detail: document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]'),
-      field: document.querySelector('[aria-labelledby="daily-usage-title"] input[type="number"]')
+      field: document.querySelector("#daily-default")
     };
   });
   const priorPageReads = worker.requests.filter(request => request.method === "GET" && request.path === "/admin").length;
@@ -22,15 +22,16 @@ test("a credential notification updates the open exact detail while retaining it
   await expect(detail.locator("[data-credential-status]")).toHaveText("需要重新连接");
   await expect(detail.locator("[data-credential-tone]").first()).toHaveAttribute("data-tone", "bad");
   await expect(detail.locator("[data-credential-hint]")).toContainText("请重新登录");
-  await expect(detail.getByRole("button", {name: "刷新连接", exact: true})).toBeDisabled();
-  await expect(detail.getByRole("button", {name: "重新连接", exact: true})).toBeVisible();
+  await expect(detail.locator('[data-action="refresh-chatgpt"] button')).toBeDisabled();
   const current = detail.locator("[data-credential-read-current]"); await expect(current).toBeVisible();
   const readUrl = new URL((await current.getAttribute("href"))!, worker.origin);
   expect(readUrl.searchParams.get("credential")).toBe("chatgpt:fixture-codex");
   await expect(draft).toHaveValue("35"); await expect(draft).toBeFocused();
+  // Signing in again stays available where it was.
+  await expect((await openManagement(page)).getByRole("button", {name: "重新连接", exact: true})).toBeEnabled();
   expect(await page.evaluate(() => {
     const task = (window as unknown as {credentialTask: {main: Element; detail: Element; field: Element}}).credentialTask;
-    return task.main === document.querySelector("main#content") && task.detail === document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]') && task.field === document.querySelector('[aria-labelledby="daily-usage-title"] input[type="number"]');
+    return task.main === document.querySelector("main#content") && task.detail === document.querySelector('[data-credential-detail="chatgpt:fixture-codex"]') && task.field === document.querySelector("#daily-default");
   })).toBe(true);
   expect(worker.requests.filter(request => request.method === "GET" && request.path === "/admin")).toHaveLength(priorPageReads);
   expect(worker.requests.filter(request => request.method !== "GET")).toHaveLength(0);
@@ -42,7 +43,7 @@ async function openObservedCredential(page: Page): Promise<void> {
     page.waitForResponse(r => new URL(r.url()).pathname === "/admin/credential-status" && r.status() === 200),
     page.goto("/admin?view=credentials&credential=chatgpt%3Afixture-codex")
   ]);
-  await expect(page.locator("[data-credential-refresh] button")).toBeVisible();
+  await expect(page.locator("[data-credential-detail]")).toBeVisible();
 }
 
 for (const authority of ["expired", "demoted", "different actor"] as const) test(`metadata recovery clears the former administrator when ${authority}`, async ({ page, context, worker }) => {

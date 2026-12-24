@@ -71,10 +71,8 @@ describe("request completion-time interval", () => {
     const section = document.querySelector("[data-completion-chart]");
     expect(section?.getAttribute("data-completion-state")).toBe("ready");
     expect(section?.getAttribute("data-completion-capped")).toBe("false");
-    expect(section?.getAttribute("data-completion-window")).toBe("range");
     expect(section?.getAttribute("data-completion-window-start")).toBe("2026-06-24T00:00:00.000Z");
-    expect(section?.getAttribute("data-completion-window-end")).toBe("2026-06-25T00:00:00.000Z");
-    expect(section?.getAttribute("data-completion-plotted")).toBe("true");
+    expect(section?.getAttribute("data-completion-window-end")).toBe(at);
     expect(section?.getAttribute("data-completion-minimum")).toBe("5");
     const ready = bucket(document, 0);
     expect(ready.getAttribute("data-completion-sample")).toBe("ready");
@@ -85,7 +83,7 @@ describe("request completion-time interval", () => {
     expect(ready.getAttribute("data-p90")).toBe("1800");
     expect(ready.textContent).not.toContain("1000");
     expect(ready.textContent).not.toContain("9000");
-    expect(document.querySelectorAll(".completion-interval")).toHaveLength(1);
+    expect(document.querySelectorAll('[data-completion-chart] [data-mark="median"]')).toHaveLength(1);
     const insufficient = bucket(document, 1);
     expect(insufficient.getAttribute("data-completion-sample")).toBe("insufficient");
     expect(insufficient.getAttribute("data-completion-count")).toBe("4");
@@ -123,19 +121,19 @@ describe("request completion-time interval", () => {
     expect(bucket(document, 1).getAttribute("data-completion-count")).toBe("3");
     expect(bucket(document, 2).getAttribute("data-completion-count")).toBe("2");
     expect(bucket(document, 3).getAttribute("data-completion-count")).toBe("1");
-    expect(document.querySelector("[data-completion-plotted]")?.getAttribute("data-completion-plotted")).toBe("false");
-    expect(document.querySelector(".completion-interval")).toBeNull();
+    expect(document.querySelectorAll('[data-completion-sample="insufficient"]')).toHaveLength(4);
+    expect(document.querySelector("[data-completion-chart] [data-mark]")).toBeNull();
   });
 
-  it("caps a selected range at the latest 48 UTC hours and anchors a single date", async () => {
+  it("caps a longer range at its latest 48 hours, which end now while it includes today", async () => {
     const f = setup();
     for (let index = 0; index < 5; index += 1) f.seed(`recent-${index}`, { latency_ms: 2000 + index * 1000, created_at: "2026-06-23T01:00:00.000Z" });
-    for (let index = 0; index < 5; index += 1) f.seed(`old-${index}`, { latency_ms: 100, created_at: "2026-06-22T23:00:00.000Z" });
+    for (let index = 0; index < 5; index += 1) f.seed(`old-${index}`, { latency_ms: 100, created_at: "2026-06-22T11:59:59.999Z" });
     const capped = chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_from=2026-06-01&audit_to=2026-06-24")).text());
     const section = capped.querySelector("[data-completion-chart]");
     expect(section?.getAttribute("data-completion-capped")).toBe("true");
-    expect(section?.getAttribute("data-completion-window-start")).toBe("2026-06-23T00:00:00.000Z");
-    expect(section?.getAttribute("data-completion-window-end")).toBe("2026-06-25T00:00:00.000Z");
+    expect(section?.getAttribute("data-completion-window-start")).toBe("2026-06-22T12:00:00.000Z");
+    expect(section?.getAttribute("data-completion-window-end")).toBe(at);
     const cappedBucket = bucket(capped, 0);
     expect(cappedBucket.getAttribute("data-completion-count")).toBe("5");
     expect(cappedBucket.getAttribute("data-p25")).toBe("3000");
@@ -143,18 +141,18 @@ describe("request completion-time interval", () => {
     expect(cappedBucket.getAttribute("data-p75")).toBe("5000");
     expect(cappedBucket.getAttribute("data-p90")).toBe("6000");
     const fromOnly = chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_from=2026-06-22")).text());
-    expect(fromOnly.querySelector("[data-completion-window]")?.getAttribute("data-completion-window")).toBe("from");
-    expect(fromOnly.querySelector("[data-completion-capped]")?.getAttribute("data-completion-capped")).toBe("false");
-    expect(bucket(fromOnly, 0).getAttribute("data-completion-count")).toBe("10");
+    // A start alone runs to today, and the interval keeps its latest 48 hours like the list's own range.
+    expect(fromOnly.querySelector("[data-completion-window-start]")?.getAttribute("data-completion-window-start")).toBe("2026-06-22T12:00:00.000Z");
+    expect(fromOnly.querySelector("[data-completion-capped]")?.getAttribute("data-completion-capped")).toBe("true");
+    expect(bucket(fromOnly, 0).getAttribute("data-completion-count")).toBe("5");
     const toOnly = chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_to=2026-06-22")).text());
     expect(toOnly.querySelector("[data-completion-window-end]")?.getAttribute("data-completion-window-end")).toBe("2026-06-23T00:00:00.000Z");
     expect(bucket(toOnly, 0).getAttribute("data-completion-count")).toBe("5");
     f.seed("within-day", { created_at: "2026-06-24T11:00:00.000Z", latency_ms: 2500 });
     const recent = chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses")).text());
-    expect(recent.querySelector("[data-completion-window]")?.getAttribute("data-completion-window")).toBe("recent");
-    expect(recent.querySelector("[data-completion-window-start]")?.getAttribute("data-completion-window-start")).toBe("2026-06-23T12:00:00.000Z");
-    expect(recent.querySelector("[data-completion-window-end]")?.getAttribute("data-completion-window-end")).toBe("2026-06-24T12:00:00.000Z");
-    expect(bucket(recent, 0).getAttribute("data-completion-count")).toBe("1");
+    expect(recent.querySelector("[data-completion-window-start]")?.getAttribute("data-completion-window-start")).toBe("2026-06-22T12:00:00.000Z");
+    expect(recent.querySelector("[data-completion-window-end]")?.getAttribute("data-completion-window-end")).toBe(at);
+    expect(bucket(recent, 0).getAttribute("data-completion-count")).toBe("6");
   });
 
   it("does not query for another page, a non-Responses plan, or a filter the interval cannot honor", async () => {
@@ -169,9 +167,7 @@ describe("request completion-time interval", () => {
       states.push(document.querySelector("[data-completion-state]")?.getAttribute("data-completion-state") ?? null);
       if (!path.includes("view=requests")) expect(document.querySelector("[data-request-record], [data-completion-chart]")).toBeNull();
     }
-    expect(states).toEqual([null, null, null, null, null, null, "not-applicable"]);
-    expect(chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_result=error")).text()).querySelector("[data-completion-chart]")).toBeNull();
-    expect(chart(await (await f.open("/admin?view=requests&audit_plan=codex.responses&audit_request=request-shared")).text()).querySelector("[data-completion-reason]")?.getAttribute("data-completion-reason")).toBe("request");
+    expect(states).toEqual(pages.map(() => null));
     expect(f.reads.some(sql => sql.includes("completion_bucket"))).toBe(false);
     f.seed("grok-before", { plan_id: "grok.responses", created_at: "2026-06-23T23:59:59.999Z" });
     f.seed("grok-inside", { plan_id: "grok.responses", created_at: "2026-06-24T00:00:00.000Z" });

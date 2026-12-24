@@ -6,18 +6,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemberKeyForm, CreditPolicyForm } from "../../src/console/ui/forms";
 import { Button } from "../../src/console/ui/components/button";
 import { DashLink } from "../../src/console/ui/chrome";
-import type { UsageReportControl } from "../../src/console/ui/models";
-import { UsageReport } from "../../src/console/ui/usage-report";
+import { UsageComparison, type UsageSeries } from "../../src/console/ui/usage-comparison";
 import { element } from "../support/browser-dom";
 vi.stubGlobal("ResizeObserver", class { observe(): void {} unobserve(): void {} disconnect(): void {} });
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {configurable: true, value: true});
 let root: Root | null = null;
 afterEach(async () => {await act(() => {root?.unmount();}); root = null; vi.restoreAllMocks();});
-const model = {action: "/me/keys", returnHref: "/admin?area=me&view=keys", surfaces: [{name: "surfaces", value: "codex", label: "Codex", disabled: false, checked: false}], expiry: {id: "expiry", name: "expires_at", label: "有效期", required: false, value: "", options: [{value: "", label: "90 天", disabled: false}]}, lead: null, canCreate: true};
-const usage: UsageReportControl = {
-  records: [{id: "responses-0", authority: "chatgpt", service: "Codex", plan: "codex.responses", owner: "member@example.com", title: "gpt-preview", metrics: [{metric:"count",label: "请求", value: "12"}, {metric:"measurement",label: "已记录令牌", value: "24,500"}], details: [{label: "人员标识", value: "member_preview"}, {label: "令牌记录覆盖", value: "100.0% · 12 / 12 次请求"}], note: null}],
-  emptyLabel: "今天还没有用量记录。", exportUrl: "/admin/usage?limit=1000", truncated: false, filterPlaceholder: "搜索人员或模型", limitNote: "请求和媒体记录各显示最多 250 条。"
-};
+const model = {action: "/me/keys", returnHref: "/admin?area=me&view=keys", surfaces: [{name: "surfaces", value: "codex", label: "Codex", disabled: false, checked: false, reason: null}], expiry: {id: "expiry", name: "expires_at", label: "有效期", required: false, value: "", options: [{value: "", label: "90 天", disabled: false}]}, cancelHref: null};
 describe("typed console controls", () => {
   it("preserves native link behavior and focus through a composed button", async () => {
     document.body.innerHTML = '<div id="root"></div>'; root = createRoot(element("#root", HTMLElement));
@@ -67,21 +62,34 @@ describe("typed console controls", () => {
     expect((await choose("limited", "0"))[1]).toMatch(/不计额度/);
     expect((await choose("disabled", "0"))[1]).toMatch(/拒绝/);
   });
-  it("shows results directly and links one coherent secondary detail", () => {
-    document.body.innerHTML = renderToString(createElement(UsageReport, {control: usage}));
-    expect(element(".usage-record-measurement", HTMLElement).textContent).toContain("24,500");
-    expect(document.querySelector(".usage-record button[popovertarget]")?.getAttribute("popovertarget")).toBe(document.querySelector(".usage-record [popover]")?.id);
-    expect(element(".usage-record-inspect",HTMLElement).textContent).not.toContain("member_preview");
-  });
-  it("keeps typed primary metrics independent of their display labels", async () => {
+  it("changes the usage chart by metric and series, and reads one day at a time", async () => {
     document.body.innerHTML = '<div id="root"></div>'; root = createRoot(element("#root", HTMLElement));
-    await act(() => {root?.render(createElement(UsageReport, {control: {...usage,records:usage.records.map(record=>({...record,metrics:record.metrics.map(metric=>({...metric,label:"Renamed label"}))}))}}));});
-    expect(document.querySelectorAll(".usage-record [popover]")).toHaveLength(1);
-    expect(element(".usage-record-measurement", HTMLElement).textContent).toContain("24,500");
-  });
-  it("keeps an empty usage view free of unrelated controls and billing explanations", () => {
-    document.body.innerHTML = renderToString(createElement(UsageReport, {control: {...usage, records: []}}));
-    expect(element(".empty", HTMLElement).textContent).toBe(usage.emptyLabel);
-    expect(document.querySelector("a[download],input,details")).toBe(null);
+    const day = (count: number, tokens: number | null) => ({count, failures: 0, recorded: tokens === null ? 0 : count, tokens});
+    const series = (id: string, name: string, color: number, days: ReturnType<typeof day>[]): UsageSeries => ({id, kind: "service", name, color, days, requests: 3, recorded: 1, opportunities: 3, totals: {requests: {value: "r"}, tokens: {value: "t"}}});
+    await act(() => {root?.render(createElement(UsageComparison, {control: {id: "usage-comparison", initialMetric: "tokens", sheet: {id: "usage-trends", requestsHref: null},
+      days: [{day: "2026-06-23", current: false}, {day: "2026-06-24", current: true}],
+      series: [series("codex", "Codex", 1, [day(2, null), day(1, 40)]), series("grok", "Grok", 2, [day(0, null), day(3, 20)])]}}));});
+    const bars = (date: string) => [...document.querySelectorAll(`[data-chart-day="${date}"] [data-chart-series]`)].map(bar => bar.getAttribute("data-chart-series"));
+    // Requests without recorded tokens are marked as unknown, never drawn as an amount.
+    expect(bars("2026-06-23")).toEqual([]); expect(document.querySelectorAll('[data-chart-day="2026-06-23"] [data-unknown-mark]')).toHaveLength(1);
+    expect(bars("2026-06-24")).toEqual(["codex", "grok"]);
+    await act(() => element('[data-usage-metric="requests"]', HTMLButtonElement).click());
+    expect(bars("2026-06-23")).toEqual(["codex"]); expect(document.querySelector("[data-unknown-mark]")).toBeNull();
+    const toggle = (id: string) => act(() => element(`[data-usage-series="${id}"] button`, HTMLButtonElement).click());
+    await toggle("codex"); expect(bars("2026-06-24")).toEqual(["grok"]);
+    expect(element('[data-usage-series="codex"] button', HTMLButtonElement).getAttribute("aria-pressed")).toBe("false");
+    // A hidden service leaves the drawing, not the day: its requests still count in the day's sentence.
+    expect(document.querySelector('[data-chart-day="2026-06-23"]')!.getAttribute("aria-label")).toMatch(/Codex 2 次/);
+    await toggle("grok"); expect(document.querySelector("[data-usage-plot]")).toBeNull();
+    await toggle("codex"); await toggle("grok");
+    const latest = document.querySelector<SVGGElement>('[data-chart-day="2026-06-24"]')!;
+    const press = (target: Element, key: string) => act(() => {target.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true}));});
+    await act(() => latest.focus());
+    expect(element("[data-usage-day]", HTMLElement).textContent).toBe(latest.getAttribute("aria-label"));
+    await press(latest, "ArrowLeft");
+    expect(document.activeElement?.getAttribute("data-chart-day")).toBe("2026-06-23");
+    expect(document.querySelectorAll('[data-chart-day][tabindex="0"]')).toHaveLength(1);
+    await press(document.activeElement!, "Escape");
+    expect(document.querySelector("[data-usage-day]")).toBeNull();
   });
 });

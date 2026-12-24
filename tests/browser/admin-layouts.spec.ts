@@ -16,24 +16,27 @@ for (const width of LAYOUT_WIDTHS) {
         const measurement = await expectLayout(page, page.locator('main'), view);
         reports.push({ view, role: 'admin', scale: 1, colorScheme, browser: testInfo.project.name, ...measurement });
         if (view === 'catalog') {
-          // Every operation path stays readable at its own width, and an operation's facts open from its row.
-          const paths = await page.locator('main [data-row="operation"] .technical').evaluateAll(elements => elements.filter(element => element.checkVisibility()).map(element => element.getBoundingClientRect().width));
+          // A capability opens its operations; every path there stays readable, and an operation opens from its row.
+          await page.locator('[data-capability="responses"]').click();
+          await expect(page.locator('[data-operation="codex.responses"]')).toBeVisible();
+          await expectLayout(page, page.locator('main'), 'catalog-capability');
+          const paths = await page.locator('main [data-operation] .mono').evaluateAll(elements => elements.filter(element => element.checkVisibility()).map(element => element.getBoundingClientRect().width));
           expect(paths.length).toBeGreaterThan(0);
           expect(paths.every(path => path >= Math.min(width - 48, 120))).toBe(true);
           await page.locator('[data-operation="codex.responses"]').getByRole('link').click();
           await expect(page.locator('[data-selected-operation="codex.responses"]')).toBeVisible();
           await expect(page.locator('[data-selected-operation="codex.responses"]')).toContainText('POST /backend-api/codex/responses');
-          await expectLayout(page, page.locator('main'), 'catalog-selection');
+          await expectLayout(page, page.locator('main'), 'catalog-operation');
         }
         if (view === 'catalog-source') {
           await expect(page.locator('tr[data-source="chatgpt"] [data-egress]')).toBeVisible();
         }
         if (view === 'timeline') {
-          const records = page.getByRole('region', {name:'记录', exact:true}).locator('li.timeline-row');
+          const records = page.getByRole('region', {name:'记录', exact:true}).locator('[data-record-kind]');
           expect(await records.count()).toBeGreaterThan(0);
-          await records.first().getByRole('link').click();
-          await expect(page.locator('li.timeline-row[aria-current=true]')).toHaveCount(1);
-          await expect(page.locator('.timeline-selection')).toBeVisible();
+          await records.getByRole('link').first().click();
+          await expect(page.locator('[data-record-kind][aria-current=true]')).toHaveCount(1);
+          await expect(page.locator('aside#timeline-detail')).toBeVisible();
           await expectLayout(page, page.locator('main'), 'timeline-entry');
         }
         if (view === 'credits') {
@@ -41,7 +44,7 @@ for (const width of LAYOUT_WIDTHS) {
           await expect(form.getByRole('button', {name:'保存额度',exact:true})).toHaveCount(1);
         }
         if (view === 'configure-client') {
-          await expect(page.locator('[data-setup-selected-key="member-key"]').getByText('~/.codex/config.toml', { exact: true })).toBeVisible();
+          await expect(page.locator('[data-setup-selected-key="member-key"] [data-setup-client="codex"]')).toContainText('~/.codex/config.toml');
         }
         if ((REVIEW_WIDTHS as readonly number[]).includes(width)) {
           // Capture only fixture metadata and invalid display prefixes, never a write result.
@@ -59,13 +62,13 @@ for (const width of LAYOUT_WIDTHS) {
   });
 }
 
-test('catalog filter and operation selection are addressable reads that Back restores', async ({page,worker}) => {
+test('the catalog filter and an operation\'s page are addressable reads that Back restores', async ({page,worker}) => {
   worker.seedAdminLayouts();
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/admin?view=catalog');
-  const filter = page.getByRole('search', {name:'筛选操作'});
+  const filter = page.getByRole('search', {name:'查找操作'});
   await filter.getByRole('searchbox').fill('/models');
-  await filter.getByRole('button', {name:'筛选', exact:true}).click();
+  await filter.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL(/view=catalog&q=%2Fmodels/);
   // The server filters: a non-matching operation is absent from the document, not hidden.
   await expect(page.locator('[data-operation="codex.models"]')).toBeVisible();
@@ -73,18 +76,25 @@ test('catalog filter and operation selection are addressable reads that Back res
   await page.locator('[data-operation="codex.models"]').getByRole('link').click();
   const selection = page.locator('[data-selected-operation="codex.models"]');
   await expect(selection).toBeVisible();
-  await expect(page.locator('[data-operation="codex.models"]')).toHaveAttribute('aria-current', 'true');
   expect(new URL(page.url()).searchParams.get('q')).toBe('/models');
   expect(new URL(page.url()).searchParams.get('op')).toBe('codex.models');
+  // Closing returns to the filtered list, on the row that opened the page.
+  await page.locator('[data-task-close]').first().click();
+  await expect(selection).toHaveCount(0);
+  await expect(page.locator('[data-operation="codex.models"]').getByRole('link')).toBeFocused();
   await filter.getByRole('searchbox').fill('zero_matching_path');
-  await filter.getByRole('button', {name:'筛选', exact:true}).click();
+  await filter.getByRole('searchbox').press('Enter');
   await expect(page.locator('[data-empty="operations"]')).toBeVisible();
   await page.goBack();
-  await expect(selection).toBeVisible();
+  await expect(page.locator('[data-operation="codex.models"]')).toBeVisible();
   await expect(filter.getByRole('searchbox')).toHaveValue('/models');
-  // A narrow screen still shows the selected operation's facts.
-  await page.setViewportSize({width:390,height:844});
-  await expect(selection).toBeInViewport({ratio:0.01});
+  // Choosing a connection reads its records at once and keeps the text.
+  const connection = filter.getByRole('combobox');
+  const chosen = await connection.locator('option[value^="chatgpt:"]').first().getAttribute('value');
+  await connection.selectOption(chosen!);
+  await expect.poll(() => new URL(page.url()).searchParams.get('credential')).toBe(chosen);
+  expect(new URL(page.url()).searchParams.get('q')).toBe('/models');
+  await expect(page.locator('[data-connection-test-outcome]')).toBeVisible();
   expect(worker.requests.every(request => request.method === 'GET' && !request.path.startsWith('/backend-api/'))).toBe(true);
 });
 
@@ -108,13 +118,34 @@ test('cancelling an egress switch keeps focus on its control and writes nothing'
 test('connection detail Back restores the list and focuses the row it left', async ({ page, worker }) => {
   worker.seedAdminLayouts();
   await page.goto('/admin?view=credentials');
-  await page.locator('[data-credential-key="grok:fixture-grok"] a').click();
+  await page.locator('[data-credential-key="grok:fixture-grok"] th a').click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Synthetic Grok shared identifier');
   await expect(page).toHaveURL(/credential=grok%3Afixture-grok/);
   await page.goBack();
   await expect(page.locator('#credentials-list')).toBeVisible();
   // Back restores the list asynchronously; the row's own link, not its detail links, takes focus.
-  await expect(page.locator('[data-credential-key="grok:fixture-grok"]').getByRole('link', { name: 'Synthetic Grok shared' })).toBeFocused();
+  await expect(page.locator('[data-credential-key="grok:fixture-grok"] th').getByRole('link', { name: 'Synthetic Grok shared' })).toBeFocused();
+});
+
+test('a connection row opens from anywhere on a phone, and its bound keys keep the account and the key apart', async ({ page, worker }) => {
+  worker.seedAdminLayouts();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/admin?view=credentials');
+  const row = page.locator('tr[data-credential-key="chatgpt:fixture-codex"]');
+  const box = (await row.boundingBox())!;
+  await row.click({ position: { x: box.width - 20, y: box.height - 12 } });
+  await expect(page).toHaveURL(/credential=chatgpt%3Afixture-codex/);
+  const key = page.locator('tr[data-linked-key]').first();
+  await expect(key).toBeVisible();
+  // The account's 44px reach further up than down, to stay clear of the key's line below it.
+  const hits = await key.evaluate(element => {
+    element.scrollIntoView({ block: 'center' });
+    const account = element.querySelector('th a')!, own = element.querySelector('[data-row-link]')!;
+    const at = (link: Element, dy: number) => { const r = link.getBoundingClientRect(); return document.elementFromPoint(r.left + 8, r.top + r.height / 2 + dy)?.closest('a') === link; };
+    const row = element.getBoundingClientRect();
+    return { account: [at(account, -22), at(account, 20)], key: at(own, 0), corner: document.elementFromPoint(row.right - 20, row.bottom - 12)?.closest('a') === own };
+  });
+  expect(hits).toEqual({ account: [true, true], key: true, corner: true });
 });
 
 test('quota cancellation preserves the draft until native document departure and never writes', async ({ page, worker }) => {
@@ -146,19 +177,16 @@ test('quota cancellation preserves the draft until native document departure and
 test.describe('administrator local configuration',()=>{
   test.use({viewport:{width:390,height:900}});
   test('existing-key configuration stays on the exact key task and never submits',async({page,worker})=>{
-    await page.goto('/admin?view=people&person=member&key=member-key&task=configure-client');
-    const workbench=page.locator('[data-setup-selected-key="member-key"]');
-    await expect(workbench).toBeVisible();
-    await workbench.getByRole('button',{name:'已有密钥',exact:true}).click();
-    await expect(page.locator('[data-sync-configuration="local-only"]')).toBeVisible();
+    await page.goto('/admin?view=people&person=member&key=member-key&task=configure-held-key');
+    await expect(page.locator('[data-setup-selected-key="member-key"][data-sync-configuration="local-only"]')).toBeVisible();
     const current=new URL(page.url());
     expect(current.searchParams.get('view')).toBe('people');
-    expect(current.searchParams.get('task')).toBe('configure-client');
+    expect(current.searchParams.get('task')).toBe('configure-held-key');
     expect(current.searchParams.get('person')).toBe('member');
     expect(current.searchParams.get('key')).toBe('member-key');
     const form=page.locator('[data-local-config-sync]');
     await expect(form).toBeVisible();
-    await expect(form.getByLabel('已有密钥')).toBeEnabled();
+    await expect(form.getByLabel('创建时保存的完整密钥')).toBeEnabled();
     expect(await form.getAttribute('method')).toBeNull();
     expect(await form.getAttribute('action')).toBeNull();
     expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
@@ -167,11 +195,11 @@ test.describe('administrator local configuration',()=>{
 
 test.describe('native narrow administrator details', () => {
   test.use({ script:false, viewport:{width:390,height:900}, colorScheme:'light' });
-  test('disclosures and exact parent links work without scripting', async ({ page, worker }) => {
+  test('filters, lists and exact parent links work without scripting', async ({ page, worker }) => {
     worker.seedAdminLayouts();
     await page.goto('/admin?view=catalog');
-    // The operation filter is a native GET form, and each capability is a native disclosure.
-    const filter=page.getByRole('search',{name:'筛选操作'});
+    // The operation filter is a native GET form, and each capability is a link.
+    const filter=page.getByRole('search',{name:'查找操作'});
     await filter.getByRole('searchbox').fill('/backend-api/codex/responses');
     await filter.getByRole('button',{name:'筛选',exact:true}).click();
     await expect(page).toHaveURL(/q=%2Fbackend-api%2Fcodex%2Fresponses/);
@@ -180,20 +208,18 @@ test.describe('native narrow administrator details', () => {
     await operation.getByRole('link').click();
     await expect(page.locator('[data-selected-operation="codex.responses"]')).toContainText('POST /backend-api/codex/responses');
     await page.goto('/admin?view=catalog');
-    // Only the first capability starts open; another one opens from its own summary.
-    const closed=page.locator('details[data-capability="chat_completions"]');
-    await expect(closed).not.toHaveAttribute('open');
-    await closed.locator(':scope > summary').click();
-    await expect(closed.locator('[data-row="operation"]').first()).toBeVisible();
+    await page.locator('[data-capability="chat_completions"]').click();
+    await expect(page.locator('[data-operation]').first()).toBeVisible();
     await page.goto('/admin?view=credentials&credential=grok%3Afixture-grok');
     await page.getByRole('navigation',{name:'位置',exact:true}).getByRole('link',{name:'上游连接',exact:true}).click();
     await expect(page.locator('[data-credential-key="grok:fixture-grok"]')).toBeVisible();
     await page.goto('/admin?view=people&person=member&key=member-key&task=configure-client');
-    await expect(page.locator('[data-setup-selected-key="member-key"]').getByText('~/.codex/config.toml',{exact:true})).toBeVisible();
-    // A held key's files are written in the browser, so that mode is unavailable without scripting.
-    await expect(page.getByRole('group',{name:'配置方式',exact:true}).getByRole('button',{name:'已有密钥',exact:true})).toBeDisabled();
-    await expect(page.locator('[data-local-config-sync]')).toBeHidden();
-    await page.getByRole('link',{name:'收起密钥配置',exact:true}).click();
+    await expect(page.locator('[data-setup-selected-key="member-key"] [data-setup-client="codex"]')).toContainText('~/.codex/config.toml');
+    // A held key's files are written in the browser: without scripting the page still says where they go.
+    await page.goto('/admin?view=people&person=member&key=member-key&task=configure-held-key');
+    await expect(page.locator('[data-setup-client="codex"]')).toContainText('~/.codex/config.toml');
+    await expect(page.locator('[data-local-config-sync]').getByRole('button',{name:'生成配置文件',exact:true})).toBeDisabled();
+    await page.goto('/admin?view=people&person=member&key=member-key');
     await expect(page).not.toHaveURL(/task=/);
     await expect(page.locator('[data-key-detail="member-key"]')).toBeVisible();
     await expect(page.locator('[data-setup-selected-key]')).toHaveCount(0);
@@ -202,17 +228,16 @@ test.describe('native narrow administrator details', () => {
 
 test.describe('enlarged administrator workspace', () => {
   test.use({ viewport:{width:1440,height:1000},colorScheme:'dark' });
-  test('200 percent CSS magnification preserves tasks and keyboard disclosure',async ({ page,worker },testInfo) => {
+  test('200 percent CSS magnification preserves tasks and keyboard access',async ({ page,worker },testInfo) => {
     worker.seedAdminLayouts();
-    await page.goto('/admin?view=catalog&op=codex.responses');
+    await page.goto('/admin?view=catalog');
     // CSS zoom tests 2x layout magnification. This is not browser-chrome or device zoom evidence.
     await page.evaluate(() => { document.documentElement.style.zoom='2'; });
-    await expect(page.locator('[data-selected-operation="codex.responses"]')).toBeVisible();
-    const disclosure=page.locator('details[data-capability="chat_completions"]');
-    await expect(disclosure).not.toHaveAttribute('open');
-    await disclosure.locator(':scope > summary').focus();
+    await page.locator('[data-capability="responses"]').focus();
     await page.keyboard.press('Enter');
-    await expect(disclosure).toHaveAttribute('open','');
+    await page.locator('[data-operation="codex.responses"]').getByRole('link').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-selected-operation="codex.responses"]')).toBeVisible();
     await expectLayout(page, page.locator('main'), 'catalog-css-zoom-200');
     await expect(page.locator('[data-one-time-key],[data-created-token],[data-authorizing]')).toHaveCount(0);
     const path=testInfo.outputPath('safe-catalog-200-percent-css-zoom-dark.png');
@@ -307,20 +332,12 @@ test('account rows stay inside their collection at every width', async ({page}) 
     await page.setViewportSize({width,height:900});
     const clipped = await rows.evaluateAll(list => list.filter(row => {
       const container = row.closest('table')!.parentElement!.getBoundingClientRect();
-      return [...row.querySelectorAll('td')].some(node => {
+      // A narrow row leaves out a cell that has nothing to say.
+      return [...row.querySelectorAll('th,td')].filter(node => node.checkVisibility()).some(node => {
         const bounds = node.getBoundingClientRect();
         return bounds.right > container.right + 1 || bounds.left < container.left - 1;
       });
     }).length);
     expect(clipped, String(width)).toBe(0);
   }
-});
-test('request record scope help keeps its close action and text inside a phone viewport', async ({page}) => {
-  await page.setViewportSize({width:390,height:820});
-  await page.goto('/admin?view=requests');
-  const trigger = page.getByRole('form', { name: '筛选请求记录' }).getByRole('button', {name:'记录范围',exact:true});
-  await trigger.click();
-  const panel = page.locator(':popover-open');
-  await expect(panel.getByRole('button',{name:/关闭/})).toBeInViewport();
-  expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1 && node.getBoundingClientRect().right <= innerWidth + 1)).toBe(true);
 });

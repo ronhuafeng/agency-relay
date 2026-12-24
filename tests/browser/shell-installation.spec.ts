@@ -307,7 +307,7 @@ for (const disruption of ['origin-stop', 'offline-emulation'] as const) test(`un
     expect(response?.status()).toBe(503);
     expect(response?.fromServiceWorker()).toBe(true);
     await expect(page.getByRole('heading', { name: '无法连接 Agency Relay' })).toBeVisible();
-    await expect(page.getByText('这个画面不能显示当前账号和访问状态。没有排队任何操作。')).toBeVisible();
+    await expect(page.locator('[data-offline-page=transport]')).toContainText('没有排队任何操作');
     expect(await page.evaluate(async () => (await caches.keys()).length)).toBe(0);
     const geometry=[];
     for (const width of [320,768,1440]) {

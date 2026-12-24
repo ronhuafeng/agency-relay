@@ -59,14 +59,14 @@ it("keeps personal and delegated metadata, keys, quota, usage and setup in expli
       expect(text.includes("Nightly automation")).toBe(true);
       for(const privateValue of ["Personal-only name","Unrelated project",f.other.email,"private-upstream-id","Private upstream label","key_hash",serviceKey.api_key])expect(text.includes(privateValue)).toBe(false);
       if(view==="keys"){
-        expect(doc.querySelector('form[data-member-key-create]')?.getAttribute('action')).toBe(f.prefix+"/keys");
-        expect(doc.querySelector('form[data-member-key-create] input[name=return]')?.getAttribute('value')).toBe(f.prefix+"?view=keys");
         expect(doc.querySelector('form[action$="/revoke"]')?.getAttribute('data-confirmation')).toContain(f.service.id);
-        const setup=doc.querySelector('#member-client-setup')!;
-        expect(setup.querySelectorAll('[popover]')).toHaveLength(1);
-        expect(setup.querySelector('[popover]')?.getAttribute('aria-label')).toBe('安装与排错');
-        expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual([f.prefix+'?view=requests',f.prefix+'?view=usage']);
         expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe(f.prefix+'?view=keys&key='+serviceKey.key.id);
+        const read=async(suffix:string)=>new JSDOM(await (await f.call(f.prefix+'?view=keys'+suffix,{html:true})).text()).window.document;
+        const create=(await read('')).querySelector('form[data-member-key-create]')!;
+        expect(create.getAttribute('action')).toBe(f.prefix+"/keys");
+        expect(create.querySelector('input[name=return]')?.getAttribute('value')).toBe(f.prefix+"?view=keys");
+        const setup=(await read(`&key=${serviceKey.key.id}&task=setup`)).querySelector('.setup-check')!;
+        expect([...setup.querySelectorAll('a')].map(link=>link.getAttribute('href'))).toEqual(['requests','timeline'].map(view=>`${f.prefix}?view=${view}&key=${serviceKey.key.id}`));
       }
       // A service account's settings are its keys and client setup only.
       expect([...doc.querySelectorAll('.tabs [data-page-tab]')].map(link=>link.getAttribute('href')).filter(href=>/view=(credentials|integrations)/.test(href!))).toEqual([]);
@@ -87,12 +87,12 @@ it("keeps delegated local configuration independent of key and quota reads while
       DROP TABLE user_surface_credit_policies;
       DROP TABLE organization_surface_credit_defaults;
       DROP TABLE credentials;`);
-    const response=await f.call(f.prefix+'?view=keys',{html:true});
+    const response=await f.call(f.prefix+'?view=keys&task=setup',{html:true});
     expect(response.status).toBe(200);
     const doc=new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-service-id]')?.getAttribute('data-service-id')).toBe(f.service.id);
-    expect(doc.querySelector('#member-client-setup form[data-local-config-sync] input[name="existing_key"]')).not.toBeNull();
-    expect(doc.querySelector('#member-client-setup [role="alert"]')).toBeNull();
+    expect(doc.querySelector('form[data-local-config-sync] input[name="existing_key"]')).not.toBeNull();
+    expect(doc.querySelector('[data-member-view="keys"] [role="alert"]')).toBeNull();
     expect((await f.call(f.prefix+'?view=keys',{person:f.other.id,html:true})).status).toBe(404);
     await commitServiceOwner(f.f.env,operator,f.service.id,{owner_user_id:f.other.id,expected_revision:1},f.now);
     expect((await f.call(f.prefix+'?view=keys',{html:true})).status).toBe(404);
@@ -142,7 +142,7 @@ it("native issue, rename, replacement and deduplicated results retain the servic
     expect(f.db.sqlite.prepare("SELECT COUNT(*) AS count FROM api_keys WHERE user_id=?").get(f.service.id)).toEqual(keysBefore);
     const collision=await f.call("/me/keys",{method:"POST",body,html:true});expect(collision.status).toBe(409);
     const rename=await f.call(f.prefix+`/keys/${key.id}/rename`,{method:"POST",body:{name:"Renamed build"},html:true});expect(rename.status).toBe(200);expect((await rename.text()).includes("Renamed build")).toBe(true);
-    const replace=await f.call(f.prefix+`/keys/${key.id}/replace`,{method:"POST",body:{submission_id:`submit_${crypto.randomUUID()}`},html:true});expect(replace.status).toBe(200);expect((await replace.text()).includes("仍可认证")).toBe(true);
+    const replace=await f.call(f.prefix+`/keys/${key.id}/replace`,{method:"POST",body:{submission_id:`submit_${crypto.randomUUID()}`},html:true});expect(replace.status).toBe(200);expect(new JSDOM(await replace.text()).window.document.querySelector("[data-previous-key-active]")?.getAttribute("data-previous-key-active")).toBe("true");
     expect(f.db.sqlite.prepare("SELECT COUNT(DISTINCT family_id) AS families,COUNT(*) AS keys FROM api_keys WHERE user_id=?").get(f.service.id)).toEqual({families:1,keys:2});
     await commitServiceOwner(f.f.env,operator,f.service.id,{owner_user_id:f.other.id,expected_revision:1},f.now);
     expect((await f.call(f.prefix+"/keys",{method:"POST",body,html:true})).status).toBe(404);
@@ -156,7 +156,7 @@ it("requires exact browser origin and allows disabled-service inspection and del
     for(const origin of [null,"https://foreign.test"])expect((await f.call(f.prefix+`/keys/${key.key.id}/revoke`,{method:"POST",origin,body:{},html:true})).status).toBe(403);
     f.db.sqlite.prepare("UPDATE users SET status='disabled' WHERE id=?").run(f.service.id);
     const page=await f.call(f.prefix+`?view=keys&key=${key.key.id}`,{html:true});expect(page.status).toBe(200);const doc=new JSDOM(await page.text()).window.document;
-    expect(doc.querySelector('form[data-member-key-create] button')?.hasAttribute('disabled')).toBe(true);
+    expect(new JSDOM(await (await f.call(f.prefix+'?view=keys',{html:true})).text()).window.document.querySelector('form[data-member-key-create],a[href="#member-key-form"]')).toBeNull();
     expect(doc.querySelector('form[action$="/replace"]')).toBeNull();expect(doc.querySelector('form[action$="/revoke"]')).not.toBeNull();
     const rejected=await f.call(f.prefix+"/keys",{method:"POST",body:{name:"No",surfaces:"codex",submission_id:`submit_${crypto.randomUUID()}`},html:true});expect(rejected.status).toBe(403);const text=await rejected.text();expect(text.includes("不能创建或更换")).toBe(true);expect(rejected.headers.get("set-cookie")).toBeNull();
     const revoke=await f.call(f.prefix+"/keys/revoke-all",{method:"POST",body:{},html:true});expect(revoke.status).toBe(200);expect((await revoke.text()).includes("已撤销 1 个密钥")).toBe(true);
@@ -170,7 +170,7 @@ it("admin transfer explicitly warns about unchanged bearers, shows safe affected
     await f.create();const page=await f.call(`/admin?view=people&person=${f.service.id}&section=access`,{person:f.admin.id,html:true});expect(page.status).toBe(200);
     const doc=new JSDOM(await page.text()).window.document;const form=doc.querySelector(`form[action$="/${f.service.id}/owner"]`)!;
     expect(form.getAttribute("data-confirmation-details")).toContain("仍可调用 API");expect(form.querySelector('input[name=expected_revision]')?.getAttribute('value')).toBe("1");
-    expect(doc.querySelector(`[data-service-manager] a[href="/admin?view=people&person=${f.service.id}&section=keys"]`)).not.toBeNull();expect(doc.querySelector(`#service-owner-keys-${f.service.id}`)?.textContent).toContain("Build");
+    expect(doc.querySelector(`[data-service-manager] a[href="/admin?view=people&person=${f.service.id}&section=keys"]`)).not.toBeNull();expect(doc.querySelector("[data-service-manager] [data-kept-keys]")?.getAttribute("data-kept-keys")).toBe("1");
     const transfer=await f.call(`/admin/ui/services/${f.service.id}/owner`,{person:f.admin.id,method:"POST",body:{owner_user_id:f.other.id,expected_revision:"1",confirm:"1",return:`/admin?view=people&person=${f.service.id}&section=access`},html:true});expect(transfer.status).toBe(200);
     const result=await transfer.text();expect(result.includes('data-mutation-flash="service_owner_changed"')).toBe(true);
     const transferDoc = new JSDOM(result).window.document;
@@ -198,17 +198,18 @@ it("keeps delegated 7/30-day trend navigation, exports and invalid-range recover
       const response=await f.call(f.prefix+`?view=usage&range=${range}`,{html:true});
       expect(response.status).toBe(200);const text=await response.text();const doc=new JSDOM(text).window.document;
       expect(doc.querySelector('main')?.getAttribute('data-dashboard-url')).toBe(f.prefix+`?view=usage&range=${range}`);
-      expect(doc.querySelector('h1')?.textContent).toBe("记录");
-      expect(doc.querySelector('[aria-label="当前服务账号"] strong')?.textContent).toBe("Nightly automation");
+      // The heading says whose records these are, with a space between Latin and Chinese text.
+      expect(doc.querySelector('h1')?.textContent).toBe("Nightly automation 的记录");
+      expect(doc.querySelector('[data-leaves-service]')?.getAttribute('href')).toBe("/admin?area=me&view=home");
       const scope=doc.querySelector("#usage-export-scope")?.textContent;
       expect(scope).toContain("Nightly automation");expect(scope).toContain(f.service.id);
       expect(scope).toContain("100");
       expect(doc.querySelector("a[download]")?.getAttribute("aria-describedby")).toBe("usage-export-scope");
-      expect(doc.querySelector('[aria-label="范围合计"]')?.textContent).toContain("未记录");
-      expect(doc.querySelector('[data-trend-plan="codex.responses"] .usage-metrics')?.textContent).toContain(`请求${requests}`);
-      expect(doc.querySelectorAll('[data-daily-plan="codex.responses"]')).toHaveLength(days);
-      const hrefs=[...doc.querySelectorAll('nav[aria-label="UTC 时间范围"] a')].map(a=>a.getAttribute('href'));
-      expect(hrefs).toEqual([f.prefix+'?view=usage&range=1d',f.prefix+'?view=usage&range=7d',f.prefix+'?view=usage&range=30d']);
+      expect(doc.querySelector<HTMLElement>('[aria-label="范围合计"] [data-metric="tokens"]')?.dataset).toMatchObject({recorded:"0",opportunities:String(requests)});
+      expect(doc.querySelector<HTMLElement>('[data-usage-series="codex"]')?.dataset.count).toBe(String(requests));
+      expect(doc.querySelectorAll('[data-chart-day]')).toHaveLength(days);
+      const hrefs=[...doc.querySelectorAll('[aria-label="时间范围"] a')].map(a=>a.getAttribute('href'));
+      expect(hrefs).toEqual(["1d","7d","30d"].map(key=>f.prefix+`?view=usage&range=${key}${key===range?"":"#usage-trends"}`));
       const exportHref=doc.querySelector('a[download]')?.getAttribute('href')!;expect(exportHref.startsWith(f.prefix+'/usage?from=')).toBe(true);
       const exported=await f.call(exportHref+`&user_id=${f.owner.id}`);expect(exported.status).toBe(200);
       expect(await exported.json()).toMatchObject({scope:"service",service_id:f.service.id,usage:{totals:{requests}}});

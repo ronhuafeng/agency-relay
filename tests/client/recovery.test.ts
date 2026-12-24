@@ -238,11 +238,11 @@ it.each([
   ['/admin?area=me&view=keys&key=first', '/admin?area=me&view=keys'],
   ['/me/service-accounts/svc_one?view=keys&key=first', '/me/service-accounts/svc_one?view=keys&key=second']
 ])('recovers the current scoped read after local selection at %s', (locationTarget, readTarget) => {
-  history.replaceState(null, '', locationTarget + '#member-key-inventory');
+  history.replaceState(null, '', locationTarget + '#create-key');
   document.querySelector<HTMLElement>('main')!.dataset.consoleReadUrl = readTarget;
   stop = initializeRecovery(vi.fn());
   document.dispatchEvent(new CustomEvent('console:actor-changed', {detail: {outcome: 'read', changed: false, reason: 'authority'}}));
-  expect(document.querySelector('[data-console-recovery] a')?.getAttribute('href')).toBe(readTarget + '#member-key-inventory');
+  expect(document.querySelector('[data-console-recovery] a')?.getAttribute('href')).toBe(readTarget + '#create-key');
   expect(document.activeElement?.tagName).toBe('H1');
 });
 

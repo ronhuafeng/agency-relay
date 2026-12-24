@@ -159,14 +159,14 @@ export function initializeRecovery(dispose: () => void): () => void {
   window.addEventListener('pageshow', event => {
     if (event.persisted) {
       clear('页面已恢复。请重新读取当前账号和权限；不会重复提交操作。', 'reopen');
-      document.querySelector<HTMLElement>('.recovery-action')?.focus();
+      document.querySelector<HTMLElement>('[data-console-recovery] a')?.focus();
     }
   }, {signal});
   document.addEventListener('visibilitychange', async () => {
     if (ended) return;
     if (!document.documentElement.hasAttribute('data-console-authority-pending')) {
       returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      returnScroll = {x: window.scrollX, y: window.scrollY, regions: Array.from(document.querySelectorAll<HTMLElement>('.shell [data-slot="table-container"],.shell pre'))
+      returnScroll = {x: window.scrollX, y: window.scrollY, regions: Array.from(document.querySelectorAll<HTMLElement>('.shell pre'))
         .filter(region => region.scrollLeft !== 0 || region.scrollTop !== 0).map(region => [region, region.scrollLeft, region.scrollTop])};
     }
     invalidate(); mask(true);

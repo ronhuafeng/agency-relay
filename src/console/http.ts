@@ -257,7 +257,7 @@ async function routeOwnConsole(request: Request, env: Env, url: URL, principal: 
         if(error instanceof HttpError&&[400,401,403,404].includes(error.status))throw error;
         return consoleUnknownOutcome(runtimeMemberHref());
       }
-      return memberConsoleResponse({request,env,url:new URL(runtimeMemberHref(installation,"clients"),url),principal,now:currentTime(),requestId:requestContext.requestId,runtimeRevoked:true});
+      return memberConsoleResponse({request,env,url:new URL(runtimeMemberHref(installation),url),principal,now:currentTime(),requestId:requestContext.requestId,runtimeRevoked:true});
     }
     const response = ownKeyResponse(request, env, url, principal, requestContext.requestId, new Date(requestContext.startedAt));
     return request.method === "GET" ? finishRead(response) : response;

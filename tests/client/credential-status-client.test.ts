@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { initializeCredentialStatus } from "../../src/console/client/credential-status";
 import { initializeRecovery } from "../../src/console/client/recovery";
-import { formatOperatorInstant } from "../../src/console/format";
 import { dashboardHtml, element, submit } from "../support/browser-dom";
 
 class StatusSocket extends EventTarget {
@@ -22,7 +21,7 @@ const reauthLabel = status("reauth_required").statusLabel;
 const reauthHint = status("reauth_required").hint!;
 const model = (credentials = [status(), status("active", "grok:shared-id")], actorId = "actor-A") => ({actorId, credentials, revision: "metadata-1"});
 const row = (key: string, id: string) => `<article id="${id}" data-credential-key="${key}"><span data-credential-status>已连接</span></article>`;
-const detail = `<section id="detail" data-credential-key="chatgpt:shared-id" data-mgmt-state="active">
+const detail = `<section id="detail" data-credential-key="chatgpt:shared-id" data-mgmt-state="active" data-rendered-state="active">
   <template data-state-glyphs><span data-glyph="bad"><svg data-glyph-mark="bad"></svg></span></template>
   <span class="state" data-tone="ok" data-credential-tone><span data-credential-status>已连接</span></span>
   <p data-credential-hint hidden></p><a data-credential-read-current hidden href="/admin?view=credentials&amp;credential=chatgpt%3Ashared-id&amp;page=2">查看当前连接</a>
@@ -92,7 +91,7 @@ it("a metadata read cannot unlock an uncertain document mutation", async () => {
   expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(true); expect(element("main", HTMLElement).hasAttribute("data-console-writes-blocked")).toBe(true);
 });
 it("offers a current exact GET when a restored connection needs controls that the old detail did not render", async () => {
-  element("#detail", HTMLElement).dataset.mgmtState = "reauth_required";
+  Object.assign(element("#detail", HTMLElement).dataset, { mgmtState: "reauth_required", renderedState: "reauth_required" });
   element("form[data-credential-refresh]", HTMLFormElement).remove();
   const draft = element("form[data-dashboard-draft]", HTMLFormElement);
   stop = initializeCredentialStatus(); await settle();
@@ -100,7 +99,7 @@ it("offers a current exact GET when a restored connection needs controls that th
   expect(document.querySelector("form[data-credential-refresh]")).toBeNull(); expect(element("form[data-dashboard-draft]", HTMLFormElement)).toBe(draft);
 });
 it("offers no second read of a page whose actions still fit the state", async () => {
-  element("#detail", HTMLElement).dataset.mgmtState = "reauth_required";
+  Object.assign(element("#detail", HTMLElement).dataset, { mgmtState: "reauth_required", renderedState: "reauth_required" });
   element("form[data-credential-refresh]", HTMLFormElement).remove();
   fetchMock.mockResolvedValue(Response.json(model([status("reauth_required")]))); stop = initializeCredentialStatus(); await settle();
   expect(badge().textContent).toBe(reauthLabel); expect(element("[data-credential-read-current]", HTMLElement).hidden).toBe(true);
@@ -231,43 +230,66 @@ it("closes a departed credential scope and ignores its late authority result and
   document.removeEventListener("console:actor-changed", changed);
 });
 
-it("updates stored expiry and refresh dates with the state, retaining email, rows and pending OAuth facts", async () => {
+it("rewrites the authorization sentence with the state, retaining identity and pending OAuth facts", async () => {
+  vi.setSystemTime(new Date("2026-06-24T18:00:00.000Z"));
   const root = element("#detail", HTMLElement);
-  root.insertAdjacentHTML("beforeend", '<dl><div id="credential-email"><dt>邮箱</dt><dd>fixture@example.test</dd></div><div data-credential-expiry><dt>已过期</dt><dd>old expiry</dd></div><div data-credential-last-refresh><dt>上次刷新</dt><dd>old refresh</dd></div></dl>');
-  const expiry = element("[data-credential-expiry]", HTMLElement); const refreshed = element("[data-credential-last-refresh]", HTMLElement); const email = element("#credential-email", HTMLElement);
-  const past = "2026-06-23T12:00:00.000Z"; const future = "2026-07-24T12:00:00.000Z"; const last = "2026-06-24T12:00:00.000Z";
-  fetchMock.mockResolvedValueOnce(Response.json(model([{...status("expired"), expiresAt: past, lastRefreshAt: past}])));
+  root.insertAdjacentHTML("beforeend", '<p id="credential-email">fixture@example.test</p><span data-credential-authorization>old sentence</span>');
+  const sentence = element("[data-credential-authorization]", HTMLElement); const email = element("#credential-email", HTMLElement);
+  const read = async (next: Partial<ReturnType<typeof status>>) => { fetchMock.mockResolvedValueOnce(Response.json(model([{...status(next.state), ...next}]))); connection().message("credentials-changed"); await settle(); };
   stop = initializeCredentialStatus(); await settle();
-  expect(expiry.querySelector("dt")?.textContent).toBe("已过期"); expect(expiry.querySelector("dd")?.textContent).toBe(formatOperatorInstant(past));
-  fetchMock.mockResolvedValueOnce(Response.json(model([{...status(), expiresAt: future, lastRefreshAt: last}])));
-  connection().message("credentials-changed"); await settle();
-  expect(expiry.querySelector("dt")?.textContent).toBe("到期"); expect(expiry.querySelector("dd")?.textContent).toBe(formatOperatorInstant(future)); expect(refreshed.querySelector("dd")?.textContent).toBe(formatOperatorInstant(last));
-  expect(element("[data-credential-expiry]", HTMLElement)).toBe(expiry); expect(element("#credential-email", HTMLElement)).toBe(email);
-  connection().message("credentials-changed"); await settle();
-  expect(expiry.hidden).toBe(true); expect(refreshed.hidden).toBe(true); expect(email.hidden).toBe(false);
-  fetchMock.mockResolvedValueOnce(Response.json(model([{...status(), expiresAt: "legacy date unavailable"}])));
-  connection().message("credentials-changed"); await settle(); expect(expiry.querySelector("dd")?.textContent).toBe("legacy date unavailable"); expect(expiry.hidden).toBe(false);
+  // Nothing is stored about it, so nothing is said.
+  expect(sentence.textContent).toBe("");
+  await read({ state: "expired", expiresAt: "2026-06-23T12:00:00.000Z" });
+  expect(sentence.textContent).toContain("06-23 12:00 UTC 到期"); expect(sentence.textContent).not.toContain("自动刷新");
+  await read({ expiresAt: "2026-07-24T12:00:00.000Z", lastRefreshAt: "2026-06-24T12:00:00.000Z" });
+  expect(sentence.textContent).toContain("12:00 UTC 刷新"); expect(sentence.textContent).toContain("07-24 12:00 UTC 到期"); expect(sentence.textContent).toContain("自动刷新");
+  // A page that says the automatic refresh is failing does not also promise it.
+  root.insertAdjacentHTML("beforeend", "<i data-credential-refresh-failing></i>");
+  await read({ expiresAt: "legacy date unavailable" });
+  expect(sentence.textContent).toContain("legacy date unavailable"); expect(sentence.textContent).not.toContain("自动刷新");
+  const retained = sentence.textContent;
   root.dataset.oauthPending = "true"; root.dataset.mgmtState = "authorizing";
-  fetchMock.mockResolvedValueOnce(Response.json(model([{...status(), expiresAt: future, lastRefreshAt: last}])));
-  connection().message("credentials-changed"); await settle();
-  expect(expiry.querySelector("dd")?.textContent).toBe("legacy date unavailable"); expect(root.dataset.mgmtState).toBe("authorizing");
+  await read({ expiresAt: "2026-07-24T12:00:00.000Z" });
+  expect(sentence.textContent).toBe(retained); expect(root.dataset.mgmtState).toBe("authorizing"); expect(email.textContent).toBe("fixture@example.test");
 });
 
+it("replaces what the page said about its state only while the state differs from the one it was read in", async () => {
+  element("#detail", HTMLElement).insertAdjacentHTML("beforeend", '<p data-credential-reason>rendered reason</p><p data-credential-live hidden><span data-credential-hint></span></p>');
+  const reason = element("[data-credential-reason]", HTMLElement), live = element("[data-credential-live]", HTMLElement);
+  stop = initializeCredentialStatus(); await settle();
+  expect([reason.hidden, live.hidden]).toEqual([false, true]);
+  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); connection().message("credentials-changed"); await settle();
+  expect([reason.hidden, live.hidden]).toEqual([true, false]);
+  connection().message("credentials-changed"); await settle();
+  expect([reason.hidden, live.hidden]).toEqual([false, true]);
+});
+
+it("shows a pushed pause in a list row in place of the connected state, and takes the row's repair away with its state", async () => {
+  element("#index", HTMLElement).outerHTML = `<article id="index" data-credential-key="chatgpt:shared-id" data-rendered-state="reauth_required">
+    <div><div data-credential-state><span data-credential-status>x</span><p data-credential-since>since</p></div><div data-credential-admission hidden>已暂停</div></div><a data-credential-repair href="#">重新连接</a></article>`;
+  const visible = (selector: string) => !element(`#index ${selector}`, HTMLElement).hidden;
+  const shown = () => ["[data-credential-state]", "[data-credential-since]", "[data-credential-admission]", "[data-credential-repair]"].map(visible);
+  fetchMock.mockResolvedValueOnce(Response.json(model([status("reauth_required")]))); stop = initializeCredentialStatus(); await settle();
+  expect(shown()).toEqual([true, true, false, true]);
+  connection().message("credentials-changed"); await settle();
+  expect(shown()).toEqual([true, false, false, false]);
+  fetchMock.mockResolvedValueOnce(Response.json(model([{...status(), admissionState: "paused"}]))); connection().message("credentials-changed"); await settle();
+  expect(shown()).toEqual([false, false, true, false]);
+});
 
 it("marks a changed admission action stale without retargeting confirmation or disturbing credential health", async () => {
-  element("#detail", HTMLElement).insertAdjacentHTML("beforeend", `<form method="post" action="/admin/ui/credentials/shared-id/pause" data-credential-admission-form data-admission-state="enabled"><button type="submit" role="switch" aria-checked="true">允许新请求</button><span data-credential-admission hidden>已暂停</span><p data-credential-admission-changed hidden>请求准入已变化</p><a data-credential-admission-read hidden href="/admin?view=credentials&amp;credential=chatgpt%3Ashared-id">查看当前状态</a></form>`);
+  element("#detail", HTMLElement).insertAdjacentHTML("beforeend", `<form method="post" action="/admin/ui/credentials/shared-id/pause" data-credential-admission-form data-admission-state="enabled"><button type="submit">暂停接收请求</button></form>
+    <p data-credential-admission hidden>已暂停</p><p data-credential-admission-changed hidden>请求准入已变化<a href="/admin?view=credentials&amp;credential=chatgpt%3Ashared-id">查看当前状态</a></p>`);
   stop = initializeCredentialStatus(); await settle();
   const form = element("[data-credential-admission-form]", HTMLFormElement);
   const control = form.querySelector<HTMLButtonElement>("button")!;
   fetchMock.mockResolvedValueOnce(Response.json(model([{...status(),admissionState:"paused"},status("active","grok:shared-id")])));
   connection().message("credentials-changed"); await settle();
   expect(badge().textContent).toBe("已连接"); expect(button().disabled).toBe(false);
-  expect(form.querySelector<HTMLElement>("[data-credential-admission]")!.hidden).toBe(false);
+  expect(element("#detail [data-credential-admission]", HTMLElement).hidden).toBe(false);
   expect(control.disabled).toBe(true);
-  // The switch agrees with the words beside it until the page is read again.
-  expect(control.getAttribute("aria-checked")).toBe("true");
   expect(form.getAttribute("action")).toBe("/admin/ui/credentials/shared-id/pause");
-  expect(form.querySelector<HTMLElement>("[data-credential-admission-read]")!.hidden).toBe(false);
+  expect(element("[data-credential-admission-changed]", HTMLElement).hidden).toBe(false);
   const event = new Event("submit", {bubbles:true,cancelable:true}); form.dispatchEvent(event); expect(event.defaultPrevented).toBe(true);
   control.disabled = false; await settle(); expect(control.disabled).toBe(true);
 });

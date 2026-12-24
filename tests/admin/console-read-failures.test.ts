@@ -61,7 +61,7 @@ it("shares one retry budget across report and final session reads and discards u
   expect(id).toMatch(/^[0-9a-f-]{36}$/);
   expect(raw).toContain(id);
   expect(raw).not.toMatch(/caller-private|private@example|data-console-actor-id|data-dashboard-unavailable/);
-  expect(new JSDOM(raw).window.document.querySelector("main a")?.getAttribute("href")).toBe(path);
+  expect(new JSDOM(raw).window.document.querySelector("[data-error-code] a")?.getAttribute("href")).toBe(path);
   expect(logs).toEqual([
     expect.objectContaining({event: "console_read_retry", stage: "view", request_id: id}),
     expect.objectContaining({event: "console_read_failed", stage: "final_authority", request_id: id, retried: true})

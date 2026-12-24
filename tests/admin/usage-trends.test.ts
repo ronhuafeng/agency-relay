@@ -4,20 +4,29 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { parseUsageQuery, parseUsageTrendRange, MAX_USAGE_RANGE_DAYS } from "../../src/usage/usage-query";
 import { queryUsageDaily, queryUsageSummary } from "../../src/usage/queries";
-import { UsagePage } from "../../src/console/ui/pages/usage";
-import { UsageTrends } from "../../src/console/ui/usage-trends";
+import { UsagePage, type UsagePageModel } from "../../src/console/ui/pages/usage";
 import { handleRequest } from "../../src/router";
 import { admin, consoleCookie, createUser, makeFixture, type UsageSeed } from "../router/fixture";
-import type { MediaUsageSummaryRow } from "../../src/usage/types";
+import type { MediaUsageSummaryRow, UsageSummaryRow } from "../../src/usage/types";
 import { seedUser } from "../support/rows";
-import { COST_LABELS } from "../../src/console/usage-cost";
 
 const now = new Date("2026-06-24T12:00:00.000Z");
 const url = (query: string) => new URL(`https://console.test/?${query}`);
 function doc(html: string) { return new JSDOM(html).window.document; }
-function textFor(node: Element, label: string): string | undefined {
-  return [...node.querySelectorAll("dt")].find(node => node.textContent === label)?.nextElementSibling?.textContent ?? undefined;
+/** The organization report over the default seven days, on either tab. */
+function report(model: Partial<UsagePageModel>): Document {
+  const trend = parseUsageTrendRange(url(""), now);
+  return doc(renderToStaticMarkup(createElement(UsagePage, {model: {
+    canonicalUrl: "/admin?view=usage", range: {trend, rawUsageUrl: "/admin/usage"},
+    section: "services", daily: {responses: [], media: []}, rows: [], mediaRows: [], truncated: false, search: "", filters: {person: null, plan: null, model: null}, personMissing: false, ...model
+  }})));
 }
+/** A range total or a list entry, by its recorded facts instead of its sentence. */
+const total = (page: Element | Document, metric: string) => page.querySelector<HTMLElement>(`[aria-label="范围合计"] [data-metric="${metric}"]`);
+const totalText = (page: Element | Document, metric: string) => total(page, metric)?.querySelector("strong")?.textContent;
+const series = (page: Element | Document, id: string) => page.querySelector<HTMLElement>(`[data-usage-series="${id}"]`);
+const measure = (row: Element | Document, name: string) => row.querySelector<HTMLElement>(`[data-measure="${name}"]`);
+const detail = (row: Element | Document, metric: string) => row.querySelector<HTMLElement>(`[data-usage-detail] [data-metric="${metric}"]`);
 
 describe("exact bounded usage dates", () => {
   it.each([
@@ -56,22 +65,22 @@ describe("daily SQL and honest projections", () => {
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
     const page = doc(await response.text());
-    expect(page.querySelector<HTMLElement>(".measurement-gap")?.dataset).toMatchObject({unrecordedModels: "6162", unrecordedTokens: "6163"});
-    expect(page.querySelector('.usage-totals [data-metric="failures"] dd')?.textContent).toBe("5");
-    expect(page.querySelector(".day-summary")).not.toBeNull();
-    expect(page.querySelector(".usage-bar-plot")).toBeNull();
+    expect(total(page, "tokens")?.dataset).toMatchObject({unrecordedModels: "6162", recorded: "2", opportunities: "6165"});
+    expect(total(page, "requests")?.dataset.failures).toBe("5");
+    // One day is its totals: a chart of one bar compares nothing.
+    expect(page.querySelector("[data-usage-plot]")).toBeNull();
     const filtered=await handleRequest(new Request("https://admin.example.test/admin?area=me&view=usage&range=1d&q=gpt-6-luna", {
       headers: {Cookie: `__Host-agency-console=${await consoleCookie(fixture, "metering@example.com")}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     const result=doc(await filtered.text());
-    expect(result.querySelector<HTMLElement>(".measurement-gap")?.dataset).toMatchObject({baselineRequests: "6165", baselineUnrecordedModels: "6162"});
-    expect(result.querySelector('.usage-totals [data-metric="requests"] dd')?.textContent).toBe("3");
-    const missing = [...page.querySelectorAll(".usage-record")].find(row => row.querySelector(".usage-record-count strong")?.textContent === "6,162")!;
-    expect(missing.querySelector("h2")?.textContent).not.toContain("N/A");
-    expect(textFor(missing, "HTTP 成功")).toBe("6,157");
+    expect(result.querySelector<HTMLElement>("[data-usage-baseline]")?.dataset).toMatchObject({baselineRequests: "6165", baselineUnrecordedModels: "6162"});
+    expect(totalText(result, "requests")).toBe("3");
+    const missing = [...page.querySelectorAll("[data-usage-record]")].find(row => measure(row, "requests")?.textContent?.startsWith("6,162"))!;
+    expect(missing.textContent).not.toContain("N/A");
+    expect(detail(missing, "requests")?.textContent).toMatch(/6,157 次 HTTP/);
     // Without terminal measurements the completion count is unknown, never a fabricated number.
-    expect(textFor(missing, "模型已完成")).not.toMatch(/\d/);
-    expect(textFor(missing, "结束状态未记录")).toBe("6,162");
+    expect(detail(missing, "completions")?.dataset).toMatchObject({recorded: "0", opportunities: "6162"});
+    expect(detail(missing, "completions")?.querySelector("dd")?.textContent?.match(/\d[\d,]*/g)).toEqual(["6,162"]);
   });
 
   it("searches the complete authorized ledger and exports the same person/model subset", async () => {
@@ -87,30 +96,31 @@ describe("daily SQL and honest projections", () => {
     const request = async (email: string, path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${await consoleCookie(fixture, email)}`}}), fixture.env, fixture.ctx, fixture.deps);
     const page = await request("boss@example.com", "/admin?view=usage&range=7d&q=MEMBER%40EXAMPLE.COM");
     expect(page.status).toBe(200);
-    expect(textFor(doc(await page.text()).querySelector('[data-trend-plan]')!, "请求")).toBe("2,002");
+    expect(series(doc(await page.text()), "codex")?.dataset.count).toBe("2002");
     // The same search on the 用量明细 tab lists the ledger it counted.
     const details = await request("boss@example.com", "/admin?view=usage&range=7d&section=details&q=MEMBER%40EXAMPLE.COM");
     const document = doc(await details.text());
-    expect(document.querySelectorAll('.usage-record')).toHaveLength(250);
+    expect(document.querySelectorAll('[data-usage-record]')).toHaveLength(250);
     const scope = document.querySelector('#usage-export-scope')!.textContent;
     expect(scope).toContain("250");
     expect(scope).toContain("1,000");
     expect(scope).toContain("MEMBER@EXAMPLE.COM");
     expect(scope).toContain("2026-06-18 至 2026-06-24 UTC");
-    expect(document.querySelector<HTMLElement>(".measurement-gap")?.dataset.unrecordedTokens).toBe("1001");
-    expect(document.querySelector('[aria-label="按服务计量"]')).toBeNull();
-    const totals = document.querySelector('[aria-label="范围合计"]')!;
-    expect(totals.querySelector('[data-metric="requests"] dd')?.textContent).toBe("2,002");
-    expect(totals.querySelector<HTMLElement>('[data-metric="tokens"]')?.dataset).toMatchObject({recorded: "1001", opportunities: "2002"});
-    expect(document.querySelector<HTMLElement>(".usage-record-measurement")?.dataset).toMatchObject({recorded: "1", opportunities: "2"});
-    expect(document.querySelector<HTMLElement>(".usage-record-cost")?.dataset.costBasis).toBe("api_equivalent");
-    expect(document.querySelector('#usage-filter input[name="q"]')?.getAttribute('value')).toBe("MEMBER@EXAMPLE.COM");
+    // The rows not listed are named above the table; the totals still count them.
+    expect(document.querySelector("[data-usage-truncated]")).not.toBeNull();
+    expect(document.querySelector("[data-usage-series]")).toBeNull();
+    expect(totalText(document, "requests")).toBe("2,002");
+    expect(total(document, "tokens")?.dataset).toMatchObject({recorded: "1001", opportunities: "2002"});
+    const record = document.querySelector("[data-usage-record]")!;
+    expect(measure(record, "tokens")?.dataset).toMatchObject({recorded: "1", opportunities: "2"});
+    expect(measure(record, "cost")?.dataset.costBasis).toBe("api_equivalent");
+    expect(document.querySelector('form[data-dashboard-search] input[name="q"]')?.getAttribute('value')).toBe("MEMBER@EXAMPLE.COM");
     const exportUrl = document.querySelector('a[download]')!.getAttribute('href')!;
     const exported = await (await request("boss@example.com", exportUrl)).json() as {totals: {requests: number}; rows: unknown[]};
     expect(exported.totals.requests).toBe(2002);
     expect(exported.rows).toHaveLength(1000);
     const memberPage = doc(await (await request("member@example.com", "/admin?area=me&view=usage&range=7d&q=match-")).text());
-    expect(memberPage.querySelectorAll(".usage-record")).toHaveLength(100);
+    expect(memberPage.querySelectorAll("[data-usage-record]")).toHaveLength(100);
     const memberExport = await (await request("member@example.com", memberPage.querySelector("a[download]")!.getAttribute("href")!)).json() as { usage: { totals: { requests: number }; rows: unknown[] } };
     expect(memberExport.usage.totals.requests).toBe(2002);
     expect(memberExport.usage.rows).toHaveLength(100);
@@ -118,24 +128,23 @@ describe("daily SQL and honest projections", () => {
     expect((await request("member@example.com", "/admin?area=me&view=usage&range=7d&q=foreign-match&user_id=other")).status).toBe(400);
     const own = await request("member@example.com", "/admin?area=me&view=usage&range=7d&q=foreign-match");
     expect(own.status).toBe(200);
-    expect(doc(await own.text()).querySelectorAll('[data-trend-plan]')).toHaveLength(0);
+    expect(doc(await own.text()).querySelectorAll('[data-usage-series],[data-usage-record]')).toHaveLength(0);
   });
-  it("distinguishes coexisting exact plans and uses integral low-count axis ticks", async () => {
+  it("counts a service's plans in one series and tells their rows apart, on an integral low-count axis", async () => {
     const fixture = makeFixture();
-    for (const plan of ["codex.responses", "codex.models", "codex.audio_transcriptions"]) fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", plan_id: plan, requests: 1, total_tokens: 1, token_measurements: 1});
-    const daily = await queryUsageDaily(fixture.env, {mode: "range", from: "2026-06-18", to: "2026-06-24", user_id: "mine", limit: 1});
-    const document = doc(renderToStaticMarkup(createElement(UsageTrends, {model: {range: parseUsageTrendRange(url(""), now), daily, scopeLabel: "我的用量"}})));
-    const series = [...document.querySelectorAll('[data-trend-plan]')];
-    expect(new Set(series.map(node => node.querySelector('button')?.textContent)).size).toBe(3);
-    expect(new Set(series.map(node => node.querySelector('[data-series-color]')?.getAttribute('data-series-color'))).size).toBe(3);
-    expect(series.map(node => node.getAttribute("data-trend-plan")).sort()).toEqual(["codex.audio_transcriptions", "codex.models", "codex.responses"]);
-    expect([...document.querySelectorAll('.usage-chart-y span')].map(node => node.textContent)).toEqual(["2", "1", "0"]);
-    for (const bar of document.querySelectorAll('[data-chart-day="2026-06-24"] .usage-chart-bar')) {
-      expect(bar.getAttribute('y')).toBe("75");
-      expect(bar.getAttribute('height')).toBe("67");
-    }
+    for (const plan of ["xai.responses", "xai.responses_compact"]) fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", plan_id: plan, response_model: "same-model", requests: 1, total_tokens: 1, token_measurements: 1});
+    const query = {mode: "range", from: "2026-06-18", to: "2026-06-24", user_id: "mine", limit: 100} as const;
+    const daily = await queryUsageDaily(fixture.env, query);
+    const chart = report({daily});
+    expect([...chart.querySelectorAll<HTMLElement>("[data-usage-series]")].map(node => [node.dataset.usageSeries, node.dataset.count])).toEqual([["xai", "2"]]);
+    expect([...chart.querySelectorAll('.usage-chart-y span')].map(node => node.textContent)).toEqual(["2", "1", "0"]);
+    const bar = chart.querySelector('[data-chart-day="2026-06-24"] [data-chart-series="xai"]')!;
+    expect([bar.getAttribute("y"), bar.getAttribute("height")]).toEqual(["0", "200"]);
+    const rows = [...report({daily, section: "details", rows: (await queryUsageSummary(fixture.env, query)).rows}).querySelectorAll("[data-usage-record]")];
+    expect(rows.map(row => row.getAttribute("data-usage-plan")).sort()).toEqual(["xai.responses", "xai.responses_compact"]);
+    expect(new Set(rows.map(row => row.querySelector("th")?.firstElementChild?.nextElementSibling?.textContent)).size).toBe(2);
   });
-  it("sums every matching ledger row beyond the display/export limit and keeps exact plans apart", async () => {
+  it("sums every matching ledger row beyond the display/export limit and keeps services apart", async () => {
     const fixture = makeFixture();
     for (let i = 0; i < 251; i++) fixture.db.seedUsage({user_id: "mine", day: "2026-06-24", plan_id: "grok.responses", response_model: `model-${i}`, requests: 2, ok_requests: 1, error_requests: 1, total_tokens: 0, token_measurements: 1, cost_measurements: 1});
     fixture.db.seedUsage({user_id: "mine", day: "2026-06-23", plan_id: "grok.responses", response_model: "previous", requests: 1, ok_requests: 1, total_tokens: 100, token_measurements: 1, provider_cost_usd_ticks: 12, cost_measurements: 1});
@@ -149,14 +158,14 @@ describe("daily SQL and honest projections", () => {
     expect(summary.totals.requests).toBe(506);
     expect(daily.responses.reduce((sum, row) => sum + row.requests, 0)).toBe(summary.totals.requests);
     expect(daily.responses).toHaveLength(3);
-    const document = doc(renderToStaticMarkup(createElement(UsageTrends, {model: {range: parseUsageTrendRange(url(""), now), daily, scopeLabel: "我的用量"}})));
-    const grok = document.querySelector('[data-trend-plan="grok.responses"]')!;
-    expect(textFor(grok, "请求")).toBe("503");
-    expect(grok.querySelector<HTMLElement>('[data-metric="tokens"]')?.dataset).toMatchObject({recorded: "252", opportunities: "503"});
-    expect(grok.querySelector('[data-metric="tokens"] dd')?.textContent).toMatch(/^100\D/);
-    expect(textFor(grok, COST_LABELS.provider_reported)).toBeUndefined();
+    const document = report({daily});
+    const grok = series(document, "grok")!;
+    expect(grok.dataset).toMatchObject({count: "503", recorded: "252", opportunities: "503"});
+    expect(grok.textContent).toMatch(/(^|\D)100 /);
+    // An amount belongs to a record and its basis, never to a day or a service's total.
+    expect(document.querySelector("main,body")?.textContent).not.toContain("$");
     expect(document.querySelectorAll("[data-chart-day]")).toHaveLength(7);
-    expect(document.querySelectorAll('[data-trend-plan]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-usage-series]')).toHaveLength(2);
     const filtered = await queryUsageDaily(fixture.env, {...query, plan_id: "grok.responses", response_model: "previous"});
     expect(filtered.responses).toHaveLength(1);
     expect(filtered.responses[0].requests).toBe(1);
@@ -181,17 +190,19 @@ describe("daily SQL and honest projections", () => {
     ]);
     const daily = await queryUsageDaily(fixture.env, {mode: "range", from: "2026-06-18", to: "2026-06-24", user_id: "mine", response_model: "no-model", limit: 1});
     expect(daily.media).toHaveLength(3);
-    const document = doc(renderToStaticMarkup(createElement(UsageTrends, {model: {range: parseUsageTrendRange(url(""), now), daily, scopeLabel: "我的用量"}})));
-    const video = document.querySelector('[data-trend-capability="video_generation"]')!;
-    expect(textFor(video, "开始")).toBe("4");
+    const document = report({daily});
+    // Without a model response there is nothing to say about requests or tokens.
+    expect(total(document, "requests")).toBeNull();
+    expect(totalText(document, "tasks")).toBe("7");
+    const video = series(document, "video_generation")!;
     // A failed or expired task has nothing to measure: only the completed ones are missing measurements.
-    expect(video.querySelector<HTMLElement>('[data-metric="outputs"]')?.dataset).toMatchObject({recorded: "1", opportunities: "2"});
-    expect(video.querySelector<HTMLElement>('[data-metric="duration"]')?.dataset).toMatchObject({recorded: "1", opportunities: "2"});
-    expect(video.querySelector('[data-metric="duration"] dd')?.textContent).toMatch(/^1\.5\D/);
-    expect(textFor(video, COST_LABELS.provider_reported)).toBeUndefined();
-    const image = document.querySelector('[data-trend-capability="image_generation"]')!;
-    expect(image.querySelector<HTMLElement>('[data-metric="outputs"]')?.dataset).toMatchObject({recorded: "1", opportunities: "2"});
-    expect(document.querySelector('[data-cost-basis="provider_reported"]')).toBeNull();
+    expect(video.dataset).toMatchObject({count: "4", recorded: "1", opportunities: "2"});
+    expect(video.textContent).toMatch(/\D1\.5\D/);
+    expect(series(document, "image_generation")?.dataset).toMatchObject({count: "3", recorded: "1", opportunities: "2"});
+    // Four tasks started on the 23rd; two of them ended on the 24th, which starts nothing new.
+    const bars = (day: string) => [...document.querySelectorAll(`[data-chart-day="${day}"] [data-chart-series]`)].map(bar => bar.getAttribute("data-chart-series"));
+    expect(bars("2026-06-23")).toEqual(["image_generation", "video_generation"]);
+    expect(bars("2026-06-24")).toEqual([]);
   });
 });
 
@@ -211,19 +222,14 @@ describe("usage router scope and failure boundaries", () => {
       expect(response.status).toBe(200);
       const html = await response.text();
       expect(html).not.toContain("foreign-only-model");
-      const search = doc(html).querySelector('form[data-dashboard-search]')!;
-      expect(search.getAttribute("action")).toBe("/admin#usage-filter");
-      for (const [name, value] of [["area", "me"], ["view", "usage"], ["range", "7d"]]) {
-        expect(search.querySelector(`input[name="${name}"]`)?.getAttribute("value")).toBe(value);
-      }
-      expect(textFor(doc(html).querySelector('[data-trend-plan]')!, "请求")).toBe(requests);
+      expect(series(doc(html), "codex")?.dataset.count).toBe(requests);
       for (const bad of ["day=2026-02-30", "day=2026-06-24&scope=all", "from=2026-06-01", "from=2026-06-25&to=2026-06-01", "from=2000-01-01&to=2026-06-24"]) expect((await request(email, `/me/usage?${bad}`)).status).toBe(400);
     }
     const organization = await request("boss@example.com", "/admin?view=usage&range=7d");
-    expect(textFor(doc(await organization.text()).querySelector('[data-trend-plan]')!, "请求")).toBe("906");
+    expect(series(doc(await organization.text()), "codex")?.dataset.count).toBe("906");
     const filtered = await request("boss@example.com", `/admin?view=usage&range=7d&person=${member.user.id}&plan=codex.responses`);
     const filteredDoc = doc(await filtered.text());
-    expect(textFor(filteredDoc.querySelector('[data-trend-plan]')!, "请求")).toBe("2");
+    expect(series(filteredDoc, "codex")?.dataset.count).toBe("2");
     const filteredDetails = doc(await (await request("boss@example.com", `/admin?view=usage&range=7d&section=details&person=${member.user.id}&plan=codex.responses`)).text());
     const exportUrl = filteredDetails.querySelector('a[download]')!.getAttribute('href')!;
     const exported = await (await request("boss@example.com", exportUrl)).json() as {totals: {requests: number}};
@@ -247,21 +253,38 @@ describe("usage router scope and failure boundaries", () => {
     }
     const empty = makeFixture();
     const daily = await queryUsageDaily(empty.env, {mode: "range", from: "2026-06-18", to: "2026-06-24", limit: 1});
-    const html = renderToStaticMarkup(createElement(UsageTrends, {model: {range: parseUsageTrendRange(url(""), now), daily, scopeLabel: "我的用量"}}));
-    expect(doc(html).querySelector('[data-trend-empty]')?.getAttribute("data-trend-empty")).toBe("none");
-    expect(doc(html).querySelector('.usage-bar-plot')).toBeNull();
-    expect(doc(html).querySelectorAll('[data-trend-plan]')).toHaveLength(0);
+    const page = report({daily});
+    expect(page.querySelector('[data-trend-empty]')?.getAttribute("data-trend-empty")).toBe("none");
+    expect(page.querySelector('[data-usage-plot],[data-usage-series],[aria-label="范围合计"]')).toBeNull();
+    // Nothing to group, search or export either.
+    expect(report({daily, section: "details"}).querySelector('a[download],input[type=search],table')).toBeNull();
   });
 });
 
 it('keeps video seconds and independent coverage in one record detail',()=>{
  const media:MediaUsageSummaryRow={user_id:'mine',email:'mine@example.com',account_kind:'human',display_name:null,first_day:'2026-06-24',last_day:'2026-06-24',plan_id:'xai.videos_generations',capability:'video_generation',started_jobs:4,completed_jobs:3,failed_jobs:1,expired_jobs:0,outputs:3,video_seconds:1.5,output_measurements:3,duration_measurements:1,provider_cost_usd_ticks:0,cost_measurements:0,last_seen_at:'2026-06-24T12:00:00Z'};
- const document=doc(renderToStaticMarkup(createElement(UsagePage,{model:{rows:[],mediaRows:[media],rowsTruncated:false,mediaRowsTruncated:false,range:{emptyLabel:'empty',rawUsageUrl:'/admin/usage'}}})));
- const detail=document.querySelector('.usage-record [popover]')!;
- const duration=detail.querySelector<HTMLElement>('[data-metric="duration"]')!;
- expect(duration.querySelector('dd')?.textContent).toMatch(/^1\.5\D/);
- expect(duration.dataset).toMatchObject({recorded:'1',opportunities:'3'});
- expect(document.querySelector<HTMLElement>('.usage-record-measurement')?.dataset).toMatchObject({recorded:'3',opportunities:'3'});
- expect(detail.querySelector<HTMLElement>('[data-cost-basis="provider_reported"]')?.dataset.recorded).toBe('0');
- expect(document.querySelector('[data-usage-partial]')).not.toBeNull();
+ const document=report({section:'details',mediaRows:[media],truncated:true});
+ const record=document.querySelector('[data-usage-record]')!;
+ expect(detail(record,'duration')?.querySelector('dd')?.textContent).toMatch(/^1\.5\D/);
+ expect(detail(record,'duration')?.dataset).toMatchObject({recorded:'1',opportunities:'3'});
+ expect(detail(record,'outputs')?.dataset).toMatchObject({recorded:'3',opportunities:'3'});
+ expect(detail(record,'cost')?.dataset).toMatchObject({recorded:'0',opportunities:'3'});
+ expect(measure(record,'cost')?.dataset.costBasis).toBe('provider_reported');
+ // No amount was recorded: that is not an amount of zero.
+ expect(measure(record,'cost')?.textContent).not.toMatch(/\d/);
+ expect(document.querySelector('[data-usage-truncated]')).not.toBeNull();
+});
+it('counts a task that began before the range by its end, beside its amount',()=>{
+ const media:MediaUsageSummaryRow={user_id:'mine',email:'mine@example.test',account_kind:'human',display_name:null,first_day:'2026-06-24',last_day:'2026-06-24',plan_id:'xai.videos_generations',capability:'video_generation',started_jobs:0,completed_jobs:1,failed_jobs:0,expired_jobs:0,outputs:1,video_seconds:8,output_measurements:1,duration_measurements:1,provider_cost_usd_ticks:8_000_000_000,cost_measurements:1,last_seen_at:'2026-06-24T12:00:00Z'};
+ const tasks=measure(report({section:'details',mediaRows:[media]}).querySelector('[data-usage-record]')!,'tasks');
+ expect(tasks?.textContent?.match(/\d+/g)).toEqual(['0','1']);
+});
+it('never adds the two kinds of amount in a subtotal and says how many requests have none',()=>{
+ const row=(over:Partial<UsageSummaryRow>):UsageSummaryRow=>({user_id:'mine',email:'mine@example.test',account_kind:'human',display_name:null,credential_id:'c',credential_label:'Shared',plan_id:'codex.responses',response_model:'a',first_day:'2026-06-24',last_day:'2026-06-24',requests:2,ok_requests:2,error_requests:0,input_tokens:0,cached_input_tokens:0,output_tokens:0,reasoning_tokens:0,total_tokens:0,token_measurements:0,terminal_measurements:0,confirmed_completions:0,provider_cost_usd_ticks:0,cost_measurements:0,api_equivalent_usd_ticks:0,api_equivalent_measurements:0,last_seen_at:'2026-06-24T12:00:00Z',...over});
+ const codex=row({api_equivalent_usd_ticks:20_000_000_000,api_equivalent_measurements:1});
+ const grok=row({plan_id:'grok.responses',response_model:'b',provider_cost_usd_ticks:30_000_000_000,cost_measurements:2});
+ const subtotal=(rows:UsageSummaryRow[])=>measure(report({section:'details',rows}).querySelector('[data-usage-subtotal]')!,'cost')!;
+ expect(subtotal([codex,grok]).dataset.costBasis).toBe('api_equivalent provider_reported');
+ expect(subtotal([codex,grok]).textContent?.match(/\$[\d.]+/g)).toEqual(['$2.0000','$3.0000']);
+ expect(subtotal([codex,{...codex,response_model:'c'}]).textContent?.match(/\$[\d.]+|\d+(?= 次)/g)).toEqual(['$4.0000','2']);
 });

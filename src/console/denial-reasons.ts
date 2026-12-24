@@ -6,17 +6,17 @@
  */
 interface DenialWords {
   readonly reason: string;
+  /** What it means and what to do about it. 这个服务 stands for the services that were refused. */
   readonly help?: string;
-  /** What changes it; absent when neither the member nor a pending administrator action does. */
-  readonly next?: { readonly text: string; readonly action?: { readonly label: string; readonly view: "keys" | "credentials" } };
+  /** Who changes it: the member with an action, or an administrator; absent when neither does. */
+  readonly next?: { readonly text: string; readonly action?: undefined } | { readonly action: { readonly label: string; readonly view: "keys" | "credentials" } };
 }
 
-const RESOLVED = "处理后，新的请求不再因为这个原因被拒。";
-const KEYS = { text: RESOLVED, action: { label: "密钥与客户端", view: "keys" } } as const;
+const KEYS = { action: { label: "密钥与客户端", view: "keys" } } as const;
 const ADMINISTRATOR = { text: "由管理员处理后自动恢复，不需要更换密钥。" } as const;
 const PERSONAL = {
   reason: "个人连接不可用", help: "你的个人订阅现在不可用，重新授权后恢复。",
-  next: { text: RESOLVED, action: { label: "重新授权个人订阅", view: "credentials" } }
+  next: { action: { label: "重新授权个人订阅", view: "credentials" } }
 } as const;
 
 const UNUSABLE = { reason: "连接不可用", help: "密钥使用的连接现在不可用，需要管理员处理。", next: ADMINISTRATOR } as const;
@@ -28,8 +28,8 @@ const DENIALS: Readonly<Record<string, DenialWords>> = {
   scope_denied: { reason: "密钥不含这个服务", help: "这把密钥不含这个服务。换用含这个服务的密钥，或创建一把新密钥。", next: KEYS },
   user_inactive: { reason: "账号已停用", help: "账号已停用。只有管理员能重新启用。", next: ADMINISTRATOR },
   surface_credit_exhausted: {
-    reason: "额度用完", help: "本月这个服务的额度已用完。之后的请求在到达上游前被 Relay 拒绝，不计额度。",
-    next: { text: "额度对这个服务的所有连接都计，个人订阅也一样。请管理员提高额度；提高后立即生效。" }
+    reason: "额度用完", help: "请管理员提高额度，提高后立即生效。",
+    next: { text: "这个服务的所有连接都计入额度，个人订阅也一样。被拒的请求没有到达上游，不计额度。" }
   },
   surface_disabled: { reason: "服务未对账号开放", help: "这个服务没有对你开放。请求在到达上游前被 Relay 拒绝。", next: ADMINISTRATOR },
   credit_read_unavailable: { reason: "额度暂时无法读取" },
@@ -47,7 +47,7 @@ const DENIALS: Readonly<Record<string, DenialWords>> = {
   upstream_identity_unavailable: { reason: "客户端版本暂时无法读取" },
   personal_connection_required: {
     reason: "需要个人连接", help: "这个操作只能经你自己的个人订阅调用。",
-    next: { text: RESOLVED, action: { label: "个人订阅", view: "credentials" } }
+    next: { action: { label: "个人订阅", view: "credentials" } }
   },
   personal_connection_unavailable: PERSONAL,
   personal_codex_unavailable: PERSONAL,
@@ -66,5 +66,10 @@ const DENIALS: Readonly<Record<string, DenialWords>> = {
 export function denialWords(code: string): DenialWords {
   return Object.hasOwn(DENIALS, code) ? DENIALS[code]! : { reason: code };
 }
+
+/** Something is broken or stopped: the connection, or Relay itself. Every other refusal is a limit, a setting, a passing condition or the request itself. */
+const BROKEN: ReadonlySet<string> = new Set(["reauth_required", "credential_inactive", "credential_paused", "missing_credential_token",
+  "codex_token_refresh_failed", "grok_token_refresh_failed", "personal_connection_unavailable", "personal_codex_unavailable", "server_error"]);
+export const denialTone = (code: string): "bad" | "warn" => BROKEN.has(code) ? "bad" : "warn";
 
 export const denialReason = (code: string): string => denialWords(code).reason;

@@ -1,84 +1,52 @@
-/* The member console: page heading with its tabs, the service rows with their allowance meter,
-   the record filters and the key settings sheets. Shared sheet, timeline and attention geometry
-   comes from object-pages.css. */
+/* The member console: the service ledger of the home page, the subscription sheets, the record
+   filters and the key settings sheets. Shared shapes come from patterns.css. */
 
-.member-body>*,.member-scope-bar { max-width:1128px; }
-
-.page-grid>.span-7 { grid-column:span 7; }
-.page-grid>.span-5 { grid-column:span 5; }
-@container console-main (max-width:900px) {
-  .page-grid>:is(.span-7,.span-5) { grid-column:1/-1; }
-}
-.page-grid>[role=alert] { margin:0; }
-
-.two-line>strong { font-weight:var(--typography-label-font-weight); }
-
-/* The tool rows inside a sheet take the sheet's own edge. */
-.member-tools { container:runtime-member / inline-size; }
-.member-tools>.runtime-service-list { border:0; background:none; }
-
-/* Service rows: service, state now, this month's allowance, the next step. */
-.member-services { list-style:none; margin:0; padding:0; }
-.member-services>li { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,4fr) minmax(0,3fr) 176px; align-items:center; gap:var(--space-micro) var(--space-content); min-height:64px; padding:var(--space-control) var(--space-section); border-top:1px solid var(--color-line-soft); }
-.member-services>li:first-child { border-top:0; }
-.member-services>li.member-services-head { min-height:0; background:var(--color-secondary); font:var(--typography-caption); color:var(--color-muted-foreground); }
-.member-services>li>:last-child { justify-self:start; }
-.member-services [data-slot=button] { width:100%; }
-/* A cell's own label: spoken always, shown where the column heads are gone. */
-.member-cell-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.member-meter { display:block; height:8px; margin-top:var(--space-micro); background:var(--color-line-soft); }
-.member-meter>i { display:block; height:8px; background:var(--color-ring); }
-.member-meter[data-full]>i { background:var(--color-destructive); }
-@container console-main (max-width:900px) {
-  .member-services>li { grid-template-columns:minmax(0,1fr); padding:var(--space-roomy) var(--space-content); }
-  .member-services>li.member-services-head { display:none; }
-  .member-cell-label { position:static; width:auto; height:auto; clip-path:none; font:var(--typography-caption); color:var(--color-muted-foreground); }
-  .member-services [data-slot=button] { width:auto; }
-}
-
-/* Record filters: the key, the result and the request identifier. */
-.member-key-filter,.member-request-search { display:flex; flex-direction:column; gap:var(--space-inset); flex:0 1 320px; min-width:0; }
-.member-key-filter label,.member-request-search label { font-weight:var(--typography-label-font-weight); }
-.member-key-filter-row { display:flex; gap:var(--space-related); min-width:0; }
-.member-key-filter-row [data-slot=native-select-wrapper] { flex:1; min-width:0; width:auto; }
-.member-key-filter-row [data-slot=native-select] { width:100%; }
-.member-key-filter-row [data-slot=input] { flex:1; min-width:0; }
-.member-filter-note { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); margin:0; color:var(--color-muted-foreground); }
-@container console-main (max-width:900px) {
-  .member-key-filter,.member-request-search { flex-basis:100%; }
-}
-
-.member-request-table :is(th,td):first-child { padding-left:var(--space-section); }
-.member-request-table :is(th,td):last-child { padding-right:var(--space-section); }
-.member-request-table .numeric { text-align:right; white-space:nowrap; }
-.member-request-table tr[aria-selected] td { background:var(--color-accent); }
-.member-request-table tr[aria-selected] td:first-child { box-shadow:inset 3px 0 0 var(--color-primary); }
-.member-request-table time { white-space:nowrap; }
-.member-request-reason { display:block; }
-.sheet>[data-slot=table-container] { border:0; }
-
-/* Key settings: the key list in a sheet, client setup beside the rules. */
-.member-key-inventory.sheet { display:block; }
-.member-key-inventory.sheet>[data-slot=table-container] { border:0; border-radius:0; background:transparent; }
-.member-key-inventory .sheet-foot .member-bulk-actions { margin:0; }
-@container member-workspace (min-width:801px) {
-  .member-key-inventory .member-keys-table :is(th,td):first-child { padding-left:var(--space-section); }
-  .member-key-inventory .member-keys-table :is(th,td):last-child { padding-right:var(--space-section); }
-}
-.member-request-table td:nth-child(3) { white-space:nowrap; }
-/* On a narrow page each request is one block: time and duration, operation, key and result. */
-@container console-main (max-width:640px) {
-  .member-request-table,.member-request-table tbody { display:block; }
-  .member-request-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-  .member-request-table tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-micro) var(--space-compact); padding:var(--space-compact) var(--space-content); border-top:1px solid var(--color-line-soft); }
-  .member-request-table tbody tr>td:nth-child(n) { display:block; padding:0; border:0; white-space:normal; }
-  .member-request-table td:nth-child(2) { grid-column:1/-1; grid-row:2; }
-  .member-request-table td:nth-child(3) { grid-row:3; }
-  .member-request-table td:nth-child(4) { grid-row:3; grid-column:2; }
-  .member-request-table td:nth-child(5) { grid-row:1; grid-column:2; }
-  .member-request-table tr[aria-selected] { background:var(--color-accent); box-shadow:inset 3px 0 0 var(--color-primary); }
-  .member-request-table tr[aria-selected] td:first-child { box-shadow:none; }
-}
-.member-body { display:flex; flex-direction:column; gap:var(--space-page); min-width:0; }
+.member-body { display:flex; flex-direction:column; gap:var(--stack); min-width:0; }
+.member-body>* { max-width:1128px; }
 .member-body>div:empty { display:none; }
-.member-recent { overflow:hidden; }
+
+/* Home: each service with what holds now, this month's use and the latest result. */
+table.home-services { table-layout:fixed; }
+.home-services th:first-child { width:34%; }
+.home-services:not([data-columns]) th:first-child { width:50%; }
+.home-services[data-columns=results] th:nth-child(2) { width:34%; }
+.home-services[data-columns=states] th:first-child { width:20%; }
+.home-services[data-columns=states] th:nth-child(2) { width:55%; }
+.home-services[data-columns=all] th:first-child { width:13%; }
+.home-services[data-columns=all] th:nth-child(2) { width:53%; }
+.home-services[data-columns=all] th:nth-child(3) { width:18%; }
+[data-service-id] .home-services[data-columns=all] th:nth-child(2) { width:39.5%; }
+[data-service-id] .home-services[data-columns=all] th:nth-child(3) { width:26%; }
+.home-services a.name { color:inherit; }
+.home-services [data-slot=progress] { max-width:240px; margin-top:var(--space-micro); }
+.home-services tr[data-detailed]>:is(td,th[scope=row]) { vertical-align:top; padding-block:var(--space-section); }
+.home-state { display:grid; gap:var(--space-tight); }
+.home-state+.home-state,p+.home-state { margin-top:var(--space-content); }
+.home-state .state { align-items:flex-start; }
+.home-state .state>.ui-icon { margin-top:var(--space-micro); }
+.home-state .link { white-space:nowrap; }
+.home-links { display:flex; gap:var(--space-section); }
+.home-services+.sheet-foot,.home-sheets .sub { text-wrap-style:balance; }
+.home-sheets>.note { align-self:start; }
+@container console-main (max-width:680px) {
+  .home-services tr[data-detailed]>:is(td,th[scope=row]) { padding:0; }
+}
+
+/* Personal subscriptions: a connection's identity and actions, then what is left of its plan
+   beside the keys that use it. */
+.plan-name { flex:1 1 200px; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:0 var(--space-content); overflow-wrap:anywhere; }
+.plan-actions { display:flex; align-items:center; gap:var(--space-related); }
+.plan-head [popovertarget] { margin-right:calc(-1 * var(--space-compact)); }
+.halves .sheet-body { align-content:start; padding-top:var(--space-content); }
+.sheet-body.plan-allowance { gap:var(--space-section); }
+.plan-windows { display:grid; gap:var(--space-section); margin:0; padding:0; list-style:none; }
+.plan-windows p { display:flex; align-items:baseline; gap:var(--space-related); margin:0; }
+.plan-windows p>.quiet { margin-left:auto; text-align:right; }
+.plan-windows [data-slot=progress] { margin-top:var(--space-related); }
+.sheet-body.plan-stopped { gap:var(--space-tight); }
+.plan-stopped>:first-child { margin-bottom:var(--space-tight); }
+.plan-keys th:first-child { width:55%; }
+.fields.plan-step { gap:var(--space-compact); }
+/* The callback address is long: its form takes the whole step, not the width of a member form. */
+.plan-step,.plan-step .radix-field { min-width:100%; }
+.plan-step p { margin:0; }

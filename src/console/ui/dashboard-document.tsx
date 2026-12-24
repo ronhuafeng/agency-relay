@@ -10,10 +10,9 @@ import { RequestHistory } from "./pages/request-history";
 import { SearchPage } from "./pages/search";
 import { UsagePage } from "./pages/usage";
 import { PeoplePage } from "./pages/people";
-import {RuntimeAdminPage} from "./pages/runtime";
+import { RuntimeAdminPage } from "./pages/tool-services";
 import { MutationNotice } from "./mutation-notice";
 import { Icon } from "./icon";
-import { PageHead } from "./page-parts";
 import { viewHref } from "./href";
 import { ConsoleNavigation } from "./console-chrome";
 import { memberHref } from "../member-href";
@@ -25,27 +24,15 @@ function DashboardPage({model}: {readonly model: ConsolePageModel}) {
     case "inbox": return <InboxPage inbox={model.inbox} range={model.range} now={new Date(model.nowMs)} />;
     case "catalog": return <CatalogPage catalog={model.catalog} />;
     case "timeline": return <TimelinePage timeline={model.timeline} />;
-    case "runtime": return <RuntimeAdminPage model={model} tool={model.tool} tools={model.tools}/>;
+    case "runtime": return <RuntimeAdminPage model={model} task={model.task} tool={model.tool} tools={model.tools}/>;
     case "credentials": return <CredentialsPage model={model} />;
     case "people": return <PeoplePage model={model} />;
-    case "requests": return <RequestHistory model={model.history} completion={model.completion} summary={model.summary} choices={model.choices} now={new Date(model.nowMs)} retryHref={model.canonicalUrl} />;
-    case "usage": return <UsagePage model={model} organization />;
+    case "requests": return <RequestHistory model={model.history} now={new Date(model.nowMs)} retryHref={model.canonicalUrl} />;
+    case "usage": return <UsagePage model={model} />;
   }
 }
-/** Views whose page does not bring its own head yet. */
-const TITLED: ReadonlySet<ConsolePageModel["view"]> = new Set([
-  "inbox",
-  "people",
-  "credentials",
-  "catalog",
-  "runtime",
-  "timeline",
-  "requests",
-  "usage",
-  "search",
-]);
 export function DashboardContent({model}: {readonly model: ConsolePageModel}) {
-  return <><MutationNotice flash={model.mutationFlash} />{TITLED.has(model.view) && !objectPage(model) ? <PageHead title={dashboardViewTitle(model.view)} /> : null}<DashboardPage model={model} /></>;
+  return <><MutationNotice flash={model.mutationFlash} /><DashboardPage model={model} /></>;
 }
 function Navigation({model}: {readonly model: DashboardChromeModel}) {
   const range = isRangedView(model.view) ? model.range?.trend.key : undefined;
@@ -54,18 +41,6 @@ function Navigation({model}: {readonly model: DashboardChromeModel}) {
     {title ? <SidebarGroupLabel>{title}</SidebarGroupLabel> : null}
     <SidebarMenu>{DASHBOARD_NAV_VIEWS.filter(view => (DASHBOARD_VIEWS[view] as {group?: DashboardNavGroup}).group === group).map(view => <SidebarMenuItem key={view}><SidebarMenuButton isActive={view === model.view}><a href={viewHref(view, range)} data-dashboard-link="" aria-current={view === model.view ? "page" : undefined}><Icon name={view} /><span>{dashboardViewTitle(view)}</span>{view === "inbox" && model.attentionCount ? <span className="nav-count" aria-label={`${model.attentionCount} 件待处理`}>{model.attentionCount}</span> : null}</a></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu>
   </SidebarGroup>)}</ConsoleNavigation>;
-}
-/**
- * An object page names its object (or, adding a connection, its task) in its own h1, below a crumb that already names the view; the
- * view's title above it would say the view a third time. Missing objects keep the view's title.
- */
-function objectPage(model: DashboardChromeModel | ConsolePageModel): boolean {
-  if (!("installations" in model || "selectedUser" in model || "selectedCredentialKey" in model)) return false;
-  const page = model as ConsolePageModel;
-  if (page.view === "people") return page.selectedUser !== null && (page.selectedKeyId === null || page.selectedKey !== null);
-  if (page.view === "credentials") return new URL(page.canonicalUrl, "https://dashboard.invalid").searchParams.get("task") === "add-credential" || page.selectedCredentialKey !== null && page.credentials.some(row => row.key === page.selectedCredentialKey);
-  if (page.view === "runtime") return page.selectedId !== null && page.installations.some(row => row.id === page.selectedId);
-  return false;
 }
 export function renderDashboardDocument(model: DashboardChromeModel | ConsolePageModel, nonce: string, content: ReactNode, revision?: string): string {
   const ranged = isRangedView(model.view);

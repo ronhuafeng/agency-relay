@@ -1,35 +1,23 @@
 import { test, expect, expectNoPageOverflow } from "./fixtures";
 
-for (const script of [true, false]) test.describe(`table keyboard access, script ${script}`, () => {
+for (const script of [true, false]) test.describe(`wide tables, script ${script}`, () => {
   test.use({script, viewport: {width: 768, height: 900}});
-  for (const view of ["requests", "catalog-source"] as const) test(`${view} exposes reachable rows and uses scrolling only for wide content`, async ({page, worker}) => {
-    if (view === "requests") worker.seedRequestHistory();
-    await page.goto(view === "requests" ? "/admin?view=requests" : "/admin?view=catalog&by=source");
-    // Each wide table's scroller is its own named region that the keyboard can focus.
-    const region = page.getByRole("region", {name: view === "requests" ? "保留的请求记录" : "上游来源", exact: true});
-    await expect(region).toHaveAttribute("tabindex", "0");
-    await expect(region.locator(":scope>table")).toHaveCount(1);
-    const geometry = await region.evaluate(element => ({
-      clientWidth: element.clientWidth, scrollWidth: element.scrollWidth,
-      parentWidth: element.parentElement?.clientWidth,
-      overflowX: getComputedStyle(element).overflowX
-    }));
-    expect(geometry.overflowX).toBe("auto");
-    if(view === "requests") expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth+1);
-    else expect(geometry.scrollWidth, JSON.stringify(geometry)).toBeGreaterThan(geometry.clientWidth);
-    await region.focus();
-    await expect(region).toBeFocused();
-    // Hold one native key through a render frame; WebKit starts keyboard scrolling asynchronously.
-    await page.keyboard.press("ArrowRight", {delay: 80});
-    if(view === "requests") expect(await region.evaluate(element=>element.scrollLeft)).toBe(0);
-    else await expect.poll(() => region.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  for (const width of [768, 1000, 1280]) test(`catalog origins fit the page with every action in reach at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width, height: 900});
+    await page.goto("/admin?view=catalog&by=source");
+    const rows = page.locator("tr[data-source]");
+    await expect(rows).toHaveCount(6);
+    // A cell pushed past its sheet would be cut there without widening the document.
+    expect(await rows.evaluateAll(elements => elements.flatMap(row => {
+      const sheet = row.closest("section")!.getBoundingClientRect();
+      return [...row.querySelectorAll("a,button")].filter(control => control.checkVisibility()).filter(control => { const rect = control.getBoundingClientRect(); return rect.left < sheet.left || rect.right > sheet.right + 1; }).map(control => control.textContent);
+    }))).toEqual([]);
+    // The two actions of a row stand apart: a click on one never lands on the other, which would switch the egress.
+    expect(await rows.locator("button.link").evaluateAll(buttons => buttons.filter(button => {
+      button.scrollIntoView({block: "center"});
+      const rect = button.getBoundingClientRect(), x = rect.left + rect.width / 2;
+      return [rect.top + 2, rect.top + rect.height / 2, rect.bottom - 2].some(y => !button.contains(document.elementFromPoint(x, y)));
+    }).map(button => button.getAttribute("aria-label")))).toEqual([]);
     await expectNoPageOverflow(page);
-    if (view === "requests") {
-      const request = region.getByRole('link', {name: /^查看请求/}).first();
-      await request.focus(); await page.keyboard.press('Enter');
-      await expect(page.locator('[data-request-detail]')).toBeVisible();
-      await expect(region).toBeVisible();
-      await expectNoPageOverflow(page);
-    }
   });
 });

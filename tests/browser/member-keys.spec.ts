@@ -1,27 +1,23 @@
 import { consoleClientPath } from "../../src/console/app";
-import { test, expect, authenticate, openKeyEditor, openMemberCreate, acceptUnknownOutcomeRead } from './fixtures';
+import { test, expect, askKeyRevoke, authenticate, openKeyEditor, openMemberCreate, acceptUnknownOutcomeRead } from './fixtures';
 import { ORIGIN } from './worker';
 
 test.use({identity:'member'});
 test('client choice reaches an editable, unsubmitted key form', async ({page,worker})=>{
-  await page.goto('/admin?area=me&view=keys');
-  await page.getByRole('link',{name:'配置客户端：member workstation',exact:true}).click();
-  expect(new URL(page.url()).searchParams.get('key')).toBe('member-key');
-  const setup=page.getByRole('region',{name:'配置客户端',exact:true});
-  await expect(setup.getByText('member workstation',{exact:true})).toBeVisible();
-  await expect(setup.getByRole('link',{name:/创建密钥/})).toHaveCount(0);
+  await page.goto('/admin?area=me&view=keys&key=member-key');
+  await page.getByRole('link',{name:'配置客户端',exact:true}).click();
+  await expect(page).toHaveURL('/admin?area=me&view=keys&key=member-key&task=setup&client=codex');
   await expect(page.getByRole('tab',{name:'Codex CLI'})).toHaveAttribute('aria-selected','true');
-  await page.getByRole('navigation',{name:'设置'}).getByRole('link',{name:'密钥与客户端'}).click();
+  // The key is Codex only, so no other client is offered for it.
+  await expect(page.getByRole('tab')).toHaveCount(1);
+  await page.goto('/admin?area=me&view=keys&task=setup');
   await page.getByRole('tab',{name:'Codex CLI'}).click();
+  await expect(page).toHaveURL('/admin?area=me&view=keys&task=setup&client=codex');
+  await page.reload();
   await expect(page.getByRole('tab',{name:'Codex CLI'})).toHaveAttribute('aria-selected','true');
-  await page.getByRole('tab',{name:'Grok Build'}).click();
-  await page.getByRole('link',{name:'为 Grok Build 创建密钥'}).click();
-  await expect(page.locator('[data-member-key-create]')).toBeVisible();
-  await page.goBack();
-  await expect(page.getByRole('tab',{name:'Grok Build'})).toHaveAttribute('aria-selected','true');
-  await page.getByRole('tab',{name:'Codex CLI'}).click();
-  await page.getByRole('link',{name:'为 Codex CLI 创建密钥'}).click();
+  await page.getByRole('link',{name:'创建新的 Codex 密钥',exact:true}).click();
   const form=page.locator('[data-member-key-create]');
+  await expect(form).toBeVisible();
   const choice=form.getByRole('checkbox',{name:'Codex',exact:true});
   await expect(choice).toBeChecked();
   await choice.click();
@@ -30,13 +26,14 @@ test('client choice reaches an editable, unsubmitted key form', async ({page,wor
   await expect(submit).toBeDisabled();
   await choice.click();
   await expect(submit).toBeEnabled();
+  await page.goBack();
+  await expect(page.getByRole('tab',{name:'Codex CLI'})).toHaveAttribute('aria-selected','true');
   expect(worker.requests.filter(r=>r.path==='/me/keys' && r.method==='POST')).toHaveLength(0);
 });
 test('a lost revoke response reconciles only the selected key before another confirmed write', async ({page, worker}) => {
   const path = '/me/keys/member-key/revoke';
   const target = '/admin?area=me&view=keys&key=member-key';
   await page.goto(target);
-  const revoke = page.locator('[data-key-detail="member-key"]').getByRole('button', {name:'撤销密钥', exact:true});
   const confirm = page.getByRole('alertdialog').getByRole('button', {name:'撤销密钥', exact:true});
   for (const committed of [false, true]) {
     await page.route(worker.origin + path, async route => {
@@ -47,14 +44,14 @@ test('a lost revoke response reconciles only the selected key before another con
       }
       await route.abort('failed');
     }, {times:1});
-    await revoke.click();
+    await askKeyRevoke(page);
     await confirm.click();
     const notice = page.locator('[data-member-feedback]');
     await expect(notice).toContainText('撤销结果尚未确认');
     const recovery = notice.getByRole('link', {name:'查看这把密钥的当前状态', exact:true});
     await expect(recovery).toHaveAttribute('href', target);
     await acceptUnknownOutcomeRead(page,recovery);
-    await expect(page.locator('[data-key-id="member-key"] [data-key-state]')).toHaveAttribute('data-key-state', committed ? 'revoked' : 'active');
+    await expect(page.locator('[data-key-detail="member-key"]')).toHaveAttribute('data-key-state', committed ? 'revoked' : 'active');
     expect(worker.requests.filter(item=>item.method==='POST' && item.path===path)).toHaveLength(committed ? 1 : 0);
   }
 });
@@ -67,10 +64,9 @@ test('same-name old and new keys both authenticate until the reviewed old key al
   await openMemberCreate(page);
   const create = page.locator('[data-member-key-create]');
   await create.getByRole('textbox', {name:'名称',exact:true}).fill('工作电脑');
-  const sharedTeam = create.getByText(/已签发的上游凭据/);
-  await expect(sharedTeam).toBeHidden();
-  await create.getByRole('checkbox', {name:'xAI API',exact:true}).check();
+  const sharedTeam = create.locator('#member-xai-impact');
   await expect(sharedTeam).toBeVisible();
+  await create.getByRole('checkbox', {name:'xAI API',exact:true}).check();
   await create.getByRole('button', {name:'创建密钥',exact:true}).click();
   const secret = page.locator('[data-created-token]');
   await expect.poll(() => secret.isVisible()).toBe(true);
@@ -90,27 +86,25 @@ test('same-name old and new keys both authenticate until the reviewed old key al
   await page.getByRole('link',{name:'管理新密钥',exact:true}).click();
   const newId = new URL(page.url()).searchParams.get('key')!;
   expect(newId).not.toBe(oldId);
-  const oldRow = page.locator(`[data-key-id="${oldId}"]`);
-  const oldPrefix = await oldRow.locator('code').innerText();
-  await oldRow.getByRole('link',{name:'管理密钥：工作电脑',exact:true}).click();
-  const versions = oldDetail.getByRole('region', {name:'同一密钥的其他版本',exact:true});
-  await expect(versions.getByRole('link')).toHaveAttribute('href', collection+'&key='+newId);
-  await expect(versions.locator('[data-related-key-state]')).toHaveAttribute('data-related-key-state','active');
-  const revoke = oldDetail.getByRole('button',{name:'撤销密钥',exact:true});
-  await revoke.click();
+  await page.locator('[data-key-versions]').getByRole('link').click();
+  await expect(page).toHaveURL(collection+'&key='+oldId);
+  const oldPrefix = await page.locator('.page-head .mono').innerText();
+  await expect(page.locator('[data-key-versions]').getByRole('link')).toHaveAttribute('href', collection+'&key='+newId);
+  await expect(page.locator('[data-related-key-state]')).toHaveAttribute('data-related-key-state','active');
+  await askKeyRevoke(page);
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('工作电脑');
   await expect(dialog).toContainText(oldPrefix);
   await expect(dialog).toContainText('member@example.test');
   await page.keyboard.press('Escape');
-  await expect(revoke).toBeFocused();
+  await expect(dialog).toHaveCount(0);
   const path = '/me/keys/' + oldId + '/revoke';
   expect(worker.requests.filter(item => item.method==='POST' && item.path===path)).toHaveLength(0);
   expect(await worker.probeXaiBatches(oldToken,'member')).toEqual({status:204, calls:1, charges:1});
   expect(await worker.probeXaiBatches(newToken,'member')).toEqual({status:204, calls:1, charges:2});
-  await revoke.click();
+  await askKeyRevoke(page);
   await dialog.getByRole('button',{name:'撤销密钥',exact:true}).click();
-  await expect(oldRow.locator('[data-key-state]')).toHaveAttribute('data-key-state','revoked');
+  await expect(oldDetail).toHaveAttribute('data-key-state','revoked');
   expect(await worker.probeXaiBatches(oldToken,'member')).toEqual({status:401, calls:0, charges:2});
   expect(await worker.probeXaiBatches(newToken,'member')).toEqual({status:204, calls:1, charges:3});
   expect(worker.requests.filter(item => item.method==='POST' && item.path===path)).toHaveLength(1);
@@ -118,17 +112,17 @@ test('same-name old and new keys both authenticate until the reviewed old key al
 
 test.describe('native service selection',() => {
   test.use({script:false});
-  test('choosing xAI reveals its shared authority before the native form is submitted',async({page,worker}) => {
+  test('states xAI\'s shared authority beside its choice before the native form is submitted',async({page,worker}) => {
     worker.seedCredentialTasks(); worker.setQuotaDefault('xai',10);
     await page.goto('/admin?area=me&view=keys');
-    // Natively the creation row opens as the target of its own link.
+    // Natively the form opens as the target of its own link.
     await page.getByRole('link',{name:'创建密钥',exact:true}).click();
     const form = page.locator('[data-member-key-create]');
     const xai = form.getByRole('checkbox',{name:'xAI API',exact:true});
-    const consequence = form.getByText(/已签发的上游凭据/);
-    await expect(consequence).toBeHidden();
-    await xai.check(); await expect(consequence).toBeVisible();
-    await xai.uncheck(); await expect(consequence).toBeHidden();
+    const consequence = form.locator('#member-xai-impact');
+    await expect(consequence).toBeVisible();
+    await expect(xai).toHaveAccessibleDescription(/.+/);
+    expect(await xai.getAttribute('aria-describedby')).toBe('member-xai-impact');
     expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
   });
 });
@@ -144,7 +138,7 @@ for(const failure of ['quota','defaults'] as const) test(`known key remains mana
   await key.getByRole('button',{name:'保存名称',exact:true}).click();
   await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-state', 'success');
   expect(worker.keyMetadata().find(key=>key.id==='member-key')?.name).toBe('Laptop');
-  await key.getByRole('button',{name:'撤销密钥',exact:true}).click();
+  await askKeyRevoke(page);
   await page.getByRole('alertdialog').getByRole('button',{name:'撤销密钥',exact:true}).click();
   await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-state', 'success');
   expect(worker.keyMetadata().find(key=>key.id==='member-key')?.status).toBe('revoked');
@@ -153,7 +147,7 @@ for(const failure of ['quota','defaults'] as const) test(`known key remains mana
 test('a confirmed revoke survives a failed list refresh without a duplicate write',async({page,worker})=>{
   await page.goto('/admin?area=me&view=keys&key=member-key');
   const refresh=worker.hold({method:'GET',path:'/admin',view:'keys'});
-  await page.locator('[data-key-detail="member-key"]').getByRole('button',{name:'撤销密钥',exact:true}).click();
+  await askKeyRevoke(page);
   await page.getByRole('alertdialog').getByRole('button',{name:'撤销密钥',exact:true}).click();
   await refresh.entered;refresh.release(503);
   await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-state', 'success');
@@ -163,8 +157,7 @@ test('a confirmed revoke survives a failed list refresh without a duplicate writ
   const recovery=page.locator('[data-member-feedback]').getByRole('link',{name:'查看当前密钥',exact:true});
   await expect(recovery).toHaveAttribute('href','/admin?area=me&view=keys&key=member-key');
   await recovery.click();
-  await expect(page.locator('[data-member-key-row="member-key"]')).toBeVisible();
-  await expect(page.locator('[data-key-id="member-key"] [data-key-state]')).toHaveAttribute('data-key-state','revoked');
+  await expect(page.locator('[data-key-detail="member-key"]')).toHaveAttribute('data-key-state','revoked');
   expect(worker.requests.filter(request=>request.method==='POST'&&request.path.endsWith('/revoke'))).toHaveLength(1);
 });
 
@@ -172,9 +165,9 @@ test('expired-source replacement preserves family, selected expiry and its one-t
   worker.expireKey('member-key');
   await page.goto('/admin?area=me&view=keys&key=member-key');
   const key=page.locator('[data-key-detail="member-key"]');
-  await expect(page.locator('[data-key-id=member-key] [data-key-state]')).toHaveAttribute('data-key-state','expired');
+  await expect(key).toHaveAttribute('data-key-state','expired');
   await openKeyEditor(page, 'replace');
-  await key.getByRole('combobox',{name:'有效期',exact:true}).selectOption({label:'30 天'});
+  await key.getByRole('combobox',{name:'新密钥的有效期',exact:true}).selectOption({label:'30 天'});
   await openKeyEditor(page, 'replace');
   await key.getByRole('button',{name:'更换',exact:true}).click();
   await page.getByRole('alertdialog').getByRole('button',{name:'更换',exact:true}).click();
@@ -192,9 +185,9 @@ test('expired-source replacement preserves family, selected expiry and its one-t
   await page.getByRole('link',{name:'管理新密钥',exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`key=${replacement.id}`));
   await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
-  await expect(page.locator(`[data-key-detail="${replacement.id}"] [data-key-task] [data-task-success="none"]`)).toBeVisible();
-  await page.locator(`[data-key-id="${replacement.id}"]`).getByRole('link',{name:/配置客户端：/}).click();
-  await expect(page.locator('#member-client-setup')).toBeVisible();
+  await expect(page.locator(`[data-key-detail="${replacement.id}"] [data-key-task][data-task-success="none"]`)).toBeVisible();
+  await page.getByRole('link',{name:'配置客户端',exact:true}).click();
+  await expect(page.locator('[data-local-config-sync]')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('key')).toBe(replacement.id);
   expect(worker.countKeys()).toBe(2);
 });
@@ -202,39 +195,32 @@ test('expired-source replacement preserves family, selected expiry and its one-t
 test('configuration retains the exact key and any explicit service choice', async ({page,worker}) => {
   worker.seedCredentialTasks();
   worker.setQuotaDefault('grok',50);
-  // A single-service key carries its service; a multi-service key leaves the choice open.
-  for (const [id,name,client] of [['member-key','member workstation','codex'],['task-keep','task-keep',null]] as const) {
-    await page.goto('/admin?area=me&view=keys');
-    const setup = '/admin?area=me&view=keys&key='+id+(client ? '&client='+client : '')+'#member-client-setup';
-    const link = page.locator(`[data-key-id="${id}"]`).getByRole('link',{name:'配置客户端：' + name,exact:true});
-    await expect(link).toHaveAttribute('href',setup);
-    await link.click();
-    await expect(page).toHaveURL(setup);
-    const setupSection = page.locator('#member-client-setup');
-    await expect(setupSection.getByText(name,{exact:true})).toBeVisible();
-    if (client) await expect(page.getByRole('tab',{name:'Codex CLI',exact:true})).toHaveAttribute('aria-selected','true');
-    else await expect(page.getByText('选择要配置的客户端',{exact:true})).toBeVisible();
-  }
-  // An address that names the service opens that client directly.
-  const explicit = '/admin?area=me&view=keys&key=task-keep&client=grok#member-client-setup';
-  await page.goto(explicit);
+  await page.goto('/admin?area=me&view=keys&key=task-keep');
+  await page.getByRole('link',{name:'配置客户端',exact:true}).click();
+  await expect(page.locator('.page-head .mono')).toHaveText('display_task-keep');
+  // The address names the client, so another one can be linked, and each choice is written back to it.
+  await page.goto('/admin?area=me&view=keys&key=task-keep&task=setup&client=grok');
   await expect(page.getByRole('tab',{name:'Grok Build',exact:true})).toHaveAttribute('aria-selected','true');
+  // Without a client the choice stays open.
+  await page.goto('/admin?area=me&view=keys&task=setup');
+  await expect(page.getByRole('tab',{selected:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'生成配置文件',exact:true})).toBeDisabled();
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });
 
 test('held-key configuration is local-only and clears its input on departure',async({page,worker})=>{
-  await page.goto('/admin?area=me&view=keys');
+  await page.goto('/admin?area=me&view=keys&task=setup');
   const before=worker.requests.filter(request=>request.method!=='GET').length;
   const form=page.locator('[data-local-config-sync]');await expect(form).toBeVisible();
   await expect(form.getByRole('button',{name:'生成配置文件',exact:true})).toBeDisabled();
   await page.getByRole('tab',{name:'Codex CLI',exact:true}).click();
   // Deliberately invalid bearer; no corresponding hash exists in the fixture.
   const heldValue='cfwd_' + Buffer.alloc(32, 37).toString('base64url');
-  await form.getByLabel('已有密钥').fill(heldValue);
+  await form.getByLabel('创建时保存的完整密钥').fill(heldValue);
   const download=page.waitForEvent('download');await form.getByRole('button',{name:'生成配置文件',exact:true}).click();await download;
   await expect(form.locator('[data-setup-feedback]')).toHaveAttribute('data-setup-feedback', 'success');
   expect(worker.requests.filter(request=>request.method!=='GET')).toHaveLength(before);
-  const setupUrl=ORIGIN+'/admin?area=me&view=keys&client=codex';
+  const setupUrl=ORIGIN+'/admin?area=me&view=keys&task=setup&client=codex';
   const requestsUrl=ORIGIN+'/admin?area=me&view=requests';
   const destination=worker.hold({method:'GET',path:'/admin',view:'requests'});
   // This journey deliberately holds the runtime. Normal repeat visits reuse
@@ -243,9 +229,7 @@ test('held-key configuration is local-only and clears its input on departure',as
   const scriptPattern = '**' + consoleClientPath();
   await page.route(scriptPattern, bypassCache);
   const script=worker.hold({method:'GET',path:consoleClientPath()});
-  const help=page.locator('[data-task-help="configuration"]');
-  await help.getByRole('button',{name:'安装与排错',exact:true}).click();
-  const departure=help.getByRole('link',{name:'查看我的请求',exact:true}).click();
+  const departure=page.locator('[data-task-help="configuration"]').getByRole('link',{name:'我的请求',exact:true}).click();
   try {
     await destination.entered;
     expect(page.url()).toBe(setupUrl);
@@ -262,7 +246,7 @@ test('held-key configuration is local-only and clears its input on departure',as
   await expect(page.locator('[data-member-view="requests"]')).toBeVisible();
   await page.goBack();
   await page.waitForURL(setupUrl,{waitUntil:'load'});
-  await expect(page.locator('#member-client-setup')).toBeVisible();
+  await expect(form).toBeVisible();
   expect(await page.locator('[name="existing_key"]').inputValue()==='').toBe(true);
   expect(await page.evaluate(held=>![localStorage,sessionStorage].some(store=>Object.values(store).some(value=>String(value).includes(held))),heldValue)).toBe(true);
 });
@@ -270,13 +254,13 @@ test('held-key configuration is local-only and clears its input on departure',as
 test('unavailable key reads preserve local generation without selecting a substitute',async({page,worker})=>{
   worker.failRead('inventory');
   for(const key of ['member-key','not-owned']) {
-    const response=await page.goto(`/admin?area=me&view=keys&key=${key}`);
+    const response=await page.goto(`/admin?area=me&view=keys&key=${key}&task=setup`);
     expect(response?.status()).toBe(200);
     await expect(page.locator('[data-local-config-sync]')).toBeVisible();
     await expect(page.locator('[role=alert][data-read-state=unknown]')).toBeVisible();
     // No key is named as the configuration target while the inventory is unread.
-    await expect(page.locator('#member-client-setup').getByRole('link',{name:'改为通用配置',exact:true})).toHaveCount(0);
-    expect(await page.getByLabel('已有密钥',{exact:true}).inputValue()==='').toBe(true);
+    await expect(page.locator('.page-head .mono,[data-key-state]')).toHaveCount(0);
+    expect(await page.getByLabel('创建时保存的完整密钥',{exact:true}).inputValue()==='').toBe(true);
   }
   expect(worker.readFailures('inventory')).toBeGreaterThan(0);
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
@@ -289,17 +273,17 @@ test('native result refresh cannot issue a second secret and GET return stays ex
     await expect.poll(()=>page.locator('[data-one-time-key]').isVisible()).toBe(true);expect(worker.countKeys()).toBe(2);
     await page.reload();await expect.poll(()=>page.locator('[data-member-result="confirmed"]').isVisible()).toBe(true);expect(await page.locator('[data-one-time-key]').count()).toBe(0);expect(worker.countKeys()).toBe(2);
     await page.getByRole('link',{name:'查看当前密钥',exact:true}).click();await expect(page).toHaveURL(/view=keys&key=key_ui_/);
-    await page.goto('/admin?area=me&view=keys');await expect(page.getByLabel('已有密钥')).toBeDisabled();
+    await page.goto('/admin?area=me&view=keys&task=setup');await expect(page.getByLabel('创建时保存的完整密钥')).toBeDisabled();
   }finally{await context.close();}
 });
 
 test('enhanced expired-session rejection clears private member context and offers login',async({page,worker})=>{
   await page.goto('/admin?area=me&view=keys&key=member-key');
-  worker.expireSessions();
   await openKeyEditor(page, 'rename');
+  worker.expireSessions();
   await page.locator('[data-key-detail="member-key"]').getByRole('button',{name:'保存名称',exact:true}).click();
   await expect(page.locator('[data-recovery-state="login"] [data-console-outcome="rejected"]')).toBeVisible();
-  await expect(page.getByRole('link',{name:'重新登录',exact:true})).toHaveAttribute('href',`/login?${new URLSearchParams({return:'/admin?area=me&view=keys&key=member-key'})}`);
+  await expect(page.getByRole('link',{name:'重新登录',exact:true})).toHaveAttribute('href',`/login?${new URLSearchParams({return:'/admin?area=me&view=keys&key=member-key&task=rename'})}`);
   await expect(page.locator('[data-key-id],[data-console-email],[data-member-nav]')).toHaveCount(0);
   expect(await page.locator('main').textContent()).not.toContain('操作结果尚未确认');
   expect(worker.keyMetadata().find(key=>key.id==='member-key')?.name).toBe('member workstation');
@@ -322,7 +306,7 @@ test('a stale replacement refuses newly unusable bindings while rename and revok
   await expect(key.getByRole('button',{name:'更换',exact:true})).toHaveCount(0);
   await openKeyEditor(page, 'rename');
   await expect(key.getByRole('button',{name:'保存名称',exact:true})).toBeVisible();
-  await key.getByRole('button',{name:'撤销密钥',exact:true}).click();
+  await askKeyRevoke(page);
   await page.getByRole('alertdialog').getByRole('button',{name:'撤销密钥',exact:true}).click();
   await expect(page.locator('[data-member-feedback]')).toHaveAttribute('data-state', 'success');
   expect(worker.keyMetadata()[0]?.status).toBe('revoked');
@@ -335,18 +319,12 @@ test('key identity, status and dates stay intact across the navigation and inven
   const rows=page.getByRole('table',{name:'我的密钥',exact:true}).locator('tr[data-key-id]');
   expect(await rows.count()).toBeGreaterThan(1);
   // Use constant-width synthetic labels so the test does not depend on random fixtures.
-  await rows.evaluateAll(items=>items.forEach((row,i)=>{
-    row.querySelector('strong')!.textContent=i?'私人账户 Codex':'工作站密钥';
-    row.querySelector('code')!.textContent='sample_number_001';
-    const cells=row.querySelectorAll('td');
-    cells[3]!.textContent='2027-12-13';
-    cells[4]!.textContent=i?'2026-12-13':'2026-12-09';
-  }));
+  await rows.evaluateAll(items=>items.forEach((row,i)=>{row.querySelector('th a')!.textContent=i?'私人账户 Codex':'工作站密钥';}));
   await page.evaluate(()=>document.fonts.ready);
   for(const width of [320,390,751,752,753,832,833,834,999,1000,1016,1024,1440]){
     await page.setViewportSize({width,height:820});
     const issues=await rows.evaluateAll(items=>items.flatMap(row=>{
-      const fields=row.querySelectorAll('code,[data-key-state],td:nth-child(2)>span>span,td:nth-child(4),td:nth-child(5)');
+      const fields=row.querySelectorAll('th a,[data-key-state],[data-key-connection],time');
       const broken=[...fields].filter(field=>{
         // Measure the text itself: WebKit also reports a block child's own box for a
         // contents range, which is not a rendered line.
@@ -357,10 +335,10 @@ test('key identity, status and dates stay intact across the navigation and inven
           range.selectNodeContents(text);
           rects.push(...[...range.getClientRects()].filter(rect=>rect.width>0));
         }
-        const cell=field.closest('td')!.getBoundingClientRect();
+        const cell=field.closest('td,th')!.getBoundingClientRect();
         return rects.length===0 || rects.some(rect=>rect.top>rects[0]!.top+1 || rect.left<cell.left-1 || rect.right>cell.right+1);
       });
-      const holder=row.closest('[data-slot=table-container]')!;
+      const holder=row.closest('table')!.parentElement!;
       return broken.length || holder.scrollWidth>holder.clientWidth+1 ? [broken.map(field=>field.tagName)] : [];
     }));
     expect(issues,String(width)).toEqual([]);
@@ -370,14 +348,13 @@ test('key identity, status and dates stay intact across the navigation and inven
 test('members can inspect potential upstream operations without creating a key or invoking a provider', async ({page, worker}) => {
   await page.setViewportSize({width:390,height:844});
   await page.goto('/admin?area=me&view=catalog');
-  await expect(page.locator('[data-catalog-scope="member"]')).toBeVisible();
+  await expect(page.locator('[data-catalog-surface]')).toBeVisible();
   const keys = worker.countKeys();
-  await page.locator('[data-operation="codex.responses"]').getByRole('link').click();
+  await page.locator('[data-capability="responses"]').click();
   await expect(page).toHaveURL(/area=me&view=catalog&op=codex.responses/);
   const selection = page.locator('[data-selected-operation="codex.responses"]');
   await expect(selection).toBeVisible();
-  await expect(selection.locator('.technical').first()).toHaveText('POST /backend-api/codex/responses');
-  await expect(selection.locator('[data-example] code')).toBeVisible();
+  await expect(selection.locator('[data-example] code')).toContainText('POST /backend-api/codex/responses');
   // The member's catalog never links into the organization's administration pages.
   await expect(page.locator('main a[href^="/admin?view="]')).toHaveCount(0);
   expect(worker.countKeys()).toBe(keys);

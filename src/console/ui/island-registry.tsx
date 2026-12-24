@@ -12,7 +12,6 @@ import type { SetupWorkbenchControl } from "./setup-workbench";
 import type { RequestFiltersControl } from "./request-filters";
 import type { UsageComparisonControl } from "./usage-comparison";
 import type { SubscriptionAllowanceControl } from "./subscription-allowance";
-import { SECTION } from "../sections";
 
 /** The props each island's server renders and its client hydrates from the same build. */
 export interface IslandProps {
@@ -43,12 +42,12 @@ const DEFINITIONS = {
   "people-create": {root: () => "people-create-root", className: "people-create-root", view: control => <PeopleCreateView control={control}/>},
   "credit-table": {root: () => "person-credit-table-root", view: rows => <CreditTableView rows={rows}/>},
   "task-editor": {root: control => `${control.id}-root`, view: control => <TaskEditorView control={control}/>},
-  "usage-comparison": {root: control => `${control.id}-root`, view: "lazy"},
-  "request-filters": {root: () => "request-filters-root", view: "lazy"},
+  "usage-comparison": {root: control => `${control.id}-root`, className: "usage-comparison", view: "lazy"},
+  "request-filters": {root: () => "request-filters-root", className: "request-filters-root", view: "lazy"},
   "account-menu": {root: () => "account-menu-root", className: "account-menu-root", view: control => <AccountMenuView control={control}/>},
   "setup-workbench": {root: control => `${control.id}-root`, view: "lazy"},
   "access-choice": {root: choice => `access-choice-${choice.id}-root`, view: choice => <AccessChoiceView choice={choice}/>},
-  "member-key-form": {root: () => SECTION.memberKeyForm, view: model => <MemberKeyForm model={model}/>},
+  "member-key-form": {root: () => "member-key-form-root", view: model => <MemberKeyForm model={model}/>},
   "copy-secret": {root: () => "copy-secret-root", view: control => <CopySecretView control={control}/>},
   "disclosure": {root: control => `${control.id}-root`, view: control => <DisclosureView control={control}/>},
   "subscription-allowance": {root: control => `${control.id}-allowance-root`, view: "lazy"}

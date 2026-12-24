@@ -6,6 +6,7 @@ import { creditStateEntitlesIssuance, listSurfaceCreditStates, type SurfaceCredi
 import { listCredentialDefaults } from "../auth/credential-defaults";
 import { credentialServes, credentialUsableAs, surfaceSource } from "../auth/credential-policy";
 import { assertSlotCredentialMetadata } from "../auth/slots";
+import { subscriptionNameSql } from "../codex/personal-subscriptions";
 import { listExecutionPlans, SURFACE_IDS, surfaceGrant, surfaceOf, type SurfaceId } from "../plans/execution-plans";
 import { queryClientVerification, type KeyClientVerificationRow } from "../usage/queries";
 
@@ -47,7 +48,7 @@ export interface MemberAccessModel {
   asOf: string;
 }
 interface BindingRow { api_key_id: string; surface_grant: string; credential_id: string }
-interface CredentialMetadata { status: string; capability_source: string; kind: string; admission_state: "enabled" | "paused"; personal_label: string | null }
+interface CredentialMetadata { status: string; capability_source: string; kind: string; admission_state: "enabled" | "paused"; personal_name: string | null }
 const unknown = { known: false } as const;
 /** The optional reads a member page shows as unknown instead of failing the document. */
 type MemberAccessRead = "keys" | "task_evidence" | "quotas" | "defaults" | "bindings" | "credential_metadata" | "xai_access" | "personal_connections";
@@ -61,9 +62,10 @@ function entitlement(state: SurfaceCreditState | undefined): Entitlement {
 
 /** No provider requests or token refreshes. Each independent read owns its failure.
  * `personalCodex` reports whether the owner holds a usable personal Codex connection;
- * the caller reads it with the page facts that list those connections. */
+ * the caller reads it with the page facts that list those connections. Only a reader who is
+ * the owner sees the email in a personal connection's name. */
 export async function readMemberAccess(env: Env, userId: string, now: Date, personalCodex: boolean | Promise<boolean> = false,
-  degraded: DegradedRead = () => {}): Promise<MemberAccessModel> {
+  degraded: DegradedRead = () => {}, reader: "owner" | "administrator" = "administrator"): Promise<MemberAccessModel> {
   async function read<T>(name: MemberAccessRead, operation: () => Promise<T>): Promise<ReadFact<T>> {
     try { return { known: true, value: await operation() }; } catch (error) { degraded(name, error); return unknown; }
   }
@@ -97,10 +99,10 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
     if (!pending) {
       pending = read("credential_metadata", async () => {
         // One statement: a personal connection is usable only by its owner.
-        const row = await env.DB.prepare(`SELECT status, capability_source, kind, admission_state, CASE WHEN kind = 'personal' THEN label END AS personal_label,
+        const row = await env.DB.prepare(`SELECT status, capability_source, kind, admission_state, CASE WHEN kind <> 'personal' THEN NULL WHEN ?4 THEN ${subscriptionNameSql("c")} ELSE label END AS personal_name,
             kind = 'personal' AND EXISTS (SELECT 1 FROM usable_personal_codex_connections WHERE credential_id = c.id AND owner_user_id = ?3) AS usable
           FROM credentials AS c WHERE id = ?1 AND capability_source = ?2`)
-          .bind(id, source, userId).first<CredentialMetadata & {usable: number}>();
+          .bind(id, source, userId, reader === "owner" ? 1 : 0).first<CredentialMetadata & {usable: number}>();
         if (!row) return null;
         const {usable, ...meta} = row;
         if (meta.kind !== "personal") return meta;
@@ -142,7 +144,7 @@ export async function readMemberAccess(env: Env, userId: string, now: Date, pers
       const [metadata, access] = await Promise.all([credential(surface, credentialId), surface === "xai" ? permission(credentialId) : null]);
       const replaceable = metadata.known ? metadata.value?.kind==="personal"
         ? metadata.value.status==="active" && metadata.value.admission_state==="enabled" : credentialUsableAs(surfaceSource(surfaceGrant(surface)), metadata.value) : null;
-      const via = !metadata.known || !metadata.value ? null : metadata.value.personal_label !== null ? { personal: metadata.value.personal_label } : "team" as const;
+      const via = !metadata.known || !metadata.value ? null : metadata.value.personal_name !== null ? { personal: metadata.value.personal_name } : "team" as const;
       const checks = {surface, via, replaceable, xaiAllowed: access?.known ? access.value : null};
       if (access && !access.known) return { ...checks, state: "unknown" as const, selectable: null };
       if (access && !access.value) return { ...checks, state: "not-granted" as const, selectable: false };

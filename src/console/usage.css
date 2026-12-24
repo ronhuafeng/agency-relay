@@ -1,264 +1,130 @@
-/* The report owns the ledger's one frame and clips header and row fills to its corners. */
-.usage-report { margin:0; box-shadow:none; background:var(--color-card); border:1px solid var(--color-border); padding:0; border-radius:var(--rounded-control); gap:0; overflow:clip; }
-.usage-report>.caption { overflow-wrap:anywhere; margin:0; padding:var(--space-compact); }
-.usage-report>.usage-report-tools { padding:var(--space-related) var(--space-content); margin:0; }
-.usage-detail-table [data-slot=table-container] { overflow:visible; }
-.usage-detail-table table { width:100%; min-width:0; table-layout:fixed; }
-.usage-detail-table thead { display:table-header-group; }
-.usage-detail-table tbody { display:table-row-group; }
-.usage-detail-table .usage-record { display:table-row; padding:0; }
-.usage-detail-table th:first-child { width:34%; }
-.usage-detail-table th:last-child { width:auto; }
-.usage-detail-table :is(th,td) { padding:var(--space-control) var(--space-compact); font-size:var(--typography-technical-font-size); overflow-wrap:anywhere; }
-.usage-detail-table .usage-record-identity strong { font-size:var(--typography-body-font-size); }
-.usage-detail-table .record-subline { font-size:var(--typography-caption-font-size); }
-.usage-detail-table .mobile-field-label { display:none; }
-/* The date and the range selector govern the report, including empty states. */
-.usage-page { container:usage-page / inline-size; grid-template-columns:minmax(0,1fr); gap:var(--space-compact); }
-.usage-page .usage-trends { grid-template-columns:minmax(0,1fr); gap:var(--space-related); }
-.usage-query { display:contents; align-items:center; }
-@container usage-page (min-width:800px) {
-  .usage-query { display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--space-wide); }
-  .usage-query .usage-toolbar { justify-self:end; width:min(100%,28rem); }
+/* 用量报告 and 用量与额度. Page shapes come from patterns.css; here are the chart, its keys and the ledger's groups. */
+
+/* The chart's island adds no box: its toolbar and sheet are rows of the page. */
+.usage-comparison { display:contents; }
+.usage-scope { display:grid; gap:var(--space-micro); }
+.usage-scope>* { margin:0; }
+
+/* Categorical colours belong to a service or a kind of task. */
+[data-series-color="1"] { color:var(--color-chart-1); }
+[data-series-color="2"] { color:var(--color-chart-2); }
+[data-series-color="3"] { color:var(--color-chart-3); }
+[data-series-color="4"] { color:var(--color-chart-4); }
+[data-series-color="5"] { color:var(--color-chart-5); }
+rect[data-series-color] { fill:currentColor; }
+.usage-key i { box-sizing:border-box; width:12px; height:12px; flex:none; border:2px solid currentColor; border-radius:var(--space-tight); background:currentColor; }
+.usage-key { border:0; background:none; color:inherit; font:var(--typography-body); text-align:left; }
+button.usage-key { cursor:pointer; }
+/* Its figures are the page's facts, whether or not the switch works yet. */
+button.usage-key:disabled { opacity:1; cursor:default; }
+button.usage-key[aria-pressed=false] { color:var(--color-muted-foreground); }
+button.usage-key[aria-pressed=false] i { background:none; }
+
+/* The organization's keys are also each series' totals. */
+.usage-split { gap:var(--space-page) calc(var(--space-page) + var(--space-content)); }
+.usage-keys>li { min-height:0; padding:0; }
+.usage-keys .usage-key { flex:1; min-width:0; display:grid; grid-template-columns:12px minmax(0,1fr) auto; gap:var(--space-tight) var(--space-compact); align-items:center; padding:var(--space-related) 0; }
+.usage-keys .usage-key .num { grid-column:3; text-align:right; font-variant-numeric:tabular-nums; }
+.usage-keys .usage-key .sub:not(.num) { grid-column:2; }
+.usage-legend { display:flex; flex-wrap:wrap; gap:0 var(--space-page); }
+.usage-legend .usage-key { display:inline-flex; align-items:center; gap:var(--space-related); min-height:var(--control-target); padding:0; }
+.usage-summary { gap:var(--space-section); }
+
+/* Amounts on the left, days below; a mark's height is in CSS pixels. */
+.usage-chart { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:var(--space-related) var(--space-compact); align-content:start; min-width:0; padding-top:var(--space-control); }
+.usage-chart>p { grid-column:1/-1; margin:0; }
+.usage-chart-y { display:flex; flex-direction:column; justify-content:space-between; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.usage-chart-y>span { height:0; display:flex; align-items:center; justify-content:flex-end; }
+.usage-chart-plot { position:relative; min-width:0; }
+.usage-chart svg { display:block; width:100%; height:160px; overflow:visible; }
+.usage-chart[data-chart-size=large] svg { height:200px; }
+.usage-chart path { fill:none; stroke:var(--color-line-soft); vector-effect:non-scaling-stroke; }
+.usage-chart path[data-axis] { stroke:var(--color-border); }
+[data-chart-day] { cursor:pointer; }
+[data-day-band] { fill:transparent; }
+[data-chart-day][data-inspected]>[data-day-band] { fill:color-mix(in srgb,var(--color-secondary) 70%,transparent); }
+[data-chart-day]:focus { outline:none; }
+[data-chart-day]:focus-visible>[data-day-band] { stroke:var(--color-ring); stroke-width:2; vector-effect:non-scaling-stroke; }
+[data-unknown-mark] { fill:none; stroke:var(--color-muted-foreground); stroke-dasharray:3 3; vector-effect:non-scaling-stroke; }
+[data-mark-label] { position:absolute; bottom:var(--space-compact); transform:translateX(-50%); white-space:nowrap; pointer-events:none; }
+[data-mark-label=zero] { bottom:var(--space-micro); }
+.usage-chart-x { grid-column:2; display:flex; min-width:0; container:usage-days / inline-size; white-space:nowrap; }
+.usage-chart-x>span { flex:1 1 0; min-width:0; display:flex; justify-content:center; }
+.usage-chart-x>span>span { flex:none; }
+.usage-chart-x>span:not([data-tick])>span { visibility:hidden; }
+.usage-chart-x>[data-inspected] { color:var(--color-foreground); font-weight:var(--typography-label-font-weight); }
+@container usage-days (max-width:480px) { .usage-chart-x>[data-tick=wide]>span { visibility:hidden; } }
+@container usage-days (max-width:210px) { .usage-chart-x[data-days="7"]>:nth-child(even)>span { visibility:hidden; } }
+
+/* The ledger: a subtotal opens into its records. Without script every record shows. */
+.usage-ledger [data-col=name] { width:22%; }
+.usage-ledger [data-col=service] { width:10%; }
+.usage-ledger [data-col=other] { width:16%; }
+.usage-ledger[data-by=credential] [data-col=name] { width:18%; }
+.usage-ledger[data-by=credential] [data-col=other] { width:20%; }
+.usage-ledger [data-col=requests] { width:11%; }
+.usage-ledger :is([data-col=tokens],[data-col=tasks]) { width:12%; }
+.usage-ledger [data-col=cost] { width:17%; }
+.usage-ledger[data-own] [data-col=name] { width:30%; }
+.usage-ledger[data-own] [data-col=service] { width:16%; }
+.usage-ledger[data-own] :is([data-col=requests],[data-col=tokens],[data-col=cost]) { width:18%; }
+.usage-ledger[data-own]:has([data-col=tasks]) [data-col=name] { width:26%; }
+.usage-ledger[data-own]:has([data-col=tasks]) [data-col=service] { width:12%; }
+.usage-ledger[data-own]:has([data-col=tasks]) [data-col=requests] { width:16%; }
+.usage-ledger[data-own]:has([data-col=tasks]) :is([data-col=tasks],[data-col=cost]) { width:14%; }
+@container console-main (min-width:680.02px) and (max-width:900px) {
+  .usage-ledger:not([data-own],[data-by=credential]) [data-col=name] { width:25%; }
+  .usage-ledger:not([data-own],[data-by=credential]) [data-col=service] { width:12%; }
+  .usage-ledger:not([data-own],[data-by=credential]) [data-col=other] { width:13%; }
+  .usage-ledger:not([data-own],[data-by=credential]) [data-col=requests] { width:10%; }
+  .usage-ledger:not([data-own],[data-by=credential]) [data-col=cost] { width:16%; }
 }
-.usage-period,.usage-chart-options { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-related); }
-.usage-dates { font:var(--typography-body); color:var(--color-muted-foreground); font-variant-numeric:tabular-nums; }
-.usage-dates time { white-space:nowrap; }
-.usage-trends>.usage-plot { background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-control); padding:var(--space-content); }
-.usage-totals { border-bottom:var(--control-divider) solid var(--color-border); padding-bottom:var(--space-compact); margin-bottom:var(--space-compact); }
-.usage-totals dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; gap:var(--space-related); }
-.usage-totals dt,.usage-breakdown dd span { color:var(--color-muted-foreground); font:var(--typography-caption); }
-.usage-totals dd { margin:var(--space-micro) 0 0; font:var(--typography-page-title); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.measurement-gap { grid-column:1/-1; border:1px solid var(--color-warn); background:var(--color-card); padding:var(--space-compact); font:var(--typography-body); }
-.measurement-gap strong { color:var(--color-warn); }
-.day-summary summary { display:list-item; padding-block:var(--space-compact); min-height:var(--control-target); cursor:pointer; font:var(--typography-label); }
-.usage-plot:has(.day-summary) .usage-totals { margin-bottom:0; }
-@container usage-page (max-width:480px) {
-  .usage-totals dl { grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.35fr); }
-  .usage-totals dd { font:var(--typography-section-title); }
+.usage-summary~.usage-ledger { border-top:1px solid var(--color-line-soft); }
+.usage-ledger button.name { cursor:pointer; overflow-wrap:anywhere; }
+.usage-ledger button.name:hover { text-decoration:underline; text-underline-offset:3px; }
+.usage-ledger tr[data-level="2"] button.name { font-weight:var(--typography-body-font-weight); }
+.usage-ledger button.name .ui-icon { width:16px; height:16px; flex:none; }
+.usage-ledger button[aria-expanded=true] .ui-icon { rotate:180deg; }
+.usage-ledger tr:has(>th>:popover-open)>:is(th,td) { background:var(--color-accent); }
+@media (scripting:enabled) {
+  :root:not([data-runtime=failed]) .usage-ledger tbody:has([data-usage-toggle][aria-expanded=false])>tr[data-level="2"] { display:none; }
+  :root:not([data-runtime=failed]) .usage-ledger tbody:last-child:has([data-usage-toggle][aria-expanded=false])>tr:first-child>:is(th,td) { border-bottom:0; }
 }
-.usage-breakdown { margin:0; font:var(--typography-body); font-variant-numeric:tabular-nums; }
-.usage-breakdown>div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.7fr) minmax(0,1.3fr); gap:var(--space-related); align-items:baseline; padding:var(--space-compact) var(--space-content); border-bottom:var(--control-divider) solid var(--color-border); }
-.usage-breakdown :is(dt,dd) { margin:0; overflow-wrap:anywhere; }
-.usage-breakdown dt { font-weight:var(--weight-medium); }
-.usage-breakdown dd { text-align:right; }
-.usage-breakdown dd span { display:block; margin-top:var(--space-micro); }
-@container usage-page (max-width:440px) {
-  .usage-period .segmented { width:100%; }
-  .usage-query { gap:var(--space-related); }
-  .usage-chart-y,.usage-bar-plot { max-height:120px; }
-  .usage-period .usage-dates { font:var(--typography-caption); }
-  .usage-period .segmented a { flex:1; justify-content:center; }
-  .usage-trends>.usage-plot { padding:var(--space-compact); }
-  .usage-breakdown>div { padding-inline:0; }
-  .usage-chart-options { align-items:stretch; flex-direction:column; gap:0; }
-  .usage-chart-context { justify-content:space-between; }
+@media (scripting:none) { .usage-ledger [data-usage-toggle] .ui-icon { display:none; } }
+.sheet-foot>[data-usage-cost-note]>p { margin:0; }
+.usage-export { display:inline-flex; align-items:center; min-height:var(--control-target); margin-block:calc(-1 * var(--space-compact)); }
+
+/* One record in full, under its row. */
+.usage-record-detail { margin:auto; width:min(440px,calc(100vw - 2 * var(--space-content))); max-height:80dvh; overflow:auto; padding:var(--space-compact) var(--space-page) var(--space-page); background:var(--color-card); color:var(--color-foreground); border:2px solid var(--color-pixel); border-radius:var(--rounded-control); box-shadow:var(--shadow-overlay); font:var(--typography-body); text-align:left; }
+.usage-record-detail:popover-open { display:grid; gap:var(--space-compact); }
+.usage-record-detail header { display:flex; align-items:center; justify-content:space-between; gap:var(--space-compact); min-height:var(--control-target); }
+.usage-record-detail header>div { min-width:0; }
+.usage-record-detail header>[data-slot=button] { margin-right:calc(-1 * var(--space-compact)); }
+.usage-record-detail h2 { margin:0; font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); overflow-wrap:anywhere; }
+.usage-record-detail .pairs { grid-template-columns:max-content minmax(0,1fr); }
+.usage-record-detail .pairs>div { display:contents; }
+.usage-record-detail p>.link { display:inline-flex; align-items:center; min-height:var(--control-target); }
+@supports (position-area:block-end) {
+  .sheet:has(>.usage-ledger) { anchor-name:--usage-sheet; }
+  .usage-record-detail { position-anchor:auto; inset:anchor(bottom) anchor(--usage-sheet right) auto auto; margin:var(--space-related) 0; position-try-fallbacks:flip-block,--usage-detail-centered; }
+  .usage-ledger[data-own] .usage-record-detail { inset:anchor(bottom) auto auto anchor(--usage-sheet left); margin-inline:var(--space-related); }
+  @position-try --usage-detail-centered { inset:0; margin:auto; }
 }
 
-.usage-filter-context { display:flex; align-items:center; gap:0 var(--space-compact); overflow-wrap:anywhere; margin:0; font:var(--typography-caption); color:var(--color-muted-foreground); }
-.usage-empty-panel { display:grid; gap:var(--space-content); padding:var(--space-page); background:var(--color-card); border:1px solid var(--color-line-soft); border-radius:var(--rounded-control); }
-.usage-toolbar { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; display:flex; align-items:center; flex-wrap:nowrap; gap:var(--space-related); padding:0; font-size:var(--typography-body-font-size); font-weight:var(--weight-medium); }
-@media (pointer:coarse) {
-  .usage-toolbar :is(input,[data-slot=input],[data-slot=input-group-control]) { font-size:var(--typography-input-phone-font-size); }
-  .usage-toolbar [data-slot=input-group] { min-height:44px; height:44px; }
-}
-.usage-toolbar>.usage-search { flex:1 1 auto; width:auto; min-width:8rem; max-width:100%; }
-.usage-toolbar>.usage-export { margin-left:auto; flex:0 0 auto; }
-.usage-toolbar:has(>.usage-search:focus-within)>.usage-export { visibility:hidden; }
-.usage-search :is([data-slot=input],[data-slot=input-group-control]) { padding-left:var(--space-compact); }
-@media (pointer:coarse) {
-  .usage-search :is([data-slot=input],[data-slot=input-group-control]) { font-size:var(--typography-input-phone-font-size); }
-}
-.usage-search [data-slot=input-group] { width:100%; }
-/* The search button stays inside the toolbar: the addon's negative end margin grows with root text and pushed it past a 320px page. */
-.usage-search [data-slot=input-group-addon][data-align=inline-end] { margin-right:0; }
-.usage-comparison { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; padding:0; }
-.usage-chart-legend { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-compact); margin:0; }
-.usage-legend-item { display:flex; align-items:center; gap:var(--space-micro); min-width:0; max-width:100%; }
-.usage-legend-item>button { flex-shrink:1; min-width:0; height:auto; min-height:var(--control-target); padding:0 var(--space-tight); gap:var(--space-inset); font:var(--weight-medium) var(--typography-body-font-size)/var(--typography-label-line-height) var(--font-sans); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left; }
-.usage-chart-legend button[aria-pressed=false] { color:var(--color-muted-foreground); text-decoration:line-through; }
-.usage-series-swatch { width:12px; height:12px; flex-shrink:0; }
-[data-series-color="1"] { fill:var(--color-chart-1); }
-[data-series-color="2"] { fill:var(--color-chart-2); }
-[data-series-color="3"] { fill:var(--color-chart-3); }
-[data-series-color="4"] { fill:var(--color-chart-4); }
-[data-series-color="5"] { fill:var(--color-chart-5); }
-[data-series-color="6"] { fill:var(--color-chart-6); }
-.usage-page,.usage-toolbar,.usage-comparison { min-width:0; }
-.usage-chart-frame { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:var(--space-tight); align-items:start; }
-.usage-chart-context { margin:0; color:var(--color-muted-foreground); font-size:var(--typography-caption-font-size); }
-.usage-chart-y { display:flex; flex-direction:column; justify-content:space-between; width:max-content; padding:var(--space-related) 0; text-align:right; color:var(--color-muted-foreground); font:var(--typography-caption); height:150px; }
-.usage-chart-y>span { line-height:0; }
-.usage-chart-body { min-width:0; container:usage-chart / inline-size; }
-.usage-bar-plot { display:block; width:100%; height:150px; overflow:visible; }
-.usage-chart-grid { stroke:var(--color-line-soft); fill:none; }
-.usage-day-hit { fill:transparent; cursor:pointer; }
-[data-inspected=true]>.usage-day-hit { fill:var(--color-line-soft); }
-.usage-day-detail { grid-column:1/-1; margin-top:var(--space-related); font:var(--typography-caption); }
-.usage-day-detail dl { display:flex; flex-wrap:wrap; gap:var(--space-related) var(--space-content); margin:var(--space-micro) 0 0; }
-.usage-day-detail dl>div { display:flex; flex-wrap:wrap; column-gap:var(--space-related); }
-.usage-day-detail dd { margin:0; }
-.usage-chart-bar { cursor:pointer; }
-[data-chart-day]:focus-visible { outline:none; }
-[data-chart-day]:focus-visible>.usage-day-hit { stroke:var(--color-ring); stroke-width:2; vector-effect:non-scaling-stroke; }
-.usage-unknown-mark { fill:transparent; stroke:var(--color-muted-foreground); stroke-width:1; stroke-dasharray:3 2; }
-.usage-chart-x { display:flex; align-items:flex-start; color:var(--color-muted-foreground); font:var(--typography-caption); }
-.usage-chart-x>span { position:relative; display:flex; flex-direction:column; align-items:center; flex:1 1 0; min-width:0; min-height:28px; gap:var(--space-tight); container-type:inline-size; }
-.usage-day-tick { display:block; width:var(--control-divider); height:var(--space-micro); background:var(--color-muted-foreground); }
-.usage-chart-x>span>span { position:absolute; top:8px; left:50%; transform:translateX(-50%); white-space:nowrap; visibility:hidden; }
-.usage-chart-x>span[data-tick-wide=true]>span { visibility:visible; }
-/* End labels stay under their own tick while the day band has room, and stop at the plot edge when it does not. */
-.usage-chart-x>span:first-child>span { transform:translateX(max(-50%,-50cqw)); }
-.usage-chart-x>span:last-child>span { left:auto; right:50%; transform:translateX(min(50%,50cqw)); }
-@container usage-chart (max-width:560px) {
-  .usage-chart-x>span[data-tick-wide]>span { visibility:hidden; }
-  .usage-chart-x>span[data-tick-medium=true]>span { visibility:visible; }
-}
-@container usage-chart (max-width:380px) {
-  .usage-chart-x>span[data-tick-medium]>span { visibility:hidden; }
-  .usage-chart-x>span[data-tick-compact=true]>span { visibility:visible; }
-}
-/* Seven full date labels fit without colliding at normal phone widths. */
-@container usage-chart (min-width:288px) {
-  .usage-chart-x[data-days="7"]>span>span { visibility:visible; }
-}
-.usage-detail-table :is(th.number,td.number) { text-align:right; font-variant-numeric:tabular-nums; }
-.usage-record-failure [data-tone=bad] { color:var(--color-destructive); font-weight:var(--typography-section-title-font-weight); }
-@container console-main (max-width:600px) {
-  .usage-detail-table,.usage-detail-table [data-slot=table-container] { overflow:visible; }
-  .table-wrap.usage-detail-table table,.usage-detail-table table,.usage-detail-table tbody { display:block; min-width:0; width:100%; }
-  .usage-toolbar { flex-wrap:wrap; }
-  .usage-detail-table thead,.usage-detail-table thead tr { display:block; width:1px; height:1px; overflow:hidden; }
-  .usage-detail-table .usage-record { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"identity measure" "count failure" "cost cost"; column-gap:var(--space-related); row-gap:0; align-items:start; margin:0; padding:var(--space-compact); }
-  .usage-detail-table .usage-record td { min-width:0; padding:0; border:0; text-align:left; }
-  .usage-detail-table .usage-record-identity { grid-area:identity; align-self:center; }
-  .usage-detail-table .usage-record-identity strong { font-size:var(--typography-body-font-size); font-weight:var(--typography-section-title-font-weight); }
-  .usage-detail-table .usage-record-measurement { grid-area:measure; display:flex; flex-direction:column; align-items:flex-end; text-align:right; }
-  .usage-detail-table .usage-record-measurement strong { order:0; font-size:var(--typography-section-title-font-size); font-weight:var(--typography-section-title-font-weight); letter-spacing:-.03em; line-height:var(--typography-page-title-line-height); }
-  .usage-detail-table .usage-record-measurement .mobile-field-label { order:1; margin:0; }
-  .usage-detail-table :is(.usage-record-identity,.usage-record-measurement) { padding-bottom:var(--space-related); border-bottom:1px solid var(--color-line-soft); }
-  .usage-detail-table .usage-record-count { grid-area:count; display:flex; gap:var(--space-micro); align-items:baseline; padding-top:var(--space-related); }
-  .usage-detail-table .usage-record-count strong { order:-1; }
-  .usage-detail-table .usage-record-cost { grid-area:cost; display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-related); padding-top:var(--space-related); }
-  .usage-detail-table .usage-record-cost .mobile-field-label { display:none; }
-  .usage-detail-table .usage-record-failure:not(:has([data-tone=bad])) { display:none; }
-  .usage-detail-table .usage-record-failure .mobile-field-label { margin:0; color:inherit; }
-  .usage-detail-table :is(.usage-record-count,.usage-record-cost,.usage-record-failure) { font-size:var(--typography-caption-font-size); color:var(--color-muted-foreground); }
-  .usage-detail-table .usage-record-failure { grid-area:failure; display:flex; gap:var(--space-micro); justify-content:flex-end; align-items:baseline; padding-top:var(--space-related); font-weight:var(--typography-section-title-font-weight); color:var(--color-destructive); }
-  .usage-detail-table :is(.usage-record-count,.usage-record-cost) strong { font-size:var(--typography-caption-font-size); font-weight:var(--typography-body-font-weight); color:var(--color-muted-foreground); }
-  .usage-detail-table .mobile-field-label { display:inline; color:var(--color-muted-foreground); font-size:var(--typography-caption-font-size); margin:0; }
-  .usage-detail-table .usage-record :is(.usage-record-identity strong,.record-subline) { overflow-wrap:anywhere; }
-  .usage-detail-table .usage-record-cost strong { white-space:nowrap; }
-  .usage-comparison,.usage-toolbar { padding:0; }
-}
+/* The month's allowance */
+.usage-quota th[scope=col]:first-child { width:34%; }
+.usage-quota th[scope=col]:nth-child(3) { width:32%; }
+.usage-quota [data-slot=progress] { max-width:240px; margin-top:var(--space-micro); }
 
-@container console-main (min-width:960px) {
-  .usage-trends:has(>.usage-breakdown) { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); align-items:start; }
-  .usage-trends>.usage-plot { min-width:0; }
-  .usage-trends>.usage-breakdown { background:var(--color-card); border:1px solid var(--color-border); border-radius:var(--rounded-container); padding:var(--space-content); }
-  .usage-breakdown>div { grid-template-columns:minmax(0,1fr) auto; padding:var(--space-compact) 0; }
-  .usage-breakdown>div:first-child { padding-top:0; }
-  .usage-breakdown>div:last-child { padding-bottom:0; border:0; }
-  .usage-breakdown dd:last-child { grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-related); text-align:start; }
-  .usage-breakdown dt { font:var(--typography-section-title); }
-}
-
-.chart-progress { grid-column:1/-1; justify-self:end; color:var(--color-muted-foreground); font:var(--typography-caption); }
-@container usage-page (max-width:440px) {
-  .usage-plot .usage-bar-plot,.usage-plot .usage-chart-y { height:106px; }
-  .usage-totals { margin-bottom:var(--space-related); padding-bottom:var(--space-related); }
-  .usage-query .usage-period { gap:var(--space-micro); }
-  .measurement-gap { padding-block:var(--space-related); font:var(--typography-caption); }
-}
-
-/* One report scope. On narrow layouts only the date row stays above the rows. */
-.usage-period, .usage-query {
-  position:sticky;
-  top:0;
-  z-index:3;
-  background:var(--color-background);
-  padding-block:var(--space-related);
-}
-@container usage-page (min-width:800px) {
-  .usage-query .usage-period { gap:var(--space-content); position:static; padding-block:0; }
-}
-html:has(.usage-page) {
-  scroll-padding-block-start:var(--dashboard-scroll-inset,calc(2 * var(--control-target) + var(--space-content)));
-}
-.usage-group-links { width:fit-content; margin-block-end:var(--space-compact); background:var(--color-card); }
-.usage-group { min-width:0; }
-.usage-group + .usage-group { border-block-start:1px solid var(--color-border); }
-.usage-group summary {
-  display:flex;
-  align-items:center;
-  gap:var(--space-related);
-  min-height:var(--control-target);
-  cursor:pointer;
-  padding:var(--space-compact);
-  overflow-wrap:anywhere;
-  color:var(--color-foreground);
-  font:var(--typography-label);
-}
-.usage-group summary::-webkit-details-marker { display:none; }
-.usage-group summary::before {
-  content:"";
-  width:var(--space-related);
-  height:var(--space-related);
-  flex:none;
-  border-right:2px solid currentColor;
-  border-bottom:2px solid currentColor;
-  transform:rotate(-45deg);
-}
-.usage-group[open] summary::before { transform:rotate(45deg); }
-.usage-group summary:hover { background:var(--color-accent); }
-/* Full-width rows draw their focus ring inside the clipped report frame. */
-.usage-group summary:focus-visible { outline-offset:calc(-1 * var(--space-micro)); }
-.usage-group summary span {
-  margin-inline-start:auto;
-  text-align:end;
-  color:var(--color-muted-foreground);
-  font:var(--typography-caption);
-  font-variant-numeric:tabular-nums;
-}
-@container usage-page (max-width:600px) {
-  .usage-group-links { width:100%; flex-wrap:nowrap; }
-  .usage-group-links a { flex:1 1 auto; padding-inline:var(--space-related); }
-  .usage-group summary { display:grid; grid-template-columns:auto minmax(0,1fr); }
-  .usage-group summary span { grid-column:2; margin:0; text-align:start; }
-}
-
-/* When the native detail controls exist, let the chart's controls scroll away.
- * The detail period then owns both the sticky position and the fragment. */
-.usage-page noscript:has(.usage-period) { display:contents; }
-.usage-page:has(noscript .usage-period) :is(.usage-query, .usage-query .usage-period) { position:static; }
-html:has(.usage-page noscript .usage-period) { scroll-padding-block-start:var(--space-related); }
-
-/* Organization report: header, then coverage and totals above its tabs: the per-service chart
- * beside the report's definitions, or the detail ledger as one sheet. The date row is not sticky here. */
-.usage-organization { display:grid; gap:var(--space-compact); }
-.usage-organization>.usage-report-body { max-width:1128px; }
-.usage-head { max-width:1128px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related) var(--space-content); }
-.usage-organization :is(.usage-period,.usage-query) { position:static; padding-block:0; background:none; }
-.usage-organization .usage-period { gap:var(--space-content); }
-.usage-organization .measurement-gap { border-radius:var(--rounded-container); }
-.usage-organization .usage-totals { display:block; margin:0; padding:var(--space-content) var(--space-section); }
-.usage-organization .usage-totals dl { grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:var(--space-content); }
-.usage-organization .usage-totals>p { margin:var(--space-compact) 0 0; }
-.usage-organization .usage-trends { display:block; }
-.usage-organization .usage-trends>.usage-plot { border:0; border-radius:0; background:none; padding:var(--space-content) var(--space-section); }
-.usage-organization .usage-trends>.usage-breakdown { margin:0; padding:0; border:0; border-top:1px solid var(--color-line-soft); border-radius:0; background:none; }
-.usage-organization .usage-breakdown>div { grid-template-columns:minmax(0,1fr) minmax(0,.7fr) minmax(0,1.3fr); padding:var(--space-compact) var(--space-section); border-bottom:1px solid var(--color-line-soft); }
-.usage-organization .usage-breakdown>div:last-child { border-bottom:0; }
-.usage-organization .usage-breakdown dt { font:var(--typography-label); }
-.usage-organization .usage-breakdown dd:last-child { grid-column:auto; display:block; text-align:right; }
-.usage-organization .usage-group-links { width:auto; margin:0; }
-.usage-details-tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related) var(--space-content); padding:var(--space-compact) var(--space-section); border-bottom:1px solid var(--color-line-soft); }
-.usage-details .usage-toolbar { flex:1 1 20rem; max-width:36rem; }
-.usage-details .usage-report { border:0; border-radius:0; background:none; }
-@container console-main (max-width:900px) {
-  .usage-organization .usage-totals { padding-inline:var(--space-content); }
-  .usage-organization .usage-trends>.usage-plot { padding:var(--space-compact) var(--space-content); }
-  .usage-organization .usage-breakdown>div,.usage-details-tools { padding-inline:var(--space-content); }
-  .usage-organization .usage-group-links { width:100%; }
-  .usage-organization .usage-group-links a { flex:1 1 auto; justify-content:center; padding-inline:var(--space-related); }
+.usage-search { width:240px; }
+@container console-main (max-width:680px) {
+  .usage-search { width:100%; }
+  .usage-chart+.usage-keys { margin-top:var(--space-compact); }
+  .usage-ledger tr[data-level="2"] button.name { font-weight:var(--typography-body-font-weight); }
+  /* The name, and beside it what names or measures the row in a word. */
+  .usage-ledger[data-own] tr>th[scope=row]:first-child { flex-basis:calc(100% - 100px); }
+  .usage-quota tr:not(:has(>[data-phone=lead]))>th[scope=row]:first-child { flex-basis:calc(100% - 130px); }
+  .usage-ledger[data-own] tr>th+td,.usage-quota tr>th+td:not([data-phone]) { margin-left:auto; }
+  .usage-ledger[data-own] .usage-record-detail { margin-inline:0; }
+  .usage-ledger tr:has(>th>:popover-open) { background:var(--color-accent); }
 }

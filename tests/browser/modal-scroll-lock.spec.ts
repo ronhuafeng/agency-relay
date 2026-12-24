@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect } from "./fixtures";
+import { openManagement, test, expect } from "./fixtures";
 
 // A modal surface must hold the document still under the unchanged product policy.
 // Wrong: the lock's stylesheet is refused by the document policy, so the page behind
@@ -25,7 +25,7 @@ test("modal menu and confirmation lock document scroll without a policy violatio
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect.poll(() => documentLocked(page)).toBe(false);
 
-  await page.locator('[data-credential-detail="chatgpt:fixture-codex"] form[data-credential-admission-form]').getByRole("switch").click();
+  await (await openManagement(page)).getByRole("button", {name: "暂停接收请求", exact: true}).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
   await expect.poll(() => documentLocked(page)).toBe(true);

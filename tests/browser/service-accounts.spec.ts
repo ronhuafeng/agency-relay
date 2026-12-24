@@ -1,5 +1,8 @@
-import { test, expect } from './fixtures';
+import { test, expect, openManagement } from './fixtures';
 import { ORIGIN } from './worker';
+
+type Page = import('@playwright/test').Page;
+const openAccountTask = async (page: Page, name: string) => (await openManagement(page)).getByRole('link', {name, exact:true}).click();
 
 test('service name conflicts stay with the submitted field and preserve the original service', async ({page, worker}) => {
   const existing = await worker.seedDelegatedService();
@@ -20,8 +23,8 @@ test('service name conflicts stay with the submitted field and preserve the orig
   const detail = page.locator('[data-person-detail]');
   const id = await detail.getAttribute('data-person-detail');
   expect(worker.serviceIdentity(id!)?.display_name).toBe('Monthly build');
-  // The name is edited on the account's 账号信息 tab.
-  await detail.locator('[data-page-tab="identity"]').click();
+  // The name is edited in a task the account's menu opens.
+  await openAccountTask(page, '重命名');
   const rename = detail.getByRole('textbox', {name:'服务名称'});
   await rename.fill('Nightly build');
   await detail.getByRole('button', {name:'保存名称'}).click();
@@ -34,7 +37,7 @@ test('service name conflicts stay with the submitted field and preserve the orig
 
 test('admin creates and renames the exact service, then disables and enables it without login controls', async ({ page, worker }) => {
   await page.goto('/admin?view=people');
-  await page.locator('#people-create-root').getByRole('button', { name: '创建服务账号', exact: true }).click();
+  await page.locator('[aria-controls=add-service]').click();
   await expect(page.locator('#add-service')).toBeVisible();
   await page.getByRole('textbox', { name: '服务名称', exact: true }).fill('Nightly builds');
   await page.locator('#add-service').getByRole('button', { name: '创建服务账号',exact:true }).click();
@@ -43,8 +46,10 @@ test('admin creates and renames the exact service, then disables and enables it 
   const id = await page.locator('[data-person-detail]').getAttribute('data-person-detail');
   expect(id).toBeTruthy();
   expect(worker.serviceIdentity(id!)).toMatchObject({ account_kind: 'service', display_name: 'Nightly builds', email: null, role: 'user', status: 'active' });
-  await expect(page.getByRole('button', { name: '设为管理员' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '迁移邮箱' })).toHaveCount(0);
+  const menu = await openManagement(page);
+  await expect(menu.getByRole('button')).toHaveText(['停用账号']);
+  await expect(menu.getByRole('link')).toHaveText(['重命名']);
+  await page.keyboard.press('Escape');
   // A new service account starts with every service quota disabled.
   await expect(page.locator('[data-credit-allowances] [data-credit-surface]')).toHaveCount(3);
   await expect(page.locator('[data-credit-allowances] [data-credit-surface][data-credit-mode="disabled"]')).toHaveCount(3);
@@ -57,7 +62,7 @@ test('admin creates and renames the exact service, then disables and enables it 
   const renameRequested = new Promise<void>(resolve => { renameEntered = resolve; });
   const renamePath = `**/admin/ui/services/${id}/name`;
   await page.route(renamePath, async route => { renameEntered(); await pendingRename; await route.continue(); });
-  await page.locator('[data-page-tab="identity"]').click();
+  await openAccountTask(page, '重命名');
   await page.getByRole('textbox', { name: '服务名称', exact: true }).fill('Nightly builds renamed');
   try {
     await page.getByRole('button', { name: '保存名称' }).click();
@@ -70,12 +75,11 @@ test('admin creates and renames the exact service, then disables and enables it 
   await expect(page.locator('[data-person-detail]')).toHaveAttribute('data-person-detail', id!);
   expect(worker.serviceIdentity(id!)?.display_name).toBe('Nightly builds renamed');
   await page.unroute(renamePath);
-  const detail = page.locator('[data-person-detail]');
-  await detail.getByRole('button', { name: '停用账号', exact: true }).click();
+  await (await openManagement(page)).getByRole('button', { name: '停用账号', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '停用账号', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="user_status"]')).toHaveAttribute('data-user-status', 'disabled');
   expect(worker.status(id!)).toBe('disabled');
-  await detail.getByRole('button', { name: '启用账号', exact: true }).click();
+  await (await openManagement(page)).getByRole('button', { name: '启用账号', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '启用账号', exact: true }).click();
   await expect(page.locator('[data-mutation-flash="user_status"]')).toHaveAttribute('data-user-status', 'active');
   expect(worker.status(id!)).toBe('active');
@@ -96,9 +100,9 @@ test('admin creates and renames the exact service, then disables and enables it 
   await expect(page.locator('[data-mutation-flash="credit_policy"]')).toHaveAttribute('data-credit-surface', 'codex');
   expect(worker.servicePolicy(id!)).toEqual([{ surface_grant: 'surface:codex', monthly_allowance: 12 }]);
   // The location trail opens the whole list; the service category narrows it to this account.
-  await page.locator('.object-crumb').getByRole('link',{name:'成员与服务',exact:true}).click();
+  await page.locator('.crumb').getByRole('link',{name:'成员与服务',exact:true}).click();
   await expect(page.locator('[data-person-detail]')).toHaveCount(0);
-  await page.getByRole('navigation',{name:'类型',exact:true}).getByRole('link',{name:/^服务账号/}).click();
+  await page.locator('[data-choice=service]').click();
   await expect(page.locator(`tr[data-user-id="${id}"]`)).toBeVisible();
   await expect(page.locator('[data-user-id]')).toHaveCount(1);
   await expect(page.locator('[data-user-id]')).toHaveAttribute('data-user-id', id!);
@@ -120,7 +124,7 @@ test.describe('native service creation', () => {
     expect(worker.serviceCount()).toBe(1);
     const url = new URL(await page.locator('main').getAttribute('data-dashboard-url') ?? '', ORIGIN);
     expect(url.searchParams.get('person')).toBeTruthy();
-    await page.locator('[data-page-tab="identity"]').click();
+    await openAccountTask(page, '重命名');
     worker.expireSessions();
     await page.getByRole('textbox', { name: '服务名称' }).fill('Expired edit');
     await page.getByRole('button', { name: '保存名称' }).click();

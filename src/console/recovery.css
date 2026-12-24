@@ -1,14 +1,32 @@
-.console-recovery-page { min-height:100svh; }
-.recovery-brand { width:min(440px,100% - 2 * var(--space-content)); margin-inline:auto; padding-block:var(--space-page) 0; }
-.recovery-stage { display:flex; justify-content:center; padding:clamp(var(--space-page),8vh,calc(5 * var(--space-content))) var(--space-content) var(--space-wide); }
-.recovery-card { width:100%; max-width:440px; }
-.recovery-content { display:flex; flex-direction:column; gap:var(--space-page); padding:var(--space-page); }
-.recovery-icon { color:var(--color-muted-foreground); }
-.recovery-copy { display:grid; gap:var(--space-related); }
-.recovery-copy h1 { font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); overflow-wrap:anywhere; }
-.recovery-copy p { color:var(--color-muted-foreground); overflow-wrap:anywhere; }
-.recovery-outcome { border-top:1px solid var(--color-line-soft); padding-top:var(--space-content); color:var(--color-warn); overflow-wrap:anywhere; }
-.recovery-action { width:100%; white-space:normal; }
-@media(max-width:480px) {
-  .recovery-stage { padding-top:var(--space-page); }
+/* A gate stands alone, outside the workspace: one question, its consequence, the decision. */
+.gate { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(var(--space-page),1fr) auto minmax(var(--space-page),2fr); min-height:100svh; padding-inline:var(--space-content); }
+.gate-panel { grid-row:2; width:min(440px,100%); margin-inline:auto; padding:var(--space-wide); border:2px solid var(--color-pixel); border-radius:var(--rounded-control); background:var(--color-card); box-shadow:var(--shadow-overlay); overflow-wrap:anywhere; }
+.gate-panel[data-wide] { width:min(600px,100%); }
+.gate-panel,.gate-body { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-page); }
+/* The brand keeps its full target without adding to the gap. */
+.gate-panel>.brand { justify-self:start; margin-block:calc(-1 * var(--space-related)); }
+.gate-panel p { margin:0; }
+.gate-question { display:grid; gap:var(--space-related); }
+.gate-question>h1 { margin:0; font:var(--typography-page-title); letter-spacing:var(--typography-page-title-letter-spacing); }
+.gate-question>h1:focus { outline:0; }
+.gate-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-compact) var(--space-content); }
+/* A decision stays in view under facts of any length. */
+.gate-actions.decide { position:sticky; bottom:0; gap:var(--space-related); padding-block:var(--space-compact); margin-block:calc(-1 * var(--space-compact)); background:var(--color-card); }
+.gate-actions.decide>[data-slot=button] { min-width:104px; }
+.gate-tools { display:grid; }
+.gate-tools p>a { display:inline-flex; align-items:center; min-height:var(--control-target); }
+.gate-tools summary { width:fit-content; padding-block:var(--space-compact); cursor:pointer; }
+.gate-tools ul { display:grid; gap:var(--space-micro); margin:var(--space-related) 0 0; padding-inline-start:var(--space-section); list-style:disc; }
+
+/* A page of the workspace that cannot be shown stands on the canvas under the shell's own head. */
+.read-error { display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; gap:var(--stack); }
+.read-error>* { margin:0; }
+.read-error>h2 { font:var(--typography-section-title); }
+
+/* Organization search: one field, then one ledger per kind of match. */
+.lookup .search { width:480px; }
+.object-search .search { width:100%; }
+.lookup-ledger th[scope=col]:first-child { width:40%; }
+@container console-main (max-width:680px) {
+  .lookup .search { width:100%; }
 }

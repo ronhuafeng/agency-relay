@@ -3,6 +3,7 @@ import {readConsoleSessionPrincipalByHash} from "../../../auth/console-session";
 import {assertConsoleBrowserWrite} from "../../../console/browser-write";
 import {consoleDocument} from "../../../console/console-shell";
 import {Button} from "../../../console/ui/components/button";
+import {Gate} from "../../../console/ui/gate";
 import {consoleLoginHref} from "../../../console/return-target";
 import type {LarkConnectionResult} from "./user-grants";
 import {memberHref} from "../../../console/member-href";
@@ -71,12 +72,12 @@ type Recovery=Exclude<LarkConnectionResult,"connected">|"session";
 
 function recoveryPage(reason:string|undefined,returnTo:string,member:string):Response {
   switch(reason){
-    case "session":return page("请重新登录 Agency Relay","当前浏览器会话已失效。登录后回到工具配置，再发起飞书授权。",consoleLoginHref(returnTo),"重新登录",401);
+    case "session":return page("请重新登录 Agency Relay","当前浏览器会话已失效。登录后回到工具页面，再发起飞书授权。",consoleLoginHref(returnTo),"重新登录",401);
     case "authority":return page("当前服务或使用资格已变化","请联系组织管理员，核对工具服务状态和你的使用资格。",member,"查看工具",403);
     case "account":return page("请核对飞书账号","飞书返回的邮箱与你的 Relay 组织邮箱不符。请核对组织邮箱后，用匹配的飞书账号重新授权。",returnTo,"核对飞书账号",403);
-    case "exchange":return page("飞书授权交换未完成","请返回配置重新发起授权，在飞书完成新的确认。",returnTo,"返回配置",503);
-    case "restart":return page("本次飞书授权已失效","请返回工具配置，从当前浏览器重新发起授权。",returnTo,"返回配置",403);
-    default:return page("飞书授权结果尚未确认","请查看当前配置，核对账号连接状态。",returnTo,"查看当前配置",503);
+    case "exchange":return page("飞书授权交换未完成","请返回工具页面重新发起授权，在飞书完成新的确认。",returnTo,"返回工具页面",503);
+    case "restart":return page("本次飞书授权已失效","请返回工具页面，从当前浏览器重新发起授权。",returnTo,"返回工具页面",403);
+    default:return page("飞书授权结果尚未确认","请查看工具页面，核对账号连接状态。",returnTo,"查看工具页面",503);
   }
 }
 
@@ -85,10 +86,10 @@ function redirect(location:string):Response {
 }
 
 function page(title:string,message:string,href:string,label:string,status=200,installation?:{label:string;resource:string;email:string;returnTo:string}):Response {
-  return new Response(consoleDocument({title,main:h("section",{className:"gate"},h("h1",null,title),
-    installation?h("dl",{className:"runtime-authorization-facts"},h("dt",null,"组织账号"),h("dd",null,installation.email),
-      h("dt",null,"工具服务"),h("dd",null,installation.label),h("dt",null,"服务地址"),h("dd",null,h("code",null,installation.resource))):null,
-    h("p",null,message),installation?h("div",{className:"runtime-gate-actions"},h(Button,{asChild:true},h("a",{href},label)),
-      h(Button,{asChild:true,variant:"outline"},h("a",{href:installation.returnTo},"返回工具配置"))):h(Button,{asChild:true},h("a",{href},label)))}),{status,headers:{...PRIVATE,"Content-Type":"text/html; charset=utf-8",
+  return new Response(consoleDocument({title:`${title} · Agency Relay`,layout:"gate",main:h(Gate,{title,lead:h("p",null,message)},
+    installation?h("dl",{className:"pairs"},h("dt",null,"工具服务"),h("dd",null,installation.label),
+      h("dt",null,"服务地址"),h("dd",{className:"mono"},installation.resource),h("dt",null,"你的账号"),h("dd",null,installation.email)):null,
+    h("div",{className:"gate-actions"},h(Button,{asChild:true},h("a",{href},label)),
+      installation?h(Button,{asChild:true,variant:"outline"},h("a",{href:installation.returnTo},"返回工具页面")):null))}),{status,headers:{...PRIVATE,"Content-Type":"text/html; charset=utf-8",
     "Content-Security-Policy":"default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
