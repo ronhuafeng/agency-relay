@@ -76,7 +76,7 @@ async function readPersonalUsage(env:Env, ownerId:string, now:Date) {
   ]);
   const first=(ledger!.results[0] as unknown as {day:string|null}).day;
   return {requests:requests!.results as unknown as {connection:string;id:string;name:string;requests:number}[],
-    // The hourly ledger was not filled with the requests made before it existed.
+    // Later than the period's first day while the ledger does not reach back that far.
     countedFrom:first && first>from ? first : null,
     tokens:tokens!.results[0] as unknown as {requests:number;measured:number;total:number}};
 }
