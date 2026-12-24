@@ -10,7 +10,7 @@ import { commitServiceAccount } from "../../src/auth/service-accounts";
 import { commitServiceOwner } from "../../src/auth/service-delegation";
 import { createConsoleSession } from "../../src/auth/console-session";
 import { commitUserEmail, resolveConsolePrincipal } from "../../src/auth/principal";
-import { seedCredential, seedKey, seedRow, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
+import { seedCredential, seedKey, seedPersonalConnection, seedRow, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 import { egressProxyTo, type UpstreamDouble } from "../support/upstream";
 import {oauthFixture} from "../runtime/oauth-fixture";
@@ -101,6 +101,7 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,
       get: (id: string) => ({
+        getOwnerAccessToken: async () => ({ ok: true as const, value: { access_token: "synthetic-personal-token-never-sent" } }),
         fresh: async () => {
           const source = (db.sqlite.prepare("SELECT capability_source FROM credentials WHERE id = ?").get(id) as { capability_source: string } | undefined)?.capability_source;
           if (source === "chatgpt") return { ok: true as const, value: { access_token: "synthetic-provider-token-never-sent" } };
@@ -295,6 +296,15 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
         } } });
       };
       env.EGRESS_PROXY = egressProxyTo((input, init) => chatgptUpstream!(input, init)).EGRESS_PROXY;
+    },
+    /** One personal ChatGPT connection the member has authorized. */
+    connectPersonal(id: string) {
+      seedCredential(db, { id, kind: "personal", label: "ChatGPT · fixture", at: NOW });
+      seedPersonalConnection(db, { credential_id: id, owner_user_id: "member" });
+    },
+    /** The member authorizes the same personal connection again. */
+    reconnectPersonal(id: string) {
+      db.sqlite.prepare("UPDATE personal_codex_connections SET credential_generation = credential_generation + 1 WHERE credential_id = ?").run(id);
     },
     async probeCodexModels(token: string) {
       let calls = 0;

@@ -230,12 +230,14 @@ current login that started the flow. Both ordinary members and administrators
 have owner-only authority for their own connection. Organization and delegated
 operations cannot inspect it, make it the default, change its binding, or mint
 a key against it. Only its owner reads the ChatGPT account email its sign-in
-reported. Deny foreign and missing personal connection IDs alike.
+reported and the remaining allowance ChatGPT reports for it. Deny foreign and
+missing personal connection IDs alike.
 
 Check ownership and current authorization in the same SQL commit as issuance
 or replacement. Require the exact key binding and authorized generation before
-getting the upstream credential and at admission. A Relay login-email change
-invalidates the authorization for existing keys; ordinary browser logout does
+getting the upstream credential and at admission. The owner's allowance read
+holds no key: it requires the owner and the authorized generation instead.
+A Relay login-email change invalidates the authorization for existing keys; ordinary browser logout does
 not. Disconnect stops later admissions before credential cleanup without
 revoking the keys or cancelling already-admitted work. Members manage upstream
 revocation in ChatGPT settings. Reconnect the same ChatGPT account under the same registration to restore otherwise-eligible

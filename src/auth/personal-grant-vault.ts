@@ -13,6 +13,8 @@ export interface PersonalGrantRecord {
 /** The pointer is the vault's identity; the secret holds only the grant. */
 type Pointer = Pick<PersonalGrantRecord, "connection" | "vaultId">;
 type Secret = Pick<PersonalGrantRecord, "token">;
+/** Who a grant is served to: a request made with a key bound to it, or the owner reading their own ChatGPT account. */
+type GrantReader = { keyId: string } | { ownerId: string };
 const secretKey = "personal_grant", pointerKey = "personal_pointer";
 const CLEANUP_CHECK_MS = 24 * 60 * 60_000;
 
@@ -46,12 +48,15 @@ export class PersonalGrantVault {
     return true;
   }
 
-  private async hasAuthority(p: Pointer, keyId: string, generation: number) {
+  private async hasAuthority(p: Pointer, reader: GrantReader, generation: number) {
+    if ("ownerId" in reader) return !!await this.env.DB.prepare(`SELECT 1 FROM personal_codex_connections c
+      WHERE c.vault_id=? AND c.credential_id=? AND ${personalCodexUsableSql("c.credential_id", "?", "?")}`)
+      .bind(p.vaultId, p.connection, reader.ownerId, generation).first();
     return !!await this.env.DB.prepare(`SELECT 1 FROM api_keys k
       JOIN api_key_surface_credentials b ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.credential_id=b.credential_id
       WHERE k.id=? AND b.surface_grant='surface:codex' AND ${liveKeySql("k")}
         AND c.vault_id=? AND c.credential_id=? AND ${personalCodexUsableSql("c.credential_id", "k.user_id", "?")}`)
-      .bind(keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation).first();
+      .bind(reader.keyId, this.deps.now().toISOString(), p.vaultId, p.connection, generation).first();
   }
 
   private async current(): Promise<Secret> {
@@ -62,36 +67,36 @@ export class PersonalGrantVault {
     return record;
   }
 
-  /** Serves the grant this vault was staged for, to a key D1 still binds to that vault generation. */
-  async access(keyId: string, generation: number): Promise<FreshAccessToken> {
+  /** Serves the grant this vault was staged for, to a key D1 still binds to that vault generation or to its owner. */
+  async access(reader: GrantReader, generation: number): Promise<FreshAccessToken> {
     // A discarded vault has no pointer: its connection moved to another generation or was disconnected.
     const p = await this.storage.get<Pointer>(pointerKey);
-    if (!p || !await this.hasAuthority(p, keyId, generation)) throw lifecycleChanged();
+    if (!p || !await this.hasAuthority(p, reader, generation)) throw lifecycleChanged();
     const { token } = await this.current();
     const expires = personalCodexTokenExpiry(token);
     if (Number.isFinite(expires) && expires > this.deps.now().getTime() + (token.refresh_token ? 30_000 : 0)) {
-      if (!await this.hasAuthority(p, keyId, generation)) throw lifecycleChanged();
+      if (!await this.hasAuthority(p, reader, generation)) throw lifecycleChanged();
       // Network/SQL latency can consume an otherwise valid short-lived grant.
       if (expires > this.deps.now().getTime()) return { access_token: token.access_token, upstream_account_id: token.upstream_account_id };
     }
     if (!this.refreshing) {
       // Install the shared refresh operation before re-reading ciphertext. A
       // delayed reader of a replaced token must not refresh its stale snapshot.
-      this.refreshing = this.refreshCurrent(p, keyId, generation).finally(() => { this.refreshing = undefined; });
+      this.refreshing = this.refreshCurrent(p, reader, generation).finally(() => { this.refreshing = undefined; });
     }
     const next = await this.refreshing;
-    if (!await this.hasAuthority(p, keyId, generation)) throw lifecycleChanged();
+    if (!await this.hasAuthority(p, reader, generation)) throw lifecycleChanged();
     if (!(personalCodexTokenExpiry(next) > this.deps.now().getTime())) throw reauthRequired();
     return { access_token: next.access_token, upstream_account_id: next.upstream_account_id };
   }
 
-  private async refreshCurrent(p: Pointer, keyId: string, generation: number) {
+  private async refreshCurrent(p: Pointer, reader: GrantReader, generation: number) {
     const record = await this.current();
     const expiry = personalCodexTokenExpiry(record.token);
     if (expiry > this.deps.now().getTime() + (record.token.refresh_token ? 30_000 : 0)) return record.token;
     // The one in-flight operation owns rotation, including storage commit and
     // any status update, so another reader cannot declare a spent predecessor invalid.
-    if (!await this.hasAuthority(p, keyId, generation)) throw lifecycleChanged();
+    if (!await this.hasAuthority(p, reader, generation)) throw lifecycleChanged();
     try {
       const previous = personalCodexIdentity(record.token);
       const next = await refreshCodexToken(

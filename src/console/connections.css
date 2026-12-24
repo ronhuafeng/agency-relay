@@ -129,6 +129,8 @@
 /* The provider's usage: the strip of its windows and credits, then daily tokens beside reset credits. */
 .upstream-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(13rem,1fr)); overflow:hidden; }
 .upstream-stat { display:flex; flex-direction:column; gap:var(--space-micro); min-width:0; padding:var(--space-content) var(--space-section); box-shadow:-1px 0 0 var(--color-line-soft),0 -1px 0 var(--color-line-soft); }
+/* A reset instant moves to its own line before its date would break. */
+.upstream-stat time { display:inline-block; }
 .upstream-stat [data-slot=progress] { margin-block:var(--space-micro); }
 .upstream-value,.upstream-figure>strong { font-size:var(--size-metric); line-height:var(--leading-display); font-weight:var(--weight-black); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .upstream-figure { display:flex; align-items:baseline; gap:var(--space-related); }

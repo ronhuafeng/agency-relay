@@ -1,51 +1,15 @@
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "./components/table";
-import type { ReactNode } from "react";
-import type { CodexAccountSnapshot, CodexRateLimitWindow } from "../../codex/account";
-import { formatNumber, formatOperatorInstant } from "../format";
+import type { CodexAccountSnapshot } from "../../codex/account";
+import { formatNumber } from "../format";
 import { Progress } from "./components/progress";
 import { StateWord } from "./state-word";
+import { Reset, Stat, duration, instant, limitName, percent, planName, reported, windowName } from "./upstream-limit";
 
 /**
  * What the provider reports about one ChatGPT connection's account. Only reported values are
  * shown: a field the provider leaves out is absent, never listed as unknown.
  */
 
-function reported(value: string | null | undefined, labels: Readonly<Record<string, string>>): string | null {
-  if (value == null) return null;
-  return Object.hasOwn(labels, value) ? labels[value] ?? value : value;
-}
-function percent(value: number): string { return `${Math.round(value * 10) / 10}%`; }
-function duration(value: number | null | undefined): string | null {
-  if (value == null || !Number.isFinite(value)) return null;
-  const minutes = Math.max(0, Math.floor(value / 60));
-  if (minutes < 1) return `${Math.max(0, Math.floor(value))} 秒`;
-  if (minutes < 60) return `${minutes} 分钟`;
-  const hours = Math.floor(minutes / 60); const days = Math.floor(hours / 24);
-  return days > 0 ? `${days} 天 ${hours % 24} 小时` : `${hours} 小时 ${minutes % 60} 分钟`;
-}
-function instant(value: string | number | null | undefined): ReactNode {
-  if (value == null) return null;
-  const date = typeof value === "number" ? new Date(value * 1000) : new Date(value);
-  if (!Number.isFinite(date.getTime())) return null;
-  return <time dateTime={date.toISOString()}>{formatOperatorInstant(date.toISOString())}</time>;
-}
-/** A window named by its length: "5 小时", "7 天"; otherwise by its place. */
-function windowName(window: CodexRateLimitWindow, fallback: string): string {
-  const seconds = window.windowSeconds;
-  if (seconds && seconds % 86_400 === 0) return `${seconds / 86_400} 天窗口`;
-  if (seconds && seconds % 3_600 === 0) return `${seconds / 3_600} 小时窗口`;
-  return fallback;
-}
-/** Only the reported parts of a reset: how long until it, and when. */
-function Reset({ after, at }: { readonly after: number | null | undefined; readonly at: string | number | null | undefined }) {
-  const wait = duration(after); const when = instant(at);
-  if (!wait && !when) return null;
-  return <span className="caption">{wait ? `${wait}后重置` : "重置"}{when ? <> · {when}</> : null}</span>;
-}
-
-function Stat({ label, children, ...attributes }: { readonly label: ReactNode; readonly children: ReactNode; readonly [hook: `data-${string}`]: string }) {
-  return <div className="upstream-stat" {...attributes}><span className="caption">{label}</span>{children}</div>;
-}
 function UsedStat({ label, used, after, at, reached, hook }: { readonly label: string; readonly used: number | null; readonly after: number | null | undefined; readonly at: string | number | null | undefined; readonly reached?: boolean | null; readonly hook: string }) {
   return <Stat label={label} data-upstream-window={hook}>
     {used === null ? null : <><span className="upstream-figure"><strong>{percent(used)}</strong><span className="caption">已用</span></span>
@@ -65,7 +29,7 @@ function Unread({ what = "", retryHref }: { readonly what?: string; readonly ret
 function Limits({ snapshot, retryHref }: DossierRead) {
   if (snapshot.usage.status === "unavailable") return <section className="sheet" aria-labelledby="upstream-limits-title" data-upstream-read="unavailable"><div className="sheet-head"><h2 id="upstream-limits-title">限额与额度</h2><Unread retryHref={retryHref} /></div></section>;
   const usage = snapshot.usage.data; const limit = usage.rateLimit;
-  const plan = reported(usage.planType, { business: "商业版", free: "免费版", team: "团队版" });
+  const plan = planName(usage.planType);
   const reason = reported(usage.rateLimitReachedType, { workspace_member_usage_limit_reached: "工作区成员用量达到上限" });
   const state = limit?.limitReached ? <StateWord tone="bad" label={reason ? `已达限额 · ${reason}` : "已达限额"} />
     : limit?.allowed === false ? <StateWord tone="bad" label="不允许使用" />
@@ -79,8 +43,8 @@ function Limits({ snapshot, retryHref }: DossierRead) {
   const source = reported(individual?.source, { workspace: "工作区", individual: "个人" });
   return <section className="sheet upstream-stats" aria-label="限额与额度" data-upstream-limits="">
     <Stat label="计划" data-upstream-plan=""><strong className="upstream-value">{plan ?? "—"}</strong>{state}</Stat>
-    {limit?.primaryWindow ? <UsedStat label={windowName(limit.primaryWindow, "主窗口")} used={limit.primaryWindow.usedPercent} after={limit.primaryWindow.resetAfterSeconds} at={limit.primaryWindow.resetsAt} hook="primary" /> : null}
-    {limit?.secondaryWindow ? <UsedStat label={windowName(limit.secondaryWindow, "次窗口")} used={limit.secondaryWindow.usedPercent} after={limit.secondaryWindow.resetAfterSeconds} at={limit.secondaryWindow.resetsAt} hook="secondary" /> : null}
+    {limit?.primaryWindow ? <UsedStat label={windowName(limit.primaryWindow.windowSeconds, "主窗口")} used={limit.primaryWindow.usedPercent} after={limit.primaryWindow.resetAfterSeconds} at={limit.primaryWindow.resetsAt} hook="primary" /> : null}
+    {limit?.secondaryWindow ? <UsedStat label={windowName(limit.secondaryWindow.windowSeconds, "次窗口")} used={limit.secondaryWindow.usedPercent} after={limit.secondaryWindow.resetAfterSeconds} at={limit.secondaryWindow.resetsAt} hook="secondary" /> : null}
     {balance !== null || messages.length ? <Stat label="余额" data-upstream-credits="">{balance !== null ? <strong className="upstream-value">{balance}</strong> : null}{messages.length ? <span className="caption">消息 {messages.join(" · ")}</span> : null}</Stat> : null}
     {individual && (spent !== null || individual.usedPercent !== null) ? <Stat label={source ? `消费限额 · ${source}` : "消费限额"} data-upstream-spend="">
       {spent !== null ? <strong className="upstream-value">{spent}</strong> : null}
@@ -90,7 +54,7 @@ function Limits({ snapshot, retryHref }: DossierRead) {
     </Stat> : null}
     {usage.additionalRateLimits.map(model => {
       const window = model.rateLimit?.primaryWindow;
-      return <UsedStat key={model.name} label={reported(model.name, { "Code review": "代码审查" }) ?? model.name} used={window?.usedPercent ?? null} after={window?.resetAfterSeconds} at={window?.resetsAt} reached={model.rateLimit?.limitReached} hook="model" />;
+      return <UsedStat key={model.name} label={limitName(model.name)} used={window?.usedPercent ?? null} after={window?.resetAfterSeconds} at={window?.resetsAt} reached={model.rateLimit?.limitReached} hook="model" />;
     })}
   </section>;
 }
