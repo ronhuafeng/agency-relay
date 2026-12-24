@@ -60,9 +60,11 @@ admissions. Existing clients can refresh the tool list to discover added tools
 when their Feishu identity has the required permissions.
 
 The Feishu tool tree uses the same MCP URL and shows the pinned upstream
-`AllToolsZh` catalog. Search by API name, business domain, or scope. Group
-checkboxes select every matching configurable tool while a search is active,
-including results on later pages. Review the selected and high-risk totals, the
+`AllToolsZh` catalog. It starts with the enabled tools; 全部 shows the whole catalog.
+Search by API name, business domain, or scope. An open domain's 全部启用 action
+selects every configurable tool in it that matches the current filter and search,
+including those not yet shown. It is 全部关闭 once all of them are enabled, and under
+the 已启用 filter while any is. Review the selected and high-risk totals, the
 names of newly enabled high-risk writes and the number being disabled. Confirm
 to save the complete selection. Relay enables JSON endpoints when the tool definition matches a
 documented permission and supported identity. Entries without that evidence and
@@ -77,7 +79,7 @@ in the bound Feishu app. Publish `contact:user.email:readonly`,
 `contact:user.employee:readonly`, `offline_access` and the user scopes for the
 enabled tools. Include the members in the app's availability range. Enable
 user token refresh if Feishu exposes that setting. Members connect or update
-their Feishu authorization under **My tool services → Feishu Docs**, then grant
+their Feishu authorization under **设置 → 工具 → 飞书文档**, then grant
 their MCP client access to that service in its login flow.
 
 [Surfaces](../product/surfaces.md#runtime-mcp-authorization) owns which Feishu
