@@ -104,6 +104,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       BROWSER_REFERENCE_FONTS: '1'
+      MCP_DIRECTORY_SIZE: '600'
     strategy:
       fail-fast: false
       matrix:

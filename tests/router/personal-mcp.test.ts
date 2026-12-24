@@ -74,11 +74,26 @@ async function setup() {
                 { link_id: "private-link-b", link_name: "Home" },
               ],
             },
-            inputSchema: { properties: { link_id: {} }, required: ["link_id"] },
+            description: "Account private-link-a at work@example.org",
+            inputSchema: {
+              properties: { link_id: { enum: ["private-link-a", "private-link-b"] } },
+              required: ["link_id"],
+            },
           }
         : {
             name: "custom.read",
-            _meta: { connector_id: "custom", connector_name: "Custom", link_id: "private-link" },
+            title: "Read item",
+            description: "Lookup an item",
+            annotations: { readOnlyHint: true, openWorldHint: false },
+            outputSchema: { $defs: { result: { type: "boolean" } }, properties: { ok: { $ref: "#/$defs/result" } } },
+            _meta: {
+              connector_id: "custom",
+              connector_name: "Custom",
+              link_id: "private-link",
+              connector_description: "Custom app",
+              "openai/fileParams": ["item"],
+              private: "never-expose",
+            },
             inputSchema: { properties: { item: { type: "string" } }, required: ["item"] },
           };
     const result =
@@ -117,6 +132,25 @@ async function setup() {
     },
   };
 }
+
+it("projects schema and app documentation without account or session data", async () => {
+  const { list, mode } = await setup();
+  const [custom, sound] = await list();
+  expect(custom?.documentation).toEqual({
+    title: "Read item",
+    description: "Lookup an item",
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: { properties: { item: { type: "string" } }, required: ["item"] },
+    outputSchema: { $defs: { result: { type: "boolean" } }, properties: { ok: { $ref: "#/$defs/result" } } },
+    _meta: { connector_name: "Custom", connector_description: "Custom app", "openai/fileParams": ["item"] },
+  });
+  expect(sound?.documentation).not.toHaveProperty("outputSchema");
+  mode("links");
+  const [linked] = await list();
+  expect(linked?.documentation.description).toBe("Account [关联账号 1] at [邮箱]");
+  expect(linked?.documentation._meta).not.toHaveProperty("link_accounts");
+  expect(linked?.parameters).toEqual([]);
+});
 
 it("discovers native and installed tools across pages and verifies only an explicitly selected current tool", async () => {
   const { list, sent, post, mode, f } = await setup();

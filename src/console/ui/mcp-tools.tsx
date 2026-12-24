@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isRecord } from "../../records";
 import type { McpChoice, McpOperation } from "../../verification/mcp-types";
 import { Button } from "./components/button";
 import { Input } from "./components/input";
 import { NativeSelect, NativeSelectOption } from "./components/native-select";
+import { McpDocumentation, searchText } from "./mcp-documentation";
 import { StateWord } from "./state-word";
 
 const outcomes = { success: "调用成功", failed: "调用失败", unknown: "结果尚未确认" } as const;
@@ -93,11 +94,9 @@ function Directory({
     if (row) row.count++;
     else groups.set(t.group, { name: t.connector, count: 1 });
   }
-  const visible = tools?.filter(
-    (t) =>
-      (!group || t.group === group) &&
-      [t.connector, t.name, ...t.parameters].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const index = useMemo(() => tools?.map(searchText), [tools]);
+  const term = query.trim().toLowerCase();
+  const visible = tools?.filter((t, i) => (!group || t.group === group) && (!term || index?.[i]?.includes(term)));
   function reset(id = "") {
     open(id);
     edit("{}");
@@ -259,7 +258,7 @@ function Directory({
             <Input
               type="search"
               aria-label="查找工具"
-              placeholder="查找应用、工具或参数"
+              placeholder="查找应用、工具、说明或参数"
               value={query}
               disabled={busy}
               onChange={(e) => {
@@ -303,6 +302,7 @@ function Directory({
                   </button>
                   {active === t.id ? (
                     <div className="sheet-body">
+                      <McpDocumentation tool={t} />
                       {t.accounts ? (
                         <div className="catalog-form">
                           关联账号
@@ -327,15 +327,15 @@ function Directory({
                         </div>
                       ) : null}
                       {latest ? <p>上次验证时间 {new Date(latest.started).toLocaleString()}</p> : null}
-                      <p>必填参数　{t.required.join("、") || "无"}</p>
-                      <p>其他参数　{t.parameters.filter((p) => !t.required.includes(p)).join("、") || "无"}</p>
                       {t.ambiguous ? (
                         <p>上游返回了同名工具，无法唯一选择。</p>
                       ) : (
                         <>
                           <label>
                             调用参数（JSON）
-                            <Input
+                            <textarea
+                              rows={4}
+                              className="code"
                               value={args}
                               autoComplete="off"
                               spellCheck={false}

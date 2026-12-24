@@ -62,3 +62,9 @@
   cursor:pointer;
 }
 .mcp-tools>div>button:is(:hover,[aria-expanded=true]) { background:var(--color-accent); }
+.mcp-reference { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-related); }
+.mcp-reference h3 { font:var(--typography-section-title); letter-spacing:var(--typography-section-title-letter-spacing); }
+.mcp-reference p { white-space:pre-wrap; }
+.mcp-reference summary { cursor:pointer; padding-block:var(--space-compact); }
+.mcp-reference .catalog-reference { border-top:1px solid var(--color-line-soft); padding-block:var(--space-related); }
+.mcp-tools textarea { display:block; width:100%; min-width:0; resize:vertical; }

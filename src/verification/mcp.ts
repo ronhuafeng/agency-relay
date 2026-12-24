@@ -3,7 +3,7 @@ import { HttpError } from "../errors";
 import { asRecord, headerMediaType, isRecord } from "../records";
 import { readBoundedText } from "../runtime/bounded-body";
 
-import type { McpAccount, McpChoice, McpOperation, Check } from "./mcp-types";
+import type { McpAccount, McpChoice, McpDocumentation, McpOperation, Check } from "./mcp-types";
 type Send = (headers: Headers, body: string) => Promise<Response>;
 const invalid = () => new HttpError(502, "Incomplete MCP response", "server_error", "mcp_invalid_response");
 const reject = () => new HttpError(409, "Refresh MCP tools", "invalid_request_error", "mcp_changed");
@@ -59,6 +59,51 @@ async function reply(response: Response, id: number) {
 async function hash(values: unknown[]) {
   return bytesToHex(
     new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(values)))),
+  );
+}
+
+// Project documentation only. Account IDs also occur inside descriptions and schema enums.
+function documentation(tool: Record<string, unknown>, meta: Record<string, unknown> | null): McpDocumentation {
+  const app = asRecord(meta?._codex_apps);
+  const fields = [
+    "connector_name",
+    "connector_description",
+    "ui",
+    "openai/ui",
+    "openai/fileParams",
+    "openai/toolInvocation/invoking",
+    "openai/toolInvocation/invoked",
+  ];
+  const doc: McpDocumentation = {
+    title: typeof tool.title === "string" ? tool.title : undefined,
+    description: typeof tool.description === "string" ? tool.description : undefined,
+    inputSchema: asRecord(tool.inputSchema) ?? undefined,
+    outputSchema: asRecord(tool.outputSchema) ?? undefined,
+    annotations: asRecord(tool.annotations) ?? undefined,
+    icons: Array.isArray(tool.icons) ? tool.icons : undefined,
+    execution: asRecord(tool.execution) ?? undefined,
+    _meta: {
+      ...Object.fromEntries(fields.filter((key) => meta?.[key] !== undefined).map((key) => [key, meta?.[key]])),
+      _codex_apps: app
+        ? {
+            resource_uri: app.resource_uri,
+            contains_mcp_source: app.contains_mcp_source,
+            requires_explicit_link_id: app.requires_explicit_link_id,
+          }
+        : undefined,
+    },
+  };
+  const links = [
+    meta?.link_id,
+    ...(Array.isArray(meta?.link_accounts) ? meta.link_accounts.map((a) => asRecord(a)?.link_id) : []),
+  ].filter((v): v is string => typeof v === "string" && !!v.trim());
+  if (!links.length) return doc;
+  return JSON.parse(
+    JSON.stringify(doc, (_, value) => {
+      if (typeof value !== "string") return value;
+      for (const [index, link] of links.entries()) value = value.replaceAll(link, "[关联账号 " + (index + 1) + "]");
+      return value.includes("@") ? value.replace(/[\w.+-]{1,64}@[\w.-]+\.[a-z]+/gi, "[邮箱]") : value;
+    }),
   );
 }
 
@@ -127,6 +172,7 @@ async function discover(send: Send, choice: McpChoice) {
         group,
         connector,
         name: tool.name,
+        documentation: documentation(tool, meta),
         parameters: Object.keys(asRecord(schema?.properties) ?? {}).filter((k) => k !== "link_id"),
         required: Array.isArray(schema?.required)
           ? schema.required.filter((v): v is string => typeof v === "string" && v !== "link_id")
