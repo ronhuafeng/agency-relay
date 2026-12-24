@@ -157,7 +157,7 @@
 .fact-list dd { margin:0; min-width:0; overflow-wrap:anywhere; }
 @container console-main (max-width:900px) { .fact-list { grid-template-columns:88px minmax(0,1fr); } }
 
-/* Timeline: rows under UTC day headings; merged rows (requests, refusals) are set apart. */
+/* Timeline: rows under UTC day headings. */
 .timeline-day { margin:0; padding:var(--space-related) var(--space-section); background:var(--color-secondary); font:var(--typography-caption); color:var(--color-muted-foreground); border-top:1px solid var(--color-line-soft); }
 section:first-child>.timeline-day { border-top:0; }
 /* A sheet whose title is its tab opens on its content, which then carries the sheet's top corners. */
@@ -169,7 +169,6 @@ section:first-child>.timeline-day { border-top:0; }
 .timeline-row>time { color:var(--color-muted-foreground); white-space:nowrap; }
 .timeline-glyph { display:flex; padding-top:var(--space-micro); color:var(--color-muted-foreground); }
 .timeline-glyph .ui-icon { width:16px; height:16px; }
-.timeline-row[data-merged] { background:var(--color-background); }
 .timeline-row[aria-current] { background:var(--color-accent); box-shadow:inset 3px 0 0 var(--color-primary); }
 .timeline-body { min-width:0; }
 .timeline-body p { margin:0; }

@@ -117,9 +117,6 @@ form.inventory-page-size { display:flex; align-items:center; flex-wrap:wrap; gap
 .people-create-hint { margin:0; color:var(--color-muted-foreground); font-size:var(--typography-caption-font-size); }
 /* Keep the access decision in the same row before and after native confirmation
    is enhanced. A separate action row leaves long connection names readable on mobile. */
-.people-table { table-layout:fixed; }
-.people-table th:nth-child(2) { width:36%; }
-.people-table th:nth-child(3) { width:16%; }
 .people-table tr[data-user-id] { position:relative; }
 .people-table tr[data-state=selected],.people-table tr[data-state=selected]:hover { background:var(--color-accent); box-shadow:inset 3px 0 var(--color-primary); }
 /* The row owns the selected surface and leading edge; its link must not paint a second one. */

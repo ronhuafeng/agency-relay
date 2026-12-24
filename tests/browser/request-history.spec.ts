@@ -20,6 +20,18 @@ for (const selected of [false, true]) test(`retrying the completion chart keeps 
   else await expect(page.locator("[data-request-detail]")).toHaveCount(0);
 });
 
+test("the two ends of the date range share a row", async ({page, worker}) => {
+  worker.seedRequestHistory();
+  await page.goto("/admin?view=requests");
+  const form = page.getByRole("form", {name:"筛选请求记录"});
+  for (const width of [390, 768, 1102, 1440]) {
+    await page.setViewportSize({width, height:900});
+    const [from, to] = await Promise.all(["开始日期（UTC）", "结束日期（UTC）"].map(label => form.getByLabel(label).boundingBox()));
+    expect(to!.y, `${width}px`).toBe(from!.y);
+    expect(to!.x, `${width}px`).toBeGreaterThan(from!.x);
+  }
+});
+
 for (const script of [true, false]) test.describe(`request date correction ${script ? "enhanced" : "native"}`, () => {
   test.use({script, viewport:{width:390,height:900}});
   test("lets the user correct a mistyped exact filter without losing the current query", async ({page, worker}) => {
