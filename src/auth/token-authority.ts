@@ -64,7 +64,11 @@ export class TokenAuthority extends DurableObject<Env> {
     return this.asResult(async()=>{await this.personalVault.stage(record); return null;});
   }
   async getPersonalAccessToken(keyId:string,generation:number) {
-    return this.asResult(()=>this.personalVault.access(keyId,generation));
+    return this.asResult(()=>this.personalVault.access({keyId},generation));
+  }
+  /** For the owner's read of their own ChatGPT account; a proxied request always names its key. */
+  async getOwnerAccessToken(ownerId:string,generation:number) {
+    return this.asResult(()=>this.personalVault.access({ownerId},generation));
   }
   async discardPersonalGrant() { await this.personalVault.discard(); }
 

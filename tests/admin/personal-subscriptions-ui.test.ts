@@ -12,14 +12,14 @@ describe("member personal subscriptions", () => {
   const show = (model: Partial<Model>) => {
     document.body.innerHTML = renderToStaticMarkup(createElement(PersonalSubscriptionsPage, {model: {retentionDays: 30, tokens: {requests: 0, measured: 0, total: 0}, countedFrom: null, connections: [], ...model}}));
   };
-  const mine: Model["connections"][number] = {id: "mine", label: "我的连接", email: "mine@example.test", status: "active", cause: null,
+  const mine: Model["connections"][number] = {id: "mine", generation: 1, label: "我的连接", email: "mine@example.test", status: "active", cause: null,
     keys: [{id: "affected", name: "开发", key_prefix: "relay_123", requests: 1234}, {id: "ended", name: "旧密钥", key_prefix: null, requests: 5}]};
 
   it("shows affected keys and puts each connection's recovery where it is needed", () => {
     show({connections: [mine,
-      {id: "disconnected", label: "旧连接", email: null, status: "disconnected", cause: null, keys: []},
-      {id: "renamed", label: "改邮箱后的连接", email: null, status: "reauth_required", cause: "relay_login", keys: []},
-      {id: "expired", label: "失效的连接", email: null, status: "reauth_required", cause: "authorization", keys: []}
+      {id: "disconnected", generation: 1, label: "旧连接", email: null, status: "disconnected", cause: null, keys: []},
+      {id: "renamed", generation: 1, label: "改邮箱后的连接", email: null, status: "reauth_required", cause: "relay_login", keys: []},
+      {id: "expired", generation: 1, label: "失效的连接", email: null, status: "reauth_required", cause: "authorization", keys: []}
     ]});
     // The settings heading around this page names it; the page adds no second top-level heading.
     expect(document.querySelector('h1')).toBeNull();
@@ -49,6 +49,14 @@ describe("member personal subscriptions", () => {
     expect([action("renamed", "disconnect"), action("mine", "disconnect")]).toEqual(["danger", "danger"]);
   });
 
+  it("reads the remaining allowance only for a connection that serves requests", () => {
+    show({connections: [mine, {id: "expired", generation: 1, label: "失效的连接", email: null, status: "reauth_required", cause: "authorization", keys: []},
+      {id: "disconnected", generation: 1, label: "旧连接", email: null, status: "disconnected", cause: null, keys: []}]});
+    expect([...document.querySelectorAll("[data-allowance]")].map(note => note.closest("section")!.id)).toEqual(["mine"]);
+    // The served page has no figure of its own to show before ChatGPT answers.
+    expect(document.querySelector("[data-allowance]")!.textContent).not.toMatch(/\d/);
+  });
+
   it("heads request counts with the period they cover", () => {
     const heading = () => document.querySelector("#mine th:last-child")!.textContent;
     show({connections: [mine]});
@@ -71,7 +79,6 @@ describe("member personal subscriptions", () => {
     expect(usage.dataset.usageTokens).toBe(state);
     for (const text of shown) expect(usage.textContent).toContain(text);
     for (const text of hidden) expect(usage.textContent).not.toContain(text);
-    expect(usage.dataset.planAllowance).toBe("unavailable");
     // Recovery stays available whatever happened to the counts, and an unread count is not a zero.
     expect(document.querySelector('form[action="/me/credentials/mine/reconnect"]')).not.toBeNull();
     if (tokens === null) expect(document.querySelector("#mine tbody td:last-child")!.textContent).not.toMatch(/\d/);

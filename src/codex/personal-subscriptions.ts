@@ -12,12 +12,14 @@ import type { AppDependencies } from "../types";
 import { outcomeDayHours } from "../catalog/records";
 import { REQUEST_RETENTION_DAYS } from "../usage/queries";
 import { CODEX_OAUTH, createOAuthChallenge } from "../auth/oauth";
+import { readCodexUsage, type CodexRateLimitWindow, type CodexUsage } from "./account";
+import type { PersonalAllowance, PersonalAllowanceWindow } from "./personal-allowance";
 import { exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenExpiry } from "./oauth";
 
 /** Which ChatGPT account a personal connection is. The email is the one its last sign-in reported, or null; only its owner's reads return it. */
 export interface PersonalAccount { label: string; email: string | null }
 interface PersonalConnectionView extends PersonalAccount {
-  id: string; status: "active" | "disconnected" | "reauth_required";
+  id: string; /** Advances with every authorization and disconnect. */ generation: number; status: "active" | "disconnected" | "reauth_required";
   /** For `reauth_required`: the member's Relay login changed since, or ChatGPT no longer accepts the grant. */
   cause: "relay_login" | "authorization" | null;
   /** `key_prefix` is null for a key that no longer uses this connection: it ended, or names another one. */
@@ -44,7 +46,7 @@ function getTarget(env:Env,id:string,owner:string) {
     FROM personal_codex_connections c JOIN credentials a ON a.id=c.credential_id WHERE c.credential_id=? AND c.owner_user_id=?`).bind(id,owner).first<Target>();
 }
 /** The principal's own connections and their state, in creation order. */
-const connectionsSql = `SELECT c.credential_id AS id, a.label, a.upstream_email AS email, CASE
+const connectionsSql = `SELECT c.credential_id AS id, c.credential_generation AS generation, a.label, a.upstream_email AS email, CASE
       WHEN c.vault_id IS NULL THEN 'disconnected'
       WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' THEN 'reauth_required' ELSE 'active' END AS status, CASE
       WHEN c.vault_id IS NULL THEN NULL WHEN c.session_epoch<>u.console_session_epoch THEN 'relay_login'
@@ -101,6 +103,35 @@ export async function readPersonalSubscriptions(env:Env, principal:ConsolePrinci
     ]} satisfies PersonalConnectionView;
   })};
 }
+
+export function personalAllowance(usage: CodexUsage, now: Date): PersonalAllowance {
+  const at = Math.floor(now.getTime() / 1000);
+  const view = (window: CodexRateLimitWindow | null | undefined, name: string | null): PersonalAllowanceWindow[] => {
+    if (window?.usedPercent == null) return [];
+    const resetsAt = window.resetsAt ?? (window.resetAfterSeconds === null ? null : at + window.resetAfterSeconds);
+    return [{ name, seconds: window.windowSeconds, remainingPercent: Math.min(100, Math.max(0, 100 - window.usedPercent)),
+      resetsAt, resetsInSeconds: resetsAt === null ? null : Math.max(0, resetsAt - at) }];
+  };
+  const both = (limit: CodexUsage["rateLimit"], name: string | null) => [...view(limit?.primaryWindow, name), ...view(limit?.secondaryWindow, name)];
+  const limit = usage.rateLimit;
+  return { plan: usage.planType, state: limit?.limitReached ? "limit_reached" : limit?.allowed === false ? "not_allowed" : null, windows: [
+    ...both(limit, null), ...usage.additionalRateLimits.flatMap(extra => both(extra.rateLimit, extra.name))
+  ] };
+}
+
+/** What ChatGPT reports is left of the owner's plan, read with their own grant; null when it could not be read.
+ * A foreign connection answers as an unknown one, before any grant or provider is reached. */
+export async function readPersonalAllowance(env:Env, deps:AppDependencies, principal:ConsolePrincipal, id:string, signal:AbortSignal, degraded:(error:unknown)=>void): Promise<PersonalAllowance|null> {
+  const target=await getTarget(env,id,principal.id);
+  if(!target) throw missing();
+  if(!target.vault_id) return null;
+  try {
+    const token=readTokenResult(await personalGrantVault(env,target.vault_id).getOwnerAccessToken(principal.id,target.credential_generation));
+    const usage=await readCodexUsage(deps.fetch,token,signal);
+    return usage.status==="available" ? personalAllowance(usage.data,deps.now()) : null;
+  } catch(error) { degraded(error); return null; }
+}
+
 export async function startPersonalSignIn(env:Env, principal:ConsolePrincipal,request:Request,targetId:string|null,now:Date) {
   const target=targetId?await getTarget(env,targetId,principal.id):null;
   if(targetId&&!target) throw missing();

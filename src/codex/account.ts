@@ -13,7 +13,7 @@ const RESET_CREDIT_DISPLAY_LIMIT = 100;
 const ADDITIONAL_RATE_LIMIT_DISPLAY_LIMIT = 50;
 const ACCOUNT_RESOURCE_TIMEOUT_MS = 5_000;
 
-/** ChatGPT account reads. No Execution Plan serves them; they follow the ChatGPT egress policy. */
+/** ChatGPT account reads. A key bound to a shared connection cannot call them; they follow the ChatGPT egress policy. */
 type CodexAccountReadPath =
   | "/backend-api/wham/usage"
   | "/backend-api/wham/profiles/me"
@@ -47,7 +47,7 @@ export interface CodexAccountSnapshot {
   resetCredits: CodexAccountRead<CodexResetCredits>;
 }
 
-interface CodexUsage {
+export interface CodexUsage {
   planType: string | null;
   rateLimit: CodexRateLimit | null;
   credits: CodexCredits | null;

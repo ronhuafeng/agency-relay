@@ -157,6 +157,7 @@ function hydrateControl(node: HTMLScriptElement): void {
   hydrateIsland(kind, value as IslandProps[typeof kind], node);
 }
 
+let lazyViews: typeof import("./page-controls").LAZY_ISLAND_VIEWS | undefined;
 function hydrateIsland<K extends IslandKind>(kind: K, value: IslandProps[K], node: HTMLScriptElement): void {
   const island = ISLANDS[kind];
   const mount = (render: IslandRender<K>): void => {
@@ -165,9 +166,13 @@ function hydrateIsland<K extends IslandKind>(kind: K, value: IslandProps[K], nod
     if (root && !hydrated.has(root)) hydrated.set(root, hydrateRoot(root, render(value)));
   };
   if (island.view !== "lazy") { mount(island.view); return; }
-  void import("./page-controls").then(({LAZY_ISLAND_VIEWS}) => {
-    mount((LAZY_ISLAND_VIEWS as {readonly [P in IslandKind]?: IslandRender<P>})[kind]!);
-  }).catch(() => showLoadFailure(node));
+  const mountLazy = (views: {readonly [P in IslandKind]?: IslandRender<P>}): void => mount(views[kind]!);
+  // Once loaded, a replaced page mounts its islands before its scroll position is restored.
+  if (lazyViews) { mountLazy(lazyViews); return; }
+  void import("./page-controls").then(({LAZY_ISLAND_VIEWS}) => { lazyViews = LAZY_ISLAND_VIEWS; mountLazy(LAZY_ISLAND_VIEWS); }).catch(() => {
+    document.getElementById(island.root(value))?.setAttribute("data-load-failed", "");
+    showLoadFailure(node);
+  });
 }
 
 // Only acknowledgements whose result is still visible on the page may expire.

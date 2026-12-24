@@ -321,10 +321,20 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 :is(.subscription-overview,.subscription-recovery)>p { flex:1 1 24rem; min-width:0; margin:0; text-wrap:pretty; }
 .subscription-name,.subscription-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); min-width:0; }
 .subscription-actions form { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); }
+.subscription-allowance,.subscription-allowance-note { border-bottom:1px solid var(--color-line-soft); }
+@container console-main (max-width:640px) { .subscription-allowance>.upstream-stat:first-child:nth-last-child(odd) { grid-column:1/-1; } }
+.subscription-allowance-note { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); min-height:56px; padding:var(--space-related) var(--space-section); }
+.subscription-allowance-note p { margin:0; }
+/* Text about work the client does gives way when the client cannot start it. */
+.unscripted-only { display:none; }
+:is(:root[data-runtime=failed],[data-load-failed]) .unscripted-only { display:inline; }
+:is(:root[data-runtime=failed],[data-load-failed]) .scripted-only { display:none; }
+@media (scripting:none) { .scripted-only { display:none; } }
 .subscription-empty { margin:0; color:var(--color-muted-foreground); }
 .subscription-keys :is(th,td):first-child { padding-left:var(--space-section); }
 .subscription-keys :is(th,td):last-child { padding-right:var(--space-section); }
 @container console-main (max-width:900px) {
+  .subscription-allowance-note { padding-inline:var(--space-content); }
   .subscription-keys :is(th,td):first-child { padding-left:var(--space-content); }
   .subscription-keys :is(th,td):last-child { padding-right:var(--space-content); }
 }

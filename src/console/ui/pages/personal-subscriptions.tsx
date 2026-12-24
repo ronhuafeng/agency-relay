@@ -4,6 +4,7 @@ import { memberHref, memberLocationHref } from "../../member-href";
 import { Button } from "../components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/card";
 import { ConfirmationFallback, Field, ReturnField, confirmationAttributes } from "../fields";
+import { SubscriptionAllowanceIsland } from "../islands";
 import { StateWord } from "../state-word";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table";
 
@@ -18,17 +19,17 @@ const CAUSE = {
 } as const;
 
 /** What went through the member's own subscriptions; a count that was not recorded is never shown as zero. */
-function SubscriptionUsage({ tokens, days }: { readonly tokens: Model["tokens"]; readonly days: number }) {
+function SubscriptionUsage({ tokens, days, allowance }: { readonly tokens: Model["tokens"]; readonly days: number; readonly allowance: boolean }) {
   const state = tokens === null ? "unread" : !tokens.requests ? "none" : !tokens.measured ? "unavailable" : "recorded";
-  return <p className="caption" data-plan-allowance="unavailable" data-usage-tokens={state}>
-    {tokens === null ? "用量暂时无法读取。" : !tokens.requests ? `近 ${days} 天没有经个人订阅创建模型响应。` : <>
-      近 {days} 天经个人订阅创建模型响应：{tokens.measured ? `${formatNumber(tokens.total)} 令牌` : "令牌未记录"}
-      {tokens.measured < tokens.requests && tokens.measured ? `，已记录 ${formatNumber(tokens.measured)}/${formatNumber(tokens.requests)} 次请求` : ""}。</>}此页不显示订阅的剩余额度。
+  return <p className="caption" data-usage-tokens={state}>
+    {tokens === null ? "用量暂时无法读取。" : !tokens.requests ? `近 ${days} 天没有经 Relay 使用个人订阅创建模型响应。` : <>
+      近 {days} 天经 Relay 使用个人订阅创建模型响应：{tokens.measured ? `${formatNumber(tokens.total)} 令牌` : "令牌未记录"}
+      {tokens.measured < tokens.requests && tokens.measured ? `，已记录 ${formatNumber(tokens.measured)}/${formatNumber(tokens.requests)} 次请求` : ""}。</>}{allowance ? "剩余额度由 ChatGPT 报告，包含不经过 Relay 的使用。" : null}
   </p>;
 }
 
 function Subscription({ connection, period }: { readonly connection: Model["connections"][number]; readonly period: string }) {
-  const { id, status, cause, keys } = connection;
+  const { id, generation, status, cause, keys } = connection;
   const endpoint = "/me/credentials/" + encodeURIComponent(id);
   const name = personalConnectionLabel(connection);
   const confirmation = {
@@ -51,6 +52,7 @@ function Subscription({ connection, period }: { readonly connection: Model["conn
       </p>}
       {reconnect}
     </div>}
+    {status === "active" ? <SubscriptionAllowanceIsland control={{id, generation}} /> : null}
     {keys.length ? <Table className="subscription-keys" aria-label="使用此连接的密钥">
       <TableHeader><TableRow><TableHead scope="col">密钥</TableHead><TableHead scope="col" className="number">{period}请求</TableHead></TableRow></TableHeader>
       <TableBody>{keys.map(key => <TableRow key={key.id}>
@@ -80,7 +82,7 @@ export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) 
   </div></section>;
   const period = model.countedFrom ? `${Number(model.countedFrom.slice(5, 7))} 月 ${Number(model.countedFrom.slice(8))} 日起的` : `近 ${model.retentionDays} 天`;
   return <div className="view-stack">
-    <div className="subscription-overview"><SubscriptionUsage tokens={model.tokens} days={model.retentionDays} />
+    <div className="subscription-overview"><SubscriptionUsage tokens={model.tokens} days={model.retentionDays} allowance={model.connections.some(connection => connection.status === "active")} />
       <form method="post" action="/me/credentials/connect"><Button type="submit" variant="outline">连接另一个 ChatGPT 账号</Button></form></div>
     {[...model.connections].sort((a,b)=>Number(b.status==="reauth_required")-Number(a.status==="reauth_required"))
       .map(connection => <Subscription key={connection.id} connection={connection} period={period} />)}

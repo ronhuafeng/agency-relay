@@ -57,8 +57,8 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     CREDENTIAL_EVENTS: undefined as unknown as Env["CREDENTIAL_EVENTS"],
     TOKEN_AUTHORITY: {
       idFromName: (name: string) => name,
-      get: (id: string) => id === "preview-codex" && (scenario === "populated" || scenario === "long")
-        ? { fresh: async () => ({ ok: true, value: { access_token: "synthetic-preview-placeholder" } }) }
+      get: (id: string) => (id === "preview-codex" || id.startsWith("personal-codex:")) && (scenario === "populated" || scenario === "long")
+        ? Object.fromEntries(["fresh", "getOwnerAccessToken"].map(read => [read, async () => ({ ok: true, value: { access_token: "synthetic-preview-placeholder" } })]))
         : new Proxy({}, { get: () => async () => { throw new Error("Provider connection is not part of the local scenario"); } })
     } as unknown as Env["TOKEN_AUTHORITY"]
   };
@@ -84,7 +84,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
       tokens: [180_000, 260_000, 220_000, 90_000, 340_000, 210_000, 20_000][index % 7]! * (index < 7 ? 1 : 2)
     }));
     const reads: Record<string, unknown> = {
-      "/backend-api/wham/usage": { plan_type: "synthetic", rate_limit: { allowed: true, limit_reached: false,
+      "/backend-api/wham/usage": { plan_type: "plus", rate_limit: { allowed: true, limit_reached: false,
         primary_window: { used_percent: 14, limit_window_seconds: 18_000, reset_after_seconds: 9_000 },
         secondary_window: { used_percent: 70, limit_window_seconds: 604_800, reset_at: resetAt } },
         credits: { has_credits: true, unlimited: false, balance: "0", approx_local_messages: [1, 2], approx_cloud_messages: [1, 2] } },
@@ -172,14 +172,14 @@ function seedPersonalSubscriptions(db: ReturnType<typeof createTestD1>, now: Dat
     if (key) seedKey(db, { id: `${id}-key`, user_id: "member", name: key, key_prefix: `display_${id.slice(-4)}`, key_hash: `invalid-${id}`,
       expires_at: at(-720), at: at(200), bindings: { "surface:codex": id } });
   };
-  connect("personal-1a2b3c4d", null, "个人电脑");
+  connect("personal_00000000-0000-4000-8000-00001a2b3c4d", null, "个人电脑");
   for (let index = 0; index < 9; index++) seedRow(db, "request_audit", { id: `preview-personal-${index}`, plan_id: "codex.responses", user_id: "member",
-    key_id: "personal-1a2b3c4d-key", credential_id: "personal-1a2b3c4d", usage_observer: "responses", status: "ok", upstream_status: 200, latency_ms: 900,
+    key_id: "personal_00000000-0000-4000-8000-00001a2b3c4d-key", credential_id: "personal_00000000-0000-4000-8000-00001a2b3c4d", usage_observer: "responses", status: "ok", upstream_status: 200, latency_ms: 900,
     total_tokens: index % 4 === 0 ? null : 1_234_567 * (index + 1), created_at: at(index * 20 + 2), response_model: "gpt-5.5" });
   if (!long) return;
-  connect("personal-5e6f7a8b", "long.personal.account.name@example.test", "用于每日构建和发布检查的 Codex 密钥");
-  connect("personal-9c0d1e2f", "old@example.test", null);
-  db.sqlite.exec("UPDATE credentials SET status='reauth_required' WHERE id='personal-5e6f7a8b'; UPDATE personal_codex_connections SET vault_id=NULL WHERE credential_id='personal-9c0d1e2f'");
+  connect("personal_00000000-0000-4000-8000-00005e6f7a8b", "long.personal.account.name@example.test", "用于每日构建和发布检查的 Codex 密钥");
+  connect("personal_00000000-0000-4000-8000-00009c0d1e2f", "old@example.test", null);
+  db.sqlite.exec("UPDATE credentials SET status='reauth_required' WHERE id='personal_00000000-0000-4000-8000-00005e6f7a8b'; UPDATE personal_codex_connections SET vault_id=NULL WHERE credential_id='personal_00000000-0000-4000-8000-00009c0d1e2f'");
 }
 
 /**

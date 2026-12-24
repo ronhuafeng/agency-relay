@@ -11,6 +11,7 @@ import { PeopleCreateView, type PeopleCreateControl } from "./people-create";
 import type { SetupWorkbenchControl } from "./setup-workbench";
 import type { RequestFiltersControl } from "./request-filters";
 import type { UsageComparisonControl } from "./usage-comparison";
+import type { SubscriptionAllowanceControl } from "./subscription-allowance";
 import { SECTION } from "../sections";
 
 /** The props each island's server renders and its client hydrates from the same build. */
@@ -26,6 +27,7 @@ export interface IslandProps {
   "member-key-form": MemberKeyFormModel;
   "copy-secret": CopySecretControl;
   "disclosure": DisclosureControl;
+  "subscription-allowance": SubscriptionAllowanceControl;
 }
 export type IslandKind = keyof IslandProps;
 export type IslandRender<K extends IslandKind> = (value: IslandProps[K]) => ReactElement;
@@ -48,7 +50,8 @@ const DEFINITIONS = {
   "access-choice": {root: choice => `access-choice-${choice.id}-root`, view: choice => <AccessChoiceView choice={choice}/>},
   "member-key-form": {root: () => SECTION.memberKeyForm, view: model => <MemberKeyForm model={model}/>},
   "copy-secret": {root: () => "copy-secret-root", view: control => <CopySecretView control={control}/>},
-  "disclosure": {root: control => `${control.id}-root`, view: control => <DisclosureView control={control}/>}
+  "disclosure": {root: control => `${control.id}-root`, view: control => <DisclosureView control={control}/>},
+  "subscription-allowance": {root: control => `${control.id}-allowance-root`, view: "lazy"}
 } as const satisfies {readonly [K in IslandKind]: IslandDefinition<K>};
 
 /** The one island registry: kind, root element and view, shared by SSR and hydration. */

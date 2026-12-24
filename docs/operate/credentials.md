@@ -302,6 +302,19 @@ The connection's name carries the account email its last sign-in reported, or
 none when ChatGPT reported none. Only the owner's own pages and `/me` reads
 return it; no organization page or operator read does.
 
+`GET /me/credentials/{connection}/allowance` answers the owner with the plan,
+limit windows and resets that ChatGPT reports for a serving connection. Relay
+reads them with that connection's own grant, once after the page opens and again
+only on 重新读取; it stores none of it. The vault checks the owner, the current
+login and the authorized generation when asked and again, after any refresh,
+before it releases the grant. An unread allowance is `null`, never zero, and a
+failed usage read leaves the connection as it was. When the grant must be
+refreshed first and ChatGPT refuses that refresh, the connection needs
+reauthorization, as it would after a proxied request. A figure whose reset has
+passed is withdrawn rather than shown as current. This read adds no proxy route: a key bound to a personal connection
+could already call `GET /backend-api/wham/usage` with that connection's grant,
+and a key bound to a shared connection cannot.
+
 Before disconnect, review the member's affected Codex keys. Relay withdraws
 and clears the local grant. Existing bindings and history stay available for
 same-account reauthorization, which the member may start immediately. The

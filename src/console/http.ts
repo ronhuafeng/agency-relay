@@ -1,5 +1,5 @@
 import {verification} from "../verification/service";
-import {cancelPersonalSignIn, completePersonalSignIn, disconnectPersonal, readPersonalSubscriptions, startPersonalSignIn} from "../codex/personal-subscriptions";
+import {cancelPersonalSignIn, completePersonalSignIn, disconnectPersonal, readPersonalAllowance, readPersonalSubscriptions, startPersonalSignIn} from "../codex/personal-subscriptions";
 import { wantsHtml, isConsolePage, isOwnConsolePath, personalCredentialCommand } from "./request";
 import { type JsonObject, nullableStringField } from "../control/input";
 import { operatorApiResponse } from "../control/http";
@@ -175,11 +175,14 @@ async function routeOwnConsole(request: Request, env: Env, url: URL, principal: 
   if (credential) {
     const deps = { fetch: fetcher, now: currentTime };
     const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
+    const degraded = (name: string) => (error: unknown) => { (read ?? new ConsoleRead(request.signal, "me:credentials")).degraded(name, error); };
     // A changed connection's card is the result: the list opens on it.
     const done = (id?: string) => new Response(null, { status: 303, headers: { ...headers, Location: memberHref("credentials") + (id ? `#${id}` : "") } });
     if (credential.action === "list") {
-      return finishRead(jsonResponse(await readPersonalSubscriptions(env, principal, currentTime(),
-        error => (read ?? new ConsoleRead(request.signal, "me:credentials")).degraded("personal_usage", error)), { headers }));
+      return finishRead(jsonResponse(await readPersonalSubscriptions(env, principal, currentTime(), degraded("personal_usage")), { headers }));
+    }
+    if (credential.action === "allowance") {
+      return finishRead(jsonResponse({ allowance: await readPersonalAllowance(env, deps, principal, credential.id!, request.signal, degraded("personal_allowance")) }, { headers }));
     }
     if (credential.action === "complete") {
       const callbackUrl = nullableStringField(await readOwnBody(request), "callback_url");

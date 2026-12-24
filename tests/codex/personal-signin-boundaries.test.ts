@@ -34,6 +34,8 @@ async function journey() {
   const provider: string[] = [];
   /** Runs inside the authorization-code exchange, before ChatGPT answers. */
   let duringExchange: (() => Promise<void>) | null = null;
+  /** ChatGPT's answer about an account's limits. */
+  let usage = (_headers: Headers): Response | Promise<Response> => { throw Error("Unexpected allowance read"); };
   f.deps.fetch = async (input, init = {}) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url === "https://auth.openai.com/oauth/token") {
@@ -48,6 +50,7 @@ async function journey() {
       return new Response("data: " + JSON.stringify({ type: "response.completed", response: { id: "synthetic", model: "fixture", output: [] } }) + "\n\n",
         { headers: { "Content-Type": "text/event-stream" } });
     }
+    if (url === "https://chatgpt.com/backend-api/wham/usage") return usage(new Headers(init.headers));
     throw Error("Unexpected provider operation");
   };
   vi.stubGlobal("fetch", f.deps.fetch); onTestFinished(() => { vi.unstubAllGlobals(); });
@@ -77,7 +80,7 @@ async function journey() {
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
     body: JSON.stringify({ model: "fixture", store: false, stream: true, input: [{ role: "user", content: "synthetic turn" }] }) }), f.env, f.ctx, f.deps);
   return { f, vaults, provider, cookies, emails, web, begin, complete, connections, audits, run,
-    duringExchange: (hook: () => Promise<void>) => { duringExchange = hook; } };
+    duringExchange: (hook: () => Promise<void>) => { duringExchange = hook; }, answerUsage: (answer: typeof usage) => { usage = answer; } };
 }
 
 describe("personal ChatGPT sign-in boundaries", () => {
@@ -215,5 +218,57 @@ describe("personal ChatGPT sign-in boundaries", () => {
     expect((await j.run(key)).ok).toBe(false);
     expect(j.provider).toEqual(["plan-admin"]);
     expect(await j.audits()).toEqual(["connect", "disconnect"].map(action => ({ action: "personal_codex." + action, actor_user_id: "admin" })));
+  });
+
+  it("reads the remaining allowance for the owner with their own grant, and for nobody else", async () => {
+    const j = await journey();
+    expect((await j.complete("ada", await j.begin("ada"), "plan-ada")).status).toBe(303);
+    const [{ credential_id: id }] = await j.connections("ada") as Array<{ credential_id: string }>;
+    const asked: Array<[string | null, string | null]> = [];
+    const resetsAt = Math.floor(Date.now() / 1000) + 7_200;
+    j.answerUsage(headers => {
+      asked.push([headers.get("Authorization"), headers.get("ChatGPT-Account-Id")]);
+      return Response.json({ email: "ada-chatgpt@mail.example.test", plan_type: "plus", rate_limit: { allowed: true, limit_reached: false,
+        primary_window: { used_percent: 14, limit_window_seconds: 18_000, reset_at: resetsAt } } });
+    });
+    const path = `/me/credentials/${id}/allowance`;
+    const own = await j.web("ada", path);
+    expect([own.status, own.headers.get("Cache-Control")]).toEqual([200, "private, no-store"]);
+    const body = await own.json() as { allowance: { windows: Array<{ resetsInSeconds: number }> } };
+    expect(body).toEqual({ allowance: { plan: "plus", state: null, windows: [{ name: null, seconds: 18_000, remainingPercent: 86, resetsAt, resetsInSeconds: expect.any(Number) }] } });
+    expect(body.allowance.windows[0]!.resetsInSeconds).toBeGreaterThan(7_100);
+    expect(asked).toEqual([["Bearer access-plan-ada", "plan-ada"]]);
+
+    // An administrator and another member get the answer an unknown connection gets.
+    const unknown = await j.web("ada", "/me/credentials/personal_00000000-0000-4000-8000-000000000000/allowance");
+    const refusal = await unknown.json() as { error: { code: string } };
+    expect(unknown.status).toBe(404);
+    for (const user of ["admin", "bo"]) {
+      const response = await j.web(user, path);
+      expect([user, response.status, (await response.json() as typeof refusal).error.code]).toEqual([user, 404, refusal.error.code]);
+    }
+    expect((await j.web("ada", path, {})).status).toBeGreaterThanOrEqual(400);
+    const signedOut = await handleRequest(new Request(origin + path, { headers: { Accept: "application/json" } }), j.f.env, j.f.ctx, j.f.deps);
+    expect([200, 404]).not.toContain(signedOut.status);
+    expect(asked).toHaveLength(1);
+
+    expect((await j.web("ada", `/me/credentials/${id}/disconnect`, { confirm: "1" })).status).toBeLessThan(400);
+    expect(await (await j.web("ada", path)).json()).toEqual({ allowance: null });
+    expect(asked).toHaveLength(1);
+  });
+
+  it.each([
+    ["ChatGPT refuses", () => new Response(null, { status: 403 })],
+    ["ChatGPT fails", () => { throw new TypeError("synthetic network failure"); }],
+    ["ChatGPT answers something else", () => new Response("<html>")]
+  ])("says the allowance is unread, never zero, when %s", async (_, answer) => {
+    const j = await journey();
+    expect((await j.complete("ada", await j.begin("ada"), "plan-ada")).status).toBe(303);
+    const [{ credential_id: id }] = await j.connections("ada") as Array<{ credential_id: string }>;
+    j.answerUsage(answer);
+    const response = await j.web("ada", `/me/credentials/${id}/allowance`);
+    expect([response.status, await response.json()]).toEqual([200, { allowance: null }]);
+    // The connection itself is untouched.
+    expect(await (await j.web("ada", "/me/credentials")).json()).toMatchObject({ connections: [{ id, status: "active" }] });
   });
 });

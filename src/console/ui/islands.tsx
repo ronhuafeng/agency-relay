@@ -7,6 +7,7 @@ import type { UsageComparisonControl } from "./usage-comparison";
 import type { TaskEditorControl } from "./task-editor";
 import type { CreditTableRow } from "./credit-table";
 import type { PeopleCreateControl } from "./people-create";
+import type { SubscriptionAllowanceControl } from "./subscription-allowance";
 import { ISLANDS, islandPropsId, type IslandKind, type IslandProps, type IslandRender } from "./island-registry";
 import { LAZY_ISLAND_VIEWS } from "./lazy-islands";
 
@@ -34,4 +35,5 @@ export function SetupWorkbenchIsland({control}: {readonly control: SetupWorkbenc
 export function AccessChoiceIsland({choice}: {readonly choice: AccessChoiceControl}) { return <Island kind="access-choice" value={choice}/>; }
 export function MemberKeyFormIsland({model}: {readonly model: MemberKeyFormModel}) { return <Island kind="member-key-form" value={model}/>; }
 export function CopySecretIsland({control}: {readonly control: CopySecretControl}) { return <Island kind="copy-secret" value={control}/>; }
+export function SubscriptionAllowanceIsland({control}: {readonly control: SubscriptionAllowanceControl}) { return <Island kind="subscription-allowance" value={control}/>; }
 export function DisclosureIsland({control}: {readonly control: DisclosureControl}) { return <Island kind="disclosure" value={control}/>; }
