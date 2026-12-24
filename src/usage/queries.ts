@@ -1,4 +1,4 @@
-import { d1ChangeCount, nonNegativeIntegerOrZero, stringOrNull } from "../records";
+import { nonNegativeIntegerOrZero, stringOrNull } from "../records";
 import type { UsageSummaryTotals, UsageSummaryRow, MediaUsageSummaryTotals, MediaUsageSummaryRow, MediaUsageSummaryResult, UsageSummaryResult, MediaUsageDailyPoint, UsageDailyResult } from "./types";
 import type { UsageDailyPoint } from "./types";
 import { outcomeDayHours } from "../catalog/records";
@@ -47,9 +47,17 @@ interface MediaUsageSummaryQuery extends UsageRangeQuery {
  */
 export const REQUEST_RETENTION_DAYS = 30;
 
+/**
+ * Deletes the audit rows older than the cutoff and returns how many were deleted. D1's
+ * `meta.changes` also counts the rows the `request_outcomes_hourly_remove` trigger writes, so the
+ * count comes from the same rows read in the same batch instead.
+ */
 export async function cleanupRequestAudit(env: Env, cutoffIso: string): Promise<number> {
-  const result = await env.DB.prepare("DELETE FROM request_audit WHERE created_at < ?").bind(cutoffIso).run();
-  return d1ChangeCount(result);
+  const [counted] = await env.DB.batch([
+    env.DB.prepare("SELECT COUNT(*) AS deleted FROM request_audit WHERE created_at < ?").bind(cutoffIso),
+    env.DB.prepare("DELETE FROM request_audit WHERE created_at < ?").bind(cutoffIso)
+  ]);
+  return nonNegativeIntegerOrZero((counted?.results?.[0] as { deleted?: number } | undefined)?.deleted);
 }
 
 type MeasureKind = "count" | "ticks" | "seconds";
