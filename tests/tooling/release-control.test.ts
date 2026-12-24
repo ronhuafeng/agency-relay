@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { assertDeployment, assertReadiness, assertVersion, consoleAssets, pendingMigrations, privateValues, wranglerFailure, productionConfig, releaseConfigScope, verifyConsoleAsset } from "../../scripts/release-control";
+import { assertDeployment, assertReadiness, assertVersion, consoleAssets, pendingMigrations, privateValues, wranglerFailure, productionConfig, reachEndpoint, releaseConfigScope, verifyConsoleAsset } from "../../scripts/release-control";
 
 it("adds only production deployment values to the verified local configuration", () => {
   const base = {name:"agency-relay-local", routes:[], compatibility_date:"2026-06-24", compatibility_flags:["global_fetch_strictly_public"],
@@ -182,6 +182,49 @@ describe("the deployed Console asset check", () => {
     const short = edge([500]);
     await expect(verifyConsoleAsset("https://console.example.test", "/admin/page.css", digest, {...short.check, budgetMs: 5_000})).rejects.toThrow("(HTTP 500)");
     expect(short.waits).toEqual([2_000, 3_000]);
+  });
+});
+
+describe("a production endpoint request", () => {
+  const url = "https://private.example.test/healthz";
+  // Each entry answers one request: a status, or the error a request without a response ends in.
+  function endpoint(answers: Array<number | Error>) {
+    const waits: number[] = [], lines: string[] = []; let requests = 0;
+    const check = {
+      fetch: async () => {
+        const answer = answers[Math.min(requests++, answers.length - 1)]!;
+        if (answer instanceof Error) throw answer;
+        return new Response("{}", {status: answer});
+      },
+      sleep: async (ms: number) => { waits.push(ms); }, log: (line: string) => { lines.push(line); }
+    };
+    return {check, waits, lines, requests: () => requests};
+  }
+  const refused = () => new TypeError("fetch failed", {cause: Object.assign(new Error("connect private.example.test"), {code: "ECONNRESET"})});
+
+  it("is sent again after a connection failure and then returns what production answers", async () => {
+    const e = endpoint([refused(), new DOMException("private.example.test", "TimeoutError"), 200]);
+    expect((await reachEndpoint("Production health", url, e.check)).status).toBe(200);
+    expect(e.waits).toEqual([2_000, 4_000]);
+    expect(e.lines).toEqual(["Production health: attempt 1 ECONNRESET; requesting again in 2 s", "Production health: attempt 2 timed out; requesting again in 4 s"]);
+  });
+
+  it("takes any response as final, so a failing status is never retried into a pass", async () => {
+    for (const status of [403, 500, 503]) {
+      const e = endpoint([status, 200]);
+      expect((await reachEndpoint("Production health", url, e.check)).status).toBe(status);
+      expect([e.requests(), e.waits]).toEqual([1, []]);
+    }
+  });
+
+  it("fails once the budget is spent, without naming the host", async () => {
+    const e = endpoint([refused()]);
+    await expect(reachEndpoint("Operator readiness", url, e.check)).rejects.toThrow(/^Operator readiness request failed after 5 attempts over 30 s \(ECONNRESET\)$/);
+    expect(e.waits).toEqual([2_000, 4_000, 8_000, 16_000]);
+    // An unfamiliar error is reported without its words, which may name the host.
+    const odd = endpoint([new Error("private.example.test unreachable")]);
+    await expect(reachEndpoint("Production health", url, {...odd.check, budgetMs: 1_000})).rejects.toThrow(/^Production health request failed after 2 attempts over 1 s \(no response\)$/);
+    expect([...e.lines, ...odd.lines].join()).not.toContain("private");
   });
 });
 

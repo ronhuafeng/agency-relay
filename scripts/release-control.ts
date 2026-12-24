@@ -155,17 +155,40 @@ export function consoleAssets(client: ConsoleClient, styles: ConsoleStyles): [pa
     ...Object.entries({ ...client.consoleChunks, ...styles.consolePageStyles }).map(([path, source]): [string, string] => [path, sha256(source)])
   ];
 }
-export interface AssetCheck {
+export interface ProductionCheck {
   fetch: (url: string) => Promise<Response>;
   sleep: (ms: number) => Promise<void>;
   log: (line: string) => void;
-  /** The most the check waits between reads of one asset, in total. */
+  /** The most the check waits between reads of one target, in total. */
   budgetMs?: number;
+}
+/** The wait after a failed attempt: 2 s, doubled each time and capped at 16 s, until the budget is spent. */
+const nextWait = (attempt: number, waited: number, budget: number): number => Math.min(2_000 * 2 ** (attempt - 1), 16_000, budget - waited);
+/** Why a request got no response, as a bare error code: the error's own words may name a private host. */
+function connectionFailure(error: unknown): string {
+  if (error instanceof Error && error.name === "TimeoutError") return "timed out";
+  const code = error instanceof Error ? (error.cause as { code?: unknown } | undefined)?.code : null;
+  return typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code) ? code : "no response";
+}
+/** One connection can fail while a cutover settles, so a request that got no response is sent again within
+ * `budgetMs`. Any response is final, whatever its status: it is what production answered. */
+export async function reachEndpoint(label: string, url: string, check: ProductionCheck): Promise<Response> {
+  const budget = check.budgetMs ?? 30_000;
+  let waited = 0;
+  for (let attempt = 1; ; attempt++) {
+    let failure: string;
+    try { return await check.fetch(url); } catch (error) { failure = connectionFailure(error); }
+    const delay = nextWait(attempt, waited, budget);
+    if (delay <= 0) throw new Error(`${label} request failed after ${attempt} attempts over ${waited / 1000} s (${failure})`);
+    check.log(`${label}: attempt ${attempt} ${failure}; requesting again in ${delay / 1000} s`);
+    await check.sleep(delay);
+    waited += delay;
+  }
 }
 /** A new version reaches Cloudflare's locations over seconds, so right after cutover one may still
  * serve the previous bytes. Each asset is read again with doubling waits (2 s, capped at 16 s) for at
  * most `budgetMs` in total, and fails only if its bytes never match the candidate's. */
-export async function verifyConsoleAsset(origin: string, path: string, digest: string, check: AssetCheck): Promise<number> {
+export async function verifyConsoleAsset(origin: string, path: string, digest: string, check: ProductionCheck): Promise<number> {
   const budget = check.budgetMs ?? 60_000;
   let waited = 0;
   for (let attempt = 1; ; attempt++) {
@@ -177,7 +200,7 @@ export async function verifyConsoleAsset(origin: string, path: string, digest: s
       check.log(`Deployed Console ${path}: candidate bytes PASS (attempt ${attempt})`);
       return attempt;
     }
-    const delay = Math.min(2_000 * 2 ** (attempt - 1), 16_000, budget - waited);
+    const delay = nextWait(attempt, waited, budget);
     if (delay <= 0) throw new Error(`Deployed Console asset ${path} differs from verified candidate after ${attempt} attempts over ${waited / 1000} s (${outcome})`);
     check.log(`Deployed Console ${path}: attempt ${attempt} ${outcome}; reading again in ${delay / 1000} s`);
     await check.sleep(delay);
@@ -186,23 +209,24 @@ export async function verifyConsoleAsset(origin: string, path: string, digest: s
 }
 /** After cutover: zone-routed health, operator readiness and the deployed Console bytes match the candidate. */
 async function smoke(config: Config): Promise<void> {
-  const reach = (url: string, init: RequestInit = {}) =>
-    fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(30_000) }).catch(() => { throw new Error("Production endpoint request failed"); });
+  const checkWith = (headers?: Record<string, string>): ProductionCheck => ({
+    fetch: url => fetch(url, { headers, redirect: "error", signal: AbortSignal.timeout(30_000) }),
+    sleep: ms => new Promise(resolve => setTimeout(resolve, ms)), log: line => console.log(line)
+  });
   for (const route of (config.routes ?? []).filter(route => !route.custom_domain)) {
-    const response = await reach(`https://${route.pattern.slice(0, -2)}/healthz`);
+    const response = await reachEndpoint("Production health", `https://${route.pattern.slice(0, -2)}/healthz`, checkWith());
     if (!response.ok) throw new Error(`Production health failed (HTTP ${response.status})`);
     if ((await response.json().catch(() => null) as { ok?: unknown } | null)?.ok !== true) throw new Error("Worker health failed");
   }
   console.log("Production health: PASS");
   const secret = process.env.ADMIN_SECRET;
   if (!secret) throw new Error("Missing operator readiness credential");
-  const readiness = await reach(`https://${CODEX_API_HOSTNAME}/admin/readiness`, { headers: { Authorization: `Bearer ${secret}` } });
+  const readiness = await reachEndpoint("Operator readiness", `https://${CODEX_API_HOSTNAME}/admin/readiness`, checkWith({ Authorization: `Bearer ${secret}` }));
   if (!readiness.ok) throw new Error(`Operator readiness HTTP ${readiness.status}`);
   assertReadiness(await readiness.json().catch(() => null));
   console.log("Operator readiness: HTTP 200; provider task not exercised");
-  const check: AssetCheck = { fetch: url => reach(url), sleep: ms => new Promise(resolve => setTimeout(resolve, ms)), log: line => console.log(line) };
   for (const [path, digest] of consoleAssets(consoleClient, consoleStyles)) {
-    await verifyConsoleAsset(`https://${config.vars.CONSOLE_HOST}`, path, digest, check);
+    await verifyConsoleAsset(`https://${config.vars.CONSOLE_HOST}`, path, digest, checkWith());
   }
 }
 async function run(mode: string): Promise<void> {
