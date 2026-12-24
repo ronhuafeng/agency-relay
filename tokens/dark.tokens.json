@@ -346,6 +346,37 @@
           "unit": "px"
         }
       }
+    },
+    "menu": {
+      "$type": "shadow",
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0196078431372549,
+            0.011764705882352941,
+            0.050980392156862744
+          ],
+          "alpha": 0.6,
+          "hex": "#05030d"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 6,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 18,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      }
     }
   }
 }

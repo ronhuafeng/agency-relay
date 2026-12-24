@@ -12,7 +12,11 @@ function cssValue(token: TokenNormalized): string | undefined {
   if (token.$type === "shadow") {
     const shadow = Array.isArray(token.$value) ? token.$value[0] : token.$value;
     if (!shadow) throw new Error(`Shadow ${token.id} did not resolve.`);
-    return `${shadow.offsetX.value}px ${shadow.offsetY.value}px 0 var(--color-pixel)`;
+    const offset = `${shadow.offsetX.value}px ${shadow.offsetY.value}px`;
+    // A hard edge is the pixel accent; a blurred one is a soft lift in its own color.
+    if (!shadow.blur.value) return `${offset} 0 var(--color-pixel)`;
+    const { components, alpha } = shadow.color;
+    return `${offset} ${shadow.blur.value}px rgb(${components.map(part => Math.round(Number(part) * 255)).join(" ")} / ${alpha ?? 1})`;
   }
   return undefined;
 }

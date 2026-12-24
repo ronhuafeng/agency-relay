@@ -215,11 +215,17 @@ Generated counts, controls, roles, code examples and success claims are not prod
 
 Pixel character is a small, fixed accent set, not a texture spread over content.
 It lives only where an element leaves the page flow or answers a press: overlays
-(popover, menu, dialog) take a 2px `--color-pixel` border and `--shadow-overlay`;
+that take over the page (dialog, help and search popovers) take a 2px `--color-pixel`
+border and `--shadow-overlay`;
 the fixed status notice and the signed-out gate take `--shadow-pixel`; the switch
 thumb is square; a pressed button shifts by its shadow offset. Content in the
 page flow (cards, tables, charts, lists) stays flat, and pages never restate these
 shadows. Content surfaces use the card color; no inverse panels in ordinary pages.
+
+Weight follows interruption. A menu is a small list beside its button and interrupts
+nothing, so it takes a 1px `--color-border` edge and the soft `--shadow-menu`. A box
+never holds a second outlined box that says the same thing: inside a surface, group
+with space, a divider or a row state.
 
 ### Authority and review
 
@@ -459,10 +465,10 @@ Styling ownership and runtime-geometry exceptions follow the
 | Select several allowed services | Labeled square checkboxes for member creation, or service switches that stage a new administrator-issued key. Neither edits an existing key's scopes. |
 | Choose one small finite option | Labeled native select or round radio group. |
 | Find an exact member/key in a bounded inventory | Searchable picker with server search, pagination and exact target links; name what is being selected. |
-| Mark an action that ends access (revoke, withdraw, disable, disconnect, retire) | The outlined `danger` button everywhere; only its confirmation is filled. Pausing, enabling and granting stay ordinary buttons. |
+| Mark an action that ends access (revoke, withdraw, disable, disconnect, retire) | The outlined `danger` button on a page, red text with its icon in a menu; only its confirmation is filled. Pausing, enabling and granting stay ordinary buttons. |
 | Choose a time range or grouping | The segmented control, as links. |
 | Switch local views of the same selected object | Tabs; only show tabs when there is a real choice. Arrow-key behavior and focus follow the primitive. |
-| Reach an object's rarely used actions | One 管理 button that opens a native popover menu beside it. An action the object needs now leaves the menu and stands on the page. |
+| Reach an object's rarely used actions | One borderless 管理 button that opens a native popover menu (`ActionMenu`) beside it. Its items are plain rows with an icon, never buttons with their own outline. An action the object needs now leaves the menu and stands on the page. |
 | Submit a task | Text button beside the input or affected object. Use primary emphasis for that task's main action. |
 | Confirm a consequential change | Alert dialog with target, effect, explicit cancel and action label; retain the native form confirmation path. |
 | Edit an account's existing credit policy | Compare policy facts in a table, with one editor per row that changes the mode (`限额` / `不限` / `停用`) and the amount under one confirmation. Keep the per-row editor and drafts mounted while collapsed; native rendering exposes the complete form. The server refuses a change made from a policy that is no longer the current one. |

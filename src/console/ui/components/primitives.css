@@ -86,11 +86,23 @@
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=danger]:active:not(:disabled),
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=secondary]:active:not(:disabled) { transform:translate(2px,2px); box-shadow:none; }
 :is([data-slot=button],[data-variant][data-size]:not([data-slot=switch]))[data-variant=ghost]:active { background:color-mix(in srgb, var(--color-accent) 70%, var(--color-border)); }
-[data-slot=dropdown-menu-content] { background:var(--color-card); color:var(--color-foreground); border:1px solid var(--color-pixel); border-radius:var(--rounded-control); box-shadow:var(--shadow-overlay); z-index:50; width:var(--control-menu); max-width:calc(100vw - 32px); padding:var(--space-inset); }
+/* A menu is a small list beside its button: a light edge and lift. The pixel edge belongs to overlays that take over the page. */
+:is([data-slot=dropdown-menu-content],[data-slot=action-menu],.native-account-menu) { background:var(--color-card); color:var(--color-foreground); border:1px solid var(--color-border); border-radius:var(--rounded-control); box-shadow:var(--shadow-menu); padding:var(--space-inset); }
+[data-slot=dropdown-menu-content] { z-index:50; width:var(--control-menu); max-width:calc(100vw - 32px); }
 [data-slot=dropdown-menu-label] { padding:var(--space-control); display:grid; gap:var(--space-micro); font-size:var(--typography-technical-font-size); overflow-wrap:anywhere; }
 [data-slot=dropdown-menu-label] span { color:var(--color-muted-foreground); font-weight:var(--typography-body-font-weight); }
 [data-slot=dropdown-menu-item] { min-height:var(--control-target); padding:var(--space-control); display:flex; align-items:center; gap:var(--space-control); border-radius:var(--rounded-control); cursor:pointer; text-decoration:none; outline-offset:-3px; }
 [data-slot=dropdown-menu-item][data-highlighted],[data-slot=dropdown-menu-item]:hover { background:var(--color-accent); }
+button[data-slot=dropdown-menu-item] { width:100%; border:0; background:none; color:inherit; font:inherit; text-align:start; }
+button[data-slot=dropdown-menu-item]:is(:hover,:focus-visible) { background:var(--color-accent); }
+[data-slot=dropdown-menu-item] .ui-icon { width:16px; height:16px; color:var(--color-muted-foreground); }
+[data-slot=dropdown-menu-item][data-variant=danger],[data-slot=dropdown-menu-item][data-variant=danger] .ui-icon { color:var(--color-destructive); }
+/* The borderless trigger's label, not its padding, meets the edge of the row it ends. */
+[data-slot=button][data-variant=ghost]:has(+[data-slot=action-menu]) { margin-inline-end:calc(-1 * var(--space-compact)); }
+[data-slot=action-menu] { margin:auto; min-width:160px; width:max-content; max-width:calc(100vw - 32px); }
+[data-slot=action-menu] form { display:flex; flex-wrap:wrap; align-items:center; margin:0; }
+[data-slot=action-menu] form>[data-slot=dropdown-menu-item] { flex:1; }
+@supports (position-area:block-end) { [data-slot=action-menu] { inset:auto; margin:var(--space-micro) 0; position-area:block-end span-inline-start; position-try-fallbacks:flip-block; } }
 [data-slot=dropdown-menu-separator] { height:1px; margin:var(--space-micro) var(--space-inset); background:var(--color-border); }
 /* Short state labels are indivisible. Longer badges may still wrap. */
 [data-slot=badge] { display:inline-flex; align-items:center; gap:calc(var(--space-inset) - var(--control-divider)); width:fit-content; max-width:100%; padding:var(--space-tight) calc(var(--space-related) - var(--control-divider)); border:1px solid var(--color-line-soft); border-radius:var(--rounded-control); background:var(--color-card); color:var(--color-muted-foreground); font-size:var(--typography-caption-font-size); font-weight:var(--weight-medium); line-height:var(--typography-label-line-height); white-space:normal; }

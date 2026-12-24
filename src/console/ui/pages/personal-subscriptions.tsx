@@ -1,6 +1,7 @@
 import type { readPersonalSubscriptions, startPersonalSignIn } from "../../../codex/personal-subscriptions";
 import { formatNumber, personalConnectionLabel } from "../../format";
 import { memberHref, memberLocationHref } from "../../member-href";
+import { ActionMenu, ActionMenuItem } from "../components/action-menu";
 import { Button } from "../components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/card";
 import { ConfirmationFallback, Field, ReturnField, confirmationAttributes } from "../fields";
@@ -33,22 +34,18 @@ function Subscription({ connection, detail, period }: { readonly connection: Mod
     primary: `断开「${name}」？`,
     details: "使用此连接的密钥将不能再发出新的 Codex 请求。已开始的请求可能继续。你可以重新授权同一账号，或在 ChatGPT 设置中撤销授权。"
   };
-  const reconnect = <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant={status === "reauth_required" ? "default" : "outline"}>重新授权</Button></form>;
   const blocked = keys.some(key => key.key_prefix !== null);
   return <section className="sheet" id={id} tabIndex={-1} aria-labelledby={`${id}-name`} data-connection-status={status}>
     <div className="sheet-head subscription-head">
       <div className="subscription-name"><h2 id={`${id}-name`}><span>ChatGPT<span id={subscriptionPlanId(id)} /></span>{detail ? <> <span className="caption">{detail}</span></> : null}</h2><StateWord {...STATUS[status]} /></div>
-      {status === "disconnected" ? null : <div>
-        <Button type="button" variant="outline" popoverTarget={`${id}-manage`} aria-label={`管理 ${name}`}>管理<Icon name="expand" /></Button>
-        <div id={`${id}-manage`} popover="auto" className="action-menu" role="group" aria-label={`管理 ${name}`}>
-          {status === "active" ? reconnect : null}
-          <form method="post" action={endpoint + "/disconnect"} {...confirmationAttributes(confirmation)}>
-            <input type="hidden" name="confirm" value="1" />
-            <ConfirmationFallback message={confirmation.primary} details={confirmation.details} />
-            <Button type="submit" variant="danger">断开连接</Button>
-          </form>
-        </div>
-      </div>}
+      {status === "disconnected" ? null : <ActionMenu id={`${id}-manage`} name={name}>
+        {status === "active" ? <form method="post" action={endpoint + "/reconnect"}><ActionMenuItem icon="refresh">重新授权</ActionMenuItem></form> : null}
+        <form method="post" action={endpoint + "/disconnect"} {...confirmationAttributes(confirmation)}>
+          <input type="hidden" name="confirm" value="1" />
+          <ConfirmationFallback message={confirmation.primary} details={confirmation.details} />
+          <ActionMenuItem icon="disconnect" danger>断开连接</ActionMenuItem>
+        </form>
+      </ActionMenu>}
     </div>
     {status === "active" ? null : <div className="sheet-pad subscription-recovery">
       {status === "disconnected" ? <p role="status" data-connection-recovery="disconnected">
@@ -56,7 +53,7 @@ function Subscription({ connection, detail, period }: { readonly connection: Mod
       </p> : <p role="status" data-connection-recovery="reauth_required" data-recovery-cause={cause}>
         {cause ? CAUSE[cause] : null}{blocked ? "在此之前，使用它的密钥不能发出 Codex 请求。" : null}
       </p>}
-      {reconnect}
+      <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant={status === "reauth_required" ? "default" : "outline"}>重新授权</Button></form>
     </div>}
     {status === "active" ? <SubscriptionAllowanceIsland control={{id, generation}} /> : null}
     {keys.length || status === "active" ? <ul className="value-rows subscription-keys" aria-label="使用此连接的密钥">

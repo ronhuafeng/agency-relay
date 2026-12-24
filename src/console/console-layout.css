@@ -241,7 +241,7 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .account-trigger-identity { display:grid; gap:var(--space-tight); min-width:0; text-align:left; flex:1; }
 .account-trigger-identity strong { font-size:var(--typography-caption-font-size); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .account-trigger-identity .identity-role { font-size:var(--typography-caption-font-size); color:var(--color-muted-foreground); }
-.native-account-menu { background:var(--color-card); color:var(--color-foreground); border:1px solid var(--color-pixel); border-radius:var(--rounded-control); box-shadow:var(--shadow-overlay); z-index:50; width:var(--control-menu); max-width:calc(100vw - 32px); padding:var(--space-inset); margin:0; inset:64px 12px auto auto; }
+.native-account-menu { z-index:50; width:var(--control-menu); max-width:calc(100vw - 32px); margin:0; inset:64px 12px auto auto; }
 
 .task-editor { min-width:0; }
 .task-editor-form { padding-top:var(--space-compact); }
@@ -337,12 +337,6 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .subscription-keys { border-top:1px solid var(--color-line-soft); }
 .value-rows.subscription-keys>li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--space-micro) var(--space-content); }
 .subscription-keys a:has(.ui-icon) { display:inline-flex; align-items:center; gap:var(--space-related); }
-/* A short list of an object's actions, opened beside its button; without anchoring it opens centered. */
-.action-menu { margin:auto; width:max-content; max-width:calc(100vw - 32px); padding:var(--space-related); border:var(--control-divider) solid var(--color-pixel); border-radius:var(--rounded-control); background:var(--color-card); color:var(--color-foreground); box-shadow:var(--shadow-overlay); }
-.action-menu:popover-open { display:grid; gap:var(--space-related); }
-.action-menu form { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); margin:0; }
-.action-menu [type=submit] { flex:1; }
-@supports (position-area:block-end) { .action-menu { inset:auto; margin:var(--space-micro) 0; position-area:block-end span-inline-start; position-try-fallbacks:flip-block; } }
 /* Text about work the client does gives way when the client cannot start it. */
 .unscripted-only { display:none; }
 :is(:root[data-runtime=failed],[data-load-failed]) .unscripted-only { display:inline; }

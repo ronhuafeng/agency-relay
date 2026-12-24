@@ -49,10 +49,10 @@ describe("member personal subscriptions", () => {
     const inMenu = (id: string, command: string) => document.querySelector(`form[action="/me/credentials/${id}/${command}"]`)!.closest("[popover]") !== null;
     expect(["renamed", "expired", "disconnected", "mine"].map(id => inMenu(id, "reconnect"))).toEqual([false, false, false, true]);
     expect(["renamed", "mine"].map(id => inMenu(id, "disconnect"))).toEqual([true, true]);
-    for (const menu of document.querySelectorAll("[popover].action-menu")) expect(document.querySelectorAll(`button[popovertarget="${menu.id}"]`)).toHaveLength(1);
+    for (const menu of document.querySelectorAll("[popover][data-slot=action-menu]")) expect(document.querySelectorAll(`button[popovertarget="${menu.id}"]`)).toHaveLength(1);
     // Reauthorizing leads only where it is what the connection needs; disconnecting never looks stronger than it.
     const action = (id: string, command: string) => document.querySelector(`form[action="/me/credentials/${id}/${command}"] button[type="submit"]`)?.getAttribute("data-variant");
-    expect([action("renamed", "reconnect"), action("mine", "reconnect"), action("disconnected", "reconnect")]).toEqual(["default", "outline", "outline"]);
+    expect([action("renamed", "reconnect"), action("disconnected", "reconnect")]).toEqual(["default", "outline"]);
     expect([action("renamed", "disconnect"), action("mine", "disconnect")]).toEqual(["danger", "danger"]);
   });
 
