@@ -316,8 +316,18 @@ table[data-slot=table] tbody tr:hover { background:color-mix(in srgb,var(--color
 .section-task { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related); margin-block-end:var(--space-related); }
 .section-task a { display:inline-flex; align-items:center; min-height:var(--control-target); gap:var(--space-related); text-decoration:none; color:var(--color-muted-foreground); }
 .section-task a:hover { color:var(--color-foreground); text-decoration:underline; }
-.subscription-connect [data-slot=card-content] { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-compact) var(--space-content); }
-.subscription-connect p { flex:1 1 24rem; min-width:0; margin:0; text-wrap:pretty; }
+.subscription-overview { display:flex; }
+.subscription-overview,.sheet-pad.subscription-recovery { flex-flow:row wrap; align-items:center; justify-content:space-between; gap:var(--space-compact) var(--space-content); }
+:is(.subscription-overview,.subscription-recovery)>p { flex:1 1 24rem; min-width:0; margin:0; text-wrap:pretty; }
+.subscription-name,.subscription-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); min-width:0; }
+.subscription-actions form { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related); }
+.subscription-empty { margin:0; color:var(--color-muted-foreground); }
+.subscription-keys :is(th,td):first-child { padding-left:var(--space-section); }
+.subscription-keys :is(th,td):last-child { padding-right:var(--space-section); }
+@container console-main (max-width:900px) {
+  .subscription-keys :is(th,td):first-child { padding-left:var(--space-content); }
+  .subscription-keys :is(th,td):last-child { padding-right:var(--space-content); }
+}
 .member-credit-value { flex:none; white-space:nowrap; font-variant-numeric:tabular-nums; }
 
 .person-credit-table { table-layout:auto; }

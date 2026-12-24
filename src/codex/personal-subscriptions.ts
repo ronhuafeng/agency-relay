@@ -9,6 +9,8 @@ import { changeStatement } from "../auth/changes";
 import { d1ChangeCount } from "../records";
 import { liveKeySql } from "../auth/key-state";
 import type { AppDependencies } from "../types";
+import { outcomeDayHours } from "../catalog/records";
+import { REQUEST_RETENTION_DAYS } from "../usage/queries";
 import { CODEX_OAUTH, createOAuthChallenge } from "../auth/oauth";
 import { exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenExpiry } from "./oauth";
 
@@ -16,13 +18,16 @@ import { exchangePersonalCodexOAuth, personalCodexIdentity, personalCodexTokenEx
 export interface PersonalAccount { label: string; email: string | null }
 interface PersonalConnectionView extends PersonalAccount {
   id: string; status: "active" | "disconnected" | "reauth_required";
-  activeKeys: { id: string; name: string; key_prefix: string }[];
-  usage: { keyId: string; keyName: string; requests: number; measured: number; totalTokens: number | null }[];
+  /** For `reauth_required`: the member's Relay login changed since, or ChatGPT no longer accepts the grant. */
+  cause: "relay_login" | "authorization" | null;
+  /** `key_prefix` is null for a key that no longer uses this connection: it ended, or names another one. */
+  keys: { id: string; name: string; key_prefix: string | null; requests: number | null }[];
 }
 /** Binds `login`'s five values: the caller's session is live and its person an organization human. */
 const liveSession = `EXISTS(SELECT 1 FROM console_sessions s JOIN users u ON u.id=s.user_id
   WHERE s.token_hash=? AND s.user_id=? AND s.session_epoch=? AND s.expires_at>?
   AND s.session_epoch=u.console_session_epoch AND ${organizationHumanSql("u")})`;
+const isoDay = (at: Date) => at.toISOString().slice(0, 10);
 const conflict = () => new HttpError(409, "The subscription or login changed. Reopen personal subscriptions.", "invalid_request_error", "personal_connection_changed");
 const accountConnected = () => new HttpError(409, "This ChatGPT account already has a personal connection.", "invalid_request_error", "personal_account_connected");
 const accountMismatch = () => new HttpError(409, "The sign-in used another ChatGPT account.", "invalid_request_error", "personal_account_mismatch");
@@ -41,45 +46,60 @@ function getTarget(env:Env,id:string,owner:string) {
 /** The principal's own connections and their state, in creation order. */
 const connectionsSql = `SELECT c.credential_id AS id, a.label, a.upstream_email AS email, CASE
       WHEN c.vault_id IS NULL THEN 'disconnected'
-      WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' THEN 'reauth_required' ELSE 'active' END AS status
+      WHEN c.session_epoch<>u.console_session_epoch OR a.status<>'active' THEN 'reauth_required' ELSE 'active' END AS status, CASE
+      WHEN c.vault_id IS NULL THEN NULL WHEN c.session_epoch<>u.console_session_epoch THEN 'relay_login'
+      WHEN a.status<>'active' THEN 'authorization' END AS cause
       FROM personal_codex_connections c JOIN credentials a ON a.id=c.credential_id JOIN users u ON c.owner_user_id=u.id
       WHERE u.id=? AND u.status='active' AND u.console_session_epoch=? ORDER BY a.created_at, a.id`;
 
-/** Only the active connections a new key can name: one statement, without the usage aggregate. */
+/** Only the active connections a new key can name: one statement. */
 export async function readActivePersonalConnections(env:Env, principal:ConsolePrincipal): Promise<(PersonalAccount & {id:string})[]> {
   const rows=await env.DB.prepare(`SELECT id, label, email FROM (${connectionsSql}) WHERE status='active'`)
     .bind(principal.id,principal.sessionEpoch).all<PersonalAccount & {id:string}>();
   return rows.results ?? [];
 }
 
-/** The owner's Responses requests on each of their personal connections, per key. A request is
- * recorded under the key that authenticated it, and keys are never reassigned or deleted, so the
- * owner's requests are seeks per owned key on idx_request_audit_key_plan_status_created. CROSS JOIN fixes the outer table and the
- * unary + keeps the planner off the indexes that walk every request of the route or of the user,
- * with or without table statistics. */
-const personalUsageSql = `WITH requested AS (
-    SELECT r.credential_id, r.key_id, r.total_tokens FROM api_keys k CROSS JOIN request_audit r
-      WHERE k.user_id=?1 AND r.key_id=k.id AND r.plan_id='codex.responses' AND +r.user_id=?1
-  )
-  SELECT q.credential_id AS connection,q.key_id AS keyId,k.name AS keyName,count(*) AS requests,
-    count(q.total_tokens) AS measured,sum(q.total_tokens) AS totalTokens
-  FROM requested q CROSS JOIN personal_codex_connections c ON c.credential_id=q.credential_id AND c.owner_user_id=?1
-  LEFT JOIN api_keys k ON k.id=q.key_id AND k.user_id=?1
-  GROUP BY q.credential_id,q.key_id,k.name ORDER BY q.key_id`;
+/** What passed through the owner's personal connections in the last `REQUEST_RETENTION_DAYS` UTC days,
+ * from the summary ledgers: a page never scans `request_audit` across a busy connection. The daily ledger
+ * keeps one group for all of a member's own subscriptions, so tokens have no split by connection. */
+async function readPersonalUsage(env:Env, ownerId:string, now:Date) {
+  const to=isoDay(now), from=isoDay(new Date(now.getTime()-(REQUEST_RETENTION_DAYS-1)*86_400_000));
+  const [requests,tokens,ledger]=await env.DB.batch([
+    env.DB.prepare(`SELECT o.credential_id AS connection, o.key_id AS id, k.name, SUM(o.requests) AS requests
+      FROM personal_codex_connections c CROSS JOIN request_outcomes_hourly o ON o.credential_id=c.credential_id
+      JOIN api_keys k ON k.id=o.key_id AND k.user_id=c.owner_user_id
+      WHERE c.owner_user_id=? AND o.hour>=? AND o.hour<? GROUP BY o.credential_id,o.key_id ORDER BY k.created_at,k.id`)
+      .bind(ownerId,...outcomeDayHours(from,to)),
+    env.DB.prepare(`SELECT COALESCE(SUM(requests),0) AS requests, COALESCE(SUM(token_measurements),0) AS measured, COALESCE(SUM(total_tokens),0) AS total
+      FROM usage_daily WHERE user_id=? AND plan_id='codex.responses' AND credential_id='' AND day>=? AND day<=?`).bind(ownerId,from,to),
+    env.DB.prepare("SELECT substr(MIN(hour),1,10) AS day FROM request_outcomes_hourly")
+  ]);
+  const first=(ledger!.results[0] as unknown as {day:string|null}).day;
+  return {requests:requests!.results as unknown as {connection:string;id:string;name:string;requests:number}[],
+    // The hourly ledger was not filled with the requests made before it existed.
+    countedFrom:first && first>from ? first : null,
+    tokens:tokens!.results[0] as unknown as {requests:number;measured:number;total:number}};
+}
 
-export async function readPersonalSubscriptions(env:Env, principal:ConsolePrincipal, now=new Date()) {
-  // All projections observe one D1 snapshot, never another owner's key or usage.
-  const [connections,keys,usage]=await env.DB.batch([
+/** The owner's connections with the keys that use them. `tokens` and a key's `requests` are null when the
+ * ledgers could not be read, which leaves every recovery action on the page. `countedFrom` is the UTC day
+ * request counts begin when that is later than the period's own first day. */
+export async function readPersonalSubscriptions(env:Env, principal:ConsolePrincipal, now=new Date(), degraded:(error:unknown)=>void=()=>{}) {
+  const [[connections,keys],usage]=await Promise.all([env.DB.batch([
     env.DB.prepare(connectionsSql).bind(principal.id,principal.sessionEpoch),
     env.DB.prepare(`SELECT b.credential_id AS connection, k.id,k.name,k.key_prefix FROM api_key_surface_credentials b
       JOIN api_keys k ON b.api_key_id=k.id JOIN personal_codex_connections c ON c.credential_id=b.credential_id AND k.user_id=c.owner_user_id
-      WHERE c.owner_user_id=? AND ${liveKeySql("k")} ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now)),
-    env.DB.prepare(personalUsageSql).bind(principal.id)
-  ]);
-  return {connections:(connections!.results as unknown as Omit<PersonalConnectionView,"activeKeys"|"usage">[]).map(c=>({...c,
-    activeKeys:(keys!.results as unknown as ({connection:string}&PersonalConnectionView["activeKeys"][number])[]).filter(k=>k.connection===c.id).map(({connection:_,...key})=>key),
-    usage:(usage!.results as unknown as ({connection:string}&PersonalConnectionView["usage"][number])[]).filter(r=>r.connection===c.id).map(({connection:_,...row})=>row)
-  }))};
+      WHERE c.owner_user_id=? AND ${liveKeySql("k")} ORDER BY k.created_at,k.id`).bind(principal.id,nowIso(now))
+  ]),readPersonalUsage(env,principal.id,now).catch((error:unknown)=>{ degraded(error); return null; })]);
+  const live=keys!.results as unknown as {connection:string;id:string;name:string;key_prefix:string}[];
+  return {retentionDays:REQUEST_RETENTION_DAYS, tokens:usage?.tokens ?? null, countedFrom:usage?.countedFrom ?? null, connections:(connections!.results as unknown as Omit<PersonalConnectionView,"keys">[]).map(connection=>{
+    const own=live.filter(key=>key.connection===connection.id), used=usage?.requests.filter(row=>row.connection===connection.id) ?? [];
+    // One row per key: the live ones, then keys that no longer use the connection but did in the period.
+    return {...connection, keys:[
+      ...own.map(({id,name,key_prefix})=>({id,name,key_prefix,requests:usage && (used.find(row=>row.id===id)?.requests ?? 0)})),
+      ...used.filter(row=>!own.some(key=>key.id===row.id)).map(({id,name,requests})=>({id,name,key_prefix:null,requests}))
+    ]} satisfies PersonalConnectionView;
+  })};
 }
 export async function startPersonalSignIn(env:Env, principal:ConsolePrincipal,request:Request,targetId:string|null,now:Date) {
   const target=targetId?await getTarget(env,targetId,principal.id):null;

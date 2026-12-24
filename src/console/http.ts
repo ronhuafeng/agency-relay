@@ -178,7 +178,8 @@ async function routeOwnConsole(request: Request, env: Env, url: URL, principal: 
     // A changed connection's card is the result: the list opens on it.
     const done = (id?: string) => new Response(null, { status: 303, headers: { ...headers, Location: memberHref("credentials") + (id ? `#${id}` : "") } });
     if (credential.action === "list") {
-      return finishRead(jsonResponse(await readPersonalSubscriptions(env, principal, currentTime()), { headers }));
+      return finishRead(jsonResponse(await readPersonalSubscriptions(env, principal, currentTime(),
+        error => (read ?? new ConsoleRead(request.signal, "me:credentials")).degraded("personal_usage", error)), { headers }));
     }
     if (credential.action === "complete") {
       const callbackUrl = nullableStringField(await readOwnBody(request), "callback_url");

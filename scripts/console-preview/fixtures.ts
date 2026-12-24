@@ -1,5 +1,5 @@
 import { readSnapshot, importSnapshot } from "./snapshot";
-import { seedCredential, seedCreditUsage, seedKey, seedRow, seedUser, setAllowance, setDefaultCredential } from "../../tests/support/rows";
+import { seedCredential, seedPersonalConnection, seedCreditUsage, seedKey, seedRow, seedUser, setAllowance, setDefaultCredential } from "../../tests/support/rows";
 import { createTestD1 } from "../../tests/support/sqlite-d1";
 import { createConsoleSession, CONSOLE_COOKIE } from "../../src/auth/console-session";
 import { catalog as probeCatalog } from "../../src/verification/catalog";
@@ -141,6 +141,7 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
         api_equivalent_usd_ticks: tokens === null ? null : tokens * 50000 });
       db.sqlite.prepare("UPDATE api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)").run(at,`${owner}-key`,at);
     }
+    seedPersonalSubscriptions(db, now, scenario === "long");
     seedLedgers(db.sqlite, now);
     seedCatalog(db.sqlite, now);
     seedMemberSpace(db.sqlite, now);
@@ -157,6 +158,28 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
   const cookies = new Map<string, string>();
   for (const id of ["admin", "member"]) cookies.set(id, `${CONSOLE_COOKIE}=${await createConsoleSession(env, { id, email: `${id}@example.test`, sessionEpoch: 0 }, now)}`);
   return { env, cookies, close: () => db.close() };
+}
+
+/**
+ * The member's own ChatGPT connections: one serving, with some requests that recorded no tokens. The long
+ * scenario adds one to authorize again, whose name is long, and one the member disconnected.
+ */
+function seedPersonalSubscriptions(db: ReturnType<typeof createTestD1>, now: Date, long: boolean): void {
+  const at = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+  const connect = (id: string, email: string | null, key: string | null) => {
+    seedCredential(db, { id, kind: "personal", label: `ChatGPT · ${id.slice(-8)}`, upstream_email: email, at: at(200) });
+    seedPersonalConnection(db, { credential_id: id, owner_user_id: "member" });
+    if (key) seedKey(db, { id: `${id}-key`, user_id: "member", name: key, key_prefix: `display_${id.slice(-4)}`, key_hash: `invalid-${id}`,
+      expires_at: at(-720), at: at(200), bindings: { "surface:codex": id } });
+  };
+  connect("personal-1a2b3c4d", null, "个人电脑");
+  for (let index = 0; index < 9; index++) seedRow(db, "request_audit", { id: `preview-personal-${index}`, plan_id: "codex.responses", user_id: "member",
+    key_id: "personal-1a2b3c4d-key", credential_id: "personal-1a2b3c4d", usage_observer: "responses", status: "ok", upstream_status: 200, latency_ms: 900,
+    total_tokens: index % 4 === 0 ? null : 1_234_567 * (index + 1), created_at: at(index * 20 + 2), response_model: "gpt-5.5" });
+  if (!long) return;
+  connect("personal-5e6f7a8b", "long.personal.account.name@example.test", "用于每日构建和发布检查的 Codex 密钥");
+  connect("personal-9c0d1e2f", "old@example.test", null);
+  db.sqlite.exec("UPDATE credentials SET status='reauth_required' WHERE id='personal-5e6f7a8b'; UPDATE personal_codex_connections SET vault_id=NULL WHERE credential_id='personal-9c0d1e2f'");
 }
 
 /**

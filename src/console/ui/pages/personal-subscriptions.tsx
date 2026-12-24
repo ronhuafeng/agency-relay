@@ -12,61 +12,78 @@ const STATUS = {
   active: { tone: "ok", label: "已连接" }, disconnected: { tone: "no", label: "已断开" }, reauth_required: { tone: "bad", label: "需要重新授权" }
 } as const;
 
+const CAUSE = {
+  relay_login: "你的 Relay 登录邮箱或账号状态变更过，需要重新确认这条连接。",
+  authorization: "ChatGPT 授权已失效。"
+} as const;
+
+/** What went through the member's own subscriptions; a count that was not recorded is never shown as zero. */
+function SubscriptionUsage({ tokens, days }: { readonly tokens: Model["tokens"]; readonly days: number }) {
+  const state = tokens === null ? "unread" : !tokens.requests ? "none" : !tokens.measured ? "unavailable" : "recorded";
+  return <p className="caption" data-plan-allowance="unavailable" data-usage-tokens={state}>
+    {tokens === null ? "用量暂时无法读取。" : !tokens.requests ? `近 ${days} 天没有经个人订阅创建模型响应。` : <>
+      近 {days} 天经个人订阅创建模型响应：{tokens.measured ? `${formatNumber(tokens.total)} 令牌` : "令牌未记录"}
+      {tokens.measured < tokens.requests && tokens.measured ? `，已记录 ${formatNumber(tokens.measured)}/${formatNumber(tokens.requests)} 次请求` : ""}。</>}此页不显示订阅的剩余额度。
+  </p>;
+}
+
+function Subscription({ connection, period }: { readonly connection: Model["connections"][number]; readonly period: string }) {
+  const { id, status, cause, keys } = connection;
+  const endpoint = "/me/credentials/" + encodeURIComponent(id);
+  const name = personalConnectionLabel(connection);
+  const confirmation = {
+    primary: `断开「${name}」？`,
+    details: "使用此连接的密钥将不能再发出新的 Codex 请求。已开始的请求可能继续。你可以重新授权同一账号，或在 ChatGPT 设置中撤销授权。"
+  };
+  const reconnect = <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant={status === "reauth_required" ? "default" : "outline"}>重新授权</Button></form>;
+  return <section className="sheet" id={id} tabIndex={-1} aria-labelledby={`${id}-name`} data-connection-status={status}>
+    <div className="sheet-head">
+      <div className="subscription-name"><h2 id={`${id}-name`}>{name}</h2><StateWord {...STATUS[status]} />
+        {connection.email ? null : <span className="caption">未记录登录邮箱</span>}</div>
+      {status === "active" ? <Button asChild variant="outline"><a href={memberLocationHref("keys", {client: "codex", connection: id})+"#member-key-form"}>创建 Codex 密钥</a></Button> : null}
+    </div>
+    {status === "active" ? null : <div className="sheet-pad subscription-recovery">
+      {status === "disconnected" ? <p role="status" data-connection-recovery="disconnected">
+        Relay 已停止使用此连接。重新授权同一账号即可恢复；要撤销授权，请在 ChatGPT 的「设置 → 安全与登录 → 使用 ChatGPT 登录」操作。
+        {" "}<a href="https://chatgpt.com/" rel="noreferrer">打开 ChatGPT</a>
+      </p> : <p role="status" data-connection-recovery="reauth_required" data-recovery-cause={cause}>
+        {cause ? CAUSE[cause] : null}使用此连接的密钥暂时不能发出 Codex 请求，也不会改用团队连接。重新授权同一 ChatGPT 账号即可恢复，其他账号不行。
+      </p>}
+      {reconnect}
+    </div>}
+    {keys.length ? <Table className="subscription-keys" aria-label="使用此连接的密钥">
+      <TableHeader><TableRow><TableHead scope="col">密钥</TableHead><TableHead scope="col" className="number">{period}请求</TableHead></TableRow></TableHeader>
+      <TableBody>{keys.map(key => <TableRow key={key.id}>
+        <TableCell><a href={memberHref("keys", key.id)}>{key.name}</a>{key.key_prefix ? <> <code>{key.key_prefix}</code></> : <span className="caption"> · 已不使用此连接</span>}</TableCell>
+        <TableCell className="number">{key.requests === null ? "—" : formatNumber(key.requests)}</TableCell>
+      </TableRow>)}</TableBody>
+    </Table> : status === "disconnected" ? null : <p className="sheet-pad subscription-empty">没有密钥使用此连接。</p>}
+    {status === "disconnected" ? null : <div className="sheet-foot">
+      <span className="caption">{status === "active" ? "请求持续失败时，重新授权同一账号。" : null}</span>
+      <div className="subscription-actions">
+        {status === "active" ? reconnect : null}
+        <form method="post" action={endpoint + "/disconnect"} {...confirmationAttributes(confirmation)}>
+          <input type="hidden" name="confirm" value="1" />
+          <ConfirmationFallback message={confirmation.primary} details={confirmation.details} />
+          <Button type="submit" variant="danger">断开连接</Button>
+        </form>
+      </div>
+    </div>}
+  </section>;
+}
+
 export function PersonalSubscriptionsPage({ model }: { readonly model: Model }) {
-  const connected = model.connections.length > 0;
-  // Connecting is the page's primary action only until a connection exists.
-  const connect = <Card className="subscription-connect">
-    <CardContent>{connected ? null : <p>连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p>}
-      <form method="post" action="/me/credentials/connect"><Button type="submit" variant={connected ? "outline" : "default"}>连接 ChatGPT</Button></form></CardContent></Card>;
   // The settings heading and its 个人订阅 tab name this page.
+  if (!model.connections.length) return <section className="sheet" aria-label="连接 ChatGPT"><div className="sheet-pad subscription-recovery">
+    <p>连接自己的 ChatGPT 订阅后，可在创建 Codex 密钥时选择它。个人连接不会成为组织默认连接。</p>
+    <form method="post" action="/me/credentials/connect"><Button type="submit">连接 ChatGPT</Button></form>
+  </div></section>;
+  const period = model.countedFrom ? `${Number(model.countedFrom.slice(5, 7))} 月 ${Number(model.countedFrom.slice(8))} 日起的` : `近 ${model.retentionDays} 天`;
   return <div className="view-stack">
-    {!connected && connect}
-    {connected && <p className="caption" data-plan-allowance="unavailable">只统计经 Relay 的请求。上游未提供订阅的剩余额度。</p>}
-    {[...model.connections].sort((a,b)=>Number(b.status==="reauth_required")-Number(a.status==="reauth_required")).map(connection => {
-      const endpoint = "/me/credentials/" + encodeURIComponent(connection.id);
-      const disconnected = connection.status === "disconnected";
-      // One row per key: the live ones, then ended keys that still have recorded usage.
-      const recorded = new Map(connection.usage.map(row => [row.keyId, row]));
-      const live = new Set(connection.activeKeys.map(key => key.id));
-      const rows = [...connection.activeKeys.map(key => ({id: key.id, name: key.name, prefix: key.key_prefix, usage: recorded.get(key.id)})),
-        ...connection.usage.filter(row => !live.has(row.keyId)).map(row => ({id: row.keyId, name: row.keyName, prefix: null, usage: row}))];
-      const name = personalConnectionLabel(connection);
-      const confirmation = {
-        primary: `断开「${name}」？`,
-        details: "Relay 会停止接受所列密钥的新请求。已开始的请求可能继续。你可以重新授权同一账号，或在 ChatGPT 设置中撤销授权。"
-      };
-      return <Card key={connection.id} id={connection.id} tabIndex={-1}>
-        <CardHeader><CardTitle><h2>{name}</h2></CardTitle><StateWord {...STATUS[connection.status]} /></CardHeader>
-        <CardContent>
-          {connection.status==="active" &&
-            <Button asChild variant="outline"><a href={memberLocationHref("keys", {client: "codex", connection: connection.id})+"#member-key-form"}>创建 Codex 密钥</a></Button>}
-          {rows.length ? <Table aria-label="使用此连接的密钥">
-            <TableHeader><TableRow><TableHead>密钥</TableHead><TableHead>已记录请求</TableHead><TableHead>已记录令牌</TableHead><TableHead>计量覆盖</TableHead></TableRow></TableHeader>
-            <TableBody>{rows.map(({id, name, prefix, usage}) => <TableRow key={id}>
-              <TableCell><a href={memberHref("keys", id)}>{name}</a>{prefix ? <> <code>{prefix}</code></> : <span className="caption"> · 已失效</span>}</TableCell>
-              <TableCell>{usage ? formatNumber(usage.requests) : "—"}</TableCell>
-              <TableCell data-usage-tokens={!usage ? "none" : usage.totalTokens === null ? "unavailable" : "recorded"}>{!usage ? "—" : usage.totalTokens === null ? "未取得" : formatNumber(usage.totalTokens)}</TableCell>
-              <TableCell>{usage ? `${formatNumber(usage.measured)} / ${formatNumber(usage.requests)}` : "—"}</TableCell>
-            </TableRow>)}</TableBody>
-          </Table> : <p>没有关联的有效密钥。</p>}
-          {disconnected ? <p role="status" data-connection-recovery="disconnected">
-            Relay 已停止使用此连接。你可以重新授权同一账号，或在 ChatGPT 的「设置 → 安全与登录 → 使用 ChatGPT 登录」撤销授权。
-            <a href="https://chatgpt.com/" rel="noreferrer"> 打开 ChatGPT</a>
-          </p> : connection.status === "reauth_required" ? <p role="status" data-connection-recovery="reauth_required">
-            登录信息变化或授权失效后，Relay 不会用此连接处理请求，所列密钥也不会改用组织连接。重新授权同一 ChatGPT 账号即可恢复；授权其他账号不会接管这些密钥。
-          </p> : null}
-          <div className="person-form-actions">
-            <form method="post" action={endpoint + "/reconnect"}><Button type="submit" variant={connection.status === "reauth_required" ? "default" : "outline"}>重新授权</Button></form>
-            {!disconnected ? <form method="post" action={endpoint + "/disconnect"} {...confirmationAttributes(confirmation)}>
-              <input type="hidden" name="confirm" value="1" />
-              <ConfirmationFallback message={confirmation.primary} details={confirmation.details} />
-              <Button type="submit" variant="danger">断开连接</Button>
-            </form> : null}
-          </div>
-        </CardContent>
-      </Card>;
-    })}
-    {connected && connect}
+    <div className="subscription-overview"><SubscriptionUsage tokens={model.tokens} days={model.retentionDays} />
+      <form method="post" action="/me/credentials/connect"><Button type="submit" variant="outline">连接另一个 ChatGPT 账号</Button></form></div>
+    {[...model.connections].sort((a,b)=>Number(b.status==="reauth_required")-Number(a.status==="reauth_required"))
+      .map(connection => <Subscription key={connection.id} connection={connection} period={period} />)}
   </div>;
 }
 

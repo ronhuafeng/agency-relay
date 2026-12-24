@@ -17,9 +17,9 @@ export const snapshotColumns: Record<string, string[]> = {
 // Reports contain counters and display evidence, never traffic or session IDs.
 export const reportSnapshotColumns: Record<string, string[]> = {
   user_surface_credit_usage: "user_id,surface_grant,period_start,consumed_credits".split(","),
+  request_audit: "id,plan_id,user_id,key_id,credential_id,usage_observer,response_model,status,upstream_status,error_code,latency_ms,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,total_tokens,created_at,provider_cost_usd_ticks,api_equivalent_usd_ticks".split(","),
   usage_daily: "user_id,day,plan_id,response_model,credential_id,requests,ok_requests,error_requests,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,total_tokens,token_measurements,provider_cost_usd_ticks,cost_measurements,last_seen_at,api_equivalent_usd_ticks,api_equivalent_measurements,terminal_measurements,confirmed_completions".split(","),
   media_usage_daily: "user_id,day,plan_id,capability,credential_id,started_jobs,completed_jobs,failed_jobs,expired_jobs,outputs,video_seconds,output_measurements,duration_measurements,last_seen_at,provider_cost_usd_ticks,cost_measurements".split(","),
-  request_audit: "id,plan_id,user_id,key_id,credential_id,usage_observer,response_model,status,upstream_status,error_code,latency_ms,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,total_tokens,created_at,provider_cost_usd_ticks,api_equivalent_usd_ticks".split(",")
 };
 export interface SnapshotQuery { table: string; columns: string[]; sql: string; countSql?: string }
 export function snapshotQueries(email?: string, requestLimit?: number): SnapshotQuery[] {
@@ -83,7 +83,8 @@ export function importSnapshot(sqlite: DatabaseSync, snapshot: PreviewSnapshot) 
         }
         continue;
       }
-      if (table === "organization_surface_credit_defaults") sqlite.exec(`DELETE FROM ${table}`);
+      // The captured ledger is complete; imported requests must not count into it again.
+      if (table === "organization_surface_credit_defaults" || table === "usage_daily") sqlite.exec(`DELETE FROM ${table}`);
       const extra = table === "api_keys" ? ["key_prefix", "key_hash"] : [];
       const names = [...columns, ...extra];
       const statement = sqlite.prepare(`INSERT INTO ${table} (${names.join(",")}) VALUES (${names.map(()=>"?").join(",")})`);
