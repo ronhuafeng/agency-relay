@@ -1,5 +1,6 @@
 import { CHANGES_ABOUT } from "../support/changes";
 import { expect, it, vi, onTestFinished } from "vitest";
+import type { readPersonalSubscriptions } from "../../src/codex/personal-subscriptions";
 import type { Actor } from "../../src/auth/actor";
 import { commitUserEmail } from "../../src/auth/principal";
 import { TokenAuthority } from "../../src/auth/token-authority";
@@ -103,7 +104,9 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
   }
   const run=(key:string,input:unknown[])=>handleRequest(new Request("https://api.trustedtunnel.app/v1/responses",{method:"POST",
     headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:"fixture",store:false,stream:true,input})}),f.env,f.ctx,f.deps);
-  async function view(u:string){ const r=await web(cookies[u]!,interfacePath);expect(r.status).toBe(200);return (await r.json() as {connections:{id:string;status:string;activeKeys:{id:string}[];usage:{measured:number;requests:number;totalTokens:number|null}[]}[]}).connections;}
+  async function subscriptions(u:string){ const r=await web(cookies[u]!,interfacePath);expect(r.status).toBe(200);
+    return await r.json() as Awaited<ReturnType<typeof readPersonalSubscriptions>>; }
+  const view=async(u:string)=>(await subscriptions(u)).connections;
   const missingIdentity = await callback("ada", await begin("ada"), null);
   expect(missingIdentity.status).toBe(403);
   expect(await missingIdentity.json()).toMatchObject({ error: { code: "personal_codex_identity_required" } });
@@ -133,10 +136,12 @@ it("two signed-in members connect, issue a key, continue a turn, read attributed
       const res=await run(key.api_key,input);expect(res.status).toBe(200);expect(await res.text()).toContain("response.completed");
       expect(calls.at(-1)).toBe("plan-"+owner);
       await f.ctx.flush();
-      const [read]=await view(owner);expect(read!.usage).toMatchObject([{requests:count,measured:count-1,totalTokens:count===1?null:4}]);
+      const read=await subscriptions(owner);
+      expect(read.connections[0]!.keys).toMatchObject([{id:key.key.id,requests:count}]);
+      expect(read.tokens).toEqual({requests:count,measured:count-1,total:count===1?0:4});
       input.push({role:"assistant",content:"fixture output"},{role:"user",content:"next fixture turn"});
     }
-    expect((await view(owner))[0]?.activeKeys).toMatchObject([{id:key.key.id}]);
+    expect((await view(owner))[0]?.keys).toMatchObject([{id:key.key.id,key_prefix:expect.any(String)}]);
     expect(await view("admin")).toEqual([]);
     const action=interfacePath+"/"+connection!.id+"/disconnect";
     expect((await web(cookies.admin!,action,{confirm:true})).status).toBe(404);

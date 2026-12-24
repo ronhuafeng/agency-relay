@@ -177,7 +177,7 @@ async function renderView(input: {
       return {body: query.installation ? page : createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "integrations"}), page), data:model};
     }
     case "credentials": {
-      const model = await readPersonalSubscriptions(input.env, input.principal, input.now);
+      const model = await readPersonalSubscriptions(input.env, input.principal, input.now, degraded("personal_usage"));
       return {body: createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "credentials"}), createElement(PersonalSubscriptionsPage, {model})), data: model};
     }
     case "home": {

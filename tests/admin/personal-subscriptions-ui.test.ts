@@ -8,45 +8,64 @@ import { PersonalSubscriptionsPage } from "../../src/console/ui/pages/personal-s
 import { consoleReturnTarget } from "../../src/console/return-target";
 
 describe("member personal subscriptions", () => {
-  it("shows affected keys, observed-use coverage and a separate reconnect action", () => {
-    document.body.innerHTML = renderToStaticMarkup(createElement(PersonalSubscriptionsPage, {model: {
-      connections: [
-        {id: "mine", label: "我的连接", email: "mine@example.test", status: "active",
-          activeKeys: [{id: "affected", name: "开发", key_prefix: "relay_123"}],
-          usage: [{keyId: "affected", keyName: "开发", requests: 3, measured: 0, totalTokens: null}]},
-        {id: "disconnected", label: "旧连接", email: null, status: "disconnected", activeKeys: [], usage: []},
-        {id: "renamed", label: "改邮箱后的连接", email: null, status: "reauth_required", activeKeys: [], usage: []}
-      ]
-    }}));
+  type Model = Parameters<typeof PersonalSubscriptionsPage>[0]["model"];
+  const show = (model: Partial<Model>) => {
+    document.body.innerHTML = renderToStaticMarkup(createElement(PersonalSubscriptionsPage, {model: {retentionDays: 30, tokens: {requests: 0, measured: 0, total: 0}, connections: [], ...model}}));
+  };
+  const mine: Model["connections"][number] = {id: "mine", label: "我的连接", email: "mine@example.test", status: "active", cause: null,
+    keys: [{id: "affected", name: "开发", key_prefix: "relay_123", requests: 1234}, {id: "ended", name: "旧密钥", key_prefix: null, requests: 5}]};
+
+  it("shows affected keys and puts each connection's recovery where it is needed", () => {
+    show({connections: [mine,
+      {id: "disconnected", label: "旧连接", email: null, status: "disconnected", cause: null, keys: []},
+      {id: "renamed", label: "改邮箱后的连接", email: null, status: "reauth_required", cause: "relay_login", keys: []},
+      {id: "expired", label: "失效的连接", email: null, status: "reauth_required", cause: "authorization", keys: []}
+    ]});
     // The settings heading around this page names it; the page adds no second top-level heading.
     expect(document.querySelector('h1')).toBeNull();
-    // A card names the account to sign in with, when the last sign-in reported it.
-    expect([...document.querySelectorAll("[data-slot=card-title] h2")].map(title => [title.closest("[data-slot=card]")!.id, title.textContent])).toEqual([
-      ["renamed", "改邮箱后的连接"], ["mine", "我的连接（mine@example.test）"], ["disconnected", "旧连接"]]);
+    // A connection names the account to sign in with, when the last sign-in reported it; those needing the member come first.
+    expect([...document.querySelectorAll("section[data-connection-status]")].map(section => [section.id, section.querySelector("h2")!.textContent])).toEqual([
+      ["renamed", "改邮箱后的连接"], ["expired", "失效的连接"], ["mine", "我的连接（mine@example.test）"], ["disconnected", "旧连接"]]);
     const forms = [...document.forms].map(form => form.getAttribute("action"));
     expect(forms).toContain("/me/credentials/mine/disconnect");
     expect(forms).not.toContain("/me/credentials/disconnected/disconnect");
-    expect(forms).toContain("/me/credentials/disconnected/reconnect");
+    for (const id of ["mine", "disconnected", "renamed", "expired"]) expect(forms.filter(action => action === `/me/credentials/${id}/reconnect`)).toHaveLength(1);
     expect(document.querySelector('[role="status"] a[href="https://chatgpt.com/"]')).not.toBeNull();
     const disconnect = document.querySelector<HTMLFormElement>('form[action="/me/credentials/mine/disconnect"]')!;
     expect(new FormData(disconnect).get("confirm")).toBe("1");
-    expect(document.querySelector('a[href="/admin?area=me&view=keys&key=affected"]')).not.toBeNull();
-    const row = document.querySelector("tbody tr")!;
-    expect(row.textContent).toContain("0 / 3");
-    // Missing counts and allowance read as unavailable, never as zero.
-    expect(row.querySelector("[data-usage-tokens]")?.getAttribute("data-usage-tokens")).toBe("unavailable");
-    expect(row.querySelector('[data-usage-tokens="unavailable"]')?.textContent).not.toMatch(/\d/);
-    expect(document.querySelector('[data-plan-allowance]')?.getAttribute("data-plan-allowance")).toBe("unavailable");
-    // Every connection that cannot serve requests says how to recover; an active one says nothing.
-    const recovery = (id: string) => document.querySelector(`form[action="/me/credentials/${id}/reconnect"]`)!
-      .closest('[data-slot="card"]')!.querySelector<HTMLElement>("[data-connection-recovery]");
+    expect([...document.querySelectorAll("#mine tbody tr")].map(row => [row.querySelector("a")!.getAttribute("href"), row.querySelector("td:last-child")!.textContent])).toEqual([
+      ["/admin?area=me&view=keys&key=affected", "1,234"], ["/admin?area=me&view=keys&key=ended", "5"]]);
+    // Only a serving connection can take a new key.
+    expect([...document.querySelectorAll('a[href*="client=codex"]')].map(link => link.closest("section")!.id)).toEqual(["mine"]);
+    // Every connection that cannot serve requests says how to recover, and why it stopped; an active one says nothing.
+    const recovery = (id: string) => document.querySelector<HTMLElement>(`#${id} [data-connection-recovery]`);
     expect(recovery("mine")).toBeNull();
     expect(recovery("disconnected")?.dataset.connectionRecovery).toBe("disconnected");
-    expect(recovery("renamed")?.dataset.connectionRecovery).toBe("reauth_required");
-    expect(recovery("renamed")?.textContent).toMatch(/\S/);
+    expect([recovery("renamed")?.dataset.recoveryCause, recovery("expired")?.dataset.recoveryCause]).toEqual(["relay_login", "authorization"]);
+    expect(recovery("renamed")?.textContent).not.toBe(recovery("expired")?.textContent);
     // Reauthorizing leads only where it is what the connection needs; disconnecting never looks stronger than it.
     const action = (id: string, command: string) => document.querySelector(`form[action="/me/credentials/${id}/${command}"] button[type="submit"]`)?.getAttribute("data-variant");
     expect([action("renamed", "reconnect"), action("mine", "reconnect"), action("disconnected", "reconnect")]).toEqual(["default", "outline", "outline"]);
+    expect([action("renamed", "disconnect"), action("mine", "disconnect")]).toEqual(["danger", "danger"]);
+  });
+
+  it.each([
+    ["every request recorded", {requests: 3, measured: 3, total: 1500}, "recorded", ["1,500"], ["3/3"]],
+    ["some requests recorded", {requests: 3, measured: 2, total: 1500}, "recorded", ["1,500", "2/3"], []],
+    ["a recorded zero", {requests: 3, measured: 3, total: 0}, "recorded", ["0 令牌"], []],
+    ["no request recorded", {requests: 3, measured: 0, total: 0}, "unavailable", [], ["0 令牌", "0/3"]],
+    ["no request", {requests: 0, measured: 0, total: 0}, "none", [], ["0 令牌"]],
+    ["ledgers unread", null, "unread", [], ["0"]]
+  ] as const)("never shows missing tokens as zero: %s", (_, tokens, state, shown, hidden) => {
+    show({tokens, connections: [{...mine, keys: [{id: "affected", name: "开发", key_prefix: "relay_123", requests: tokens && tokens.requests}]}]});
+    const usage = document.querySelector<HTMLElement>("[data-usage-tokens]")!;
+    expect(usage.dataset.usageTokens).toBe(state);
+    for (const text of shown) expect(usage.textContent).toContain(text);
+    for (const text of hidden) expect(usage.textContent).not.toContain(text);
+    expect(usage.dataset.planAllowance).toBe("unavailable");
+    // Recovery stays available whatever happened to the counts, and an unread count is not a zero.
+    expect(document.querySelector('form[action="/me/credentials/mine/reconnect"]')).not.toBeNull();
+    if (tokens === null) expect(document.querySelector("#mine tbody td:last-child")!.textContent).not.toMatch(/\d/);
   });
 
   it("submits the personal connection choice from the native form", () => {

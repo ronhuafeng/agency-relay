@@ -4,16 +4,16 @@ import { readPersonalSubscriptions } from "../../src/codex/personal-subscription
 import { seedCredential, seedKey, seedPersonalConnection, seedUser } from "../support/rows";
 import { createTestD1 } from "../support/sqlite-d1";
 
-// The usage table counts Responses requests; other routes are named here rather than read from
-// the catalog, so the expected rows do not repeat the implementation's own selection.
+const NOW = new Date("2026-12-20T08:00:00.000Z");
+// The last 30 UTC days, today included, written out rather than derived.
+const FIRST = "2026-11-21", BEFORE = "2026-11-20";
 const RESPONSES = "codex.responses";
-const OTHER_PLANS = ["codex.models", "grok.responses"] as const;
 
-interface AuditRow { id: string; plan_id: string; user_id: string; key_id: string; credential_id: string | null; total_tokens: number | null }
+interface AuditRow { plan_id: string; user_id: string; key_id: string; credential_id: string | null; total_tokens: number | null; day: string; probe: boolean }
 
 function fixture() {
-  let explained: { sql: string; values: readonly unknown[] } | null = null;
-  const db = createTestD1({ onBind(sql, values) { if (/\bcount\(\*\)/.test(sql) && /\brequest_audit\b/.test(sql)) explained = { sql, values }; } });
+  const statements: { sql: string; values: readonly unknown[] }[] = [];
+  const db = createTestD1({ onBind(sql, values) { statements.push({ sql, values }); } });
   onTestFinished(() => db.close());
   for (const id of ["alice", "bob"]) seedUser(db, { id });
   for (const [id, owner] of [["pa1", "alice"], ["pa2", "alice"], ["pb1", "bob"]] as const) {
@@ -21,69 +21,89 @@ function fixture() {
     seedPersonalConnection(db, { credential_id: id, owner_user_id: owner });
   }
   seedCredential(db, { id: "shared" });
-  for (const id of ["a1", "a2", "a3"]) seedKey(db, { id, user_id: "alice", name: `key ${id}`, status: id === "a3" ? "revoked" : "active" });
+  // a1 is live on pa1; the others have ended or name another connection, and keep what they did.
+  seedKey(db, { id: "a1", user_id: "alice", name: "key a1", bindings: { "surface:codex": "pa1" } });
+  seedKey(db, { id: "a2", user_id: "alice", name: "key a2", bindings: { "surface:codex": "shared" } });
+  seedKey(db, { id: "a3", user_id: "alice", name: "key a3", status: "revoked" });
   seedKey(db, { id: "b1", user_id: "bob", name: "key b1" });
   const rows: AuditRow[] = [];
-  const add = (row: Omit<AuditRow, "id">) => {
-    const stored = { id: `audit_${rows.length}`, ...row };
-    rows.push(stored);
-    db.sqlite.prepare("INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, total_tokens, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'ok', ?)")
-      .run(stored.id, stored.plan_id, stored.user_id, stored.key_id, stored.credential_id, stored.total_tokens, `2026-12-${String(10 + rows.length % 10).padStart(2, "0")}T00:00:00.000Z`);
+  const add = (row: AuditRow) => {
+    rows.push(row);
+    db.sqlite.prepare(`INSERT INTO request_audit (id, plan_id, user_id, key_id, credential_id, total_tokens, status, created_at, usage_observer, is_probe)
+      VALUES (?, ?, ?, ?, ?, ?, 'ok', ?, ?, ?)`).run(`audit_${rows.length}`, row.plan_id, row.user_id, row.key_id, row.credential_id, row.total_tokens,
+      `${row.day}T00:00:00.000Z`, row.plan_id.endsWith(".responses") ? "responses" : "none", Number(row.probe));
   };
-  // Counterexamples: another owner's request on alice's connection, a shared connection, other
-  // routes and a revoked key (kept, with its name).
-  add({ plan_id: RESPONSES, user_id: "bob", key_id: "b1", credential_id: "pa1", total_tokens: 7 });
-  add({ plan_id: RESPONSES, user_id: "alice", key_id: "a1", credential_id: "shared", total_tokens: 7 });
-  add({ plan_id: "codex.models", user_id: "alice", key_id: "a1", credential_id: "pa1", total_tokens: 7 });
-  add({ plan_id: RESPONSES, user_id: "alice", key_id: "a3", credential_id: "pa1", total_tokens: null });
-  // A deterministic spread. A request is recorded under its own key's owner, so the owner of a
-  // spread row follows its key.
   let seed = 23;
   const next = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
-  const owners: Record<string, string> = { a1: "alice", a2: "alice", a3: "alice", b1: "bob" };
   for (let index = 0; index < 600; index++) {
-    const key = ["a1", "a2", "a3", "b1"][next(4)]!;
-    add({ plan_id: next(3) === 0 ? OTHER_PLANS[next(2)]! : RESPONSES, user_id: owners[key]!, key_id: key,
-      credential_id: ["pa1", "pa2", "pb1", "shared", null][next(5)]!, total_tokens: next(4) === 0 ? null : next(1000) });
+    const key = ["a1", "a2", "a3", "b1"][next(4)]!, owner = key === "b1" ? "bob" : "alice";
+    add({ plan_id: [RESPONSES, RESPONSES, "codex.models"][next(3)]!, user_id: owner, key_id: key,
+      credential_id: [...(owner === "alice" ? ["pa1", "pa2"] : ["pb1"]), "shared"][next(owner === "alice" ? 3 : 2)]!,
+      total_tokens: next(4) === 0 ? null : next(1000), day: [BEFORE, FIRST, "2026-12-01", "2026-12-20"][next(4)]!, probe: false });
   }
   const principal = (id: string): ConsolePrincipal => ({ id, email: `${id}@seeded.invalid`, role: "user", status: "active", sessionEpoch: 0 });
-  return { env: { DB: db.binding } as Env, db, rows, principal, explained: () => explained };
+  return { env: { DB: db.binding } as Env, db, rows, principal, statements };
 }
 
-/** The contract stated directly: per owned connection and key, the owner's own
- * Responses requests, how many carried a token count, and their tokens. */
-function expected(rows: readonly AuditRow[], owner: string, connections: readonly string[], names: Record<string, string>) {
-  const groups = new Map<string, { connection: string; keyId: string; keyName: string; requests: number; measured: number; totalTokens: number | null }>();
+/** The contract stated directly: every request of the period by connection and key, whatever its operation. */
+function expectedRequests(rows: readonly AuditRow[], owner: string) {
+  const counts: Record<string, Record<string, number>> = {};
   for (const row of rows) {
-    if (row.user_id !== owner || row.plan_id !== RESPONSES || !row.credential_id || !connections.includes(row.credential_id)) continue;
-    const id = `${row.credential_id}|${row.key_id}`;
-    const group = groups.get(id) ?? { connection: row.credential_id, keyId: row.key_id, keyName: names[row.key_id]!, requests: 0, measured: 0, totalTokens: null };
-    group.requests++;
-    if (row.total_tokens !== null) { group.measured++; group.totalTokens = (group.totalTokens ?? 0) + row.total_tokens; }
-    groups.set(id, group);
+    if (row.user_id !== owner || row.day < FIRST || !row.credential_id?.startsWith("p")) continue;
+    (counts[row.credential_id] ??= {})[row.key_id] = (counts[row.credential_id]![row.key_id] ?? 0) + 1;
   }
-  return Object.fromEntries(connections.map(connection => [connection, [...groups.values()].filter(group => group.connection === connection)
-    .map(({ connection: _, ...usage }) => usage).sort((left, right) => `${left.keyId}`.localeCompare(`${right.keyId}`))]));
+  return counts;
 }
 
-const usageOf = (view: Awaited<ReturnType<typeof readPersonalSubscriptions>>) => Object.fromEntries(view.connections.map(connection =>
-  [connection.id, [...connection.usage].sort((left, right) => `${left.keyId}`.localeCompare(`${right.keyId}`))]));
+/** Responses tokens over all of the owner's own subscriptions, beside how many requests recorded them. */
+function expectedTokens(rows: readonly AuditRow[], owner: string) {
+  const own = rows.filter(row => row.user_id === owner && row.day >= FIRST && row.plan_id === RESPONSES && row.credential_id?.startsWith("p"));
+  const measured = own.filter(row => row.total_tokens !== null);
+  return { requests: own.length, measured: measured.length, total: measured.reduce((sum, row) => sum + row.total_tokens!, 0) };
+}
 
-it("counts each owned connection's Responses requests per key from the owner's own requests", async () => {
+it.each(["alice", "bob"])("counts %s's own requests per connection and key, and their recorded tokens, over 30 UTC days", async owner => {
   const f = fixture();
-  const names = { a1: "key a1", a2: "key a2", a3: "key a3", b1: "key b1" };
-  expect(usageOf(await readPersonalSubscriptions(f.env, f.principal("alice")))).toEqual(expected(f.rows, "alice", ["pa1", "pa2"], names));
-  expect(usageOf(await readPersonalSubscriptions(f.env, f.principal("bob")))).toEqual(expected(f.rows, "bob", ["pb1"], names));
+  const view = await readPersonalSubscriptions(f.env, f.principal(owner), NOW);
+  expect(Object.fromEntries(view.connections.map(connection => [connection.id, Object.fromEntries(connection.keys.map(key => [key.id, key.requests]))])))
+    .toEqual(expectedRequests(f.rows, owner));
+  expect(view.tokens).toEqual(expectedTokens(f.rows, owner));
+  if (owner === "alice") expect(view.connections[0]!.keys.map(key => [key.id, key.name, key.key_prefix !== null])).toEqual([["a1", "key a1", true], ["a2", "key a2", false], ["a3", "key a3", false]]);
 });
 
-it("seeks the owner's keys instead of walking every Responses request", async () => {
+it("lists a live key that sent nothing with zero requests", async () => {
   const f = fixture();
-  await readPersonalSubscriptions(f.env, f.principal("alice"));
-  const statement = f.explained();
-  expect(statement).not.toBeNull();
-  const plan = (f.db.sqlite.prepare(`EXPLAIN QUERY PLAN ${statement!.sql}`).all(...statement!.values as never[]) as { detail: string }[]).map(row => row.detail);
-  const auditAccess = plan.filter(detail => /^(?:SEARCH|SCAN) (?:request_audit|r)\b/.test(detail));
-  expect(auditAccess).toHaveLength(1);
-  for (const detail of auditAccess) expect(detail).toMatch(/^SEARCH r USING (?:COVERING )?INDEX \w+ \(key_id=\? AND plan_id=\?\)/);
-  expect(plan).toContainEqual(expect.stringMatching(/^SEARCH k USING (?:COVERING )?INDEX \w+ \(user_id=\?/));
+  seedKey(f.db, { id: "quiet", user_id: "bob", name: "quiet", bindings: { "surface:codex": "pb1" } });
+  const view = await readPersonalSubscriptions(f.env, f.principal("bob"), NOW);
+  expect(view.connections[0]!.keys.find(key => key.id === "quiet")?.requests).toBe(0);
+});
+
+it("never reads the request records themselves", async () => {
+  const f = fixture();
+  await readPersonalSubscriptions(f.env, f.principal("alice"), NOW);
+  const plans = f.statements.filter(({ sql }) => /^\s*SELECT/.test(sql)).flatMap(({ sql, values }) =>
+    (f.db.sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...values as never[]) as { detail: string }[]).map(row => row.detail));
+  expect(f.statements.map(({ sql }) => sql).join("\n")).not.toMatch(/\brequest_audit\b/);
+  // The hourly ledger is sought by connection and hour, never walked.
+  expect(plans).toContainEqual(expect.stringMatching(/^SEARCH o USING INDEX \w+ \(credential_id=\? AND hour>\? AND hour<\?\)/));
+});
+
+it("keeps connections and their keys when the ledgers cannot be read", async () => {
+  const f = fixture();
+  f.db.failReads("request_outcomes_hourly");
+  const failures: unknown[] = [];
+  const view = await readPersonalSubscriptions(f.env, f.principal("alice"), NOW, error => failures.push(error));
+  expect(failures).toHaveLength(1);
+  expect(view.tokens).toBeNull();
+  expect(view.connections.map(connection => [connection.id, connection.keys.map(key => [key.id, key.requests])])).toEqual([["pa1", [["a1", null]]], ["pa2", []]]);
+});
+
+it("names why a connection needs its owner again", async () => {
+  const f = fixture();
+  f.db.sqlite.exec("UPDATE credentials SET status='reauth_required' WHERE id='pa1'");
+  const read = async (epoch: number) => (await readPersonalSubscriptions(f.env, { ...f.principal("alice"), sessionEpoch: epoch }, NOW)).connections.map(connection => [connection.id, connection.status, connection.cause]);
+  expect(await read(0)).toEqual([["pa1", "reauth_required", "authorization"], ["pa2", "active", null]]);
+  // A changed Relay login needs the member whatever the stored grant says; a disconnected one is the member's own choice.
+  f.db.sqlite.exec("UPDATE users SET console_session_epoch=1 WHERE id='alice'; UPDATE personal_codex_connections SET vault_id=NULL WHERE credential_id='pa2'");
+  expect(await read(1)).toEqual([["pa1", "reauth_required", "relay_login"], ["pa2", "disconnected", null]]);
 });
