@@ -3,7 +3,7 @@ import { test, expect } from "./fixtures";
 test.use({ identity: "member" });
 test("personal tools stay with their subscription and never run on discovery or edit", async ({ page, worker }) => {
   for (const id of ["personal-one", "personal-two"]) {
-    worker.connectPersonal(id);
+    worker.connectPersonal(id, "ChatGPT · onal-one");
     worker.bindPersonal(id);
   }
   const calls: string[] = [];
@@ -47,7 +47,11 @@ test("personal tools stay with their subscription and never run on discovery or 
   });
   await page.goto("/admin?area=me&view=catalog&op=codex.personal_mcp");
   const area = page.getByRole("region", { name: "MCP 工具" });
-  await area.getByLabel("个人订阅").selectOption("personal-one");
+  // The generated subscription name already ends with its short ID. A namesake still needs its own ID.
+  const subscriptions = area.getByLabel("个人订阅");
+  await expect(subscriptions.getByRole("option", {name:"ChatGPT · onal-one",exact:true})).toHaveCount(1);
+  await expect(subscriptions.getByRole("option", {name:/onal-two$/})).toHaveCount(1);
+  await subscriptions.selectOption("personal-one");
   await area.getByRole("button", { name: "发现工具" }).click();
   await expect(area.getByText("sound.list_voices")).toBeVisible();
   await area.getByLabel("查找工具").fill("item");
@@ -58,6 +62,7 @@ test("personal tools stay with their subscription and never run on discovery or 
   await area.getByLabel("调用参数（JSON）").fill('{"item":"sample"}');
   await area.getByRole("button", { name: "在线验证" }).click();
   await expect(area.getByRole("button", { name: "确认执行一次" })).toBeVisible();
+  await expect(area.getByText(/ChatGPT · onal-one(?! · onal-one).*custom\.read/)).toBeVisible();
   await area.getByRole("button", { name: "取消" }).press("Enter");
   await expect(area.getByRole("button", { name: "在线验证" })).toBeFocused();
   await area.getByRole("button", { name: "在线验证" }).click();

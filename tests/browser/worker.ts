@@ -299,8 +299,8 @@ export async function startConsoleWorker(options: { measure?: boolean; runtime?:
       env.EGRESS_PROXY = egressProxyTo((input, init) => chatgptUpstream!(input, init)).EGRESS_PROXY;
     },
     /** One personal ChatGPT connection the member has authorized. */
-    connectPersonal(id: string) {
-      seedCredential(db, { id, kind: "personal", label: "ChatGPT · fixture", at: NOW });
+    connectPersonal(id: string, label = "ChatGPT · fixture") {
+      seedCredential(db, { id, kind: "personal", label, at: NOW });
       seedPersonalConnection(db, { credential_id: id, owner_user_id: "member" });
     },
     bindPersonal(id: string) {

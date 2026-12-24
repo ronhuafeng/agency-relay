@@ -9,7 +9,8 @@ import { StateWord } from "./state-word";
 const outcomes = { success: "调用成功", failed: "调用失败", unknown: "结果尚未确认" } as const;
 
 function identity(choice: McpChoice) {
-  return choice.label + " · " + choice.connection.slice(-8);
+  const suffix = " · " + choice.connection.slice(-8);
+  return choice.label.endsWith(suffix) ? choice.label : choice.label + suffix;
 }
 
 export function McpTools({ choices }: { choices: McpChoice[] }) {
