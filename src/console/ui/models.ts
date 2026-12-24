@@ -101,42 +101,12 @@ export interface MemberKeyFormModel {
   readonly returnHref: string;
   readonly submissionId?: string;
   readonly codexConnection?: SelectControl;
-  readonly surfaces: readonly CheckControl[];
+  /** `reason`: why a new key cannot include the service now. */
+  readonly surfaces: readonly (CheckControl & { readonly reason: string | null })[];
   readonly expiry: SelectControl;
-  readonly lead: string | null;
-  readonly canCreate: boolean;
+  /** Where cancelling goes; a first key has no list to go back to. */
+  readonly cancelHref: string | null;
 }
-
-export interface UsageFact {
-  readonly metric?: "count" | "measurement" | "failure" | "cost" | "duration";
-  readonly coverage?: {readonly recorded:number; readonly total:number};
-  readonly basis?: "api_equivalent" | "provider_reported";
-  readonly explanation?: string;
-  readonly label: string;
-  readonly value: string;
-  readonly tone?: "bad";
-}
-export interface UsageRecord {
-  readonly upstream?: string;
-  readonly id: string;
-  readonly authority: string;
-  readonly service: string;
-  readonly plan: string;
-  readonly owner: string;
-  readonly title: string;
-  readonly metrics: readonly UsageFact[];
-  readonly details: readonly UsageFact[];
-  readonly note: string | null;
-}
-export interface UsageReportControl {
-  readonly records: readonly UsageRecord[];
-  readonly emptyLabel: string;
-  readonly exportUrl: string;
-  readonly truncated: boolean;
-  readonly filterPlaceholder: string;
-  readonly limitNote: string;
-}
-
 
 export function isCreditPolicyMode(value: unknown): value is CreditPolicyMode {
   return value === "limited" || value === "unlimited" || value === "disabled";

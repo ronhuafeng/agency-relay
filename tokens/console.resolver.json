@@ -104,8 +104,8 @@
           "backgroundColor": "{colors.border}",
           "height": { "token": "control.divider" }
         },
-        "badge-success": { "textColor": "{colors.ok}" },
-        "badge-warning": { "textColor": "{colors.warn}" },
+        "state-ok": { "textColor": "{colors.ok}" },
+        "state-warning": { "textColor": "{colors.warn}" },
         "button-primary-dark": {
           "backgroundColor": "{colors.dark-primary}",
           "textColor": "{colors.dark-primary-foreground}",
@@ -125,12 +125,8 @@
           "height": { "token": "control.target" }
         },
         "page-dark": { "backgroundColor": "{colors.dark-background}", "textColor": "{colors.dark-foreground}" },
-        "badge-dark": {
-          "backgroundColor": "{colors.dark-secondary}",
-          "textColor": "{colors.dark-muted-foreground}"
-        },
-        "badge-success-dark": { "textColor": "{colors.dark-ok}" },
-        "badge-warning-dark": { "textColor": "{colors.dark-warn}" },
+        "state-ok-dark": { "textColor": "{colors.dark-ok}" },
+        "state-warning-dark": { "textColor": "{colors.dark-warn}" },
         "selected-row-dark": { "backgroundColor": "{colors.dark-accent}", "textColor": "{colors.dark-foreground}" },
         "divider-dark": {
           "backgroundColor": "{colors.dark-border}",

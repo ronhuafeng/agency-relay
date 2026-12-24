@@ -13,7 +13,7 @@ export function connectionCondition(credential: CredentialCondition, permitted: 
   const healthy = stored === "active" || stored === "expiring_soon" || stored === "retiring";
   const paused = credential.admission_state === "paused";
   return {state: paused ? "paused" : stored, serving: healthy && !paused,
-    status: paused ? `${stored === "active" ? "" : `${humanStatusLabel(stored)} · `}已暂停接收请求` : humanStatusLabel(stored)};
+    status: paused ? `${stored === "active" ? "" : `${humanStatusLabel(stored)}，`}已暂停接收请求` : humanStatusLabel(stored)};
 }
 export function credentialChoices(model: ConsolePeopleModel, client: Client) {
   const nowMs = Date.parse(model.dataAsOf);
@@ -35,8 +35,8 @@ export function ClientAccessOption({access, accounts, entitled, retryHref, acces
   // xAI reaches the upstream team's shared resources, so it is granted only to selected members.
   const selected = access.id === "xai";
   return <div className="access-option"><AccessChoiceIsland choice={{id: access.id, disabled: unavailable, accessLevel: selected ? "selected" : "everyday", label: access.label, badge: selected ? "指定访问" : null, description: selected ? "可使用上游团队的共享资源" : ""}} />
-    {entitled && !hasConnection ? <p className="caption">没有可选择的上游连接。{access.id === "xai" ? <a className="text-link" href={accessHref}>查看连接权限</a> : null}</p> : null}
-    {!entitled ? <p className="caption" data-issuance-blocker="quota">额度不允许创建密钥。<a className="text-link" href={creditsHref}>查看额度</a></p> : null}
+    {entitled && !hasConnection ? <p className="caption">没有可选择的上游连接。{access.id === "xai" ? <a className="link" href={accessHref}>查看连接权限</a> : null}</p> : null}
+    {!entitled ? <p className="caption" data-issuance-blocker="quota">额度不允许创建密钥。<a className="link" href={creditsHref}>查看额度</a></p> : null}
     {unavailable ? null : <SelectView control={{id: `select-access-${access.id}`, name: `${access.id}_credential_id`, label: `${access.label} 上游连接`, required: false, value: usable.length === 1 ? usable[0]!.id : "", options: [{value: "", label: "选择连接", disabled: false}, ...accounts.map((account) => ({value: account.id, label: `${account.label} · ${account.status}`, disabled: account.disabled, state: account.state}))]}} />}
   </div>;
 }

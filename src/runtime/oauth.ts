@@ -16,7 +16,7 @@ export interface RuntimeMemberModel {
   consents:Array<ClientConsentView&{installation:string;authority_revision:number;access_revision:number}>;
   activity:Array<RuntimeTransportFacts&{installation:string;authority_revision:number;client_authorization_id:string;started_at:string;finished_at:string}>;
   /** The latest request Relay refused for a client since that client last authorized or was admitted. */
-  rejections:Array<{installation:string;client_name:string|null;rejected_at:string;reason:RuntimeRejection}>;
+  rejections:Array<{installation:string;client_id:string;client_name:string|null;rejected_at:string;reason:RuntimeRejection}>;
 }
 export type RuntimeRejection="family_ended"|"authority_changed"|"authority_missing"|"capacity_reached";
 type RuntimeMemberReply={status:number;body:RuntimeMemberModel|{error:string}};
@@ -345,8 +345,10 @@ export class RuntimeOAuth extends DurableObject<Env> {
       const installations=await this.bounded(readRuntimeMemberInstallations(this.env,principal.id),deadline);
       await Promise.all(installations.filter(item=>item.personal_feishu&&item.state==="enabled"&&item.credential_ready).map(async item=>{
         const authority=await this.bounded(readRuntimeAuthority(this.env,principal.id,item.id,new Date(),{hash:session!,email:principal.email,epoch:principal.sessionEpoch}),deadline);
-        if(authority?.profile==="lark.doc")item.personal_feishu=await this.bounded(
-          this.env.RUNTIME_CREDENTIALS.getByName(item.id).larkUserStatus(larkUserAuthority(authority)),deadline);
+        if(authority?.profile!=="lark.doc")return;
+        const {status,scopes}=await this.bounded(this.env.RUNTIME_CREDENTIALS.getByName(item.id).larkUserStatus(larkUserAuthority(authority)),deadline);
+        item.personal_feishu=status;
+        if(scopes)item.feishu_scopes=[...scopes];
       }));
       const rows=this.ctx.storage.sql.exec<{id:string;client_id:string;client_name:string;installation:string;resource:string;scope:string;authority_revision:number;access_revision:number;created:number;deadline:number}>(`
         SELECT c.id,c.client AS client_id,r.name AS client_name,c.installation,c.resource,c.scope,c.authority_revision,c.access_revision,c.created,c.deadline
@@ -364,8 +366,8 @@ export class RuntimeOAuth extends DurableObject<Env> {
           request_bytes_observed:fact.request_bytes_observed,response_bytes_observed:fact.response_bytes_observed,
           ...(fact.feishu_permissions?.length?{feishu_permissions:fact.feishu_permissions}:{})});
       }
-      const rejections:RuntimeMemberModel["rejections"]=installations.length?this.ctx.storage.sql.exec<{installation:string;client_name:string|null;rejected:number;reason:RuntimeRejection}>(`
-        SELECT x.installation,r.name AS client_name,x.rejected,x.reason FROM relay_rejections x LEFT JOIN clients r ON r.id=x.client
+      const rejections:RuntimeMemberModel["rejections"]=installations.length?this.ctx.storage.sql.exec<{installation:string;client_id:string;client_name:string|null;rejected:number;reason:RuntimeRejection}>(`
+        SELECT x.installation,x.client AS client_id,r.name AS client_name,x.rejected,x.reason FROM relay_rejections x LEFT JOIN clients r ON r.id=x.client
         WHERE x.subject=? AND x.installation IN (${installations.map(()=>"?").join(",")}) AND x.rejected>?
         ORDER BY x.rejected DESC LIMIT 32`,principal.id,...installations.map(item=>item.id),Date.now()-FAMILY_MS).toArray()
         .map(({rejected,...row})=>({...row,rejected_at:new Date(rejected).toISOString()})):[];

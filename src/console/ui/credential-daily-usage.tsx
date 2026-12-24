@@ -1,128 +1,103 @@
 import type { CodexLongAllowance } from "../../codex/account";
 import { DAILY_USAGE_WEEKDAYS, type DailyUsageSettings } from "../../codex/daily-usage";
-import { formatOperatorInstant } from "../format";
+import { formatRecentInstant } from "../format";
+import { DashLink } from "./chrome";
 import { Button } from "./components/button";
-import { Label } from "./components/label";
-import { NativeSelect, NativeSelectOption } from "./components/native-select";
-import { Field, ReturnField } from "./fields";
-import { StateWord } from "./state-word";
+import { Input } from "./components/input";
+import { Progress } from "./components/progress";
+import { ReturnField } from "./fields";
 
 const WEEKDAY_LABELS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
-const REACHED_EFFECT = "消耗额度的请求被拒";
-/** A reached daily limit, as the list and the connection's head say it. */
-export function DailyLimitReached() {
-  return <><StateWord tone="bad" label="今日已达上限" data-daily-limit-reached="" /><span className="caption">{REACHED_EFFECT}</span></>;
-}
 export const UPSTREAM_USAGE_PAUSED = "暂停期间不读取上游用量。";
-const LIMIT_SOURCES = { default: "默认上限", weekday: "每周规则", date: "指定日期" };
 
-function PercentField({ label, name, value, required, placeholder }: {
-  readonly label: string;
-  readonly name: string;
-  readonly value?: number | null;
-  readonly required?: boolean;
-  readonly placeholder?: string;
-}) {
-  return <Field control={{ label, name, type: "number", min: "0", max: "100", step: "1",
-    value: value == null ? undefined : String(value), required, placeholder }} />;
+function PercentInput({ id, name, value, required, placeholder }: { readonly id: string; readonly name: string; readonly value?: number | null; readonly required?: boolean; readonly placeholder?: string }) {
+  return <Input id={id} name={name} type="number" min="0" max="100" step="1" defaultValue={value ?? undefined} required={required} placeholder={placeholder} />;
 }
 
-function RemainingAllowance({ allowance, remainingPercent, paused }: { readonly allowance: CodexLongAllowance | null; readonly remainingPercent?: number; readonly paused: boolean }) {
-  if (!allowance) return <p className="caption" data-subscription-remaining={paused ? "paused" : "unavailable"}>{paused ? UPSTREAM_USAGE_PAUSED : "上游周期剩余用量暂不可用。"}</p>;
-  const days = allowance.seconds / 86_400;
-  const period = days === 7 ? "周额度" : Number.isInteger(days) ? `${days} 天额度` : "长周期额度";
+const periodName = (days: number | null) => days === null ? "订阅周期" : days === 7 ? "周额度" : Number.isInteger(days) ? `${days} 天额度` : "长周期额度";
+
+/** What is left upstream until the period resets, or why that is not known. */
+function Remaining({ allowance, percent, paused, now }: { readonly allowance: CodexLongAllowance | null; /** Given after the plan, which already names the period. */ readonly percent?: number; readonly paused: boolean; readonly now: Date }) {
+  if (!allowance) return <span className="quiet" data-subscription-remaining={paused ? "paused" : "unavailable"}>{paused ? UPSTREAM_USAGE_PAUSED : "上游剩余的额度暂时无法读取。"}</span>;
   const reset = new Date(allowance.resetsAt * 1000).toISOString();
-  return <p className="caption" data-subscription-remaining="available">
-    上游{period}剩余 <strong>{remainingPercent ?? (10_000 - allowance.usedBps) / 100}%</strong>
-    {" · "}<time dateTime={reset}>{formatOperatorInstant(reset)}</time> 重置
-  </p>;
+  const left = percent ?? (10_000 - allowance.usedBps) / 100;
+  return <span data-subscription-remaining="available" data-remaining-percent={left}>上游{percent === undefined ? periodName(allowance.seconds / 86_400) : ""}还剩 {left}%，<time dateTime={reset}>{formatRecentInstant(reset, now)}</time> 重置。</span>;
+}
+
+/** Today against its limit, and whether the rules below fit what is left upstream. */
+function Today({ settings, allowance, paused, now }: { readonly settings: DailyUsageSettings; readonly allowance: CodexLongAllowance | null; readonly paused: boolean; readonly now: Date }) {
+  const { limit, usedPercent: used, plan, reached } = settings;
+  const period = periodName(allowance ? allowance.seconds / 86_400 : settings.periodDays);
+  const title = limit === null ? "没有启用每日上限"
+    : used === null ? `今天的上限是 ${limit.percent}%，${reached ? "不允许消耗额度" : "还没有读取到用量"}`
+    : reached ? `今天已用 ${used}%，达到上限 ${limit.percent}%` : `今天已用 ${used}%，上限 ${limit.percent}%`;
+  const share = reached ? 100 : limit && used !== null ? Math.min(100, Math.round(used / limit.percent * 100)) : null;
+  return <section className="sheet" aria-labelledby="daily-usage-title" data-daily-usage-state={limit === null ? "off" : reached ? "reached" : "enabled"}>
+    <div className="sheet-head"><h2 id="daily-usage-title">{title}</h2></div>
+    <div className="sheet-body">
+      {share === null ? null : <Progress value={share} data-level={reached ? "warn" : undefined} aria-label={`今天的上限已用 ${share}%`} />}
+      {plan?.exceedsAllowance ? <p className="note warn" data-daily-usage-plan="exceeds">按下面的规则，{period}重置前计划使用 {plan.plannedPercent}%，超过上游剩余的额度。</p> : null}
+      <p>{plan && !plan.exceedsAllowance ? <span data-daily-usage-plan="fits">按下面的规则，{period}重置前最多再用 {plan.plannedPercent}%。</span> : null}<Remaining allowance={allowance} percent={plan?.remainingPercent} paused={paused} now={now} /></p>
+    </div>
+    <p className="sheet-foot"><span>{limit === null ? "启用后，达到当天上限就拒绝消耗额度的请求，次日 00:00 UTC 重新计算。"
+      : <>达到上限后，消耗额度的请求会被拒，次日 00:00 UTC 重新计算。百分比按{period}计算{settings.observedAt ? `，读取于 ${formatRecentInstant(settings.observedAt, now)}` : ""}。</>}</span></p>
+  </section>;
 }
 
 /**
- * The daily usage plan of one ChatGPT connection: today's state and what remains upstream above
- * the rules that set it, as the connection's 每日用量 tab.
+ * The daily usage plan of one ChatGPT connection, as its 每日用量 tab: today's state and what
+ * remains upstream, then the weekly rules beside the dates that replace them.
  */
-export function CredentialDailyUsage({ credentialId, settings, allowance, paused, returnHref }: {
+export function CredentialDailyUsage({ credentialId, settings, allowance, paused, returnHref, now }: {
   readonly credentialId: string;
   readonly settings: DailyUsageSettings | null;
   readonly allowance: CodexLongAllowance | null;
   readonly paused: boolean;
   readonly returnHref: string;
+  readonly now: Date;
 }) {
-  const head = <h2 id="daily-usage-title" className="sr-only">每日用量</h2>;
-  if (!settings) return <section className="sheet" aria-labelledby="daily-usage-title">
-    {head}
-    <div className="daily-usage-state">
-      <p className="caption" data-read-state="unavailable">每日用量设置暂时无法读取。<a href={returnHref}>重新读取</a></p>
-      <RemainingAllowance allowance={allowance} paused={paused}/>
+  if (!settings) return <section className="sheet" aria-label="每日用量">
+    <div className="sheet-body">
+      <p role="alert" data-read-state="unavailable">每日用量设置暂时无法读取。<DashLink className="link" href={returnHref}>重新读取</DashLink></p>
+      <p><Remaining allowance={allowance} paused={paused} now={now} /></p>
     </div>
   </section>;
 
   const endpoint = `/admin/ui/credentials/${encodeURIComponent(credentialId)}/daily-usage`;
-  const fields = <><ReturnField href={returnHref}/><input type="hidden" name="revision" value={settings.revision}/></>;
-  const limit = settings.limit;
-  const period = settings.periodDays === null ? "订阅周期" : settings.periodDays === 7 ? "周额度" : `${settings.periodDays} 天额度`;
-  const observed = settings.usedPercent === null ? "今日用量待观测" : `今日已用 ${settings.usedPercent}%`;
-  const plan = settings.plan;
-  return <section className="sheet" aria-labelledby="daily-usage-title">
-    {head}
-    <div className="daily-usage-state">
-      <p role="status" data-daily-usage-state={limit === null ? "off" : settings.reached ? "reached" : "enabled"}>
-        <strong>{limit === null ? "今天未启用" : `今日上限 ${limit.percent}% · ${LIMIT_SOURCES[limit.source]} · ${observed}`}</strong>
-        {settings.reached ? ` · 已达上限，${REACHED_EFFECT}` : null}
-      </p>
-      <RemainingAllowance allowance={allowance} paused={paused} remainingPercent={plan?.remainingPercent}/>
-      {plan ? <p data-daily-usage-plan={plan.exceedsAllowance ? "exceeds" : "fits"}>
-        重置前计划使用 <strong>{plan.plannedPercent}%</strong>{plan.exceedsAllowance ? " · 超过上游剩余额度" : null}
-      </p> : null}
-      {settings.observedAt ? <p className="caption">观测于 {formatOperatorInstant(settings.observedAt)} · {period}</p> : null}
-    </div>
-    <div className="daily-usage-rules">
-      <form className="board-form" action={endpoint} method="post" autoComplete="off" data-dashboard-draft="daily-usage" data-action="chatgpt-daily-usage-schedule">
-        {fields}<input type="hidden" name="action" value="schedule"/>
-        <fieldset className="daily-usage-fields">
-          <legend className="sr-only">每日规则</legend>
-          <div className="daily-usage-row">
-            <div className="radix-field">
-              <Label htmlFor="chatgpt-daily-usage-mode">每日上限</Label>
-              <NativeSelect id="chatgpt-daily-usage-mode" name="enabled" defaultValue={settings.enabled ? "1" : "0"}>
-                <NativeSelectOption value="0">停用</NativeSelectOption>
-                <NativeSelectOption value="1">启用</NativeSelectOption>
-              </NativeSelect>
-            </div>
-            <PercentField label="默认每日上限（%）" name="default_percent" value={settings.defaultPercent}/>
-          </div>
-          <fieldset className="daily-usage-fields">
-            <legend>每周规则（%）</legend>
-            <div className="daily-usage-week">
-              {DAILY_USAGE_WEEKDAYS.map((day, index) => <PercentField key={day} label={WEEKDAY_LABELS[index]} name={day}
-                value={settings.weekdays[day]} placeholder="默认"/>)}
-            </div>
+  const fields = <><ReturnField href={returnHref} /><input type="hidden" name="revision" value={settings.revision} /></>;
+  return <>
+    <Today settings={settings} allowance={allowance} paused={paused} now={now} />
+    <div className="pair" data-lead="">
+      <section className="sheet" aria-labelledby="daily-rules-title">
+        <div className="sheet-head"><h2 id="daily-rules-title">每日规则</h2></div>
+        <form className="sheet-body connection-form" action={endpoint} method="post" autoComplete="off" data-dashboard-draft="daily-usage" data-action="chatgpt-daily-usage-schedule">
+          {fields}<input type="hidden" name="action" value="schedule" />
+          <label className="connection-choice"><input type="checkbox" name="enabled" value="1" defaultChecked={settings.enabled} />启用每日上限</label>
+          <div className="field connection-percent"><label htmlFor="daily-default">默认上限（%）</label><PercentInput id="daily-default" name="default_percent" value={settings.defaultPercent} /></div>
+          <fieldset className="connection-week"><legend>每周规则（%）</legend>
+            {DAILY_USAGE_WEEKDAYS.map((day, index) => <div key={day}><label className="sub" htmlFor={`daily-${day}`}>{WEEKDAY_LABELS[index]}</label><PercentInput id={`daily-${day}`} name={day} value={settings.weekdays[day]} placeholder="默认" /></div>)}
           </fieldset>
           <div><Button type="submit">保存每日规则</Button></div>
-        </fieldset>
-      </form>
-      <section className="daily-usage-fields" aria-labelledby="daily-usage-dates-title">
-        <h3 id="daily-usage-dates-title" className="daily-usage-legend">指定日期</h3>
-        <form className="board-form" action={endpoint} method="post" autoComplete="off" data-dashboard-draft="daily-usage-date" data-action="chatgpt-daily-usage-set-date">
-          {fields}<input type="hidden" name="action" value="set-date"/>
-          <fieldset className="daily-usage-row">
-            <legend className="sr-only">指定日期的上限</legend>
-            <Field control={{ label: "日期（UTC）", name: "date", type: "date", value: settings.day, min: settings.day, required: true }}/>
-            <PercentField label="该日上限（%）" name="date_percent" required/>
-            <Button type="submit" variant="outline">保存指定日期</Button>
-          </fieldset>
         </form>
-        {settings.dates.length > 0 ? <ul className="daily-usage-dates">
-          {settings.dates.map(([date, percent]) => <li key={date}>
-            <form action={endpoint} method="post" data-action="chatgpt-daily-usage-remove-date">
-              {fields}<input type="hidden" name="action" value="remove-date"/><input type="hidden" name="date" value={date}/>
-              <time dateTime={date}>{date}</time><strong>{percent}%</strong>
-              <Button type="submit" variant="ghost" aria-label={`移除 ${date} 的上限`}>移除</Button>
-            </form>
-          </li>)}
-        </ul> : null}
+      </section>
+      <section className="sheet" aria-labelledby="daily-dates-title">
+        <div className="sheet-head"><h2 id="daily-dates-title">指定日期</h2></div>
+        {settings.dates.length ? <ul className="rows">{settings.dates.map(([date, percent]) => <li key={date}>
+          <time className="grow" dateTime={date}>{date}</time><span>{percent}%</span>
+          <form className="connection-date-remove" action={endpoint} method="post" data-action="chatgpt-daily-usage-remove-date">
+            {fields}<input type="hidden" name="action" value="remove-date" /><input type="hidden" name="date" value={date} />
+            <Button type="submit" variant="ghost" aria-label={`移除 ${date} 的上限`}>移除</Button>
+          </form>
+        </li>)}</ul> : null}
+        <form className={`sheet-body connection-form${settings.dates.length ? " connection-band" : ""}`} action={endpoint} method="post" autoComplete="off" data-dashboard-draft="daily-usage-date" data-action="chatgpt-daily-usage-set-date">
+          {fields}<input type="hidden" name="action" value="set-date" />
+          <div className="connection-date">
+            <div className="field"><label htmlFor="daily-date">日期（UTC）</label><Input id="daily-date" name="date" type="date" defaultValue={settings.day} min={settings.day} required /></div>
+            <div className="field"><label htmlFor="daily-date-percent">上限（%）</label><PercentInput id="daily-date-percent" name="date_percent" required /></div>
+          </div>
+          <div><Button type="submit" variant="outline">保存指定日期</Button></div>
+        </form>
       </section>
     </div>
-  </section>;
+  </>;
 }

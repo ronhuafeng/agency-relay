@@ -116,9 +116,9 @@ components:
   divider:
     backgroundColor: "{colors.border}"
     height: 1px
-  badge-success:
+  state-ok:
     textColor: "{colors.ok}"
-  badge-warning:
+  state-warning:
     textColor: "{colors.warn}"
   button-primary-dark:
     backgroundColor: "{colors.dark-primary}"
@@ -138,12 +138,9 @@ components:
   page-dark:
     backgroundColor: "{colors.dark-background}"
     textColor: "{colors.dark-foreground}"
-  badge-dark:
-    backgroundColor: "{colors.dark-secondary}"
-    textColor: "{colors.dark-muted-foreground}"
-  badge-success-dark:
+  state-ok-dark:
     textColor: "{colors.dark-ok}"
-  badge-warning-dark:
+  state-warning-dark:
     textColor: "{colors.dark-warn}"
   selected-row-dark:
     backgroundColor: "{colors.dark-accent}"
@@ -186,7 +183,8 @@ facts. A browser-local step must never look like a remote confirmation.
   observed outcome near the service. Allowance, usage and receipts explain
   different parts of that outcome. Keep personal subscriptions separate from
   organization connections.
-- **Delegate.** Keep the service account visible throughout the same tasks.
+- **Delegate.** Keep the service account visible throughout the same tasks:
+  every page of its space names it in the heading and starts with 返回我的空间.
   Preserve its own keys, balance and reports. Never send its actions into
   personal space.
 - **Administrator.** Start with exceptions. Connect an investigation to the
@@ -195,8 +193,9 @@ facts. A browser-local step must never look like a remote confirmation.
 - **Visitor.** Identify the service, sign in and return to the intended task.
   An authorization handoff names both parties and the consequence.
 
-Organization pages use a left task rail and personal spaces a horizontal task bar; both
-mark the active destination with a cyan index and leave a quiet canvas in the content area. Keep the same type and color roles across themes. Use
+Organization pages use a left task rail and personal spaces a horizontal task bar; the
+rail marks the active destination with the accent background and the bar with a cyan
+underline, and both leave a quiet canvas in the content area. Keep the same type and color roles across themes. Use
 a visible task title, then place actions with the object they affect. Prefer
 a direct link over a new control panel duplicating the same choice.
 
@@ -215,11 +214,17 @@ Generated counts, controls, roles, code examples and success claims are not prod
 
 Pixel character is a small, fixed accent set, not a texture spread over content.
 It lives only where an element leaves the page flow or answers a press: overlays
-(popover, menu, dialog) take a 2px `--color-pixel` border and `--shadow-overlay`;
-the fixed status notice and the signed-out gate take `--shadow-pixel`; the switch
+that take over the page (dialog, help and search popovers) take a 2px `--color-pixel`
+border and `--shadow-overlay`, and so does a gate, the one panel of a page outside the
+workspace; the fixed status notice takes `--shadow-pixel`; the switch
 thumb is square; a pressed button shifts by its shadow offset. Content in the
-page flow (cards, tables, charts, lists) stays flat, and pages never restate these
+page flow (sheets, tables, charts, lists) stays flat, and pages never restate these
 shadows. Content surfaces use the card color; no inverse panels in ordinary pages.
+
+Weight follows interruption. A menu is a small list beside its button and interrupts
+nothing, so it takes a 1px `--color-border` edge and the soft `--shadow-menu`. A box
+never holds a second outlined box that says the same thing: inside a surface, group
+with space, a divider or a row state.
 
 ### Authority and review
 
@@ -257,7 +262,7 @@ white task surfaces, dark ink, and cyan. Each task object, chart, ledger and
 collection uses one surface with one boundary. A page, and a section that only groups sheets, has no
 extra frame. Use the foreground ink for names and facts; muted text is secondary, not a
 substitute for a missing label. Light mode stays cool and light, with calm boundaries around sheets.
-Separate rows with fine dividers. Give column headers a quiet contrasting surface. Align the desktop brand row with the first content row while
+Separate rows with fine dividers. Column headers are muted captions on the sheet's own surface. Align the desktop brand row with the first content row while
 keeping the navigation surface continuous.
 Cyan identifies the primary action and current selection. The darker teal focus
 outline stays visible against white; dark mode uses a light cyan outline. Action
@@ -272,7 +277,7 @@ the color scheme.
 Success, warning and error colors must accompany a readable state or icon with an
 accessible name. A valid key, enabled member, usable credential and successful
 task are separate facts with separate labels. Do not merge them into one green
-indicator. Selected rows use the accent background and a 3px cyan leading edge;
+indicator. Selected rows use the accent background;
 secondary metadata and state labels remain legible inside the selection.
 
 ## Typography
@@ -282,16 +287,15 @@ PingFang SC, Microsoft YaHei, Noto Sans CJK SC and `sans-serif` as local fallbac
 do not require a downloaded font or select fonts through user-agent detection.
 Font metrics and glyphs may differ across platforms. Layouts must still preserve
 readable text, wrapping and reachable controls. Use monospace for paths,
-filenames and short identifiers, and for overview metrics. Table heads and state badges
-keep the sans caption: their columns are sized by content, and wider glyphs change how
-native and enhanced rows wrap. Prefer tabular numerals for metrics and times.
+filenames and short identifiers. Table heads keep the sans caption: their columns are
+sized by content, and wider glyphs change how native and enhanced rows wrap. Use tabular
+numerals for metrics and times.
 Do not turn an internal UUID into the largest item in a row when a useful identity
 exists. An object without a human identity needs a truthful label and a
 secondary stable identifier.
 
-A visible 24px title names a creation or consequential task. Compact task views use their established heading size.
-Inventory and report pages show their title so deep links preserve orientation.
-Section titles are usually 14–16px; exact object titles use 18px. Large numbers are reserved for a useful
+Every page has one 24px h1: the page's title, or the object's name on an object page, so
+deep links preserve orientation. Section titles are usually 14–16px. Large numbers are reserved for a useful
 metric, such as remaining allowance. Body text is 14px with a 22px line height. Metadata uses 12–13px text.
 Phone inputs use at least 16px. Long names wrap; full timestamps and identifiers
 remain available when shortened for scanning. Local review uses the current
@@ -340,8 +344,8 @@ the relevant account or filtered evidence. Keep the selected account visible.
 
 Use 4px for small alignment adjustments, 8–12px within a related group, 16px inside
 ordinary task regions and 24px (`space-page`) between regions and between columns; a
-narrow container uses 16px between regions. A crumb sits 8px above its object's head,
-and page tabs 16px above their panel, because each belongs to what follows it. These
+narrow screen uses 20px between regions. A crumb sits 4px above its object's head,
+because it belongs to what follows it. These
 are reference steps, not a requirement to separate every field. Keep row identity,
 state and action together.
 
@@ -353,8 +357,8 @@ Compact inventories use roughly 60–64px rows when the content fits. Short cont
 must not create a tall empty card.
 
 An object or report page does not stack independent task regions for the reader to
-scroll past. What every task needs (the crumb, the object's head with its state, facts
-and actions, a report's range, coverage and totals) stays above URL-backed page tabs;
+scroll past. What every task needs (the crumb, the object's head with what stops it
+and its actions, a report's range, coverage and totals) stays above URL-backed page tabs;
 each tab holds one task region, or regions read together, and the default tab answers
 the page's main question. A tab is an address (`section`, omitted for the default), so
 a link, a form's return and a result open the tab that holds the changed region, and
@@ -377,35 +381,41 @@ Exact geometry, sizes and per-page states are owned by the page source and the
 of content and the decisions a reader could not infer.
 
 Every object page reads in the same order: **state → actions → impact → timeline**. The
-timeline section shows the object's latest entries and ends in one link to its full timeline.
+timeline section shows the object's latest entries and has one link to its full timeline.
 
 A list page opens on its title, then its tabs or content; no introduction stands between
 them. A section that is all of its tab takes its visible title from the tab and keeps its
 heading for assistive technology only.
 
 An object page (account, key, connection, tool service) opens with a crumb back to its
-list, not with the view's title: the object's name is the page's one h1. Its state word
-and identity share that line and its actions stand beside it. The identity names the
-object's kind only where the crumb does not already say it (an account's role, 密钥);
-an object with key facts ends its head with one row of them. Its timeline section and
-its latest-change fact do not name the object itself: the page does. An account's own
-changes read as 本人操作, and refusal counts leave out the object they are about. The
-full timeline page names every object.
+list, not with the view's title: the object's name is the page's one h1. Its identity
+shares that line and its actions stand beside it. The identity gives only what the crumb
+and the name do not (an account's role, a key's prefix and expiry, a connection's kind
+and upstream account, whose account a tool uses), and a state only when it is not the
+ordinary one (已停用). What stops the object now is said under the head, with its cause.
+Rarely used actions are in one 管理 menu; one that needs input opens as a task under the
+head. Its timeline section does not name the object itself: the page does. An account's
+own changes read as 本人操作, and refusal counts leave out the object they are about. The
+organization's full timeline names every object; there a change reads as 本人操作 when its
+sentence already names the person who made it.
 
 | Page | Question it answers | Composition and non-obvious decisions |
 | --- | --- | --- |
-| 待处理 (default) | What needs me now? | One sentence per item: object, condition, cause and since when, how many keys or accounts are affected, one action. An item disappears with its condition; there is no dismiss or snooze. The action opens the affected account, key or connection itself, or the list of accounts when there are several. One condition is one item: while a provider's connections that can be restored are all blocked, their items name the services new keys cannot use; a service asks for a default only when a usable connection can be chosen, and for a new connection when the provider has none or only retiring ones. With nothing to do the page says so in one sentence. One line under the list names what was checked and how many. Below it one line of request totals for the range (requests, failures, refusals), each linking to its records, and the latest changes. No trend chart, shortcut or count cards: each fact has its page. |
-| 成员与服务 | Who can use what? | Two tabs: 账号 (the paginated list with the services each account can use now, today's requests and refusals; every account, disabled ones included, is under 全部, and the filters 没有有效密钥 and 已停用 find the accounts to review) and 组织默认额度 (each service's default with how many accounts inherit it; the values save together under one confirmation). An account page: state and actions above the tabs 服务与额度 (default: each service's allowance) · 密钥 (with the live count; creating a key opens here) · 权限 (xAI connection permissions beside tool eligibility or the service's manager, then managed services) · 账号信息 · 时间线. A key page: state, dates → replace, revoke, configure a client → the connection each service uses, changed in its own row → timeline. The replacement checks appear only when one of them blocks or is unknown. Configuring a client is a task on the key page; held-key local generation is the initial mode because it creates no secret. A missing key never selects a substitute. |
-| 上游连接 | Is each connection serving, and whom does it affect? | The list leads with name, provider, admission state and a reached daily limit; duplicate names carry a short identifier. A connection page: name, state word and provider on one line with only its maintenance actions (refresh, reconnect) at content width, then one grid of facts below a rule: admission (the pause switch), today's daily limit linking to its tab, the latest connection test with its test action, expiry, upstream account, last refresh, last successful request and the identifier with copy. A fact the kind lacks is absent, never a placeholder row. Tabs: 影响范围 (default: one strip of live keys, accounts by kind, the defaults it holds and its operations, then the bound keys at full width with migration and disconnect in that region's header; migration names each key with its account, starts with nothing chosen and offers 全选; a blocked disconnect names only its short reason) · 每日用量 (ChatGPT: today's state and the upstream allowance on one line, the rules beside dated limits) · 上游用量 (ChatGPT: only what the provider reported — plan, windows, credits and spend in one strip, daily tokens beside reset credits; while paused it says that nothing is read) · 时间线 (one row per day of requests against the busiest day, one per change or test, then the full timeline). Creation is a timeline event. Health stays distinct from admission; pending authorization replaces the facts and the tabs and stays one task. A link to read the connection again appears only when a pushed change has made the page's actions stale. A connection that never finished its first authorization can be disconnected, which takes it out of 待处理. |
-| 接口目录 | Can this operation be used? | One page for administrators and members with different scope. Capability group → operation rows with path, protocol, whether it is charged, current access and the latest record through the selected connection; only connected operations by default. One form sets the text filter and the connection; the chosen connection's strip links to its page and holds its test. Grouping by upstream source shows each origin with its egress (proxy or direct), then switch, restore and both tests, all in view on a desktop. The selected operation opens beside the list with aliases, authorization, references and links to its timeline and records. Members see a shared connection only as its service, and only the services their own live keys reach. |
-| 工具服务 | Which tools run, for whom? | The list is one table: service, state, address, granted accounts, latest change; a service opens as its own page. A service page: state and its one state action, with impact and the newest change as four facts in its head (address, upstream credential, granted accounts, latest change) → page tabs 服务配置, 成员资格, 飞书工具 and 时间线, so the object's latest entries are a tab rather than a section below the work. 服务配置 groups name and path, then credentials, each beside what it changes; retirement stands apart. 飞书工具 is full width: search, status and the domain list stay in view while the page scrolls, each domain is one table of tool, calling identity and read/write, and pending changes pin one save bar. Every change saves under the current revision. |
-| 时间线 | What happened to this object in this window? | Changes, connection tests, refusals and request failures merged and grouped by day, newest first; filter by kind and window, scope to one subject. A kind shows its count only when it was read: with one kind chosen the others show no number. Each row names actor, object and result in words; a row states a result only when it is not the expected one; one entry opens beside the list. Members see only their own subjects, and a shared connection only as the service it affected or as 团队连接. |
-| 请求记录 | What happened to these requests? | Filters (key, connection, result, range) with the applied range stated, the result mix and refusals, then the completion interval once a Responses route is selected, then the record table. Detail opens in-page. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
-| 用量报告 | Who used what, and how completely was it measured? | UTC range selector, coverage and totals once above the tabs, with one line naming what the totals count and where the other requests are recorded; tabs 按服务 (default: the per-service chart) · 用量明细 (grouping, search and export above the details grouped by connection, user or model); a range keeps the open tab. Partial measurement is stated once per report; rows carry only their own coverage numbers. |
-| 首页 (member) | Can I work now, and what needs me? | The member's own attention items with their start when it is recorded, absent when there are none, then one row per service: state, cause, allowance and one next step, which is absent when the member has none, then the member's tools as the tools page lists them. A service is unavailable only when none of the member's live keys can use it; while another key still works, its attention item counts the blocked keys. A shared connection is never named. |
-| 接口 (member) | What can my keys call now? | The 接口目录 in member scope: a tab per service the member's live keys reach, operations only a personal subscription serves hidden until asked for or named by the filter and left out for a service account, the member's own latest record per operation and a call example. |
-| 记录 (member) | Why did my request fail, and what did I use? | Tabs 时间线, 我的请求 (list and detail, including whether a request was charged) and 用量与额度 (usage beside this month's remaining credits). |
-| 设置 (member) | Which keys, subscriptions and tools do I hold? | Tabs 密钥与客户端 (creation above the inventory; the row toggle is the only open/close control; an open key explains only the services it cannot use now; configuring a client writes its files locally, or gives each service's reason when the key can use none), 个人订阅 (one card per connection: its plan and state, the share left of each limit as the page's largest figure, then the keys that use it; 重新授权 and 断开连接 sit in the card's 管理 menu, and a connection that cannot serve says why beside the one action that restores it) and 工具. A delegated service account has only 密钥与客户端. |
+| 待处理 (default) | What needs me now? | The heading answers with the number of items, or says that nothing needs action; when the checks could not be read it does neither. One item states, in this order: object and condition as one sentence, what it costs (affected keys and accounts, refusals so far), its cause and since when or the way out, and one action. Only the first item's action is filled, and only when something is broken. An item disappears with its condition; there is no dismiss or snooze. The action opens the affected account, key or connection itself, or the list of accounts when there are several; a refusal for a spent or closed allowance, or of a disabled account, names the account when it is only one. One condition is one item: while a provider's connections that can be restored are all blocked, their items name the services new keys cannot use; a service asks for a default only when a usable connection can be chosen, and for a new connection when the provider has none or only retiring ones. One sentence names what was checked and how many. Below stand the range's request totals (admitted, failed, refused), each row linking to its records, beside the latest changes. No trend chart, shortcut or count cards: each fact has its page. |
+| 成员与服务 | Who can use what? | Two tabs: 账号 (20 accounts a page with the services each can use now, today's requests and today's refusals; the most refused today come first, then the busiest; of the rest, enabled accounts with live keys lead and disabled ones are last; every account is under 全部, and the filters 今天被拒, 没有有效密钥 and 已停用 find the accounts to review) and 组织默认额度 (each service's default with how many accounts inherit it; the values save together under one confirmation). Creating a member or a service opens a sheet above the list. An account page: who it is, what refuses its requests today and the next action above the tabs 服务与额度 (default: each service's allowance, connections and today) · 密钥 (with the live count; creating a key opens here) · 权限 (xAI connections and tools in one ledger, then the service's manager or the managed services) · 时间线. The 管理 menu changes a member's email or a service's name in a task under the head, and role and status after a confirmation; each of these results returns to the tab it was made from. A key page: prefix and expiry → replace, or raise the allowance that stops it → the connection each service uses, changed in its own row, with today's state (a connection that does not serve is named even when today's requests are unread; a revoked key or a disabled account keeps its refusals without colour) → timeline; configuring a client with a held key and revoking are in the menu. Replacement is offered only when the page knows of nothing that would refuse it; otherwise one sentence says what to resolve. Configuring a client is a task page under the key: 更换密钥 opens it on replacement, 配置客户端 on the held key, which creates no secret. A missing key never selects a substitute. |
+| 上游连接 | Is each connection serving, and whom does it affect? | The list puts what stopped first and a disconnected connection last. A row holds the name with its kind and services, its state, the last successful request, live keys, accounts and at most one repair; only what differs from serving speaks: a pause, a failing refresh, a reached daily limit (amber) and a connection test only while its current result is a failure. Duplicate names carry a short identifier. 新密钥的默认连接 says for each service whether a new key can use it and, if not, what to do; 更改 appears only when another connection is usable and opens the editor in that row (`task=default-<service>`). Adding a connection is a sheet under the head. A connection page: name, kind and upstream account; beside them its repair (重新连接, 连接 or 恢复接收请求) or otherwise 测试连接, and 管理 with every other action: refresh, reconnect, pause, copy the identifier, migrate, disconnect. An expired connection offers 刷新连接 first with 重新连接 beside it, because its token may still be refreshable; one that needs reconnecting offers 重新连接 alone. An action that cannot be used stays in the menu and gives its short reason. A note says what stops or threatens the connection and whom that affects: that no key can use a service only when no other connection serves it, otherwise how many keys are bound to this one; a retiring connection and members' personal ChatGPT connections still serve. A serving connection has no note. One line of evidence follows: last successful request, latest test, authorization refresh and expiry. Tabs: 影响范围 (default: live keys and accounts in the title, the defaults it holds, every bound key with live ones first, what must happen before disconnecting; for Grok, the accounts that share its xAI identity) · 每日用量 (ChatGPT: today against its limit and what is left upstream, then the weekly rules beside dated limits) · 上游用量 (ChatGPT: only what the provider reported: limits beside reset credits, then at most 14 days of tokens; a reached upstream limit is amber, also when the provider reports no window for it, and red is only for a provider refusal without a reached limit; while paused it says that nothing is read) · 时间线 (the connection's latest records by day, each day's requests in its heading, then the full timeline). Migration is a task of the page (`task=migrate-credential`), a sheet under the head that names each key with its account, starts with nothing chosen and offers 全选. Pending authorization replaces the notes, actions and tabs and stays one task. A link to read the connection again appears only when a pushed change has made the page's actions stale. A connection that never finished its first authorization can be disconnected, which takes it out of 待处理. |
+| 接口目录 | Can this operation be used? | Two tabs. 按能力 is a directory: each capability once under its group, with the services that offer it and how many of its operations last failed; capabilities only a personal connection serves share one last group, and unconnected interfaces appear on request, also from a search that matches some. 按上游来源 lists each origin with its egress (proxy or direct), the latest test through each, its requests, and its test and switch. A capability, an origin, the text search or a latest-record filter opens a list of operations: path, what sets the operation apart (WebSocket, 不计额度, 仅限个人连接), capability evidence and the latest record. One note above the list gives today's refusals per service with every reason's own count. Records can be read through one connection: its test stands at the foot of the list while it is the expected one, and under the head when the connection cannot serve, its authorization expired, or the test failed, needs a condition or is outdated. An operation is its own page: successes, failures and refusals with their latest time and cause, then what a call needs; its crumb returns to the list and row it was opened from. |
+| 工具服务 | Which tools run, for whom? | The list is one table: service, state with its consequence, upstream account and granted members; a column with the one next step appears only while a service needs one. A service opens as its own page: its name, whose upstream account it uses, one primary action when it is stopped or unfinished, and a 管理 menu with rename, disable and retire → page tabs 服务配置, 成员资格, 飞书工具 (Feishu only) and 时间线. 服务配置 is read first: each setting states its current value and what changing it does, and opens its form in its own row at its own address. 飞书工具 is one table grouped by business domain that starts with the enabled tools; filters and search narrow it, and each closed domain then says how many of its tools match; a tool's permissions open under it, and pending changes pin one save bar. Every change saves under the current revision. |
+| 时间线 | What happened to this object in this window? | Grouped by day, newest first. A day's heading states its requests and failures as the link to those records, with each service's share when there were several; under it stand changes, connection tests and refusals. Filter by kind and window; 全部时间 belongs to 变更, the only record kept that long. Scoped to one object, the page is titled with its name under a crumb back to all records. A kind shows its count only when it was read: with one kind chosen the others show no number. Each row is one sentence, with who did it or whom it concerned beside it; only an exception takes colour, on the sentence and its icon, and there is no separate result word. Changes made in one minute that show the same actor beside them share one entry, each sentence with its own link; an exception stands alone. One entry opens beside the list, above it on a phone, and lists the objects it names by kind. Members see only their own subjects, and a shared connection only as the service it affected or as 团队连接. |
+| 请求记录 | What happened to these requests? | One range for everything on the page: 1, 7 (default) or 30 days, or chosen dates. The head holds the search for a record ID or request ID and 筛选, which opens the form for account, key, connection, operation and dates; when it is closed each applied filter is a button that removes it. The results 已放行, 成功, 失败 and 被拒 carry counts only while the counts describe the listed requests; under an account, key or connection filter the daily strip still counts everyone and says so. Then the requests of each day beside the operations that failed most, or beside the completion times once one Responses operation is selected, then the records. 被拒 replaces the charts and records with the reasons, because a refused request has no record. An identifier is looked up at any date and without the charts. A record is a page: its result and cause in one sentence, its facts, then its identifiers; the way back returns to its row under the same filters and page. Missing, empty, insufficient and unavailable stay distinct because each implies a different next step. |
+| 用量报告 | Who used what, and how completely was it measured? | The UTC dates and the range segment in the page head, then the range's totals once above the tabs, each with what it is missing; tabs 每日用量 (default: one stacked chart per metric beside each service's or task type's totals, with one line naming what is counted and where the other requests are recorded) · 用量明细 (grouping by account, connection or model, search and export above one ledger whose subtotals open into their records). A record opens in full under its own row. A range keeps the open tab and the grouping. A filter is one sentence with 清除筛选. A subtotal shows amounts valued at the API rate and amounts the upstream metered side by side, never added. |
+| 搜索结果 | Which object did I mean? | The filled search field, then one table for accounts and connections (name, kind) and one for request records. Each kind lists its first five matches and links to the rest; connections have no text filter, so their link opens the whole list. A kind that could not be read is named above the results. Only a search in which every read succeeded says 没有找到匹配项, and it then lists what each inventory can be searched by, with unfiltered links. |
+| 首页 (member) | Can I work now, and what needs me? | The headline answers it: what stopped, or else what works and whether some keys are blocked, with at most one step beside it that restores or starts work. Then one row per service: what holds now with its start when it is recorded, the refusals since as a lower bound that opens their explanation, this month's use, and the latest result. The state column is absent when every service works without an exception, the result column when no live key reaches a service. There is no separate list of things to do: each attention item stands in the row of the service or key it concerns, and one that belongs to no single row stands as a line under the head. Then the member's live keys, the first to expire first, their tools and the service accounts they manage. A service is unavailable only when none of the member's live keys can use it; while another key still works, the row counts the keys a team connection blocks and names the member's own subscription that must be authorized again. A shared connection is never named. A service account's home names the account, adds its latest records, has no tools, and states a disabled account once instead of in each row. |
+| 接口 (member) | What can my keys call now? | The directory in member scope, one tab per service the member's live keys reach. What stops a service is said once above it, with links to what charges nothing when only the allowance stops it; a capability the keys cannot call now is muted, and one whose latest own request failed says when. Capabilities only a personal subscription serves stand last; without a subscription they are counted in one line until asked for or named by the search, and a service account never lists them. An operation's page has why it cannot be called now, the one step that changes that, a call example, and the member's own latest request. A shared connection is only 团队连接. |
+| 记录 (member) | Why did my request fail, and what did I use? | Tabs 时间线 (refusals are added up by day and reason, never by the connection that refused them. An opened refusal says first what it means and what to do, then its count, keys, time and the code the client saw; a spent allowance asks for nothing once its month has ended, and a refusal the member fixes with a key asks for nothing once that key was replaced or revoked after it. A key filter appears when there are several keys and applies on choice), 我的请求 (the last 30 days by result and key, with a search for a record ID or request ID; a request opens as its own page, which states whether it was charged and gives the record ID to pass to an administrator; refusals are on 时间线) and 用量与额度 (this month's allowance per service, then the range's totals, chart and one table by model or task; a record's detail can narrow the page to its model). |
+| 设置 (member) | Which keys, subscriptions and tools do I hold? | Tabs 密钥与客户端 (the keys as one table, live ones first and the one that ends soonest on top; 创建密钥 opens its form above the table and says beside each service why it cannot be chosen, and one reason replaces the form when no key can be created; a key opens its own page with its services, connections, what works now and its last results, one recommended step, and a 管理 menu with 重命名 and 撤销密钥; renaming, replacing and configuring a client each have their own address; configuring a client writes its files locally, or gives each service's reason when the key can use none), 个人订阅 (one sheet per connection, named by its plan and account: the share left of each limit as the page's largest figure beside the keys that use it. A connection that cannot serve gives the reason and the one action that restores it; its other actions sit in its 管理 menu, and the first connection that needs its owner carries the page's one filled button. Authorizing is one page with two steps, opening ChatGPT and submitting the callback address) and 工具 (one table: each tool, whose account it uses, its authorized clients and what needs the member; grants for tools the member has lost follow in their own table. A tool opens as its own page with its clients, what to reconnect and why, and the latest request; until a client is authorized that page is the setup). A delegated service account has only 密钥与客户端. |
+| 登录、恢复与授权 (outside the workspace) | What am I asked, and what follows? | One gate: brand, the question or result as h1, its consequence straight below, then one decision row. Sign-in, sign-out, recovery, a command's outcome, a missing page without a readable workspace and the offline page use the 440px panel. Client consent and the scriptless review of tool changes use the 600px panel. In consent the facts to check (client, client ID, callback origin, service address, permission, account) stand between the consequence and the decision, and the decision row stays at the bottom of the view while the facts scroll. |
+| 打不开的页面 (inside the workspace) | Why is there nothing here? | The navigation stays. Title, one sentence, one action, and the request ID after a failed read, on the canvas without a card. An organization page keeps its own title and names the failure below it. |
 
 On narrow containers, stack the retained collection and task in reading order.
 Selection focuses the task; close returns focus to the row that opened it, opening
@@ -454,26 +464,27 @@ Styling ownership and runtime-geometry exceptions follow the
 | --- | --- |
 | Go to another page, category or exact object | Native link with truthful URL and `aria-current`; do not make a server query into a local tab. |
 | Compare many objects on the same dimensions | Table with real headers, or aligned rows that stack on narrow screens. |
-| Change a reversible binary account state | Slide switch with stable accessible label. Ask for confirmation when the existing action requires it; change the thumb only after confirmed server state. |
-| Show identity kind, role or a read-only state | Short label or badge. A service account is a kind; administrator is a role. Do not imply they are interchangeable. |
-| Select several allowed services | Labeled square checkboxes for member creation, or service switches that stage a new administrator-issued key. Neither edits an existing key's scopes. |
+| Change an account's or a connection's state | An action named for the change (`停用账号`, `暂停接收请求`) in the object's 管理 menu, with its confirmation. Change the shown state only after the server confirms it. |
+| Show identity kind, role or a read-only state | A short word in the identity line or its own column. A service account is a kind; administrator is a role. Do not imply they are interchangeable. |
+| Select several allowed services | Labeled square checkboxes on a member's key, or on an administrator-issued key one switch per service with its connection beside it. Neither edits an existing key's scopes. |
 | Choose one small finite option | Labeled native select or round radio group. |
-| Find an exact member/key in a bounded inventory | Searchable picker with server search, pagination and exact target links; name what is being selected. |
-| Mark an action that ends access (revoke, withdraw, disable, disconnect, retire) | The outlined `danger` button everywhere; only its confirmation is filled. Pausing, enabling and granting stay ordinary buttons. |
+| Find an exact member or key in an inventory | A search field above the list, with server search, pagination and exact target links; name what is being searched. |
+| Mark an action that ends access (revoke, withdraw, disable, disconnect, retire) | The outlined `danger` button on a page, red text with its icon in a menu, an ordinary text action in a ledger row; only its confirmation is filled. Pausing, enabling and granting stay ordinary buttons. |
 | Choose a time range or grouping | The segmented control, as links. |
 | Switch local views of the same selected object | Tabs; only show tabs when there is a real choice. Arrow-key behavior and focus follow the primitive. |
-| Reach an object's rarely used actions | One 管理 button that opens a native popover menu beside it. An action the object needs now leaves the menu and stands on the page. |
-| Submit a task | Text button beside the input or affected object. Use primary emphasis for that task's main action. |
+| Reach an object's rarely used actions | One borderless 管理 button that opens a native popover menu (`ActionMenu`) beside it. Its items are plain rows with an icon, never buttons with their own outline. An action the object needs now leaves the menu and stands on the page. |
+| Submit a task | Text button beside the input or affected object. Use primary emphasis for that task's main action. A search field submits with Enter and keeps its submit button for assistive technology only. |
 | Confirm a consequential change | Alert dialog with target, effect, explicit cancel and action label; retain the native form confirmation path. |
 | Edit an account's existing credit policy | Compare policy facts in a table, with one editor per row that changes the mode (`限额` / `不限` / `停用`) and the amount under one confirmation. Keep the per-row editor and drafts mounted while collapsed; native rendering exposes the complete form. The server refuses a change made from a policy that is no longer the current one. |
-| Compare a chart with daily ledger values | Label the metric and UTC dates. The days share one Tab stop: arrow keys, Home and End move between them, and each day is labelled with its date and the value of every shown series. Place the scoped account/model detail table after the chart. The default chart and its measurements are available without script. |
+| Compare a chart with daily ledger values | Label the metric and UTC dates. The days share one Tab stop: arrow keys, Home and End move between them, and each day is labelled with its date and the value of every shown series. The scoped ledger follows the chart, or has its own tab in the organization report. The default chart and its measurements are available without script. |
 | Read secondary help or diagnostic facts | Labeled popover with title, close control, bounded size and keyboard access. Main task facts remain visible. |
 | Access account identity and sign-out | Compact avatar/menu trigger with a dropdown; use the current server-projected identity. |
 | No objects or no matching search results | Empty state that names the condition and offers the relevant next step. Failed reads are errors, not empty states. |
 
-Buttons perform actions; links navigate. A key lifecycle badge must not become a
-switch merely because it says active. A link inside a sentence, list or table cell
-takes the link color and an underline from one base rule; pages do not restate it. An editable account state and a computed
+Buttons perform actions; links navigate. A key's lifecycle word must not become a
+switch merely because it says active. Link appearance is shared and pages do not restate
+it: the name that opens a row is ink, a text action takes the link color, and a link
+inside a sentence is underlined. An editable account state and a computed
 eligibility fact are different. Native and enhanced paths must preserve the same
 meaning. Main configuration, installation paths and task results must not hide in
 `details` or a help popover. The narrow navigation disclosure is a separate use.
@@ -488,7 +499,7 @@ identifies an object or names a control; layout cannot carry those facts.
 
 Use the native meaning of elements before adding explanatory copy: links navigate,
 buttons act, labeled fields accept input, switches edit binary states, and tables
-express comparable records. A read-only status remains a badge or text, not an
+express comparable records. A read-only status remains text, not an
 editable control. Do not move every removed paragraph into a new help button.
 
 Avoid generic process headings such as “Operation instructions and confirmation”.
@@ -523,8 +534,7 @@ not ordinary onboarding copy.
 | Context | Preferred visible wording | Avoid |
 | --- | --- | --- |
 | People categories | `成员`, `管理员`, `服务账号` | A repeated sentence explaining each row's type. |
-| Account-state action | `已启用` / `已停用`; confirmation `启用账号` / `停用账号` | An isolated “enable” fact that looks editable but has no control. |
-| Setup selection | `选择成员与密钥` | `使用已有密钥` when the action actually opens a selection list. |
+| Account state | `已停用`, shown only while it holds; action and confirmation `启用账号` / `停用账号` | An isolated “enable” fact that looks editable but has no control. |
 | Local file generation | `生成配置文件` | Wording that suggests it creates a key or verifies a task. |
 | New secret and package | `更换密钥并下载配置包` | `创建安装包` when issuance is the consequential effect. |
 | Task evidence | `尚无记录`, or the dated recorded outcome | `就绪` based only on a download or model-list response. |
@@ -558,6 +568,7 @@ Credentials:
 | Admission pause on a connection | `暂停接收请求` / `恢复接收请求` | admin | `暂停请求准入` |
 | Default for new keys | `新密钥的默认连接` | admin | `默认账号` |
 | Key → connection assignment | `密钥使用的上游连接` (`绑定` in admin detail) | admin | `密钥使用的账号` |
+| A member's own subscription, as a source of usage | `个人连接`; member pages say `个人订阅` | admin | A connection name |
 | OAuth/refresh material | `凭据` (`清理旧凭据`) | admin | `令牌` (reserved for usage) |
 
 Keys:
@@ -581,7 +592,7 @@ Allowance:
 | Organization default | `组织默认额度` | all | |
 | Personal override | `个人额度` | all | `账号额度`, `自定义额度` |
 | Daily limit of a ChatGPT connection | `每日上限`; reached: `今日已达上限` | admin | `用量控制`, `每日限额` |
-| Operations allowed at 0 | `不计额度的操作` | admin; member pages say `额度为 0` | `零消耗操作` |
+| Operations allowed at 0 | `不计额度的操作`; the allowance itself reads `额度为 0` | all | `零消耗操作` |
 | xAI shared-team effect | `团队共享资源` | all | `派生凭据权限` outside diagnostics |
 
 Clients, tools and records:
@@ -597,6 +608,8 @@ Clients, tools and records:
 | ID the client sent, shared by its retries | `请求 ID` | all |
 | ID of one retained request record | `记录 ID` | all |
 | Usage tokens | `令牌` | all |
+| What a usage report counts as a request | `模型响应请求` | all |
+| Image and video work, counted apart from requests | `图像和视频任务` | all |
 | Read failure | `暂时无法读取` | all |
 | Unconfirmed write | `结果尚未确认` | all |
 
@@ -626,11 +639,12 @@ and then use folding to compensate for their volume.
 ### Presentation states and access
 
 WCAG 2.2 AA is the baseline. Primary touch controls target at least 44 by 44 CSS
-pixels. On a narrow container a list row without buttons of its own opens from
-anywhere outside its other links. Use native validation, persistent labels, visible
-keyboard focus, logical reading order and non-color state cues. Read-only record states in rows use
-the badge primitive with a word (for example `已启用` / `已停用`); tone only
-reinforces the word, and a colour swatch alone never carries a state. Popovers and dialogs must fit small and
+pixels. A record's row opens from anywhere outside its other links and buttons; in a list
+of objects it does so only on a narrow container, so that the facts beside the name stay
+selectable on a wide one. Use native validation, persistent labels, visible
+keyboard focus, logical reading order and non-color state cues. A state is a word. The
+expected state is quiet text; only an exception takes color, weight and an icon, and a
+color swatch alone never carries a state. Popovers and dialogs must fit small and
 magnified viewports. Cancellation returns focus and preserves safe editable work.
 Test semantics in both scripted and native form paths; a decorative component
 must not create an inert action without JavaScript.
@@ -648,7 +662,7 @@ could not be read.
 
 - Keep cyan emphasis for the current destination and primary action.
 - Keep the light workspace cool and the navigation on the card surface.
-  configuration source previews keep their dark code surface in both themes. Use the
+  Configuration source previews keep their dark code surface in both themes. Use the
   separate indigo token set for dark mode.
 - Group by user activity; make identity, useful facts and the next action scannable.
 - Choose a component for its behavior, then apply Agency Relay's theme.

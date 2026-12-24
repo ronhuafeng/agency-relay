@@ -43,18 +43,18 @@ it("gives each operation's requests through one connection, with its latest succ
   expect([...mine]).toEqual([["codex.responses", { total: 1, failed: 0, lastOk: "2026-12-21T09:00:00.000Z", lastError: null }]]);
 });
 
-it("gives each service's latest denial and today's count for it", async () => {
+it("gives each service's latest denial and today's counts by reason, the latest first", async () => {
   const { db, env } = setup();
   const denial = db.sqlite.prepare(`INSERT INTO admission_denials (day, key_id, user_id, surface_grant, credential_id, reason, denials, first_at, last_at)
     VALUES (?, 'key-wang', 'wang', ?, 'team', ?, ?, ?, ?)`);
   denial.run("2026-12-20", "surface:codex", "surface_credit_exhausted", 9, "2026-12-20T08:00:00.000Z", "2026-12-20T09:00:00.000Z");
   denial.run("2026-12-21", "surface:codex", "surface_credit_exhausted", 41, "2026-12-21T08:12:00.000Z", "2026-12-21T11:02:00.000Z");
-  // More refusals for another reason, but none as late: the count belongs to the reason named.
+  // More refusals for another reason, but none as late: it is counted without standing as the latest.
   denial.run("2026-12-21", "surface:codex", "surface_disabled", 500, "2026-12-21T07:00:00.000Z", "2026-12-21T08:00:00.000Z");
   denial.run("2026-12-20", "surface:grok", "surface_disabled", 2, "2026-12-20T08:00:00.000Z", "2026-12-20T08:01:00.000Z");
   expect(await readServiceDenials(env, { userIds: ["wang"] }, NOW, 30)).toEqual([
-    { surfaceGrant: "surface:codex", reason: "surface_credit_exhausted", at: "2026-12-21T11:02:00.000Z", today: 41 },
-    { surfaceGrant: "surface:grok", reason: "surface_disabled", at: "2026-12-20T08:01:00.000Z", today: 0 }
+    { surfaceGrant: "surface:codex", reason: "surface_credit_exhausted", at: "2026-12-21T11:02:00.000Z", today: [{ reason: "surface_credit_exhausted", count: 41 }, { reason: "surface_disabled", count: 500 }] },
+    { surfaceGrant: "surface:grok", reason: "surface_disabled", at: "2026-12-20T08:01:00.000Z", today: [] }
   ]);
   expect(await readServiceDenials(env, { userIds: ["li"] }, NOW, 30)).toEqual([]);
 });

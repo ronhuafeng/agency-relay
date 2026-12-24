@@ -4,20 +4,18 @@
 export const SECTION = {
   content: "content",
   // People
-  peopleList: "people-list", personDetail: "person-detail", personStatus: "person-status", keyDetail: "key-detail",
+  peopleList: "people-list", personDetail: "person-detail", keyDetail: "key-detail",
   addPerson: "add-person", addService: "add-service", giveAccess: "give-access",
   // Credentials
   credentialsList: "credentials-list", credentialDetail: "credential-detail", issuanceDefaults: "issuance-defaults",
-  connectionManagement: "connection-management", credentialKeys: "credential-keys",
+  credentialKeys: "credential-keys",
   // Client configuration
   syncConfiguration: "sync-configuration",
-  // Operation catalog
-  operationDetail: "operation-detail",
   // Requests and usage
   inboxRequests: "inbox-requests",
-  requestHistory: "request-history", requestDetail: "request-detail", usageFilter: "usage-filter", usageTrends: "usage-trends", usageDetails: "usage-details", timelineDetail: "timeline-detail",
+  requestHistory: "request-history", requestFilters: "request-filters", usageTrends: "usage-trends", timelineDetail: "timeline-detail",
   // Personal keys
-  memberKeyForm: "member-key-form", memberKeyInventory: "member-key-inventory"
+  memberKeyForm: "member-key-form", memberKeyCreate: "create-key"
 } as const;
 
 export type ConsoleSection = typeof SECTION[keyof typeof SECTION];

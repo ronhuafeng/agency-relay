@@ -2,10 +2,11 @@ import type { PageSection } from "./admin-location";
 import { memberLocationHref } from "./member-href";
 
 export type RuntimeSection = PageSection<"runtime">;
-export type RuntimeMemberSection = "configuration" | "clients" | "diagnostics";
+/** A member's tool is one page of its clients; connecting one more is its only other view. */
+export type RuntimeMemberSection = "setup";
 
-export function runtimeMemberHref(id?: string, section: RuntimeMemberSection = "configuration"): string {
-  return memberLocationHref("integrations", id ? {installation: id, section: section === "configuration" ? null : section} : {});
+export function runtimeMemberHref(id?: string, section: RuntimeMemberSection | null = null): string {
+  return memberLocationHref("integrations", id ? {installation: id, section} : {});
 }
 
 /** A tool service's id, as a console page or form address names it. */
@@ -19,8 +20,13 @@ export function runtimeInstallationCommand(pathname: string): string | null {
 }
 
 export function isRuntimeMemberSection(value: string): value is RuntimeMemberSection {
-  return value === "configuration" || value === "clients" || value === "diagnostics";
+  return value === "setup";
 }
+
+/** The step that ends each exception of a tool service, as the inbox and the service list name it. */
+export const TOOL_NEXT_STEP = {
+  write_unconfirmed: "打开服务恢复", cleanup_incomplete: "继续清理", unconfigured: "配置", credential_not_ready: "提供凭据"
+} as const;
 
 /** The one personal Runtime write: a member revokes one of their client authorizations.
  * Its address and its matcher are owned here together. */

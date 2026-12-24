@@ -22,6 +22,6 @@ describe("member unavailable exact GET", () => {
     expect(response.status).toBe(503);
     const doc = new JSDOM(await response.text()).window.document;
     expect(doc.querySelector('[data-read-state="unavailable"] a')?.getAttribute("href")).toBe(path);
-    expect(doc.querySelector('[data-trend-empty],[data-trend-plan]')).toBeNull();
+    expect(doc.querySelector('[data-trend-empty],[data-usage-series]')).toBeNull();
   });
 });

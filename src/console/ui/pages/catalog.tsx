@@ -1,306 +1,276 @@
-import { Fragment } from "react";
-import {
-  EGRESS, type CatalogCapabilityRow, type CatalogOperationRow, type CatalogPageModel, type CatalogSourceRow, type MemberCatalogPageModel, type MemberCatalogRow, type RecordState, type RecordView
-} from "../../catalog-data";
+import type { ReactNode } from "react";
+import type { CatalogCapabilityEntry, CatalogFilterBar, CatalogOperationPage, CatalogOperationRow, CatalogPageModel, CatalogSourceRow, CatalogTotals, ConnectionHeader } from "../../catalog-data";
 import { POLICY_BOUND_MS } from "../../../egress/settings";
-import { formatNumber } from "../../format";
+import { formatNumber, spaceMixed } from "../../format";
+import { CapabilityBand, CatalogNote, ClearFilter, LatestRecord, OperationName, OperationSearch } from "../catalog-parts";
 import { Button } from "../components/button";
-import { Input } from "../components/input";
-import { Label } from "../components/label";
 import { NativeSelect, NativeSelectOption } from "../components/native-select";
 import { ConfirmationFallback, confirmationAttributes } from "../fields";
-import { Icon } from "../icon";
-import { StateWord } from "../state-word";
-import { SECTION } from "../../sections";
-import { MemberPageHead } from "./member-home";
-import { useMemberScope } from "../../member-scope";
+import { Crumb } from "../crumb";
+import { Filters, PageHead } from "../page-parts";
+import { PageTabs } from "../page-tabs";
+import { StateWord, type Tone } from "../state-word";
 
 const EGRESS_SETTLE_SECONDS = POLICY_BOUND_MS / 1000;
-const STATE_LABEL: Record<RecordState | "all", string> = { all: "全部", ok: "最近成功", failed: "最近失败", none: "尚无记录" };
+const RECORD_FILTER = { all: "全部", ok: "最近成功", failed: "最近失败", none: "尚无记录" } as const;
+const MISSING = {
+  connection: "没有这条连接，或它已断开。下面是全部连接的记录。",
+  capability: "没有这项能力。",
+  operation: "没有这个已接入的操作。"
+} as const;
 
-function Record({ record }: { readonly record: RecordView }) {
-  return <span data-record-state={record.state}><StateWord tone={record.tone} label={record.label} /></span>;
+/** The text that follows a name in a sentence, spaced from it where Chinese meets Latin. */
+const after = (name: string, text: string): string => spaceMixed(name.slice(-1) + text).slice(1);
+
+/** Today's refusals of the services listed below, each with its reasons. */
+function Refusals({ catalog }: { readonly catalog: CatalogPageModel }) {
+  if (!catalog.refusals.length) return null;
+  // The first count says what is counted.
+  const services = catalog.refusals.map(({ service, reasons }, first) => `${service} ${reasons.map(({ reason, count }, index) => `至少 ${formatNumber(count)} 次${first + index ? "" : "请求"}因${reason}`).join("、")}被拒`);
+  return <CatalogNote tone="warn" data-refusals=""><span>今天 {services.join("，")}。</span></CatalogNote>;
 }
 
-/** The chosen connection with its latest test, and the refusals in the page's scope. */
-function Scope({ catalog }: { readonly catalog: CatalogPageModel }) {
-  const { connection, actions } = catalog;
-  if (!connection && !catalog.denials.length) return null;
-  return <section className="sheet span-12" aria-label={connection ? "所选连接" : "被拒"}>
-    {connection ? <div className="sheet-pad catalog-scope">
-      <p className="two-line catalog-connection"><a href={connection.href} data-dashboard-link="" data-link="connection">{connection.label}</a>
-        {connection.status ? <span className="caption" data-connection-status="">连接{connection.status}</span> : null}</p>
-      <div className="catalog-test" data-connection-test-outcome={connection.test.outcome ?? "none"} data-connection-test-current={connection.test.current ? "true" : "false"}>
-        <span className="caption">连接测试（不计额度）</span>
-        <span className="catalog-test-result"><StateWord tone={connection.test.tone} label={connection.test.label} /><span className="caption">{connection.test.detail}</span></span>
-      </div>
-      {actions ? "surface" in connection.retest
-        ? <form method="post" action={actions.test} data-action="connection-test">
-          <input type="hidden" name="credential" value={connection.value} />
-          <input type="hidden" name="surface" value={connection.retest.surface} />
-          <input type="hidden" name="return" value={catalog.href} />
-          <Button type="submit" variant="outline">重新测试</Button>
-        </form>
-        : <p className="caption catalog-retest-blocked" data-retest="blocked">{connection.retest.blocked}</p> : null}
-    </div> : null}
-    {catalog.denials.length ? <ul className="catalog-denials" aria-label="被拒">{catalog.denials.map(line => <li key={line}><StateWord tone="warn" label={line} /></li>)}</ul> : null}
-  </section>;
+/** The latest connection test in one sentence, after the connection's name. */
+function testSentence({ test }: ConnectionHeader): string {
+  if (!test) return "还没有连接测试记录。";
+  if (test.outcome === "running") return `的连接测试在 ${test.at} 开始，还没有结果。`;
+  if (!test.current) return `的连接测试在 ${test.at} ${test.cause === null ? "通过" : `未通过（${test.cause}）`}，之后连接、出口或路由已变化，这个结果已过时。`;
+  if (test.cause === null) return `的连接测试在 ${test.at} 通过，经${test.egress}出口。`;
+  return test.outcome === "conditions" ? `的连接测试在 ${test.at} 需要条件，经${test.egress}出口。请检查授权或额度。`
+    : `的连接测试在 ${test.at} 未通过：${test.cause}，经${test.egress}出口。`;
 }
 
-function EgressActions({ source, catalog }: { readonly source: CatalogSourceRow; readonly catalog: CatalogPageModel }) {
-  const actions = catalog.actions;
-  if (!actions) return null;
-  return <div className="catalog-actions">
-    <form method="post" action={actions.egressTest} data-action="egress-test">
-      <input type="hidden" name="upstream" value={source.id} />
-      <input type="hidden" name="return" value={catalog.href} />
-      <Button type="submit" variant="outline" size="sm">测试出口</Button>
-    </form>
-    {source.change ? <form method="post" action={actions.egress} data-action="egress-change"
-      {...confirmationAttributes({ primary: source.change.confirmation, details: `${source.change.egress === "direct" && source.id === "chatgpt" ? "直连可能被上游记为异常登录。" : ""}${EGRESS_SETTLE_SECONDS} 秒内对所有 HTTP 请求生效；WebSocket 始终直连。之后可以再切换或恢复默认。` })}>
-      <input type="hidden" name="upstream" value={source.id} />
-      <input type="hidden" name="change" value={source.change.action} />
-      <input type="hidden" name="egress" value={source.change.egress} />
-      <input type="hidden" name="seq" value={String(source.seq)} />
-      <input type="hidden" name="confirm" value="1" />
-      <input type="hidden" name="return" value={catalog.href} />
-      <ConfirmationFallback message={source.change.confirmation} />
-      <Button type="submit" variant="outline" size="sm">{source.change.label}</Button>
-    </form> : <span className="caption">代理未就绪，不能切换</span>}
-  </div>;
+/** Whether the test facts are an exception, which stands under the head, or the expected state, which stands at the list's foot. */
+function connectionTone(connection: ConnectionHeader): Tone | null {
+  const { test } = connection;
+  if (!connection.serves || test?.current && test.cause !== null && test.outcome !== "conditions") return "bad";
+  if (connection.status || test?.current && test.outcome === "conditions") return "warn";
+  return test && !test.current && test.outcome !== "running" ? "no" : null;
 }
 
-function Sources({ catalog, sources }: { readonly catalog: CatalogPageModel; readonly sources: readonly CatalogSourceRow[] }) {
-  return <section className="sheet span-12" aria-labelledby="catalog-sources">
-    <div className="sheet-head"><h2 id="catalog-sources">上游来源与出口</h2></div>
-    {/* Wide at every width: the scroller is a named, focusable region so the keyboard can reach its columns. */}
-    <div className="catalog-scroll" role="region" aria-label="上游来源" tabIndex={0}>
-      <table className="catalog-table">
-        <thead><tr><th scope="col">来源</th><th scope="col">当前出口</th><th scope="col">出口操作</th><th scope="col">出口测试</th><th scope="col">操作与近 24 小时请求</th></tr></thead>
-        <tbody>{sources.map(source => <tr key={source.id} data-source={source.id}>
-          <th scope="row"><span className="two-line"><a href={source.timelineHref} data-dashboard-link="">{source.label}</a><span className="technical caption">{source.origin}</span></span></th>
-          <td data-egress={source.egress}><span className="two-line"><span>{source.egress}</span><span className="caption">{source.selection}</span></span></td>
-          <td><EgressActions source={source} catalog={catalog} /></td>
-          <td>{(["proxy", "direct"] as const).map(egress => <span key={egress} className="catalog-egress-test">
-            <span className="caption">{EGRESS[egress]}</span><span data-egress-test={egress}><StateWord {...source.tests[egress]} /></span></span>)}</td>
-          <td><span className="two-line"><span>{formatNumber(source.operations)} 个操作</span><span className="caption" data-requests="">{source.requests ?? "尚无记录"}</span></span></td>
-        </tr>)}</tbody>
-      </table>
-    </div>
-    <div className="sheet-foot"><span className="caption">{`出口测试只检查来源是否可达，不使用任何连接。切换需要确认，${EGRESS_SETTLE_SECONDS} 秒内生效，只影响 HTTP；WebSocket 始终直连。`}</span></div>
-  </section>;
-}
-
-function Filters({ catalog }: { readonly catalog: CatalogPageModel }) {
-  // The form sets the connection and the text; the page's other choices stay, except the operation, which the new list may not hold.
-  const { by, state, coverage } = catalog.fields;
-  return <div className="catalog-filters span-12">
-    <form method="get" action="/admin" data-dashboard-search="" role="search" aria-label="筛选操作" className="catalog-search">
-      <input type="hidden" name="view" value="catalog" />
-      {Object.entries({ by, state, coverage }).map(([name, value]) => value === null ? null : <input key={name} type="hidden" name={name} value={value} />)}
-      <div className="catalog-field catalog-query">
-        <Label htmlFor="catalog-q">筛选操作</Label>
-        {/* No form-state restore: after Back the box must show the filter the page applies, not text typed before leaving. */}
-        <Input id="catalog-q" type="search" name="q" defaultValue={catalog.q} maxLength={256} placeholder="操作名、路径或别名" autoComplete="off" />
-      </div>
-      <div className="catalog-field">
-        <Label htmlFor="catalog-connection">连接</Label>
-        <NativeSelect id="catalog-connection" name="credential" defaultValue={catalog.connection?.value ?? ""}>
-          <NativeSelectOption value="">全部连接</NativeSelectOption>
-          {catalog.connections.map(choice => <NativeSelectOption key={choice.value} value={choice.value}>{choice.label}</NativeSelectOption>)}
-        </NativeSelect>
-      </div>
-      <Button type="submit" variant="outline">筛选</Button>
-      <Clear href={catalog.clearHref} />
-    </form>
-    <nav className="chip-group" aria-label="最近记录">
-      {(["all", "ok", "failed", "none"] as const).map(state => <a key={state} href={catalog.stateHrefs[state]} data-dashboard-link="" data-state-filter={state}
-        aria-current={(catalog.state ?? "all") === state ? "true" : undefined}>{STATE_LABEL[state]} <b>{formatNumber(catalog.counts[state])}</b></a>)}
-    </nav>
-  </div>;
-}
-
-/** Drops the filters, where any is applied. */
-function Clear({ href }: { readonly href: string | null }) {
-  return href === null ? null : <a className="text-link" href={href} data-dashboard-link="" data-filter-clear="">清除</a>;
-}
-
-function OperationRow({ row, source }: { readonly row: CatalogOperationRow; readonly source: boolean }) {
-  return <li className="catalog-row" data-operation={row.id} data-row="operation" aria-current={row.selected ? "true" : undefined}>
-    <span className="catalog-name two-line">
-      {row.href ? <a href={row.href} data-dashboard-link="" data-task-link="" data-row-link="narrow">{row.name}</a> : <span>{row.name}</span>}
-      <span className="technical caption">{row.service ? `${row.service} · ` : ""}{row.path}</span>
+/** The chosen connection with its latest test, and the retest or why it cannot run. */
+function ConnectionTest({ catalog, connection }: { readonly catalog: CatalogPageModel; readonly connection: ConnectionHeader }) {
+  const { label, test, retest, status, serves } = connection;
+  const blocked = "blocked" in retest ? retest.blocked : null;
+  const link = <a className="link" href={connection.href} data-dashboard-link="" data-link="connection">{label}</a>;
+  // What stops the connection, or ends its authorization, comes before its last test.
+  const state = !serves && blocked ? blocked : status;
+  const tested = test || serves ? testSentence(connection) : "";
+  return <>
+    <span data-connection-test-outcome={test?.outcome ?? "none"} data-connection-test-current={test?.current ? "true" : "false"}>
+      {link}{state ? <span data-connection-status="">{after(label, `${state}。`)}{tested ? `它${tested}` : ""}</span> : after(label, tested)}
+      {blocked === null ? "测试不计额度。" : null}{blocked && serves ? <span data-retest="blocked">{blocked}。</span> : null}
     </span>
-    {source ? <span className="catalog-cell"><span className="catalog-label">能力：</span>{row.capability}</span> : null}
-    <span className="catalog-cell">{row.protocol ? <><span className="catalog-label">协议：</span>{row.protocol}</> : <span className="caption">尚未接入</span>}</span>
-    <span className="catalog-cell numeric">{row.credit === null ? null : <><span className="catalog-label">计额度：</span>{row.credit}</>}</span>
-    <span className="catalog-cell">{row.evidence ? <><span className="catalog-label">能力实测：</span>{row.evidence}</> : null}{row.personalOnly ? <span className="caption catalog-personal">仅限个人连接</span> : null}</span>
-    <span className="catalog-cell catalog-record"><Record record={row.record} /></span>
-  </li>;
+    {"surface" in retest ? <form method="post" action={catalog.actions.test} data-action="connection-test">
+      <input type="hidden" name="credential" value={connection.value} />
+      <input type="hidden" name="surface" value={retest.surface} />
+      <input type="hidden" name="return" value={catalog.href} />
+      <button type="submit" className="link">{test ? "重新测试" : "测试连接"}</button>
+    </form> : null}
+  </>;
 }
 
-function Capability({ capability }: { readonly capability: CatalogCapabilityRow }) {
-  const count = `${formatNumber(capability.operations.length)} 个操作${capability.personalOnly ? " · 仅限个人连接" : ""}`;
-  return <details className="catalog-capability" data-capability={capability.id} open={capability.open}>
-    <summary className="catalog-row" data-row="capability">
-      <span className="catalog-name catalog-toggle"><Icon name="expand" /><span className="two-line"><strong>{capability.name}</strong><span className="caption">{count}</span></span></span>
-      <span className="catalog-cell" /><span className="catalog-cell" />
-      <span className="catalog-cell">{capability.evidence ? <><span className="catalog-label">能力实测：</span>{capability.evidence}</> : null}</span>
-      <span className="catalog-cell catalog-record"><Record record={capability.record} /></span>
-    </summary>
-    <ul className="catalog-operations">{capability.operations.map(row => <OperationRow key={row.id} row={row} source={false} />)}</ul>
-  </details>;
+/** What needs saying before the list: what the address does not find, the refusals, and a connection that is not ready or not proven. */
+function Notes({ catalog }: { readonly catalog: CatalogPageModel }) {
+  const { connection } = catalog;
+  const tone = connection && connectionTone(connection);
+  return <>
+    {catalog.missing.map(what => <p key={what} className="note" role="alert" data-empty={what}>{MISSING[what]}</p>)}
+    <Refusals catalog={catalog} />
+    {connection && tone ? <CatalogNote tone={tone}><ConnectionTest catalog={catalog} connection={connection} /></CatalogNote> : null}
+  </>;
 }
 
-function Columns({ catalog, source }: { readonly catalog: CatalogPageModel; readonly source: boolean }) {
-  return <div className="catalog-row catalog-columns" aria-hidden="true">
-    <span>操作</span>{source ? <span>能力</span> : null}<span>协议</span><span className="numeric">计额度</span><span>能力实测</span><span>最近记录 · {catalog.recordScope}</span>
+/** The connection the records are read through. Choosing one submits the form; without the client its button does. */
+function ConnectionChoice({ catalog }: { readonly catalog: CatalogPageModel }) {
+  const option = ({ value, label }: { readonly value: string; readonly label: string }) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>;
+  return <>
+    <NativeSelect name="credential" aria-label="按连接查看记录" defaultValue={catalog.connection?.value ?? ""} autoComplete="off">
+      <NativeSelectOption value="">全部连接</NativeSelectOption>
+      {catalog.connections.length > 1 ? catalog.connections.map(({ provider, options }) => <optgroup key={provider} label={provider}>{options.map(option)}</optgroup>) : catalog.connections.flatMap(({ options }) => options.map(option))}
+    </NativeSelect>
+    <noscript><Button type="submit" variant="outline">筛选</Button></noscript>
+  </>;
+}
+
+function CatalogForm({ catalog, label, children }: { readonly catalog: CatalogPageModel; readonly label: string; readonly children: ReactNode }) {
+  return <form method="get" action="/admin" data-dashboard-search="" data-submit-on-change="" role="search" aria-label={label} className="catalog-form">
+    <input type="hidden" name="view" value="catalog" />
+    {Object.entries(catalog.keep).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+    {children}
+  </form>;
+}
+
+function Toolbar({ catalog, filters }: { readonly catalog: CatalogPageModel; readonly filters: CatalogFilterBar }) {
+  return <div className="toolbar catalog-toolbar">
+    <Filters label="最近记录" options={filters.states.map(({ state, count, href, current }) => ({ id: state, label: RECORD_FILTER[state], count: formatNumber(count), href, current }))} />
+    <CatalogForm catalog={catalog} label="查找操作">
+      <OperationSearch q={filters.q} placeholder="操作名、路径或别名" /><ConnectionChoice catalog={catalog} /><ClearFilter href={filters.clearHref} />
+    </CatalogForm>
   </div>;
 }
 
-function Operations({ catalog }: { readonly catalog: CatalogPageModel }) {
-  const source = catalog.by === "source";
-  const empty = source ? !catalog.sourceGroups.length : !catalog.groups.length;
-  const connected = catalog.connection ? `${catalog.connection.label} 可用的 ${formatNumber(catalog.totals.connected)} 个已接入操作。` : `Relay 已接入 ${formatNumber(catalog.totals.connected)} 个操作。`;
-  return <section className={`sheet ${catalog.selection ? "span-8" : "span-12"} catalog-list`} aria-label={source ? "按来源的操作" : "操作"} data-catalog-by={catalog.by}>
-    {empty ? <p className="timeline-empty" data-empty="operations">没有符合筛选的操作。</p> : <>
-      <Columns catalog={catalog} source={source} />
-      {source ? catalog.sourceGroups.map(group => <details key={group.id} className="catalog-capability" data-source={group.id} open={group.open}>
-        <summary className="catalog-group-title catalog-toggle"><Icon name="expand" /><span>{group.label} · {formatNumber(group.operations.length)} 个操作{group.egress ? ` · ${group.egress}` : ""}</span></summary>
-        <ul className="catalog-operations">{group.operations.map(row => <OperationRow key={row.id} row={row} source />)}</ul>
-      </details>)
-        : catalog.groups.map(group => <section key={group.id} aria-labelledby={`catalog-group-${group.id}`} data-group={group.id}>
-          <h3 className="catalog-group-title" id={`catalog-group-${group.id}`}>{group.name} · {formatNumber(group.capabilities.length)} 项能力</h3>
-          {group.capabilities.map(capability => <Capability key={capability.id} capability={capability} />)}
-        </section>)}
-    </>}
-    <div className="sheet-foot">
-      <span className="caption">{connected}{catalog.totals.unconnected ? `另有 ${formatNumber(catalog.totals.unconnected)} 个上游操作尚未接入。` : ""}</span>
-      {catalog.totals.unconnected ? <a className="text-link" href={catalog.coverageHref} data-dashboard-link="">{catalog.coverage ? "只看已接入的" : "显示尚未接入的"}</a> : null}
-    </div>
+/** The foot of a list: how much of the upstream the directory covers, or that a list has more to show, then the chosen connection's test while it needs no attention. */
+function ListFoot({ catalog, totals }: { readonly catalog: CatalogPageModel; readonly totals: CatalogTotals }) {
+  const { connection } = catalog;
+  const whole = catalog.list.kind === "directory";
+  return <>
+    {whole || totals.unconnected ? <div className="sheet-foot"><span data-connected={totals.connected}>{whole && connection ? spaceMixed(`${connection.label}提供 ${formatNumber(totals.connected)} 个操作`) : `${formatNumber(totals.connected)} 个操作已接入`}{totals.unconnected ? `，${whole && connection ? "另有 " : ""}${formatNumber(totals.unconnected)} 个尚未接入` : ""}。</span>
+      {totals.unconnected ? <a className="link" href={totals.coverageHref} data-dashboard-link="">{totals.coverage ? "只看已接入的" : "显示尚未接入的"}</a> : null}</div> : null}
+    {connection && connectionTone(connection) === null ? <div className="sheet-foot"><ConnectionTest catalog={catalog} connection={connection} /></div> : null}
+  </>;
+}
+
+function CapabilityEntry({ entry }: { readonly entry: CatalogCapabilityEntry }) {
+  return <li><a href={entry.href} data-dashboard-link="" data-task-link="" data-capability={entry.id}>
+    <span>{entry.name}</span>
+    {entry.services ? <span className="sub">{entry.services}</span> : null}
+    {entry.failed ? <StateWord tone="bad" label={`${formatNumber(entry.failed)} 个操作最近失败`} data-failed={entry.failed} /> : null}
+  </a></li>;
+}
+
+function OperationLedger({ rows, services }: { readonly rows: readonly CatalogOperationRow[]; readonly services: boolean }) {
+  return <table className="ledger catalog-operations" data-services={services ? "" : undefined}>
+    <thead><tr><th scope="col">操作</th>{services ? <th scope="col">服务</th> : null}<th scope="col">能力实测</th><th scope="col">最近记录</th></tr></thead>
+    <tbody>{rows.map(row => <tr key={row.id} data-operation={row.id}>
+      <th scope="row"><OperationName name={row.name} path={row.path} marks={row.marks} href={row.href} /></th>
+      {services ? <td data-label="服务">{row.service}</td> : null}
+      <td data-label={row.evidence ? "能力实测" : undefined} data-phone={row.evidence ? undefined : "hide"}><span className="quiet">{row.evidence}</span></td>
+      <td data-phone={row.record.at ? "wide" : "hide"}><LatestRecord record={row.record} /></td>
+    </tr>)}</tbody>
+  </table>;
+}
+
+function Origin({ row, catalog }: { readonly row: CatalogSourceRow; readonly catalog: CatalogPageModel }) {
+  const { change, requests } = row;
+  return <tr data-source={row.id}>
+    <th scope="row"><a className="name" href={row.href} data-dashboard-link="" data-task-link="" data-row-link="narrow">{row.label}</a><p className="sub">{row.host}</p></th>
+    <td data-label="HTTP 出口" data-egress={row.egress} data-phone={row.selection ? "lead" : undefined}>{row.egress}{row.selection ? <p className="sub">{row.selection}</p> : null}</td>
+    <td data-label="出口测试" data-phone={row.tests.length ? "lead" : undefined}>{row.tests.map(({ egress, tone, label, at }, index) => <div key={egress} className="catalog-egress-test" data-egress-test={egress} data-tone={tone}>
+      <StateWord tone={tone} label={label} />{row.tests[index + 1]?.at === at ? null : <p className="sub">{at}</p>}</div>)}{row.tests.length ? null : <span className="quiet">未测试</span>}</td>
+    <td className="num" data-label={requests.total ? "近 24 小时请求" : undefined} data-requests={requests.total}>{requests.total ? <>{formatNumber(requests.total)}{requests.failed ? <> <span className="sub nowrap">其中 {formatNumber(requests.failed)} 次失败</span></> : null}</> : null}</td>
+    <td className="num" data-label="操作数">{formatNumber(row.operations)}</td>
+    <td className="act"><div className="catalog-origin-actions">
+      <form method="post" action={catalog.actions.egressTest} data-action="egress-test">
+        <input type="hidden" name="upstream" value={row.id} />
+        <input type="hidden" name="return" value={catalog.href} />
+        <button type="submit" className="link" aria-label={`测试 ${row.label} 的出口`}>测试</button>
+      </form>
+      {change ? <form method="post" action={catalog.actions.egress} data-action="egress-change"
+        {...confirmationAttributes({ primary: change.confirmation, details: `${change.egress === "direct" && row.id === "chatgpt" ? "直连可能被上游记为异常登录。" : ""}${EGRESS_SETTLE_SECONDS} 秒内对所有 HTTP 请求生效；WebSocket 始终直连。之后可以再切换或恢复默认。` })}>
+        <input type="hidden" name="upstream" value={row.id} />
+        <input type="hidden" name="change" value={change.action} />
+        <input type="hidden" name="egress" value={change.egress} />
+        <input type="hidden" name="seq" value={String(row.seq)} />
+        <input type="hidden" name="confirm" value="1" />
+        <input type="hidden" name="return" value={catalog.href} />
+        <ConfirmationFallback message={change.confirmation} />
+        <button type="submit" className="link" aria-label={`${row.label} ${change.label}`}>{change.label}</button>
+      </form> : null}
+    </div></td>
+  </tr>;
+}
+
+function Origins({ catalog, rows }: { readonly catalog: CatalogPageModel; readonly rows: readonly CatalogSourceRow[] }) {
+  return <section className="sheet" id="catalog-sources" aria-label="上游来源" data-catalog-by="source">
+    <table className="ledger catalog-origins">
+      <thead><tr><th scope="col">来源</th><th scope="col">HTTP 出口</th><th scope="col">出口测试</th><th scope="col" className="num">近 24 小时请求</th><th scope="col" className="num">操作数</th><th scope="col" aria-label="出口操作" /></tr></thead>
+      <tbody>{rows.map(row => <Origin key={row.id} row={row} catalog={catalog} />)}</tbody>
+    </table>
+    <p className="sheet-foot">测试分别经代理和直连检查来源是否可达，不使用任何连接。切换前需要确认，{EGRESS_SETTLE_SECONDS} 秒内对所有 HTTP 请求生效；WebSocket 始终直连。</p>
   </section>;
 }
 
-function Selection({ catalog }: { readonly catalog: CatalogPageModel }) {
-  const selection = catalog.selection!;
-  return <aside className="sheet span-4 catalog-selection" id={SECTION.operationDetail} tabIndex={-1} aria-labelledby="catalog-operation" data-selected-operation={selection.id}>
-    <div className="sheet-head"><h2 id="catalog-operation">{selection.name}</h2><a className="text-link" href={selection.closeHref} data-dashboard-link="" data-task-link="" data-task-close="">关闭</a></div>
-    <div className="sheet-pad">
-      {selection.routes.map(route => <p key={route} className="technical">{route}</p>)}
-      <dl className="fact-list">{selection.facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd className={label === "也接受" ? "technical" : undefined}>{value}</dd></Fragment>)}
-        <dt>上游参考</dt><dd className="technical">{selection.references.join("\n")}</dd>
-      </dl>
-    </div>
-    <div className="sheet-head"><h3>{selection.scope}</h3></div>
-    <div className="sheet-pad"><dl className="fact-list" data-operation-records="">{selection.records.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl></div>
-    <div className="sheet-foot">
-      <a className="text-link" href={selection.timelineHref} data-dashboard-link="" data-link="operation-timeline">这个操作的时间线<Icon name="arrow" /></a>
-      {selection.requestsHref ? <a className="text-link" href={selection.requestsHref} data-dashboard-link="" data-link="operation-requests">请求记录<Icon name="arrow" /></a> : null}
-    </div>
-  </aside>;
+function RecordRow({ outcome, name, sub, count, at, children }: { readonly outcome: string; readonly name: string; readonly sub?: string; readonly count: string; readonly at: string; readonly children?: ReactNode }) {
+  return <tr data-outcome={outcome}><th scope="row">{name}{sub ? <p className="sub">{sub}</p> : null}</th>
+    <td className="num" data-label={count ? "次数" : undefined}>{count}</td><td data-label="最近一次">{at}</td><td data-phone="wide">{children}</td></tr>;
 }
 
-/** The operation catalog: by capability or by upstream source, scoped to one connection or all. */
+/** An operation: what happened to its requests, then what a call needs. */
+function OperationPage({ operation }: { readonly operation: CatalogOperationPage }) {
+  const { records: { days, total, ok, failed, refused }, needs } = operation;
+  const via = operation.connection ? spaceMixed(`经${operation.connection}近 ${days} 天`) : `近 ${days} 天`;
+  return <article className="catalog-operation" data-selected-operation={operation.id}>
+    <Crumb steps={operation.trail.map(step => ({ ...step, closes: true }))} />
+    <PageHead title={operation.name} identity={<>{operation.service}，{operation.protocol ? `${operation.protocol}，` : ""}<span className="mono">{operation.route}</span></>} />
+    <section className="sheet" aria-labelledby="operation-records" data-operation-records={total}>
+      <div className="sheet-head"><h2 id="operation-records">{total ? `${via}放行 ${formatNumber(total)} 次请求` : `${via}没有请求`}</h2></div>
+      {total || refused ? <table className="ledger catalog-records">
+        <thead><tr><th scope="col">结果</th><th scope="col" className="num">次数</th><th scope="col">最近一次</th><th scope="col">最近一次的原因</th></tr></thead>
+        <tbody>
+          {ok ? <RecordRow outcome="ok" name={ok.label} count={formatNumber(ok.count)} at={ok.at} /> : null}
+          {failed ? <RecordRow outcome="failed" name="失败" count={formatNumber(failed.count)} at={failed.at}>{failed.latest ? <StateWord tone="bad" label={failed.reason} /> : failed.reason}</RecordRow> : null}
+          {refused ? <RecordRow outcome="refused" name="被拒，未放行" sub={`${refused.today ? "今天，" : ""}按整个 ${operation.service} 服务统计`} count={refused.today ? `至少 ${formatNumber(refused.today)}` : ""} at={refused.at}>
+            {refused.today ? <StateWord tone="warn" label={refused.reason} /> : <span className="quiet">{refused.reason}</span>}</RecordRow> : null}
+        </tbody>
+      </table> : null}
+      <div className="sheet-foot"><span>{operation.success}</span><span className="catalog-links">
+        <a className="link" href={operation.timelineHref} data-dashboard-link="" data-link="operation-timeline">时间线</a>
+        {operation.requestsHref ? <a className="link" href={operation.requestsHref} data-dashboard-link="" data-link="operation-requests">请求记录</a> : null}
+      </span></div>
+    </section>
+    <section className="sheet" aria-labelledby="operation-needs">
+      <div className="sheet-head"><h2 id="operation-needs">调用条件</h2></div>
+      <div className="sheet-body"><dl className="facts wide">
+        <div><dt>密钥</dt><dd>{needs.key}</dd></div>
+        <div><dt>上游连接</dt><dd>{needs.connection}</dd></div>
+        <div><dt>额度</dt><dd>{needs.credit}</dd></div>
+        {operation.otherRoutes.length ? <div><dt>其他方法</dt><dd className="mono">{operation.otherRoutes.map(route => <span key={route}>{route}</span>)}</dd></div> : null}
+        {needs.aliases.length ? <div><dt>也接受的路径</dt><dd className="mono">{needs.aliases.map(alias => <span key={alias}>{alias}</span>)}</dd></div> : null}
+        <div><dt>上游来源</dt><dd>{needs.source}</dd></div>
+        <div><dt>上游参考</dt><dd className="mono">{needs.references.map(({ from, text }, index) => <span key={text} className="catalog-reference">{needs.references[index - 1]?.from === from ? null : <span>{from}</span>}<span>{text}</span></span>)}</dd></div>
+      </dl></div>
+      <p className="sheet-foot">{operation.evidence}</p>
+    </section>
+  </article>;
+}
+
+/** The heading of the directory and what its filters match, with its two views. */
+function DirectoryHead({ catalog, current }: { readonly catalog: CatalogPageModel; readonly current: "capability" | "source" }) {
+  return <>
+    <PageHead title="接口目录" />
+    <Notes catalog={current === "source" ? { ...catalog, connection: null } : catalog} />
+    <PageTabs label="接口目录" current={current} tabs={[{ id: "capability", label: "按能力", href: catalog.tabs.capability }, { id: "source", label: "按上游来源", href: catalog.tabs.source }]} />
+  </>;
+}
+
+/** The operation catalog of the organization: a directory of capabilities or upstream origins, one list of operations, or one operation. */
 export function CatalogPage({ catalog }: { readonly catalog: CatalogPageModel }) {
-  const source = catalog.by === "source";
-  return <>
-    <div className="catalog-head">
-      <nav className="segmented" aria-label="分组方式">
-        <a href={catalog.byHrefs.capability} data-dashboard-link="" aria-current={source ? undefined : "true"}>按能力</a>
-        <a href={catalog.byHrefs.source} data-dashboard-link="" aria-current={source ? "true" : undefined}>按上游来源</a>
-      </nav>
-    </div>
-    <div className="page-grid">
-      {catalog.connectionMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="connection">没有这条连接，或它已断开。下面是全部连接的记录。</p> : null}
-      {catalog.selectionMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="operation">没有这个已接入的操作。</p> : null}
-      {catalog.sources ? <Sources catalog={catalog} sources={catalog.sources} /> : null}
-      <Filters catalog={catalog} />
-      {source ? null : <Scope catalog={catalog} />}
-      <Operations catalog={catalog} />
-      {catalog.selection ? <Selection catalog={catalog} /> : null}
-    </div>
-  </>;
-}
-
-function MemberRow({ row }: { readonly row: MemberCatalogRow }) {
-  return <li className="catalog-row" data-operation={row.id} data-row="operation" aria-current={row.selected ? "true" : undefined}>
-    <span className="catalog-name two-line">
-      <a href={row.href} data-dashboard-link="" data-task-link="" data-row-link="narrow">{row.name}</a>
-      <span className="technical caption">{row.path}</span>
-    </span>
-    <span className="catalog-cell"><span className="catalog-label">协议：</span>{row.protocol}</span>
-    <span className="catalog-cell numeric"><span className="catalog-label">计额度：</span>{row.credit}</span>
-    <span className="catalog-cell" data-access={row.now.code}><span className="catalog-label">现在：</span><StateWord tone={row.now.tone} label={row.now.label} /></span>
-    <span className="catalog-cell catalog-record two-line"><Record record={row.record} />{row.note ? <span className="caption">{row.note}</span> : null}</span>
-  </li>;
-}
-
-function MemberSelection({ catalog }: { readonly catalog: MemberCatalogPageModel }) {
-  const selection = catalog.selection!;
-  return <aside className="sheet span-4 catalog-selection" id={SECTION.operationDetail} tabIndex={-1} aria-labelledby="catalog-operation" data-selected-operation={selection.id}>
-    <div className="sheet-head"><h2 id="catalog-operation">{selection.name}</h2><a className="text-link" href={selection.closeHref} data-dashboard-link="" data-task-link="" data-task-close="">关闭</a></div>
-    <div className="sheet-pad">
-      {selection.routes.map(route => <p key={route} className="technical">{route}</p>)}
-      <dl className="fact-list">
-        <dt>现在</dt><dd data-access={selection.now.code}><StateWord tone={selection.now.tone} label={selection.now.label} /></dd>
-        {selection.facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}
-      </dl>
-      {selection.action ? <Button asChild><a href={selection.action.href} data-link="operation-action">{selection.action.label}</a></Button> : null}
-    </div>
-    <div className="sheet-head"><h3>调用示例</h3></div>
-    <div className="sheet-pad">
-      <pre className="catalog-example" data-example=""><code>{selection.example.lines.join("\n")}</code></pre>
-      <p className="caption">{selection.example.note}</p>
-    </div>
-    <div className="sheet-foot">
-      <a className="text-link" href={selection.requestsHref} data-dashboard-link="" data-link="operation-requests">请求记录<Icon name="arrow" /></a>
-    </div>
-  </aside>;
-}
-
-/** The member's catalog: the operations of one service their live keys reach, what each lets them do now and their own latest record. */
-export function MemberCatalogPage({ catalog }: { readonly catalog: MemberCatalogPageModel }) {
-  const service = Boolean(useMemberScope().service);
-  const { totals } = catalog;
-  const hidden = totals.personalOnly && !catalog.showAll && catalog.showHref;
-  return <>
-    <MemberPageHead section="catalog" view="catalog" />
-    <div className="page-grid" data-catalog-scope="member">
-      {catalog.surfaceMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="service">{service ? "这个服务账号" : "你"}的有效密钥不含这个服务。下面是{totals.service}的操作。</p> : null}
-      {catalog.selectionMissing ? <p className="sheet sheet-pad span-12" role="alert" data-empty="operation">{totals.service || "这个服务"}没有这个已接入的操作。</p> : null}
-      {catalog.surface === null ? <section className="sheet span-12" aria-label="操作" data-empty="services">
-        <p className="sheet-pad">还没有有效的密钥，所以没有可调用的操作。</p>
-        <div className="sheet-foot"><span/><a className="text-link" href={catalog.keysHref}>密钥与客户端<Icon name="arrow" /></a></div>
-      </section> : <>
-        <div className="catalog-filters span-12">
-          <nav className="chip-group" aria-label="服务">
-            {catalog.services.map(entry => <a key={entry.id} href={entry.href} data-dashboard-link="" data-service-tab={entry.id} aria-current={entry.current ? "true" : undefined}>{entry.label}</a>)}
-          </nav>
-          <form method="get" action={catalog.search.action} data-dashboard-search="" role="search" aria-label="筛选操作" className="catalog-search">
-            {Object.entries(catalog.search.fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
-            <div className="catalog-field catalog-query">
-              <Label htmlFor="catalog-q">筛选操作</Label>
-              <Input id="catalog-q" type="search" name="q" defaultValue={catalog.q} maxLength={256} placeholder="操作名或路径" autoComplete="off" />
-            </div>
-            <Button type="submit" variant="outline">筛选</Button>
-            <Clear href={catalog.search.clearHref} />
-          </form>
-        </div>
-        <section className={`sheet ${catalog.selection ? "span-8" : "span-12"} catalog-list`} aria-label="操作" data-catalog-surface={catalog.surface}>
-          {catalog.groups.length ? <>
-            <div className="catalog-row catalog-columns" aria-hidden="true"><span>操作</span><span>协议</span><span className="numeric">计额度</span><span>现在</span><span>{service ? "最近的记录" : "我最近的记录"}</span></div>
-            {catalog.groups.map(group => <section key={group.id} aria-labelledby={`catalog-group-${group.id}`} data-group={group.id}>
-              <h3 className="catalog-group-title" id={`catalog-group-${group.id}`}>{group.name}</h3>
-              <ul className="catalog-operations">{group.operations.map(row => <MemberRow key={row.id} row={row} />)}</ul>
-            </section>)}
-          </> : <p className="timeline-empty" data-empty="operations">没有符合筛选的操作。</p>}
-          <div className="sheet-foot">
-            <span className="caption" data-listed={totals.listed}>{totals.service} 下 {formatNumber(totals.operations)} 个操作{totals.personalOnly ? `，其中 ${formatNumber(totals.personalOnly)} 个需要个人订阅` : ""}。显示 {formatNumber(totals.listed)} 个。</span>
-            {catalog.showHref ? <a className="text-link" href={catalog.showHref} data-dashboard-link="" data-show={hidden ? "all" : "reachable"}>{hidden ? "显示全部" : "只看能调用的"}</a> : null}
-          </div>
-        </section>
-        {catalog.selection ? <MemberSelection catalog={catalog} /> : null}
-      </>}
-    </div>
-  </>;
+  const { list } = catalog;
+  switch (list.kind) {
+    case "operation": return <OperationPage operation={list.operation} />;
+    case "directory": return <>
+      <DirectoryHead catalog={catalog} current="capability" />
+      <Toolbar catalog={catalog} filters={list.filters} />
+      <section className="sheet catalog-index" aria-label="能力" data-catalog-by="capability">
+        {list.groups.map(group => <CapabilityBand key={group.id} id={group.id} name={group.name} note={group.note ? <p className="sub">{group.note}</p> : null}>
+          {group.capabilities.map(entry => <CapabilityEntry key={entry.id} entry={entry} />)}</CapabilityBand>)}
+        <ListFoot catalog={catalog} totals={list.totals} />
+      </section>
+    </>;
+    case "matches": return <>
+      <DirectoryHead catalog={catalog} current="capability" />
+      <Toolbar catalog={catalog} filters={list.filters} />
+      <section className="sheet" aria-label="符合筛选的操作">
+        {list.rows.length ? <OperationLedger rows={list.rows} services={list.services} /> : <div className="sheet-body"><p data-empty="operations">没有符合筛选的操作。</p></div>}
+        <ListFoot catalog={catalog} totals={list.totals} />
+      </section>
+    </>;
+    case "sources": return <>
+      <DirectoryHead catalog={catalog} current="source" />
+      {list.proxyReady ? null : <CatalogNote tone="warn" data-proxy="unready"><span>代理未就绪，现在不能切换为代理，也不能经代理测试。</span></CatalogNote>}
+      <Origins catalog={catalog} rows={list.rows} />
+    </>;
+    case "capability": case "source": return <>
+      <Crumb steps={[{ label: "接口目录", href: list.parentHref, closes: true }]} />
+      <PageHead title={list.name} identity={list.identity} actions={<>
+        {list.kind === "source" ? <Button asChild variant="ghost"><a href={list.timelineHref} data-dashboard-link="" data-link="source-timeline">时间线</a></Button> : null}
+        <CatalogForm catalog={catalog} label="按连接查看"><ConnectionChoice catalog={catalog} /></CatalogForm></>} />
+      <Notes catalog={catalog} />
+      <section className="sheet" aria-label="操作">
+        {list.rows.length ? <OperationLedger rows={list.rows} services={list.services} /> : <div className="sheet-body"><p data-empty="operations">{catalog.connection ? "这条连接不提供这里的操作。" : "没有已接入的操作。"}</p></div>}
+        <ListFoot catalog={catalog} totals={list.totals} />
+      </section>
+    </>;
+  }
 }

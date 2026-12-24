@@ -55,19 +55,25 @@ export async function expectAccountRole(page: Page, role: string): Promise<void>
   await expect(page.getByRole('menu').getByText(role, {exact: true})).toBeVisible();
   await page.keyboard.press('Escape');
 }
+/** Open the member's key creation; a first key's form already stands open without an action. */
 export async function openMemberCreate(page: Page): Promise<void> {
-  const trigger = page.locator('a[data-member-create-toggle]');
-  await expect(trigger).toBeVisible();
-  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
-  await expect(page.locator('[data-member-key-create] input[name=name]')).toBeVisible();
+  const name = page.locator('[data-member-key-create] input[name=name]');
+  await expect(page.locator('[data-member-key-create]')).toHaveCount(1);
+  if (!await name.isVisible()) await page.getByRole('link', {name: '创建密钥', exact: true}).click();
+  await expect(name).toBeVisible();
 }
+/** Open one task of the key whose page is shown: each has its own address. */
 export async function openKeyEditor(page: Page, task: 'rename' | 'replace'): Promise<void> {
-  const detail = page.locator('[data-key-detail]:visible');
-  const trigger = detail.getByRole('button', {name: task === 'rename' ? '重命名' : '更换密钥', exact: true});
-  await expect(trigger).toBeVisible();
-  // Native details owns this state both before and after hydration.
-  if (!await trigger.evaluate(node => node.closest('details')?.open)) await trigger.click();
-  await expect(trigger.locator('xpath=parent::details')).toHaveAttribute('open', '');
+  const form = page.locator(`[data-key-detail] form[action$="/${task}"]`);
+  if (!await form.isVisible()) {
+    if (task === 'rename') await openManagement(page);
+    await page.getByRole('link', {name: task === 'rename' ? '重命名' : '更换密钥', exact: true}).click();
+  }
+  await expect(form).toBeVisible();
+}
+/** Ask to revoke the key whose page is shown; the caller confirms or cancels. */
+export async function askKeyRevoke(page: Page): Promise<void> {
+  await (await openManagement(page)).getByRole('button', {name: '撤销密钥', exact: true}).click();
 }
 export { expect };
 
@@ -97,6 +103,7 @@ export const LAYOUT_ROUTES = {
     home: '/admin?area=me&view=home',
     keys: '/admin?area=me&view=keys',
     'key-detail': '/admin?area=me&view=keys&key=member-key',
+    'key-setup': '/admin?area=me&view=keys&key=member-key&task=setup&client=codex',
     catalog: '/admin?area=me&view=catalog',
     timeline: '/admin?area=me&view=timeline',
     requests: '/admin?area=me&view=requests',
@@ -105,20 +112,18 @@ export const LAYOUT_ROUTES = {
 } as const;
 
 // Controls a user operates. Compact checkbox and radio indicators are measured
-// through their visible labels. Inline prose links are not targets, and no element,
+// through their visible labels, and a search box through the label that is its whole frame. Inline prose links are not targets, and no element,
 // role or data hook separates the action-styled link classes below from them.
 const LAYOUT_TARGETS = [
   'button:not(:disabled):not([role="checkbox"]):not([role="radio"])',
-  'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not(:disabled)',
+  'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not(:disabled):not(.search input)', '.search',
   'select:not(:disabled)', 'summary', '[data-slot="button"]',
   '[data-slot="sidebar"] a', '[data-console-email] a',
   '.action-link',
-  '.section-links a', '.segmented a', '.console-simple .keys a',
+  '.segment a',
   'label[for="console-navigation-toggle"]', 'label[data-confirmation-fallback]',
   '.radix-check label', 'label.radix-check', '.access-choice > label'
 ].join(',');
-// Usage search, legend and export controls sit in text-sized rows; they keep the 24px minimum.
-const TEXT_SIZED_TARGETS = '.usage-search,.usage-legend-item,.usage-export';
 
 export interface LayoutTarget { name: string; tag: string; editable: boolean; font: number; zone: 'dialog' | 'navigation' | 'header' | 'content'; x: number; y: number; width: number; height: number }
 export interface LayoutReport { viewport: { width: number; height: number }; documentWidth: number; targets: LayoutTarget[] }
@@ -137,13 +142,21 @@ export async function expectLayout(page: Page, scope: Locator = page.locator('ma
       }
       return false;
     };
+    // A segment option's face is lower than its target, which an absolutely placed ::after extends.
+    const targetBox = (element: Element) => {
+      const box = element.getBoundingClientRect(), area = getComputedStyle(element, '::after');
+      if (area.content === 'none' || area.position !== 'absolute' || getComputedStyle(element).position === 'static') return box;
+      const [top, right, bottom, left] = [area.top, area.right, area.bottom, area.left].map(edge => Math.max(0, -Number.parseFloat(edge) || 0)) as [number, number, number, number];
+      return new DOMRect(box.x - left, box.y - top, box.width + left + right, box.height + top + bottom);
+    };
     const targets = [...root.querySelectorAll(selectors.targets)].filter(element => {
       const box = element.getBoundingClientRect();
       // Closed native details can retain bounds for unrendered descendants.
       return element.checkVisibility() && getComputedStyle(element).visibility !== 'hidden' && box.width > 0 && box.height > 0;
     }).map(element => {
-      const box = element.getBoundingClientRect();
-      const accessibleName = element.getAttribute('aria-label') ?? (element instanceof HTMLInputElement || element instanceof HTMLSelectElement
+      const box = targetBox(element);
+      // A label around an icon and its field is that field's target, so it goes by the field's name.
+      const accessibleName = element.getAttribute('aria-label') ?? (element instanceof HTMLLabelElement && !element.textContent?.trim() ? element.control?.getAttribute('aria-label') : element instanceof HTMLInputElement || element instanceof HTMLSelectElement
         ? Array.from(element.labels ?? []).map(item => item.textContent?.trim()).join(' ') : element.textContent?.trim()) ?? '';
       return {
         name: accessibleName.replace(/\s+/g, ' ').slice(0, 120), tag: element.tagName.toLowerCase(),
@@ -152,17 +165,16 @@ export async function expectLayout(page: Page, scope: Locator = page.locator('ma
           : element.closest('[role="navigation"][aria-label="控制台页面"],[role="navigation"][aria-label="成员页面"]') ? 'navigation' as const
           : element.closest('body > header') ? 'header' as const : 'content' as const,
         x: box.x, y: box.y, width: box.width, height: box.height,
-        minimum: element.closest(selectors.textSized) ? 24 : 44,
         outside: (box.left < -1 || box.right > innerWidth + 1) && !scrolledAway(element)
       };
     });
     return { viewport: { width: innerWidth, height: innerHeight }, documentWidth: document.documentElement.scrollWidth, targets };
-  }, { targets: LAYOUT_TARGETS, textSized: TEXT_SIZED_TARGETS });
+  }, { targets: LAYOUT_TARGETS });
   const prefix = label ? `${label}: ` : '';
   expect.soft(measured.documentWidth, `${prefix}page overflow`).toBeLessThanOrEqual(measured.viewport.width + 1);
-  expect.soft(measured.targets.filter(target => target.width < target.minimum || target.height < target.minimum).map(target => target.name), `${prefix}44px targets`).toEqual([]);
+  expect.soft(measured.targets.filter(target => target.width < 44 || target.height < 44).map(target => target.name), `${prefix}44px targets`).toEqual([]);
   expect.soft(measured.targets.filter(target => target.outside).map(target => target.name), `${prefix}targets within the viewport`).toEqual([]);
-  return { ...measured, targets: measured.targets.map(({ minimum: _minimum, outside: _outside, ...target }) => target) };
+  return { ...measured, targets: measured.targets.map(({ outside: _outside, ...target }) => target) };
 }
 
 /** The page never scrolls sideways; wide content scrolls inside its own region. */
@@ -172,6 +184,15 @@ export async function expectNoPageOverflow(page: Page): Promise<void> {
 
 export async function openNativeConfirmation(form: Locator): Promise<void> {
   await expect(form.locator('[data-confirmation-fallback]').getByRole('checkbox')).toBeVisible();
+}
+
+/** Opens the 管理 menu in the page's head; it holds every action on the object that is not beside it. */
+export async function openManagement(page: Page): Promise<Locator> {
+  const menu = page.locator('.page-head [data-slot="action-menu"]');
+  const button = page.locator('.page-head').getByRole('button', {name: /^管理 /});
+  if (!await menu.isVisible()) await button.click();
+  await expect(menu).toBeVisible();
+  return menu;
 }
 
 // A native history traversal may return a fresh response or a scrubbed BFCache

@@ -204,7 +204,7 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     const settingsHref=view+"&installation=lark-doc";
     await recovery(await start("member"),undefined,"session","/login?"+new URLSearchParams({return:settingsHref}),"重新登录");
     await recovery(await start("member","exchange-failed"),"member","exchange",settingsHref,"重新发起授权");
-    await recovery(await start("member","no-email"),"member","unknown",settingsHref,"查看当前配置");
+    await recovery(await start("member","no-email"),"member","unknown",settingsHref,"查看工具页面");
     await recovery(await start("member","wrong-account"),"member","account",settingsHref,"核对飞书账号");
     const withdrawn=await start("member");
     const changeAccess=(state:string,revision:number)=>f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/runtime-installations/lark-doc/access/member",{
@@ -306,14 +306,16 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
       expect(text).not.toContain("synthetic");
       const kind=query==="missing-app-scope"?"app_scope":query==="missing-member-scope"?"member_scope":"document_access";
       await vi.waitFor(async()=>{
-        const diagnostics=await f.runtime.dispatchFetch(ISSUER+settingsHref+"&section=diagnostics",{headers:session("member")});
+        const diagnostics=await f.runtime.dispatchFetch(ISSUER+settingsHref,{headers:session("member")});
         const html=await diagnostics.text();
         expect(html.includes(`data-feishu-resolution="${kind}"`)).toBe(true);
         expect(html.includes('href="https://open.feishu.cn/app"')).toBe(kind==="app_scope");
-        expect(html.includes('href="'+settingsHref.replaceAll("&","&amp;")+'#feishu-account"')).toBe(kind==="member_scope");
+        // Updating the account leads only when the member's own permission is missing; it stays in the menu otherwise.
+        const connect=[...new JSDOM(html).window.document.querySelectorAll(`form[action="${memberPath}/connect"]`)];
+        expect(connect.map(form=>form.closest("#feishu-account")===null)).toEqual([kind==="member_scope"]);
       });
     }
-    const memberPage=await f.runtime.dispatchFetch(`${ISSUER}/admin?area=me&view=integrations&installation=lark-doc&section=diagnostics`,{headers:session("member")});
+    const memberPage=await f.runtime.dispatchFetch(`${ISSUER}/admin?area=me&view=integrations&installation=lark-doc`,{headers:session("member")});
     const memberHtml=await memberPage.text();
     expect(memberHtml).toContain('aria-label="飞书权限提示"');
     expect(memberHtml).toContain("无权访问这份文档");
@@ -438,7 +440,8 @@ it("enforces live tool switches, per-client review and UAT-first routing across 
     expect(await status(await f.admin("lark-doc",{action:"disable",expectedRevision:7,operationId:"pause-with-account"}))).toBe(200);
     const paused=await f.runtime.dispatchFetch(ISSUER+settingsHref,{headers:session("member")});
     const pausedPage=await paused.text();
-    expect(pausedPage.includes("未读取账号状态")).toBe(true);
-    expect(pausedPage.includes("等待管理员配置")||pausedPage.includes("断开飞书账号")).toBe(false);
+    // The page names the pause, not a Feishu account whose state was never read.
+    expect(pausedPage.includes('data-tool-stopped="disabled"')).toBe(true);
+    expect(pausedPage.includes(`action="${memberPath}/`)||pausedPage.includes("[mcp_servers.")).toBe(false);
   } finally {finishInitialize?.();release();await f.dispose();}
 },20000);

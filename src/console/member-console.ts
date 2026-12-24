@@ -13,9 +13,10 @@ import { PersonalSubscriptionsPage, PersonalSubscriptionAuthorization } from "./
 import { MemberScope } from "./member-scope";
 import { delegatedService, type ServiceContext } from "../auth/service-delegation";
 import { isMemberView, MEMBER_SECTIONS, MEMBER_VIEWS, memberHref, memberLocationHref, memberViewStyles, memberViewTitle, servicePath, type MemberSection, type MemberView } from "./member-href";
-import { loadMemberCatalogAccess, loadMemberHome, loadMemberTimeline, readOwnerKeyChoices, type MemberSpace } from "./member-data";
+import { loadMemberHome } from "./member-home";
+import { loadMemberCatalogAccess, loadMemberTimeline, readOwnerKeyChoices, type MemberSpace } from "./member-data";
 import { loadMemberCatalogPage } from "./catalog-data";
-import { readRequestRecords } from "./request-records";
+import { readRequestRecord, readRequestRecords } from "./request-records";
 import { consoleLoginHref, consoleReturnTarget } from "./return-target";
 import { buildClientSetupFiles } from "./client-setup";
 import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary, REQUEST_RETENTION_DAYS } from "../usage/queries";
@@ -23,7 +24,6 @@ import { HttpError, jsonResponse } from "../errors";
 import type { ConsolePrincipal } from "../auth/principal";
 import { Icon } from "./ui/icon";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/components/sidebar";
-import { Badge } from "./ui/components/badge";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import {readRuntimeMember} from "../runtime/member";
 import type {RuntimeMemberModel} from "../runtime/oauth";
@@ -33,9 +33,15 @@ import {assertConsoleReadAuthority,consoleAuthorityChanged} from "./read-authori
 import {consoleHtmlResponse,consoleLifecycleOutcome,randomNonce} from "./dashboard";
 import {ConsoleRead} from "./read-recovery";
 import { MemberKeysPage, MemberSecretPage } from "./ui/pages/member";
-import { MemberHomePage, MemberPageHead } from "./ui/pages/member-home";
-import { MemberCatalogPage } from "./ui/pages/catalog";
-import { MemberRequestsPage, MemberTimelinePage, MemberUsagePage } from "./ui/pages/member-records";
+import { Button } from "./ui/components/button";
+import { MemberPageHead } from "./ui/member-head";
+import { PageHead } from "./ui/page-parts";
+import { Crumb } from "./ui/crumb";
+import { MemberHomePage } from "./ui/pages/member-home";
+import { MemberCatalogPage } from "./ui/pages/member-catalog";
+import { MemberRequestsPage, type MemberRequestsModel } from "./ui/pages/member-requests";
+import { MemberTimelinePage } from "./ui/pages/member-timeline";
+import { MemberUsagePage, type MemberUsageModel } from "./ui/pages/member-usage";
 
 /** The personal pages whose in-document tasks the client's navigation runs: a detail opened beside its list, a usage range, a tool write. */
 const TASK_VIEWS: ReadonlySet<MemberView> = new Set(["catalog", "timeline", "requests", "usage", "integrations"]);
@@ -57,13 +63,13 @@ export async function memberConsoleResponse(input: {
   const recheck = !input.read;
   const assertReadAuthority = () => assertConsoleReadAuthority(input.request, input.env, input.principal.id, input.principal.email, input.principal.role, input.principal.sessionEpoch, () => input.now);
   const location = parseMemberLocation(input.url, Boolean(input.service), input.now);
-  const missingPage = () => createElement(ReadError, {...PAGE_NOT_FOUND, retryUrl: memberHref("home", undefined, input.service?.id)});
+  const missingPage = () => alone(createElement(ReadError, {...PAGE_NOT_FOUND, retryUrl: memberHref("home", undefined, input.service?.id)}), input.service);
   if (location === "missing") return html(404, input.requestId, missingPage(), input.principal, null, input.service);
   const requestedView = input.url.searchParams.get("view") ?? "home";
   const shownView = isMemberView(requestedView) ? requestedView : null;
   if (location === "invalid") return html(400, input.requestId, missingPage(), input.principal, shownView, input.service);
   if (location === "range") {
-    return html(400, input.requestId, createElement(ReadError, {errorCode: "invalid_range", title: "时间范围不正确", message: "请选择最近 1 天、7 天或 30 天。显式日期查询请使用此账号的用量 API。", retryUrl: memberHref("usage", undefined, input.service?.id), retryLabel: "打开最近 7 天", requestId: input.requestId}), input.principal, "usage", input.service);
+    return html(400, input.requestId, alone(createElement(ReadError, {errorCode: "invalid_range", title: "时间范围不正确", message: "请选择最近 1 天、7 天或 30 天。显式日期查询请使用此账号的用量 API。", retryUrl: memberHref("usage", undefined, input.service?.id), retryLabel: "打开最近 7 天", requestId: input.requestId}), input.service), input.principal, "usage", input.service);
   }
   const view = location.view;
   const trace = input.read ?? new ConsoleRead(input.request.signal, `me:${view}`);
@@ -91,7 +97,7 @@ export async function memberConsoleResponse(input: {
     }
     if (error instanceof HttpError && [400,403,404].includes(error.status)) throw error;
     trace.failure("console_read_failed", error);
-    return html(503, trace.id, createElement("div",null,input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销，但当前页面读取失败。不要重复提交；请查看当前状态。"):null,createElement(ReadError, {...READ_UNAVAILABLE, retryUrl: consoleReturnTarget(readUrl) ?? "/", requestId: trace.id})), input.principal, view, input.service,view==="integrations"?readUrl:undefined,undefined,input.runtimeRevoked?"runtime_revoked":undefined);
+    return html(503, trace.id, createElement(Fragment,null,input.runtimeRevoked?createElement("p",{role:"status"},"客户端授权已撤销，但当前页面读取失败。不要重复提交；请查看当前状态。"):null,alone(createElement(ReadError, {...READ_UNAVAILABLE, retryUrl: consoleReturnTarget(readUrl) ?? "/", requestId: trace.id}), input.service)), input.principal, view, input.service,view==="integrations"?readUrl:undefined,undefined,input.runtimeRevoked?"runtime_revoked":undefined);
   }
 }
 
@@ -149,7 +155,7 @@ export function memberSecretPage(input: {
     keyId: input.key.id,
     keyPrefix: input.key.key_prefix
   });
-  return html(200, input.requestId, body, input.principal, "keys", input.service);
+  return html(200, input.requestId, alone(body, input.service), input.principal, "keys", input.service);
 }
 
 const NO_TOOLS: RuntimeMemberModel = {installations: [], consents: [], activity: [], rejections: []};
@@ -173,12 +179,12 @@ async function renderView(input: {
   switch (location.view) {
     case "integrations": {
       const model=await readRuntimeMember(input.env,input.request);
-      const page = createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:query.installation ?? null,section:query.section ?? "configuration"});
+      const page = createElement(RuntimeMemberPage,{model,memberEmail:input.principal.email,selectedId:query.installation ?? null,section:query.section ?? null,now:input.now});
       return {body: query.installation ? page : createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "integrations"}), page), data:model};
     }
     case "credentials": {
       const model = await readPersonalSubscriptions(input.env, input.principal, input.now, degraded("personal_usage"));
-      return {body: createElement(Fragment, null, createElement(MemberPageHead, {section: "settings", view: "credentials"}), createElement(PersonalSubscriptionsPage, {model})), data: model};
+      return {body: createElement(PersonalSubscriptionsPage, {model}), data: model};
     }
     case "home": {
       const [model, tools] = await Promise.all([
@@ -190,7 +196,7 @@ async function renderView(input: {
     case "catalog": {
       const serviceId = input.service?.id;
       const services = await loadMemberCatalogAccess(input.env, space, input.now, (read, error) => trace.degraded(read, error));
-      const model = await loadMemberCatalogPage(input.env, {role: "member", ownerId, services},
+      const model = await loadMemberCatalogPage(input.env, {ownerId, services},
         {surface: query.surface ?? null, q: query.q ?? "", show: query.show ?? null, op: query.op ?? null}, input.now, {
           page: fields => memberLocationHref("catalog", fields, serviceId),
           form: {action: serviceId ? servicePath(serviceId) : "/admin", fields: serviceId ? {view: "catalog"} : {area: "me", view: "catalog"}},
@@ -205,44 +211,47 @@ async function renderView(input: {
       return {body: createElement(MemberTimelinePage, {model, query, now: input.now}), data: model};
     }
     case "requests": {
-      const [records, keys] = await Promise.all([
+      const opened = query.record ? await readRequestRecord(input.env, {ownerId}, query.record) : null;
+      const records = opened ? null : await Promise.all([
         readRequestRecords(input.env, {ownerId}, {key: query.key, result: query.result, from: query.day, to: query.day, request: query.request,
-          plans: query.op ? operationById(query.op)?.planIds ?? [] : undefined, record: query.record, cursor: query.before}),
+          plans: query.op ? operationById(query.op)?.planIds ?? [] : undefined, cursor: query.before}),
         readOwnerKeyChoices(input.env, ownerId)
       ]);
-      const model = {...records, keys, operation: query.op ? operationById(query.op)?.name ?? query.op : null, retentionDays: REQUEST_RETENTION_DAYS};
-      return {body: createElement(MemberRequestsPage, {model, query, now: input.now}), data: model};
+      const model: MemberRequestsModel = opened ?? {...records![0], keys: records![1], operation: query.op ? operationById(query.op)?.name ?? query.op : null, retentionDays: REQUEST_RETENTION_DAYS};
+      return {body: createElement(MemberRequestsPage, {model, query}), data: model};
     }
     case "keys": {
       const activePersonal = input.service ? Promise.resolve([]) : readActivePersonalConnections(input.env, input.principal).catch((error: unknown) => { degraded("personal_connections")(error); return []; });
       const [model, personalCodex] = await Promise.all([
-        readMemberAccess(input.env, ownerId, input.now, activePersonal.then(rows => rows.length > 0), (read, error) => trace.degraded(read, error)),
+        readMemberAccess(input.env, ownerId, input.now, activePersonal.then(rows => rows.length > 0), (read, error) => trace.degraded(read, error), input.service ? "administrator" : "owner"),
         activePersonal
       ]);
       return {body: createElement(MemberKeysPage, {model, now: input.now, selectedId: query.key ?? null, ownerEmail: input.principal.email, personalCodex,
-        client: query.client, connection: query.connection ?? null}), data: {model, personalCodex, client: query.client ?? null}};
+        task: query.task, client: query.client, connection: query.connection}), data: {model, personalCodex}};
     }
     case "usage": {
       const range = location.trend!, search = query.q ?? "";
-      const searchUrl = memberLocationHref("usage", {range: range.key, q: search || null}, input.service?.id);
+      const url = memberLocationHref("usage", {range: range.key, q: search || null}, input.service?.id);
       const report = {mode: "range", from: range.from, to: range.to, user_id: ownerId, q: search, limit: 101} as const;
       const [usage, media, daily, baseline, credits] = await Promise.all([
         queryUsageSummary(input.env, report), queryMediaUsageSummary(input.env, report), queryUsageDaily(input.env, report), queryUsageCoverage(input.env,report).catch(()=>null),
         listSurfaceCreditStates(input.env,input.now,ownerId).then(value=>({known:true as const,value})).catch((error: unknown)=>{ degraded("quotas")(error); return {known:false as const}; })
       ]);
       const owner = input.service ? {account_kind: "service" as const, display_name: input.service.display_name} : {};
-      const model = {
-        search, searchUrl,
-        trends: {range, daily, baseline, search, initialMetric: "count" as const, scopeLabel: input.service ? `${input.service.display_name} · ${input.service.id} · 用量` : "我的用量", navigationUrl: searchUrl},
+      const model: MemberUsageModel = {
+        range, search, url, daily, baseline,
         rows: usage.rows.slice(0, 100).map(row => ({...row, ...owner})), mediaRows: media.rows.slice(0, 100).map(row => ({...row, ...owner})),
-        rowsTruncated: usage.rows.length > 100, mediaRowsTruncated: media.rows.length > 100,
-        range: {emptyLabel: "这个范围没有匹配的用量记录。", rawUsageUrl: `${input.service ? servicePath(input.service.id) : "/me"}/usage?from=${range.from}&to=${range.to}${search ? `&q=${encodeURIComponent(search)}` : ""}`},
-        filterPlaceholder: "搜索模型",
-        limitNote: "请求和媒体记录分别显示最多 100 条，导出文件使用相同上限。"
+        truncated: usage.rows.length > 100 || media.rows.length > 100,
+        exportUrl: `${input.service ? servicePath(input.service.id) : "/me"}/usage?from=${range.from}&to=${range.to}${search ? `&q=${encodeURIComponent(search)}` : ""}`
       };
       return {body: createElement(MemberUsagePage, {model,credits}), data: {model,credits}};
     }
   }
+}
+
+/** A page without a member page's head, such as an error or an outcome: a service account's space still shows the way back. */
+function alone(body: ReactNode, service?: ServiceContext): ReactNode {
+  return service ? createElement(Fragment, null, createElement(Crumb), body) : body;
 }
 
 /** A null view is a page that does not exist: no navigation entry or title may claim it as current. */
@@ -259,7 +268,7 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     )
   ));
   const nonce = randomNonce();
-  const title = view === null ? PAGE_NOT_FOUND.title : memberViewTitle(view);
+  const title = view === null ? PAGE_NOT_FOUND.title : memberViewTitle(view, Boolean(service));
   const document = consoleDocument({
     nonce,
     title: `${service ? service.display_name + " · " : ""}${title} · Agency Relay`,
@@ -278,7 +287,6 @@ function html(status: number, requestId: string, body: ReactNode, principal: Con
     }),
     appEnabled: true,
     main: createElement(MemberScope.Provider, {value:service ?? null}, createElement("div", {className:"member-page", "data-member-view": view ?? "missing", "data-service-id":service?.id, "data-service-status":service?.status},
-      service ? createElement("aside", {"aria-label":"当前服务账号",className:"member-scope-bar"}, createElement(Badge, null, "服务账号"), createElement("strong", null, service.display_name), createElement("code", {className:"caption"}, service.id), createElement("span", {className:"caption"}, "独立密钥与额度"), service.status !== "active" ? createElement("p", null, "已停用，不能创建或更换密钥；仍可撤销已有密钥。只有管理员能重新启用。") : null) : null,
       body, createElement("p", {hidden: true, "data-request-id": requestId}))),
     confirm: true
   });
@@ -295,11 +303,12 @@ export function memberMutationPage(input: {
   keyId?: string; status?: number; rejected?: boolean; attemptedName?: string;
 }): Response {
   const href = memberHref("keys", input.keyId, input.service?.id);
-  return html(input.status ?? 200, input.requestId, createElement("section", {
+  return html(input.status ?? 200, input.requestId, alone(createElement("section", {className: "view-stack",
     "data-member-result": input.rejected ? "rejected" : "confirmed", "data-member-return": href,
     role: input.rejected ? "alert" : "status"
-  }, createElement("h1", null, `${input.service ? input.service.display_name + " · " : ""}${input.rejected ? "操作未执行" : "操作已完成"}`),
-  createElement("p", {"data-error-code": input.error_code}, input.message), input.keyId ? createElement("p", null, "密钥对象：", createElement("code", null, input.keyId)) : null,
-  input.attemptedName !== undefined ? createElement("p", null, "填写的名称：", input.attemptedName) : null,
-  createElement("a", {href}, "查看当前密钥")), input.principal, "keys", input.service);
+  }, createElement(PageHead, {title: `${input.service ? input.service.display_name + "：" : ""}${input.rejected ? "操作未执行" : "操作已完成"}`}),
+  createElement("div", {className: "sheet"}, createElement("div", {className: "sheet-body"},
+    createElement("p", {"data-error-code": input.error_code}, input.message),
+    input.attemptedName !== undefined ? createElement("p", null, "填写的名称：", input.attemptedName) : null,
+    createElement("div", null, createElement(Button, {asChild: true}, createElement("a", {href}, "查看当前密钥")))))), input.service), input.principal, "keys", input.service);
 }

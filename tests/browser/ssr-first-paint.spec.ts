@@ -21,7 +21,7 @@ async function geometry(page: Page, scripted = true) {
     };
     return { scrollY, scrollPaddingTop: getComputedStyle(document.documentElement).scrollPaddingTop, viewport: innerWidth, documentWidth: document.documentElement.scrollWidth,
       admin: Boolean(document.querySelector('nav[aria-label=控制台页面], [role=navigation][aria-label=控制台页面]')), main: box('main#content'), rail: box('[data-slot=sidebar]'),
-      task: box('[data-task-help=configuration], [data-person-detail], form[aria-label=筛选请求记录], [data-catalog-by]'),
+      task: box('[data-task-help=configuration], [data-person-detail], #request-history, [data-catalog-by]'),
       // Native disclosure bodies must begin collapsed, without requiring script.
       exposedClosedBodies: [...document.querySelectorAll('details:not([open]) > :not(summary)')]
         .filter(element => element.checkVisibility()).length };
@@ -46,7 +46,7 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
   test.use({ viewport: { width, height: 900 } });
   test('script arrival preserves shell and task geometry', async ({ page, context, worker }) => {
     worker.seedAdminLayouts();
-    for (const [view, identity] of [['view=people&person=other', 'admin'], ['view=people&person=member&key=member-key&task=configure-client', 'admin'], ['view=requests', 'admin'], ['view=catalog', 'admin'], ['view=catalog&by=source#catalog-sources', 'admin'], ['area=me&view=keys', 'member']] as const) {
+    for (const [view, identity] of [['view=people&person=other', 'admin'], ['view=people&person=member&key=member-key&task=configure-held-key', 'admin'], ['view=requests', 'admin'], ['view=catalog', 'admin'], ['view=catalog&by=source#catalog-sources', 'admin'], ['area=me&view=keys&task=setup', 'member']] as const) {
       // Each first-paint case needs a new document. A fragment-only transition
       // within the previous page does not request another enhancement runtime.
       await page.goto('about:blank');
@@ -73,14 +73,14 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
         await page.waitForLoadState('domcontentloaded');
         if (view.includes('#catalog-sources')) await expect(page.locator(':target')).toHaveAttribute('id', 'catalog-sources');
         await expect(page.locator('main#content')).toBeVisible();
-        if (view.includes('task=configure-client')) await expect(page.getByRole('tab', { name: 'Codex CLI', exact: true })).toBeDisabled();
+        if (/task=(?:configure-held-key|setup)/.test(view)) await expect(page.getByRole('tab', { name: 'Codex CLI', exact: true })).toBeDisabled();
         const before = await geometry(page); valid(before);
         release();
         await page.waitForLoadState('load');
-        if (view.includes('task=configure-client')) {
+        if (/task=(?:configure-held-key|setup)/.test(view)) {
           // Only the enabled client picker proves the configuration workbench was enhanced.
           await expect(page.getByRole('tab', {name:'Codex CLI',exact:true})).toBeEnabled();
-        } else if (identity === 'member') await expect(page.locator('[data-member-keys-enhanced="true"]')).toBeAttached();
+        } else if (identity === 'member') await expect(page.locator('[data-member-view="keys"]')).toBeVisible();
         else await page.waitForFunction(() => document.querySelector('#console-dialog-root') !== null
           && typeof history.state?.relayEntry === 'string');
         await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -102,21 +102,30 @@ for (const width of [390, 999, 1000, 1440]) test.describe(`SSR first paint ${wid
   test.describe('without JavaScript', () => {
     test.use({ script: false });
     test('native task disclosure and GET navigation remain usable', async ({ page, worker }) => {
-      await page.goto('/admin?view=people&person=other&section=identity');
+      await page.goto('/admin?view=people&person=other');
       valid(await geometry(page, false));
-      const editor = page.getByRole('button', { name: '更改登录邮箱', exact: true });
+      const editor = page.getByRole('button', { name: '调整 Codex 额度', exact: true });
+      const policy = page.locator('#credit-policy-other-codex-editor').getByRole('combobox', { name: '额度政策' });
       await editor.focus(); await page.keyboard.press('Enter');
-      await expect(page.getByRole('textbox', { name: '新的组织邮箱' })).toBeVisible();
+      await expect(policy).toBeVisible();
       await editor.press('Enter');
-      await expect(page.getByRole('textbox', { name: '新的组织邮箱' })).toBeHidden();
+      await expect(policy).toBeHidden();
+      // An action that needs input is a page of its own, one keyboard step into the menu.
+      await page.locator('[popovertarget="account-manage"]').focus(); await page.keyboard.press('Enter');
+      await page.getByRole('link', { name: '更改登录邮箱', exact: true }).press('Enter');
+      await expect(page.getByRole('textbox', { name: '新的组织邮箱' })).toBeVisible();
+      await page.getByRole('link', { name: '取消', exact: true }).click();
+      await expect(page.getByRole('textbox', { name: '新的组织邮箱' })).toHaveCount(0);
+      await expect(page).toHaveURL(/person=other$/);
       await page.goto('/admin?view=requests');
-      const exact = page.getByRole('button', { name: '精确定位', exact: true });
-      await exact.focus(); await exact.press('Enter');
-      await expect(page.locator('main input[name=audit_request]')).toBeVisible();
-      await page.locator('main input[name=audit_request]').fill('fixture-no-match');
-      await page.getByRole('button', { name: '筛选请求', exact: true }).click();
-      await page.waitForURL(/audit_request=fixture-no-match/);
-      await expect(page.locator('main input[name=audit_request]')).toHaveValue('fixture-no-match');
+      const opener = page.getByRole('link', { name: '筛选', exact: true });
+      await opener.focus(); await page.keyboard.press('Enter');
+      const filters = page.getByRole('form', { name: '筛选请求记录' });
+      await expect(filters).toBeVisible();
+      await filters.getByRole('textbox', { name: '账号', exact: true }).fill('fixture-no-match');
+      await filters.getByRole('button', { name: '应用筛选', exact: true }).click();
+      await page.waitForURL(/audit_user=fixture-no-match/);
+      await expect(page.locator('[data-request-empty="account"]')).toBeVisible();
       valid(await geometry(page, false));
       expect(worker.requests.every(request => request.method === 'GET')).toBe(true);
     });
@@ -144,7 +153,7 @@ test('critical stylesheet finishes before the enhancement runtime starts downloa
 test('a failed stylesheet does not leave runtime startup waiting forever', async ({ page, context, worker }) => {
   await authenticate(context, worker, 'admin');
   await page.route('**/admin/console-*.css', route => route.abort('failed'));
-  await page.goto('/admin?view=people&person=member&key=member-key&task=configure-client');
+  await page.goto('/admin?view=people&person=member&key=member-key&task=configure-held-key');
   await expect(page.getByRole('tab', {name:'Codex CLI',exact:true})).toBeEnabled();
 });
 
@@ -155,8 +164,7 @@ const visiblePrompts = (page: import('@playwright/test').Page) => page.locator('
 test.describe('native confirmation fallback', () => {
   test('is hidden after the runtime loads', async ({page}) => {
     await page.goto(CONFIGURE_TASK);
-    // The held-key mode is enabled only by the runtime.
-    await expect(page.getByRole('group', {name: '配置方式', exact: true}).getByRole('button', {name: '已有密钥', exact: true})).toBeEnabled();
+    await page.waitForFunction(() => typeof history.state?.relayEntry === 'string');
     await expect(page.locator('html')).not.toHaveAttribute('data-runtime', 'failed');
     await expect(visiblePrompts(page)).toHaveCount(0);
   });

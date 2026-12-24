@@ -49,14 +49,12 @@ export function organizationWrites(navigation: TaskController): WriteScope {
         async document(response, doc) {
           const terminal = doc.querySelector<HTMLElement>("[data-console-terminal-result]");
           const incomingMain = doc.querySelector("main#content");
-          const shells = Array.from(doc.querySelectorAll(".shell"));
-          const publicLayout = shells.length <= 1 && shells.every(shell => shell.childElementCount === 1 && shell.firstElementChild === incomingMain && shell.contains(terminal));
           const unknownTarget = terminal?.dataset.consoleTerminalResult === "unknown" ? consoleReturnTarget(terminal.dataset.consoleNext ?? "") : null;
           const knownTarget = consoleLoginTarget(terminal?.dataset.consoleNext ?? "") ?? consoleReturnTarget(terminal?.dataset.consoleNext ?? "");
           const unknownLink = doc.querySelector<HTMLAnchorElement>('[data-console-recovery] a');
-          const publicUnknown = Boolean(publicLayout && unknownTarget && unknownLink && consoleReturnTarget(unknownLink.getAttribute("href") ?? "") === unknownTarget
+          const publicUnknown = Boolean(unknownTarget && unknownLink && consoleReturnTarget(unknownLink.getAttribute("href") ?? "") === unknownTarget
             && doc.querySelector('[data-console-recovery] [data-console-outcome="unknown"]')
-            && !doc.querySelector('[data-console-actor-id],[data-console-email],[data-dashboard-nav],[data-member-nav],[data-dashboard-view],[data-member-view],.identity,form,[data-ui-props],script[type="application/json"],[data-one-time-key]'));
+            && !doc.querySelector('.shell,[data-console-actor-id],[data-console-email],[data-dashboard-nav],[data-member-nav],[data-dashboard-view],[data-member-view],.account-identity,form,[data-ui-props],script[type="application/json"],[data-one-time-key]'));
           if (terminal && incomingMain && (publicUnknown
             || terminal.dataset.consoleTerminalResult !== "unknown" && (response.ok || response.status === 403) && knownTarget)) {
             navigation.discardDraft(form); navigation.dispose(); endConsoleRuntime();

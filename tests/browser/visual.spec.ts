@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { release } from 'node:os';
 import { join } from 'node:path';
-import { test, expect, authenticate, openMemberCreate, expectNoPageOverflow } from './fixtures';
+import { test, expect, authenticate, openMemberCreate, expectNoPageOverflow, openManagement } from './fixtures';
 import { ORIGIN } from './worker';
 
 // These are the actual Noto CJK 2.004 TTC bytes, not the mutable OS package label.
@@ -19,10 +19,10 @@ const reviewDirectory = (engine: string) => join('tmp', 'console-review', engine
 
 for (const scenario of [
   { width: 390, colorScheme: 'dark', identity: 'member', view: 'keys', subject: 'representative' },
-  { width: 390, colorScheme: 'light', identity: 'member', view: 'keys&client=codex', subject: 'key configuration' },
+  { width: 390, colorScheme: 'light', identity: 'member', view: 'keys&task=setup&client=codex', subject: 'key configuration' },
   { width: 1440, colorScheme: 'light', identity: 'admin', view: 'people', subject: 'representative' },
-  { width: 390, colorScheme: 'dark', identity: 'admin', view: 'people&person=other&section=identity', subject: 'person detail' },
-  { width: 1440, colorScheme: 'light', identity: 'admin', view: 'people&person=other&section=identity', subject: 'person detail' },
+  { width: 390, colorScheme: 'dark', identity: 'admin', view: 'people&person=other', subject: 'person detail' },
+  { width: 1440, colorScheme: 'light', identity: 'admin', view: 'people&person=other', subject: 'person detail' },
   { width: 1440, colorScheme: 'dark', identity: 'admin', view: 'catalog', subject: 'catalog' }
 ] as const) {
   test.describe(`safe ${scenario.subject} ${scenario.width}px ${scenario.colorScheme}`, () => {
@@ -39,12 +39,12 @@ for (const scenario of [
       await page.evaluate(() => document.fonts.ready);
       await expect.poll(() => page.locator('[data-one-time-key],[data-created-token]').count()).toBe(0);
       await expectNoPageOverflow(page);
-      if (scenario.subject === 'person detail') await page.getByRole('button', { name: '更改登录邮箱', exact: true }).click();
+      if (scenario.subject === 'person detail') await (await openManagement(page)).getByRole('link', { name: '更改登录邮箱', exact: true }).click();
       else if (scenario.identity === 'member' && scenario.subject !== 'key configuration') await openMemberCreate(page);
       const control = scenario.subject === 'person detail'
         ? page.getByRole('textbox', { name: '新的组织邮箱' })
-        : scenario.subject === 'key configuration' ? page.getByLabel('已有密钥',{exact:true})
-        : scenario.subject === 'catalog' ? page.getByRole('search', { name: '筛选操作' }).getByRole('searchbox')
+        : scenario.subject === 'key configuration' ? page.getByLabel('创建时保存的完整密钥',{exact:true})
+        : scenario.subject === 'catalog' ? page.getByRole('search', { name: '查找操作' }).getByRole('searchbox')
         : scenario.identity === 'member' ? page.getByRole('textbox', { name: '名称', exact: true }) : page.getByRole('searchbox', { name: '查找账号' });
       if (scenario.subject === 'person detail') {
         await expect(page.locator('[data-person-detail="other"]')).toBeVisible();
@@ -111,7 +111,7 @@ test.describe('SSR and hydration parity', () => {
       await authenticate(native, worker, 'member');
       const plain = await native.newPage();
       await plain.goto('/admin?area=me&view=keys');
-      // Natively the creation row opens as the target of its own link.
+      // Natively the form opens as the target of its own link.
       await plain.getByRole('link', { name: '创建密钥', exact: true }).click();
       const nativeExpiry = await plain.getByRole('combobox', { name: '有效期' }).inputValue();
       const nativeCodex = await plain.getByRole('checkbox', { name: 'Codex', exact: true }).isEnabled();

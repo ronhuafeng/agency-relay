@@ -1,6 +1,6 @@
 import {createElement} from "react";
 import {consoleDocument} from "./console-shell";
-import {RuntimeToolsReview} from "./ui/pages/runtime";
+import {RuntimeToolsReview} from "./ui/pages/tool-services";
 import {readLarkOpenApiDomains} from "../runtime/connectors/lark-doc/openapi";
 import {readRuntimeInstallation,readRuntimeOperation} from "../runtime/installations";
 import { setXaiAccess } from "../auth/xai-access";
@@ -68,6 +68,11 @@ function runtimeResult(change:RuntimeChange):string {
     enable:"服务已启用。",disable:"服务已停用。",retire:"服务已退役。",recover:"未完成的凭据变更已处理。"}[change.action];
 }
 
+/** The task a tool-service form stands in, so a refused value is answered beside its form. */
+function runtimeTask(action:string|undefined):AdminQuery["task"]|null {
+  return action==="rename"?"tool-rename":action==="path"?"tool-path":action==="supply"?"tool-credential":null;
+}
+
 export async function routeConsoleUiMutation(
   request: Request,
   env: Env,
@@ -108,7 +113,7 @@ export async function routeConsoleUiMutation(
         }
         const nonce=crypto.randomUUID();
         const main=createElement(RuntimeToolsReview,{installation,domains,selected,operationId:crypto.randomUUID()});
-        return consoleHtmlResponse(consoleDocument({title:"确认工具变更 · Agency Relay",nonce,main}),200,nonce);
+        return consoleHtmlResponse(consoleDocument({title:"确认工具变更 · Agency Relay",layout:"gate",nonce,main}),200,nonce);
       }
       await commitRuntimeChange(env,admin,installationId,change,operator.now);
       flash={kind:"runtime_changed",return_url,message:runtimeResult(change)};
@@ -130,7 +135,7 @@ export async function routeConsoleUiMutation(
       if(!(error instanceof HttpError)||(error.status!==400&&error.code!=="runtime_path_taken")) {
         return consoleUnknownOutcome(return_url,"工具服务操作结果尚未确认。请重新打开页面读取当前状态。",body.action==="tools"?"查看当前配置":undefined);
       }
-      status=error.status;flash={kind:"runtime_error",return_url,error_code:error.code ?? "unknown",message:error.code==="runtime_path_taken"?"此路径已被占用或保留。请使用其他路径。":"输入无效，请检查表单。"};
+      status=error.status;flash={kind:"runtime_error",return_url:inventoryUrl(return_url,{task:runtimeTask(body.action)}),error_code:error.code ?? "unknown",message:error.code==="runtime_path_taken"?"此路径已被占用或保留。请使用其他路径。":"输入无效，请检查表单。"};
     }
     return dashboardAfterMutation(env, deps, url, admin, requestContext, flash,status);
   }
@@ -419,7 +424,9 @@ export async function routeConsoleUiMutation(
     const actor = admin;
     let enabled: boolean;
     try {
-      enabled = await saveDailyUsageSettings(env, deps.fetch, actor, credentialId, body, deps.now, request.signal);
+      // The schedule form always carries its checkbox; a browser leaves an unchecked one out.
+      const fields = body.action === "schedule" && body.enabled === undefined ? { ...body, enabled: "0" } : body;
+      enabled = await saveDailyUsageSettings(env, deps.fetch, actor, credentialId, fields, deps.now, request.signal);
     } catch (error) {
       if (error instanceof HttpError && ([400, 409].includes(error.status) || error.code === "daily_usage_allowance_unavailable")) {
         await assertCurrentAdmin(env, actor);
@@ -527,28 +534,31 @@ const MUTATION_RESULT_VIEW: Record<DashboardMutationFlash["kind"], DashboardView
 };
 
 /** The fields that name a result's object on its page, including the tab that holds the changed
- * region. A change to what the head shows (account status, connection state) opens the default tab. */
+ * region. A change to what a connection's head shows opens the default tab; an account's keeps its tab (accountPage). */
 function mutationObject(flash: DashboardMutationFlash): AdminQuery {
   switch (flash.kind) {
     case "credit_default": case "credit_default_error": return {tab: "defaults"};
-    case "service_error": return {person: flash.user_id, section: flash.action === "owner" ? "access" : "identity"};
+    case "service_error": return {person: flash.user_id, section: "access"};
     case "key_replacement_error": return {person: flash.user_id, key: flash.key_id, task: "configure-client"};
     case "key_revoked": case "credential_binding": return {person: flash.user_id, key: flash.key_id};
     case "xai_access": case "xai_access_error": case "service_owner_changed": return {person: flash.user_id, section: "access"};
-    case "user_role": case "user_email": return {person: flash.user_id, section: "identity"};
-    case "user_lifecycle_error": return {person: flash.user_id, section: flash.action === "status" ? undefined : "identity"};
-    case "service_changed": return {person: flash.user_id, section: flash.action === "rename" ? "identity" : undefined};
     case "credential_daily_usage": return {credential: dashboardCredentialForMutation(flash) ?? undefined, section: "usage"};
     case "credential_task_error": return {credential: dashboardCredentialForMutation(flash) ?? undefined, section: flash.section};
     default: return "user_id" in flash ? {person: flash.user_id} : {credential: dashboardCredentialForMutation(flash) ?? undefined};
   }
 }
 
-/** A refused creation keeps the list it was opened from, on either tab and with its filters, and opens its form again. */
+/** A refused creation keeps the list it was opened from, with its filters, and opens its form again. */
 function creationPage(returnTo: string | undefined, task: "add-person" | "add-service", now: Date): string {
-  const list = returnTo && consoleReturnTarget(returnTo);
-  const tab = list && new URL(list, "https://console.invalid").searchParams.get("tab") === "defaults" ? "defaults" : undefined;
-  return inventoryUrl(consoleResultPage(returnTo, "people", {tab}, now), {task});
+  return inventoryUrl(consoleResultPage(returnTo, "people", {}, now), {task});
+}
+
+/** A change to what an account's head shows keeps the tab it was made from; a refused value opens its form again. */
+function accountPage(returnTo: string | undefined, person: string, task: "change-email" | "rename-service" | null, now: Date): string {
+  const target = returnTo && consoleReturnTarget(returnTo);
+  const from = target ? new URL(target, "https://console.invalid").searchParams : null;
+  const section = from?.get("view") === "people" && from.get("person") === person ? from.get("section") ?? undefined : undefined;
+  return inventoryUrl(consoleResultPage(returnTo, "people", {person, section: section as AdminQuery["section"]}, now), {task});
 }
 
 async function dashboardAfterMutation(
@@ -576,6 +586,10 @@ async function dashboardAfterMutation(
     page = adminHref("people", {person: flash.user_id, key: flash.key_id});
   } else if (flash.kind === "user_create_error") page = creationPage(returnTo, "add-person", now);
   else if (flash.kind === "service_error" && flash.action === "create") page = creationPage(returnTo, "add-service", now);
+  else if (flash.kind === "user_role" || flash.kind === "user_email" || flash.kind === "user_status") page = accountPage(returnTo, flash.user_id, null, now);
+  else if (flash.kind === "user_lifecycle_error") page = accountPage(returnTo, flash.user_id, flash.action === "email" ? "change-email" : null, now);
+  else if (flash.kind === "service_changed" && flash.action === "rename") page = accountPage(returnTo, flash.user_id, null, now);
+  else if (flash.kind === "service_error" && flash.action === "rename") page = accountPage(returnTo, flash.user_id!, "rename-service", now);
   else page = consoleResultPage(returnTo, MUTATION_RESULT_VIEW[flash.kind], mutationObject(flash), now);
   const pageUrl = new URL(page, url.origin);
   const response = await consoleResponse({

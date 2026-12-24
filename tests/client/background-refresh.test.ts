@@ -60,7 +60,7 @@ it("sends a reader whose session ended to login with this page as the return", a
   const response = new Response(null); Object.defineProperty(response, "type", {value: "opaqueredirect"});
   start(vi.fn().mockResolvedValue(response)); await read();
   expect(document.querySelector('[data-recovery-state="login"] a')?.getAttribute("href")).toBe("/login?return=%2Fadmin%3Fview%3Dpeople");
-  expect(document.querySelector(".shell,.identity,input")).toBeNull(); stop();
+  expect(document.querySelector(".shell,.account-identity,input")).toBeNull(); stop();
 });
 it("treats a mismatched empty revision as unavailable without replacing verified content", async () => {
   const root = element("main", HTMLElement); start(vi.fn().mockResolvedValue(unchanged("actor-A", "other-model"))); await read();

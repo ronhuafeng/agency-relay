@@ -1,15 +1,13 @@
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { consoleStylesheetPath } from "../../src/console/app";
-import { Badge } from "../../src/console/ui/components/badge";
 import { Button } from "../../src/console/ui/components/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../../src/console/ui/components/empty";
 import { InfoPopover } from "../../src/console/ui/components/info-popover";
 import { Input } from "../../src/console/ui/components/input";
 import { Label } from "../../src/console/ui/components/label";
 import { Progress } from "../../src/console/ui/components/progress";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../src/console/ui/components/table";
 import { ConfirmationFallback } from "../../src/console/ui/fields";
+import { StateWord } from "../../src/console/ui/state-word";
 
 function Specimen({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return <section className="panel" data-primitive={title} aria-label={title}><div className="panel-head"><h2>{title}</h2></div><div className="view-stack">{children}</div></section>;
@@ -31,8 +29,8 @@ export function renderPrimitiveGallery(): string {
             <p>{(["default", "outline", "secondary", "ghost", "danger", "destructive"] as const).map(variant => <Button key={variant} type="button" variant={variant}>{variant}</Button>)}</p>
             <p><Button type="button" size="sm">sm</Button><Button type="button" size="lg">lg</Button><Button type="button" disabled>disabled</Button></p>
           </Specimen>
-          <Specimen title="Badge">
-            <p><Badge>neutral</Badge><Badge data-tone="ok">已启用</Badge><Badge>已停用</Badge><Badge data-key-state="active">有效</Badge><Badge data-key-state="expired">已过期</Badge><Badge data-key-state="revoked">已撤销</Badge></p>
+          <Specimen title="StateWord">
+            <p><StateWord tone="ok" label="已启用" /> <StateWord tone="warn" label="即将到期" /> <StateWord tone="bad" label="已过期" /></p>
           </Specimen>
           <Specimen title="InfoPopover">
             <InfoPopover id="gallery-help" label="说明"><p>帮助内容。</p></InfoPopover>
@@ -49,15 +47,13 @@ export function renderPrimitiveGallery(): string {
           <Specimen title="Progress">
             {[0, 40, 100].map(value => <Progress key={value} value={value} aria-label={`${value}%`} />)}
           </Specimen>
-          <Specimen title="Table">
-            <Table scrollLabel="示例表格"><TableHeader><TableRow><TableHead scope="col">名称</TableHead><TableHead scope="col">状态</TableHead><TableHead scope="col" className="number">令牌</TableHead></TableRow></TableHeader><TableBody>
-              <TableRow><TableCell>工作电脑</TableCell><TableCell><Badge data-key-state="active">有效</Badge></TableCell><TableCell className="number">12,400</TableCell></TableRow>
-              <TableRow><TableCell>long.department.and.project.name</TableCell><TableCell><Badge data-key-state="revoked">已撤销</Badge></TableCell><TableCell className="number">—</TableCell></TableRow>
-            </TableBody></Table>
-          </Specimen>
-          <Specimen title="Empty">
-            <Empty role="status"><EmptyHeader><EmptyTitle>暂无用量记录</EmptyTitle><EmptyDescription>所选时间范围内没有记录。</EmptyDescription></EmptyHeader></Empty>
-          </Specimen>
+          <section className="sheet" aria-label="Ledger" data-primitive="Ledger"><table className="ledger">
+            <thead><tr><th scope="col">名称</th><th scope="col">状态</th><th scope="col" className="num">令牌</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">工作电脑</th><td><StateWord tone="ok" label="有效" /></td><td className="num">12,400</td></tr>
+              <tr><th scope="row">long.department.and.project.name</th><td><StateWord tone="bad" label="已撤销" /></td><td className="num">0</td></tr>
+            </tbody>
+          </table></section>
         </main>
       </body>
     </html>

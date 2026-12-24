@@ -8,7 +8,6 @@ import { makeFixture } from "../router/fixture";
 import type { DatabaseSync } from "node:sqlite";
 import { seedCredential, seedKey, seedUser, setAllowance, setDefaultCredential } from "../support/rows";
 import { createTestD1, type ReadFailure, type TestD1 } from "../support/sqlite-d1";
-import { COST_LABELS } from "../../src/console/usage-cost";
 
 
 const SEEDED = "2026-01-01T00:00:00.000Z";
@@ -222,7 +221,7 @@ describe("Dashboard", () => {
   it.each([
     "view=people&tab=defaults", "view=credentials&task=add-credential", "view=people&task=add-person",
     "view=people&person=Alex&section=keys&task=give-access", "view=people&person=Alex&key=key-Alex",
-    "view=people&person=Sam", "view=people&person=Alex&task=configure-client&key=key-Alex"
+    "view=people&person=Sam", "view=people&person=Alex&task=configure-held-key&key=key-Alex"
   ])("keeps editable drafts out of browser form-state persistence (%s)", async query => {
     const {env, db} = dashboardFixture();
     seedUser(db, { id:"Alex", email:"alex@example.com", at: SEEDED });
@@ -291,7 +290,6 @@ describe("Dashboard", () => {
         expect(keyRow).not.toMatch(/data-action="(?:replace-key|create-setup-package)"/);
         if (view === "people") {
           expect(html).toContain('data-access-client="codex" data-access-state="expired"');
-          expect(keyRow).toContain('preview_alex"');
         }
       } else {
         expect(keyRow).toContain('data-key-state="active"');
@@ -322,11 +320,10 @@ describe("Dashboard", () => {
     const people = await render("people");
     const peopleDocument = new JSDOM(people).window.document;
     const active = peopleDocument.querySelector('[data-user-id="Alex"]');
-    expect(active?.querySelector('[data-label="服务"]')?.textContent).toBe("Codex");
+    expect(active?.querySelector("[data-services]")?.textContent).toBe("Codex");
     const paused = peopleDocument.querySelector('[data-user-id="Morgan"]');
     // A row state is a word, never a colour swatch alone; a disabled account can use no service.
-    expect(paused?.querySelector('[data-label="状态"]')?.textContent).toBe("已停用");
-    expect(paused?.querySelector('[data-label="服务"]')?.textContent).toBe("—");
+    expect(paused?.querySelector('[data-services="0"]')?.textContent).toBe("已停用");
     const activeDetail = await render("people&person=Alex");
     expect(activeDetail).toContain('data-access-client="codex" data-access-state="granted"');
     const pausedDetail = await render("people&person=Morgan");
@@ -334,8 +331,8 @@ describe("Dashboard", () => {
     expect(pausedDetail).toContain('data-access-client="grok" data-access-state="none"');
     expect(pausedDetail).toContain('data-access-client="xai" data-access-state="none"');
     // The key page of a disabled account's key reads as paused, and keeps the request that proved its client.
-    const keyPage = new JSDOM(await render("people&person=Morgan&task=configure-client&key=morgan-valid")).window.document;
-    expect(keyPage.querySelector('[data-key-detail="morgan-valid"] [data-key-state]')?.getAttribute("data-key-state")).toBe("paused");
+    const keyPage = new JSDOM(await render("people&person=Morgan&task=configure-held-key&key=morgan-valid")).window.document;
+    expect(keyPage.querySelector('[data-key-detail="morgan-valid"]')?.getAttribute("data-key-state")).toBe("paused");
     const recorded = keyPage.querySelector<HTMLElement>('[data-client-verification="codex"][data-result="works"]');
     expect(recorded?.dataset.recordedAt).toMatch(/^2026-07-28T10:00/);
   });
@@ -519,7 +516,7 @@ describe("Dashboard", () => {
       { user_id: "Alex", key_id: "new-key", plan: "grok.models", status: "ok", at: "2026-07-28T11:00:00.000Z", upstream: 200 }
     );
     const render = async (key: string) => (await consoleResponse({
-      env, url: new URL(`https://admin.example.test/admin?view=people&person=Alex&task=configure-client&key=${key}`),
+      env, url: new URL(`https://admin.example.test/admin?view=people&person=Alex&task=configure-held-key&key=${key}`),
       identity: { actorKind: "console", email: "op@example.com", userId: null, role: "admin", requestId: null },
       now: new Date("2026-07-28T12:00:00.000Z"), requestId: "req_setup_key",
       loadCodexAccount: async () => softFailAccount
@@ -566,11 +563,11 @@ describe("Dashboard", () => {
       expect(card).toBeDefined();
       expect(card).toContain('data-mgmt-state="expired"');
       expect(cardElement?.querySelector("[data-credential-status]")?.textContent).toMatch(/\S/);
-      expect(card).toContain('2026-07-29 09:00 UTC');
+      // Expired today at 09:00: its page says when, and offers the refresh before a new sign-in.
+      expect(cardElement?.querySelector('[data-connection-note="expired"]')?.textContent).toContain('09:00 UTC');
       expect(cardElement?.querySelector('[data-operator-hint="true"]:not([hidden])')).toBeNull();
       expect(cardElement?.querySelector('[data-credential-hint]')?.textContent).toBe("");
-      expect(card).toContain(`action="${path}/refresh"`);
-      expect(card).toContain(`action="${path}/oauth/start"`);
+      expect([...cardElement!.querySelectorAll(".page-actions > form")].map(form => form.getAttribute("action"))).toEqual([`${path}/refresh`, `${path}/oauth/start`]);
       expect(card).toContain(`action="${path}/logout"`);
       // Reconnecting replaces the stored connection, so the start form requires an explicit confirmation naming it.
       expect(cardElement?.querySelector(`form[action="${path}/oauth/start"]`)?.getAttribute("data-confirmation")).toContain(label);
@@ -675,17 +672,18 @@ describe("Dashboard", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     const document = new JSDOM(html).window.document;
-    const records = [...document.querySelectorAll(".usage-record")];
+    const records = [...document.querySelectorAll("[data-usage-record]")];
     expect(records).toHaveLength(4);
     const record = (plan: string) => records.find(item => item.getAttribute("data-usage-plan") === plan);
+    const measure = (plan: string, name: string) => record(plan)?.querySelector(`[data-measure="${name}"]`)?.textContent;
     expect(record("codex.responses")?.getAttribute("data-subscription-authority")).toBe("chatgpt");
     expect(record("grok.responses")?.getAttribute("data-subscription-authority")).toBe("grok");
     expect(record("xai.images_generations")?.getAttribute("data-subscription-authority")).toBe("xai");
-    expect(record("codex.responses")?.querySelector(".usage-record-measurement")?.textContent).toContain("150");
+    expect(measure("codex.responses", "tokens")).toContain("150");
     expect(record("codex.responses")?.querySelector('[data-cost-basis="api_equivalent"]')).not.toBeNull();
-    expect(record("grok.responses")?.querySelector(".usage-record-cost")?.textContent).toContain("$0.0006");
-    expect(record("xai.images_generations")?.querySelector(".usage-record-cost")?.textContent).toContain("$0.0500");
-    expect(record("xai.responses")?.querySelector(".usage-record-measurement")?.textContent).toContain("未记录");
+    expect(measure("grok.responses", "cost")).toContain("$0.0006");
+    expect(measure("xai.images_generations", "cost")).toContain("$0.0500");
+    expect(measure("xai.responses", "tokens")).toContain("未记录");
     expect(html).not.toContain("123,456");
     expect(document.querySelector("a[download]")?.getAttribute("href")).toBe("/admin/usage?from=2026-07-22&to=2026-07-28&limit=1000&breakdown=credential");
   });
@@ -707,7 +705,7 @@ describe("Dashboard", () => {
     expect(present.status).toBe(200);
     const presentDoc = new JSDOM(await present.text()).window.document;
     expect(presentDoc.querySelector('[data-empty="person"]')).toBeNull();
-    expect(presentDoc.querySelector(".usage-filter-context")?.textContent).toContain("Daily builds");
+    expect(presentDoc.querySelector("[data-usage-filter]")?.textContent).toContain("Daily builds");
   });
 
   it("renders product pages and advanced diagnostics", async () => {
@@ -728,7 +726,7 @@ describe("Dashboard", () => {
         "requests",
         [
           'aria-label="筛选请求记录"',
-          'aria-label="保留的请求记录"',
+          'data-request-empty="none"',
           'id="request-history"'
         ]
       ]
@@ -832,19 +830,10 @@ describe("Dashboard", () => {
     const html = await response.text();
     expect(html).toContain('data-advanced-keys="true"');
     const keysDocument = new JSDOM(html).window.document;
-    expect(keysDocument.querySelector('[data-advanced-keys] a[aria-label$=" · mp_new"]')?.getAttribute("href")).toContain("key=");
-    expect(html).toContain("mp_new");
-    expect(html).toContain("mp_old");
-    expect(html).toContain("mp_never");
-    expect(html).toContain("Codex、Grok");
-    // last-used desc: newer prefix appears before older in table body order
-    const bodyIdx = html.indexOf('data-advanced-keys="true"');
-    const newIdx = html.indexOf("mp_new", bodyIdx);
-    const oldIdx = html.indexOf("mp_old", bodyIdx);
-    const neverIdx = html.indexOf("mp_never", bodyIdx);
-    expect(newIdx).toBeGreaterThan(-1);
-    expect(oldIdx).toBeGreaterThan(newIdx);
-    expect(neverIdx).toBeGreaterThan(oldIdx);
+    const rows = [...keysDocument.querySelectorAll<HTMLElement>("[data-advanced-keys] [data-key-id]")];
+    expect(rows.map(row => row.dataset.keyId)).toEqual(["key_new", "key_old", "key_never"]);
+    expect(rows[0]?.querySelector("a")?.getAttribute("href")).toContain("key=key_new");
+    expect(rows[0]?.textContent).toContain("Codex、Grok");
     expect(html).not.toContain("ChatGPT account");
     expect(html).not.toContain("ADMIN_SECRET");
     // Today's request counts come from request records; when they fail, the keys stay readable.
@@ -885,8 +874,7 @@ describe("Dashboard", () => {
     expect(filters?.querySelector('[name="audit_plan"]')).not.toBeNull();
     expect(filters?.querySelector('[name="audit_user"]')).not.toBeNull();
     expect(document.querySelectorAll('[data-request-record]')).toHaveLength(10);
-    expect(document.querySelector('[data-request-range] .info-popover button')?.getAttribute('aria-label')).toBe('记录范围');
-    expect(document.querySelector('[data-request-range]')?.getAttribute('data-request-range')).toBe('all');
+    expect(document.querySelector('[data-request-range]')?.getAttribute('data-request-range')).toBe('2026-07-22/2026-07-28');
     expect(document.querySelector('[data-completion-chart], [data-completion-state]')).toBeNull();
   });
 
@@ -983,17 +971,16 @@ describe("Dashboard", () => {
     const html = await read("&section=details");
     const chart = new JSDOM(await read("")).window.document;
     const doc = new JSDOM(html).window.document;
-    const records = doc.querySelectorAll(".usage-record");
+    const records = doc.querySelectorAll("[data-usage-record]");
     expect(records).toHaveLength(1);
     expect(records[0]?.textContent).toContain("gpt-5.1-codex");
     expect(html).not.toContain("gpt-5.2-codex");
-    expect(records[0]?.querySelector('.usage-record-count')?.textContent).toContain('2');
-    expect(records[0]?.querySelector('.usage-record-measurement')?.textContent).toContain('40');
-    const facts = [...chart.querySelectorAll('[data-trend-plan="codex.responses"] .usage-metrics > div')];
-    const totals = Object.fromEntries(facts.map(fact => [fact.querySelector("dt")?.textContent, fact.querySelector("dd")?.textContent]));
-    expect(totals["请求"]).toBe("2");
-    expect(totals["令牌"]).toMatch(/^40(?:\s|$)/);
-    expect(totals[COST_LABELS.api_equivalent]).toBeUndefined();
+    expect(records[0]?.querySelector('[data-measure=requests]')?.textContent).toContain('2');
+    expect(records[0]?.querySelector('[data-measure=tokens]')?.textContent).toContain('40');
+    const service = chart.querySelector<HTMLElement>('[data-usage-series="codex"]');
+    expect(service?.dataset.count).toBe("2");
+    expect(service?.querySelector(".num")?.textContent).toMatch(/^40 /);
+    expect(chart.querySelector("[data-usage-filter]")?.textContent).toContain("gpt-5.1-codex");
   });
 
   it("soft-fails ChatGPT detail on Credentials", async () => {

@@ -47,17 +47,23 @@ function fixture() {
   return { db, f, request, deny, open };
 }
 
-const tabs = (doc: Document) => [...doc.querySelectorAll("[data-service-tab]")].map(tab => tab.getAttribute("data-service-tab"));
+const tabs = (doc: Document) => [...doc.querySelectorAll("[data-page-tab]")].map(tab => tab.getAttribute("data-page-tab"));
 const operations = (doc: Document) => [...doc.querySelectorAll("[data-operation]")].map(row => row.getAttribute("data-operation"));
 const record = (doc: Document, id: string) => doc.querySelector(`[data-operation="${id}"] [data-record-state]`)?.getAttribute("data-record-state");
-const access = (doc: Document, id: string) => doc.querySelector(`[data-operation="${id}"] [data-access]`)?.getAttribute("data-access");
+const access = (doc: Document, id: string) => doc.querySelector(`[data-operation="${id}"][data-access]`)?.getAttribute("data-access");
+
+/** Every path has a slash, so this filter lists each operation the page covers. */
+const EVERY = "&q=%2F";
+const capabilityOf = (id: string) => CATALOG_OPERATIONS.find(operation => operation.id === id)!.capabilityId;
+const capability = (doc: Document, operation: string) => doc.querySelector(`[data-capability="${capabilityOf(operation)}"]`);
+const selectedAccess = (doc: Document) => doc.querySelector("[data-selected-operation]")?.getAttribute("data-access");
 
 describe("member catalog", () => {
   it("lists only the services the member's own live keys reach", async () => {
     const { db, open } = fixture();
     // Another person's Grok key does not make Grok the member's; a revoked key of the member's reaches nothing.
     seedKey(db, { id: "old-grok", user_id: "member", status: "revoked", at, bindings: { "surface:grok": "team-grok" } });
-    const { doc } = await open("/admin?area=me&view=catalog");
+    const { doc } = await open(`/admin?area=me&view=catalog${EVERY}`);
     expect(tabs(doc)).toEqual(["codex"]);
     expect(operations(doc).every(id => id?.startsWith("codex."))).toBe(true);
     expect(operations(doc)).toContain("codex.responses");
@@ -76,9 +82,14 @@ describe("member catalog", () => {
     request.run("their-ok", "codex.models", "other", "theirs", "team-codex", "ok", hour(10));
     deny.run("theirs", "other", "surface:codex", "team-codex", 40, hour(10), hour(11));
     const page = await open("/admin?area=me&view=catalog&op=codex.responses");
-    expect(record(page.doc, "codex.responses")).toBe("failed");
-    expect(record(page.doc, "codex.models")).toBe("none");
-    for (const hidden of ["Team connection label", "team-codex", "Their laptop", "other@example.com"]) expect(page.html).not.toContain(hidden);
+    expect(page.doc.querySelector("[data-selected-operation] [data-record-state]")?.getAttribute("data-record-state")).toBe("failed");
+    const found = await open(`/admin?area=me&view=catalog${EVERY}`);
+    expect(record(found.doc, "codex.responses")).toBe("failed");
+    expect(record(found.doc, "codex.models")).toBe("none");
+    const index = await open("/admin?area=me&view=catalog");
+    expect(capability(index.doc, "codex.responses")?.querySelector('[data-record-state="failed"]')).not.toBeNull();
+    expect(capability(index.doc, "codex.models")?.querySelector("[data-record-state]")).toBeNull();
+    for (const hidden of ["Team connection label", "team-codex", "Their laptop", "other@example.com"]) for (const { html } of [page, found, index]) expect(html).not.toContain(hidden);
 
     const requests = page.doc.querySelector('[data-link="operation-requests"]')!.getAttribute("href")!;
     expect(requests).toBe("/admin?area=me&view=requests&op=codex.responses");
@@ -91,12 +102,14 @@ describe("member catalog", () => {
   it("hides operations only a personal subscription serves until asked, and offers to connect one", async () => {
     const { open } = fixture();
     const reachable = (await open("/admin?area=me&view=catalog")).doc;
-    expect(operations(reachable)).not.toContain(personalOnly);
+    expect(capability(reachable, "codex.responses")).not.toBeNull();
+    expect(capability(reachable, personalOnly)).toBeNull();
     const show = reachable.querySelector("[data-show]")!;
     expect(show.getAttribute("data-show")).toBe("all");
     const all = (await open(show.getAttribute("href")!)).doc;
-    expect(access(all, personalOnly)).toBe("personal-required");
-    expect(operations(all).length).toBeGreaterThan(operations(reachable).length);
+    expect(capability(all, personalOnly)?.getAttribute("data-access")).toBe("personal-required");
+    expect(all.querySelector('[data-link="personal-action"]')?.getAttribute("href")).toBe("/admin?area=me&view=credentials");
+    expect(all.querySelector("[data-show]")?.getAttribute("href")).toBe("/admin?area=me&view=catalog");
     // A filter that names one lists it with that state, instead of answering that nothing matches.
     const searched = (await open(`/admin?area=me&view=catalog&q=${encodeURIComponent(personalOnly)}`)).doc;
     expect(access(searched, personalOnly)).toBe("personal-required");
@@ -111,9 +124,11 @@ describe("member catalog", () => {
     seedKey(db, { id: "personal-key", user_id: "member", name: "Phone", family_id: "family:personal-key", expires_at: "2026-09-01T00:00:00.000Z", at,
       bindings: { "surface:codex": "personal-codex" } });
     const { doc } = await open(`/admin?area=me&view=catalog&op=${personalOnly}`);
-    expect(operations(doc)).toContain(personalOnly);
-    expect(doc.querySelector("[data-show]")).toBeNull();
-    expect(doc.querySelector(`[data-selected-operation="${personalOnly}"] [data-access]`)?.getAttribute("data-access")).not.toBe("personal-required");
+    expect(doc.querySelector("[data-selected-operation]")?.getAttribute("data-selected-operation")).toBe(personalOnly);
+    expect(selectedAccess(doc)).toBe("metadata-ready");
+    const index = (await open("/admin?area=me&view=catalog")).doc;
+    expect(capability(index, personalOnly)?.getAttribute("data-access")).toBe("metadata-ready");
+    expect(index.querySelector("[data-show]")).toBeNull();
     expect(doc.querySelector("[data-selected-operation]")?.textContent).toContain("ChatGPT · own");
   });
 
@@ -125,22 +140,44 @@ describe("member catalog", () => {
       bindings: { "surface:codex": "personal-codex" } });
     db.sqlite.exec("UPDATE credentials SET status = 'reauth_required' WHERE id = 'personal-codex'");
     const { doc } = await open(`/admin?area=me&view=catalog&op=${personalOnly}`);
-    expect(access(doc, personalOnly)).toBe("personal-reauth");
+    expect(selectedAccess(doc)).toBe("personal-reauth");
     // The other live key reaches Codex through the team connection.
-    expect(access(doc, "codex.responses")).toBe("metadata-ready");
+    const index = (await open("/admin?area=me&view=catalog")).doc;
+    expect(capability(index, personalOnly)?.getAttribute("data-access")).toBe("personal-reauth");
+    expect(capability(index, "codex.responses")?.getAttribute("data-access")).toBe("metadata-ready");
     expect(doc.querySelector('[data-link="operation-action"]')?.getAttribute("href")).toBe("/admin?area=me&view=credentials");
+  });
+
+  it("names an allowance of 0 as the reason an operation cannot be called, and links to what charges nothing", async () => {
+    const { db, open } = fixture();
+    db.sqlite.prepare("UPDATE organization_surface_credit_defaults SET monthly_allowance = 0 WHERE surface_grant = 'surface:codex'").run();
+    const note = (doc: Document) => doc.querySelector('.note[data-access="zero"]');
+    const index = (await open("/admin?area=me&view=catalog")).doc;
+    expect(note(index)?.textContent).toContain("额度为 0");
+    expect([...note(index)!.querySelectorAll("a")].map(link => link.getAttribute("href"))).toContain(capability(index, "codex.models")?.getAttribute("href"));
+    const operation = (await open("/admin?area=me&view=catalog&op=codex.responses")).doc;
+    expect(selectedAccess(operation)).toBe("zero");
+    expect(note(operation)?.textContent).toContain("额度为 0");
   });
 
   it("states an exhausted allowance for charged operations and keeps free ones usable", async () => {
     const { db, open } = fixture();
     // Another account's spent allowance is not the member's.
     seedCreditUsage(db, { user_id: "other", surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 100 });
-    expect(access((await open("/admin?area=me&view=catalog")).doc, "codex.responses")).toBe("metadata-ready");
+    expect(access((await open(`/admin?area=me&view=catalog${EVERY}`)).doc, "codex.responses")).toBe("metadata-ready");
     seedCreditUsage(db, { user_id: "member", surface_grant: "surface:codex", period_start: "2026-06-01", consumed_credits: 100 });
     const { doc } = await open("/admin?area=me&view=catalog&op=codex.responses");
-    expect(access(doc, "codex.responses")).toBe("exhausted");
-    expect(access(doc, "codex.models")).toBe("metadata-ready");
-    expect(doc.querySelector("[data-selected-operation] [data-access]")?.getAttribute("data-access")).toBe("exhausted");
+    expect(selectedAccess(doc)).toBe("exhausted");
+    const found = (await open(`/admin?area=me&view=catalog${EVERY}`)).doc;
+    expect(access(found, "codex.responses")).toBe("exhausted");
+    expect(access(found, "codex.models")).toBe("metadata-ready");
+    // The page says once what stops the service, and links to what still works.
+    const index = (await open("/admin?area=me&view=catalog")).doc;
+    expect(capability(index, "codex.responses")?.getAttribute("data-access")).toBe("exhausted");
+    expect(capability(index, "codex.models")?.getAttribute("data-access")).toBe("metadata-ready");
+    const free = [...index.querySelectorAll('.note[data-access="exhausted"] a')].map(link => link.getAttribute("href"));
+    expect(free).toContain(capability(index, "codex.models")?.getAttribute("href"));
+    expect(free).not.toContain(capability(index, "codex.responses")?.getAttribute("href"));
     // A team connection is named by its service only.
     expect(doc.querySelector("[data-selected-operation]")?.textContent).not.toContain("Team connection label");
   });
@@ -155,18 +192,19 @@ describe("member catalog", () => {
     // The owner's own request on a Grok operation is not the service account's.
     request.run("owner-models", "grok.models", "member", "mine", "team-grok", "ok", hour(10));
     const prefix = `/me/service-accounts/${service.id}`;
-    const { doc } = await open(`${prefix}?view=catalog&show=all&surface=grok`);
+    const { doc } = await open(`${prefix}?view=catalog&show=all&surface=grok${EVERY}`);
     expect(tabs(doc).sort()).toEqual(["codex", "grok"]);
     expect(record(doc, "grok.responses")).toBe("ok");
     expect(record(doc, "grok.models")).toBe("none");
-    expect(doc.querySelector('[data-service-tab="grok"]')?.getAttribute("href")).toBe(`${prefix}?view=catalog&surface=grok`);
+    expect(doc.querySelector('[data-page-tab="grok"]')?.getAttribute("href")).toBe(`${prefix}?view=catalog&surface=grok&q=%2F`);
     // It can never connect a personal subscription, so what only one serves is neither listed nor selectable.
-    const codex = (await open(`${prefix}?view=catalog&show=all&surface=codex&op=${personalOnly}`)).doc;
+    const codex = (await open(`${prefix}?view=catalog&show=all&surface=codex${EVERY}&op=${personalOnly}`)).doc;
     expect(operations(codex)).toContain("codex.responses");
     expect(operations(codex)).not.toContain(personalOnly);
     expect(codex.querySelector("[data-selected-operation]")).toBeNull();
+    // The account's home opens that service in the same catalog.
     const home = (await open(`${prefix}?view=home`)).doc;
-    expect(parseInt(home.querySelector('[data-surface="codex"] a')!.textContent!)).toBe(operations(codex).length);
+    expect(home.querySelector('[data-surface="codex"] th a')?.getAttribute("href")).toBe(`${prefix}?view=catalog&surface=codex`);
     // Another person cannot open it.
     await open(`${prefix}?view=catalog`, "other", 404);
   });

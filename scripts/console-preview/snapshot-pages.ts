@@ -29,6 +29,10 @@ const targets: readonly Target[] = [
   { name: "admin-connection", role: "admin", url: adminHref("credentials", {credential: "chatgpt:preview-codex"}), scenes: ["populated"] },
   ...(Object.keys(MEMBER_VIEWS) as MemberView[]).map(view => ({ name: `member-${view}`, role: "member" as const, url: memberHref(view), scenes })),
   { name: "member-key", role: "member", url: memberHref("keys", "member-key"), scenes: ["populated"] },
+  { name: "admin-search", role: "admin", url: adminHref("search", {q: "example.test"}), scenes: ["populated"] },
+  { name: "admin-search-request", role: "admin", url: adminHref("search", {q: "preview-correlation-1"}), scenes: ["populated"] },
+  { name: "admin-search-none", role: "admin", url: adminHref("search", {q: "no-such-object"}), scenes: ["populated"] },
+  { name: "logout", role: "member", url: "/logout", scenes: ["populated"] },
   { name: "primitives", role: "gallery", url: "/__preview/primitives", scenes: ["populated"] }
 ];
 

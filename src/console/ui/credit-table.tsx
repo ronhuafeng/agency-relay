@@ -4,7 +4,6 @@ import { CreditPolicyForm, ExpectedPolicy } from "./forms";
 import { useEnhanced } from "./use-enhanced";
 import { Button } from "./components/button";
 import { Progress } from "./components/progress";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "./components/table";
 import { ConfirmationFallback, confirmationAttributes, type Confirmation } from "./fields";
 import { StateWord } from "./state-word";
 import { formatNumber } from "../format";
@@ -22,9 +21,19 @@ export interface CreditTableRow {
   readonly state: CreditTableState | null;
   readonly keyAccess: "granted" | "paused" | "expired" | "none";
   /** The connections this account's keys use for the service; a personal one has no page here. */
-  readonly connections: ReadonlyArray<{ readonly label: string; readonly href: string | null; /** Its state while it does not serve. */ readonly issue: string | null }>;
-  /** Today through this service: requests, failures or refusals. */
-  readonly word: { readonly tone: "ok" | "bad" | "warn" | "no"; readonly label: string };
+  readonly connections: ReadonlyArray<{ readonly label: string; readonly href: string | null }>;
+  /** Today through this service, with what refuses its requests; null when unread. */
+  readonly today: { readonly requests: number; readonly failed: number; readonly href: string; readonly exceptions: ReadonlyArray<{ readonly tone: "bad" | "warn" | "no"; readonly label: string }> } | null;
+}
+
+/** This month's use against the allowance. A limit of nothing used is the limit alone. */
+function Used({ state, label }: { readonly state: CreditTableState; readonly label: string }) {
+  const used = formatNumber(state.consumed_credits);
+  if (state.mode !== "limited") return <p className={state.mode === "disabled" ? "quiet" : undefined}>{state.mode === "unlimited" ? `${used} 不限额` : state.consumed_credits ? `${used} 已停用` : "已停用"}</p>;
+  const allowance = state.monthly_allowance ?? 0;
+  if (allowance === 0) return <p className="quiet">{state.consumed_credits ? `${used} / 0` : "额度为 0"}</p>;
+  const share = Math.min(100, Math.max(0, state.consumed_credits / allowance * 100));
+  return <><p>{used} / {formatNumber(allowance)}</p><Progress aria-label={`${label} 本月已用额度占比`} value={share} data-level={share >= 100 ? "warn" : undefined} /></>;
 }
 
 function PolicyRow({row}: {readonly row: CreditTableRow}) {
@@ -36,35 +45,31 @@ function PolicyRow({row}: {readonly row: CreditTableRow}) {
   useLayoutEffect(() => {if (editing && document.activeElement === trigger.current) editor.current?.querySelector<HTMLElement>("select")?.focus();}, [editing]);
   const surface = control.id.split("-").at(-1);
   const inherit: Confirmation = {primary: `去掉 ${control.personLabel} 的个人 ${control.clientLabel} 额度，改用组织默认？`, details: "已用量不会重置。"};
-  const cap = !state ? "无法读取" : state.mode === "limited" ? state.monthly_allowance === null ? "无法读取" : `每月 ${formatNumber(state.monthly_allowance)}` : state.mode === "unlimited" ? "不限" : "已停用";
-  const limited = state?.mode === "limited" && state.monthly_allowance !== null;
-  const share = limited && state.monthly_allowance! > 0 ? Math.min(100, Math.max(0, state.consumed_credits / state.monthly_allowance! * 100)) : null;
+  const { today } = row;
   return <>
-    <TableRow data-credit-user={control.personId} data-credit-surface={surface} data-credit-mode={state?.mode}>
-      <TableCell><strong>{control.clientLabel}</strong></TableCell>
-      <TableCell data-label="额度"><span className="two-line" data-credit-source={state?.source ?? "unread"}><span data-credit-cap="">{cap}</span>
-        {state?.source === "personal" ? <span className="caption">个人额度</span> : null}</span></TableCell>
-      <TableCell data-label="本月已用"><span className="two-line"><span data-credit-used="">{!state ? "无法读取" : limited ? `${formatNumber(state.consumed_credits)} / ${formatNumber(state.monthly_allowance!)}` : formatNumber(state.consumed_credits)}</span>
-        {share !== null ? <Progress aria-label={`${control.clientLabel} 本月已用额度占比`} value={share} data-full={share >= 100 ? "true" : undefined}/> : null}</span></TableCell>
-      <TableCell data-label="连接" data-access-client={surface} data-access-state={row.keyAccess}>{row.connections.length ? <span className="two-line">{row.connections.map((connection, index) => <Fragment key={index}>{connection.href
-        ? <a href={connection.href} data-dashboard-link="">{connection.label}</a> : <span>{connection.label}</span>}
-        {connection.issue ? <StateWord tone="bad" label={connection.issue} data-connection-issue=""/> : null}</Fragment>)}</span>
-        : <span className="muted">{row.keyAccess === "none" ? "没有有效密钥" : row.keyAccess === "expired" ? "密钥已过期" : "没有绑定"}</span>}</TableCell>
-      <TableCell data-label="今天"><StateWord tone={row.word.tone} label={row.word.label}/></TableCell>
-      <TableCell data-label="操作">{state ? <><details ref={disclosure} id={`credit-${surface}`} className="credit-policy-disclosure" open={editing} onToggle={event => setEditing(event.currentTarget.open)}>
-        <summary ref={trigger} className="text-link" role="button" aria-expanded={enhanced ? editing : undefined} aria-label={`调整 ${control.clientLabel} 额度`} aria-controls={`${control.id}-editor`}>调整</summary></details>{!editing && hasDraft ? <span className="caption" data-task-draft-indicator="" role="status">有未保存的修改</span> : null}</>
-        : <span role="alert">读取失败</span>}</TableCell>
-    </TableRow>
-    {state ? <TableRow className="credit-editor-row"><TableCell colSpan={6}><div ref={editor} id={`${control.id}-editor`} className="credit-editor" data-credit-editor-state={editing ? "open" : "closed"}>
+    <tr data-credit-user={control.personId} data-credit-surface={surface} data-credit-mode={state?.mode}>
+      <th scope="row" className="name">{control.clientLabel}</th>
+      <td data-phone={state?.mode === "limited" && state.monthly_allowance ? "lead" : undefined} data-credit-source={state?.source ?? "unread"} data-credit-used={state?.consumed_credits}>{state ? <Used state={state} label={control.clientLabel} /> : <span className="quiet" role="alert">暂时无法读取</span>}
+        {state?.source === "personal" ? <p className="sub">个人额度</p> : null}</td>
+      <td data-label={row.connections.length ? "连接" : undefined} className={row.connections.length ? undefined : "quiet"} data-access-client={surface} data-access-state={row.keyAccess}>{row.connections.length
+        ? row.connections.map((connection, index) => <Fragment key={index}>{index ? "、" : ""}{connection.href ? <a className="link" href={connection.href} data-dashboard-link="">{connection.label}</a> : connection.label}</Fragment>)
+        : row.keyAccess === "none" ? "没有有效密钥" : row.keyAccess === "expired" ? "密钥已过期" : today ? "未选择连接" : "连接暂时无法读取"}</td>
+      {today ? <><td className="num" data-label="今天的请求" data-requests-today={today.requests}>{today.requests ? <><a className="link" href={today.href} data-dashboard-link="" aria-label={`${control.clientLabel} 今天的 ${formatNumber(today.requests)} 次请求`}>{formatNumber(today.requests)}</a>{today.failed ? <> <span className="sub nowrap">其中 {formatNumber(today.failed)} 次失败</span></> : null}</> : null}</td>
+        <td data-phone="wide" data-refusals-today="">{today.exceptions.map(exception => <p key={exception.label}><StateWord {...exception} /></p>)}</td></>
+        : <td colSpan={2} data-phone="wide" className="quiet" data-read-state="unknown">今天的请求暂时无法读取</td>}
+      <td className="act" data-phone="top">{state ? <><details ref={disclosure} id={`credit-${surface}`} className="credit-policy-disclosure" open={editing} onToggle={event => setEditing(event.currentTarget.open)}>
+        <summary ref={trigger} className="link" role="button" aria-expanded={enhanced ? editing : undefined} aria-label={`调整 ${control.clientLabel} 额度`} aria-controls={`${control.id}-editor`}>调整额度</summary></details>{!editing && hasDraft ? <span className="sub" data-task-draft-indicator="" role="status">有未保存的修改</span> : null}</> : null}</td>
+    </tr>
+    {state ? <tr className="credit-editor-row"><td colSpan={6}><div ref={editor} id={`${control.id}-editor`} className="credit-editor" data-credit-editor-state={editing ? "open" : "closed"}>
       <CreditPolicyForm control={control} initialMode={control.mode === "disabled" ? "limited" : control.mode} onDraft={setHasDraft}
         onCancel={() => {setEditing(false); trigger.current?.focus({preventScroll: true});}}/>
       {state.source === "personal" ? <form className="inline-form" method="post" action={control.action} data-action="credit-inherit" {...confirmationAttributes(inherit)}><ConfirmationFallback message={inherit.primary} details={inherit.details}/><ExpectedPolicy control={control}/><input type="hidden" name="action" value="inherit"/><input type="hidden" name="return" value={control.returnHref}/><input type="hidden" name="confirm" value="1"/><Button type="submit" variant="outline">使用组织默认</Button></form> : null}
-    </div></TableCell></TableRow> : null}
+    </div></td></tr> : null}
   </>;
 }
 
 export function CreditTableView({rows}: {readonly rows: readonly CreditTableRow[]}) {
-  return <Table scrollLabel="各服务的额度" className="person-credit-table" aria-label="各服务的额度"><TableHeader><TableRow>
-    <TableHead>服务</TableHead><TableHead>额度</TableHead><TableHead>本月已用</TableHead><TableHead>连接</TableHead><TableHead>今天</TableHead><TableHead><span className="sr-only">操作</span></TableHead>
-  </TableRow></TableHeader><TableBody>{rows.map(row => <PolicyRow key={row.control.id} row={row}/>)}</TableBody></Table>;
+  return <table className="ledger person-credits" aria-label="各服务的额度"><thead><tr>
+    <th scope="col">服务</th><th scope="col">本月已用</th><th scope="col">使用的连接</th><th scope="col" className="num">今天的请求</th><th scope="col">今天被拒</th><th scope="col" aria-label="操作" />
+  </tr></thead><tbody>{rows.map(row => <PolicyRow key={row.control.id} row={row}/>)}</tbody></table>;
 }

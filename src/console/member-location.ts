@@ -1,6 +1,6 @@
 /** The personal console page grammar. Pure: the page and console return targets
  * accept exactly the locations it accepts, and memberLocationHref writes them back. */
-import { isMemberView, MEMBER_VIEWS, memberViewExists, type MemberField, type MemberView } from "./member-href";
+import { isMemberView, MEMBER_KEY_TASKS, MEMBER_VIEWS, memberViewExists, type MemberField, type MemberKeyTask, type MemberView } from "./member-href";
 import { PRODUCT_ACCESS, type ProductAccessId } from "./client-setup";
 import { isOperationId, isSafePublicId, isUtcDay } from "./public-id";
 import { isInstallationId, isRuntimeMemberSection, type RuntimeMemberSection } from "./runtime-location";
@@ -8,9 +8,9 @@ import { MEMBER_TIMELINE_KINDS, MEMBER_TIMELINE_WINDOWS, type MemberTimelineKind
 import { parseUsageSearch, parseUsageTrendRange, type UsageTrendRange } from "../usage/usage-query";
 
 /** Field values exactly as a canonical location is written; an absent field is not part of it.
- * A default (`window=7d`, `section=configuration`) is written as its absence. */
+ * A default (`window=7d`) is written as its absence. */
 export type MemberQuery = {
-  readonly [F in MemberField]?: F extends "client" | "surface" ? ProductAccessId : F extends "kind" ? MemberTimelineKind
+  readonly [F in MemberField]?: F extends "client" | "surface" ? ProductAccessId : F extends "task" ? MemberKeyTask : F extends "kind" ? MemberTimelineKind
     : F extends "window" ? MemberTimelineWindow : F extends "result" ? "ok" | "error" : F extends "show" ? "all"
     : F extends "section" ? RuntimeMemberSection : F extends "range" ? UsageTrendRange["key"] : string
 };
@@ -43,7 +43,7 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
     || [...params.keys()].some(field => params.getAll(field).length !== 1)) return view === "integrations" ? "missing" : "invalid";
   // Surrounding space is not part of a value, and an empty field is an absent one.
   const value = (field: MemberField): string | null => params.get(field)?.trim() || null;
-  const key = value("key"), client = value("client"), connection = value("connection");
+  const key = value("key"), task = value("task"), client = value("client"), connection = value("connection");
   const kind = value("kind"), window = value("window"), entry = value("entry");
   const result = value("result"), day = value("day"), request = value("request"), record = value("record"), before = value("before");
   const surface = value("surface"), show = value("show"), op = value("op");
@@ -51,8 +51,10 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
   if (installation !== null && !isInstallationId(installation)
     || section !== null && (installation === null || !isRuntimeMemberSection(section))) return "missing";
   if (key !== null && !isSafePublicId(key)
-    || client !== null && !Object.hasOwn(PRODUCT_ACCESS, client)
-    || connection !== null && (service || client !== "codex" || key !== null || !/^personal_[a-f0-9-]{36}$/.test(connection))
+    || task !== null && (!has(MEMBER_KEY_TASKS, task) || task !== "setup" && (key === null || client !== null))
+    // Beside a key, a client is the one its configuration is written for.
+    || client !== null && (!Object.hasOwn(PRODUCT_ACCESS, client) || key !== null && task !== "setup")
+    || connection !== null && (service || client !== "codex" || key !== null || task !== null || !/^personal_[a-f0-9-]{36}$/.test(connection))
     || kind !== null && !has(MEMBER_TIMELINE_KINDS, kind)
     || window !== null && !has(MEMBER_TIMELINE_WINDOWS, window)
     || entry !== null && !/^[A-Za-z0-9_:.-]{1,160}$/.test(entry)
@@ -75,7 +77,6 @@ export function parseMemberLocation(url: URL, service: boolean, now: Date): Memb
     if (given !== null) query[field] = given;
   }
   if (query.window === "7d") delete query.window;
-  if (query.section === "configuration") delete query.section;
   if (search) query.q = search; else delete query.q;
   if (trend) query.range = trend.key;
   return {view, query: query as MemberQuery, trend};

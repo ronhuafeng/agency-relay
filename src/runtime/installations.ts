@@ -294,6 +294,8 @@ export interface RuntimeMemberInstallation {
   phase:"ready"|"writing"|"cleaning";credential_ready:boolean;
   authority_revision:number;access_revision:number;access_expires_at:string|null;
   personal_feishu?: "connected"|"required"|"app_required";
+  /** What the connected Feishu account has granted; absent when it is not connected or could not be read. */
+  feishu_scopes?: readonly string[];
 }
 
 /** One primary, own-subject permission read. Stored material and references never

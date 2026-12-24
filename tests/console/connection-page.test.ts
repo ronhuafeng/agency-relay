@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { unavailableCodexAccountSnapshot } from "../../src/codex/account";
+import { unavailableCodexAccountSnapshot, type CodexAccountSnapshot, type CodexUsage } from "../../src/codex/account";
 import { readAttention } from "../../src/console/attention";
 import { attentionCopy } from "../../src/console/attention-copy";
 import { consoleResponse } from "../../src/console/dashboard";
@@ -60,11 +60,11 @@ async function setup() {
   // Recorded before the connection's current generation: no longer current.
   probe.run("p-grok", "grok_cli", "grok-team", "", "1", "direct", "2026-12-21T09:00:00.000Z", "2026-12-21T09:00:01.000Z", 401, "denied");
 
-  const render = async (query: string, mutationFlash?: DashboardMutationFlash) => {
+  const render = async (query: string, mutationFlash?: DashboardMutationFlash, snapshot: CodexAccountSnapshot = unavailableCodexAccountSnapshot()) => {
     const response = await consoleResponse({
       env, url: new URL(`https://admin.example.test/admin?view=credentials${query}`),
       identity: { actorKind: "console", email: "admin@example.test", userId: "admin", role: "admin", requestId: null },
-      now: NOW, requestId: "connection-page", mutationFlash, loadCodexAccount: async () => unavailableCodexAccountSnapshot()
+      now: NOW, requestId: "connection-page", mutationFlash, loadCodexAccount: async () => snapshot
     });
     expect(response.status).toBe(200);
     return new JSDOM(await response.text()).window.document;
@@ -73,9 +73,6 @@ async function setup() {
 }
 
 const text = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, " ").trim() ?? null;
-/** The lines of a two-line cell or row. */
-const lines = (element: Element | null | undefined) => [...element?.querySelectorAll(".two-line > *") ?? []].map(text);
-
 describe("上游连接 list", () => {
   it("answers whether each connection serves and whom it affects, and holds each service's new-key default", async () => {
     const { render } = await setup();
@@ -84,32 +81,68 @@ describe("上游连接 list", () => {
     expect([...document.querySelectorAll("#credentials-list tr[data-credential-key]")].map(item => item.getAttribute("data-credential-key")).sort())
       .toEqual(["chatgpt:spare", "chatgpt:team", "grok:grok-team"]);
 
-    const team = row("chatgpt:team");
-    expect(team.querySelector("[data-credential-status]")?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("ok");
-    expect(team.querySelector("a")?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam");
-    expect(lines(team.children[3])).toEqual(["3 把密钥", "3 个账号"]);
-    expect(team.children[4]?.textContent).toContain("11:00");
-    expect(team.querySelector("[data-connection-test-outcome]")?.getAttribute("data-connection-test-outcome")).toBe("success");
-    expect(team.querySelector("[data-connection-test-outcome]")?.getAttribute("data-connection-test-current")).toBe("true");
+    const facts = (key: string) => ["last-ok", "keys", "users"].map(name => text(row(key).querySelector(`[data-fact="${name}"]`)));
+    const tone = (key: string) => row(key).querySelector("[data-credential-status]")?.closest("[data-tone]")?.getAttribute("data-tone");
+    expect(tone("chatgpt:team")).toBe("ok");
+    expect(row("chatgpt:team").querySelector("a")?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam");
+    // The latest successful request is 11:00; the later request failed.
+    expect(facts("chatgpt:team")).toEqual(["11:00 UTC", "3", "3"]);
+    expect(row("chatgpt:team").querySelector("[data-credential-repair],[data-connection-exception]")).toBeNull();
+    expect(tone("grok:grok-team")).toBe("bad");
+    expect(text(row("grok:grok-team").querySelector("[data-credential-since]"))).toContain("10:00");
+    expect(facts("grok:grok-team")).toEqual(["30 天内没有", "1", "1"]);
+    expect(row("grok:grok-team").querySelector("[data-credential-repair]")?.getAttribute("href")).toBe("/admin?view=credentials&credential=grok%3Agrok-team");
+    expect(facts("chatgpt:spare")).toEqual(["30 天内没有", "0", "0"]);
 
-    const grok = row("grok:grok-team");
-    expect(grok.querySelector("[data-credential-status]")?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("bad");
-    expect(grok.children[1]?.textContent).toContain("10:00");
-    expect(lines(grok.children[3])).toEqual(["1 把密钥", "1 个账号"]);
-    expect(text(grok.children[4])).toBe("30 天内没有");
-    expect(grok.querySelector("[data-connection-test-outcome]")?.getAttribute("data-connection-test-outcome")).toBe("denied");
-    expect(grok.querySelector("[data-connection-test-outcome]")?.getAttribute("data-connection-test-current")).toBe("false");
-    expect(lines(row("chatgpt:spare").children[3])).toEqual(["0 把密钥", "0 个账号"]);
-
-    const defaults = (surface: string) => document.querySelector(`#issuance-defaults [data-default-surface="${surface}"]`)!;
+    const defaults = (surface: string) => document.querySelector<HTMLElement>(`#issuance-defaults [data-default-surface="${surface}"]`)!;
     expect(defaults("chatgpt").querySelector("a")?.getAttribute("href")).toContain("credential=chatgpt%3Ateam");
-    expect(defaults("chatgpt").querySelector(".state-word")?.getAttribute("data-tone")).toBe("ok");
+    expect(defaults("chatgpt").dataset.defaultUsable).toBe("true");
     expect(defaults("grok").querySelector("a[href*='credential=']")).toBeNull();
-    expect(defaults("grok").querySelector(".state-word")?.getAttribute("data-tone")).toBe("bad");
+    expect(defaults("grok").dataset.defaultUsable).toBe("false");
     // xAI's default cannot serve while its connection needs reconnecting.
     expect(defaults("xai").querySelector("a")?.getAttribute("href")).toContain("credential=grok%3Agrok-team");
-    expect(defaults("xai").querySelector(".state-word")?.getAttribute("data-tone")).toBe("bad");
-    expect(defaults("xai").querySelector<HTMLFormElement>("form")?.getAttribute("action")).toBe("/admin/ui/credential-defaults/xai");
+    expect(defaults("xai").dataset.defaultUsable).toBe("false");
+    // Only Codex has another usable connection, so only its default can be changed.
+    expect([...document.querySelectorAll('#issuance-defaults a[href*="task="]')].map(link => link.getAttribute("href")))
+      .toEqual(["/admin?view=credentials&task=default-codex#default-codex-credential"]);
+  });
+
+  it("puts what stopped first, and says a pause, a used-up day and a refused test beside a connected state", async () => {
+    const { db, render } = await setup();
+    const order = async () => [...(await render("")).querySelectorAll("#credentials-list tr[data-credential-key]")].map(item => item.getAttribute("data-credential-key"));
+    expect((await order())[0]).toBe("grok:grok-team");
+    db.sqlite.exec("UPDATE credentials SET status = 'revoked' WHERE id = 'grok-team'");
+    expect((await order()).at(-1)).toBe("grok:grok-team");
+    db.sqlite.exec("UPDATE probes SET outcome = 'denied', status = 401 WHERE id = 'p-team'");
+    const states = async () => { const row = (await render("")).querySelector('tr[data-credential-key="chatgpt:team"]')!;
+      return { connected: !row.querySelector<HTMLElement>("[data-credential-state]")!.hidden, paused: !row.querySelector<HTMLElement>("[data-credential-admission]")!.hidden,
+        others: [...row.querySelectorAll("[data-connection-exception]")].map(item => item.getAttribute("data-connection-exception")) }; };
+    expect(await states()).toEqual({ connected: false, paused: false, others: ["test"] });
+    db.sqlite.exec("UPDATE probes SET outcome = 'success', status = 200 WHERE id = 'p-team'");
+    expect(await states()).toEqual({ connected: true, paused: false, others: [] });
+    db.sqlite.exec("UPDATE credentials SET admission_state = 'paused' WHERE id = 'team'");
+    expect(await states()).toMatchObject({ connected: false, paused: true });
+  });
+
+  it("changes a default in its own row through a native form, preselecting a connection that can serve", async () => {
+    const { db, render } = await setup();
+    db.sqlite.exec("UPDATE credentials SET admission_state = 'paused' WHERE id = 'team'");
+    const editor = async (task: string) => {
+      const document = await render(`&task=${task}`), form = document.querySelector<HTMLFormElement>('form[data-action="credential-default"]');
+      return { document, form, select: form?.elements.namedItem("credential_id") as HTMLSelectElement | null };
+    };
+    const { document, form, select } = await editor("default-codex");
+    expect(form!.getAttribute("action")).toBe("/admin/ui/credential-defaults/codex");
+    expect(form!.closest("tr")?.dataset.defaultSurface).toBe("chatgpt");
+    expect(select!.id).toBe("default-codex-credential");
+    expect([...select!.options].map(option => [option.value, option.disabled]).sort()).toEqual([["spare", false], ["team", true]]);
+    expect(select!.value).toBe("spare");
+    expect(form!.querySelector<HTMLInputElement>('input[name="return"]')?.value).toBe("/admin?view=credentials");
+    expect(form!.checkValidity()).toBe(false); // The unscripted confirmation is still unchecked.
+    expect(form!.querySelector("a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials#issuance-defaults");
+    expect(document.querySelectorAll('#issuance-defaults form')).toHaveLength(1);
+    // A service with no other usable connection has nothing to choose, whatever the address says.
+    expect((await editor("default-grok")).form).toBeNull();
   });
 
   it("is where a service without a usable default is set, and where adding a connection starts", async () => {
@@ -119,50 +152,55 @@ describe("上游连接 list", () => {
     const href = attentionCopy(grok, NOW).action?.href;
     expect(href).toBe("/admin?view=credentials#issuance-defaults");
     const list = await render("");
-    expect(list.getElementById("issuance-defaults")?.querySelector('[data-default-surface="grok"] form')?.getAttribute("action")).toBe("/admin/ui/credential-defaults/grok");
+    expect(list.getElementById("issuance-defaults")?.querySelector('[data-default-surface="grok"] a[href*="task=default-grok"]')).not.toBeNull();
     const add = list.querySelector<HTMLAnchorElement>('a[href="/admin?view=credentials&task=add-credential"]');
     expect(text(add)).toBe("添加上游连接");
     const task = await render("&task=add-credential");
-    expect(task.querySelector("#credential-detail form[action='/admin/ui/credentials']")).not.toBeNull();
-    expect(task.querySelector("#credentials-list")).toBeNull();
+    expect(task.querySelector("form[action='/admin/ui/credentials'] a[data-task-close]")?.getAttribute("href")).toBe("/admin?view=credentials");
+    expect(task.querySelector("#credentials-list")).not.toBeNull();
   });
 
   it("asks for a new connection where the only ones a service has are retiring, and to restore one where that is possible", async () => {
     const { db, render } = await setup();
-    const advice = async () => text((await render("")).querySelector('[data-default-surface="grok"] form p.caption'));
-    const restore = await advice();
+    const adds = async () => (await render("")).querySelector('[data-default-surface="grok"] [data-default-add]')?.getAttribute("href") ?? null;
+    expect(await adds()).toBeNull();
     db.sqlite.exec("UPDATE credentials SET status = 'retiring' WHERE id = 'grok-team'");
-    const add = await advice();
-    expect(restore).toContain("恢复");
-    expect(add).toContain("添加");
-    expect(add).not.toContain("恢复");
+    expect(await adds()).toBe("/admin?view=credentials&task=add-credential");
+  });
+
+  it("offers only the first connection while there is none", async () => {
+    const { db, render } = await setup();
+    db.sqlite.exec("DELETE FROM api_key_surface_credentials; DELETE FROM xai_connection_access; DELETE FROM organization_surface_credential_defaults; DELETE FROM credentials");
+    const list = await render("");
+    expect(list.querySelector('[data-empty="none"] a')?.getAttribute("href")).toBe("/admin?view=credentials&task=add-credential");
+    expect(list.querySelector("#issuance-defaults")).toBeNull();
+    expect((await render("&task=add-credential")).querySelector("form[action='/admin/ui/credentials']")).not.toBeNull();
   });
 });
 
 describe("one connection", () => {
-  it("shows its state, facts and maintenance above tabs for impact, daily usage, upstream usage and timeline", async () => {
+  it("shows its evidence and maintenance above tabs for impact, daily usage, upstream usage and timeline", async () => {
     const { render } = await setup();
     const tab = async (section: string) => (await render(`&credential=chatgpt%3Ateam${section ? `&section=${section}` : ""}`)).querySelector('[data-credential-detail="chatgpt:team"]')!;
     const page = await tab("");
     expect(page.querySelector("#connection-title")?.textContent).toBe("Team Codex");
 
-    // 1 状态: one grid of facts below the title line.
-    expect(page.querySelector("[data-credential-status]")?.textContent).toBe("已连接");
-    const facts = page.querySelector(".object-head [data-connection-facts]")!;
-    expect(facts.querySelector("[data-credential-expiry] dd")?.textContent).toBe("2027-01-01 00:00 UTC");
-    const test = facts.querySelector("[data-connection-test-row] [data-connection-test-outcome]");
-    expect([test?.getAttribute("data-connection-test-outcome"), test?.getAttribute("data-connection-test-current")]).toEqual(["success", "true"]);
-    // The viewer holds an active key bound to it, so the test is offered beside its result.
-    expect(facts.querySelector("[data-connection-test-row] button[data-connection-test]")?.getAttribute("data-connection")).toBe("team");
+    // 1 状态: a serving connection has no note, only what it last did and how long its authorization lasts.
+    expect(page.querySelector("[data-connection-note]")).toBeNull();
+    const evidence = page.querySelector<HTMLElement>("[data-connection-evidence]")!;
     // The latest successful request is 11:00; the later request failed.
-    expect(text(facts.querySelector('[data-connection-fact="last-ok"] dd'))).toBe("11:00 UTC");
-    expect(text(facts.querySelector('[data-connection-fact="id"] code'))).toBe("team");
+    expect(evidence.dataset).toMatchObject({ lastOk: "2026-12-21T11:00:00.000Z", connectionTestOutcome: "success", connectionTestCurrent: "true" });
+    expect(text(evidence)).toContain("11:00 UTC");
+    expect(text(evidence.querySelector("[data-credential-authorization]"))).toContain("2027-01-01 00:00 UTC 到期");
+    // The viewer holds an active key bound to it, so the test is offered beside 管理, described by the evidence.
+    const test = page.querySelector(".page-head button[data-connection-test]");
+    expect([test?.getAttribute("data-connection"), test?.getAttribute("aria-describedby")]).toEqual(["team", evidence.id]);
+    expect(text(page.querySelector("#connection-actions [data-runtime-snippet] code"))).toBe("team");
     // The seeded connection reports no upstream account, so that fact is absent rather than a placeholder.
-    expect(facts.querySelector('[data-connection-fact="upstream-account"]')).toBeNull();
-    // The head's daily limit opens the tab that controls it.
-    expect(facts.querySelector('[data-connection-fact="daily-limit"] a')?.getAttribute("href")).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&section=usage");
-    // The head's actions are maintenance only: disconnect waits with the keys it would strand.
-    expect([...page.querySelectorAll(".object-head .object-actions form[data-action]")].map(form => form.getAttribute("data-action"))).toEqual(["refresh-chatgpt", "oauth-chatgpt-start"]);
+    expect(page.querySelector(".page-head")?.textContent).not.toContain("上游账号");
+    // Every maintenance action of a serving connection is in 管理.
+    expect([...page.querySelectorAll("form[data-action]")].map(form => [form.closest("[popover]")?.id, form.getAttribute("data-action")]))
+      .toEqual(["refresh-chatgpt", "oauth-chatgpt-start", "chatgpt-pause", "logout-chatgpt"].map(action => ["connection-actions", action]));
 
     // Each tab is an address; the default one, impact, is not written in it.
     expect([...page.querySelectorAll<HTMLElement>("[data-page-tab]")].map(link => [link.dataset.pageTab, link.getAttribute("href")])).toEqual([
@@ -170,14 +208,21 @@ describe("one connection", () => {
       ["limits", "/admin?view=credentials&credential=chatgpt%3Ateam&section=limits"], ["timeline", "/admin?view=credentials&credential=chatgpt%3Ateam&section=timeline"]]);
     expect(page.querySelector('[data-page-tab][aria-current="page"]')?.getAttribute("data-page-tab")).toBe("impact");
 
-    // 2 动作: every task posts to its existing endpoint, each on the tab that holds its region.
+    // 2 动作: every task posts to its existing endpoint; migration needs input, so it is a page address.
     const actions = async (section: string) => [...(await tab(section)).querySelectorAll("form[data-action]")].map(form => [form.getAttribute("data-action"), form.getAttribute("action")]);
     expect(await actions("")).toEqual(expect.arrayContaining([
       ["refresh-chatgpt", "/admin/ui/credentials/team/refresh"],
       ["oauth-chatgpt-start", "/admin/ui/credentials/team/oauth/start"],
-      ["chatgpt-pause", "/admin/ui/credentials/team/pause"],
-      ["credential-migrate", "/admin/ui/credentials/team/migrate"]
+      ["chatgpt-pause", "/admin/ui/credentials/team/pause"]
     ]));
+    const migrate = page.querySelector('#connection-actions a[href*="task=migrate-credential"]')!.getAttribute("href")!;
+    expect(migrate).toBe("/admin?view=credentials&credential=chatgpt%3Ateam&task=migrate-credential");
+    const migration = (await render(migrate.replace("/admin?view=credentials", ""))).querySelector<HTMLFormElement>('form[data-action="credential-migrate"]')!;
+    expect(migration.getAttribute("action")).toBe("/admin/ui/credentials/team/migrate");
+    // The replacement offered is the other ChatGPT connection; leaving the task returns to the page.
+    expect([...migration.querySelectorAll<HTMLOptionElement>("#retirement-replacement option[value]:not([value=''])")].map(option => option.value)).toEqual(["spare"]);
+    expect([migration.querySelector<HTMLInputElement>('input[name="return"]')?.value, migration.querySelector("a[data-task-close]")?.getAttribute("href")])
+      .toEqual(Array(2).fill("/admin?view=credentials&credential=chatgpt%3Ateam"));
     const usage = await tab("usage");
     expect(usage.querySelector('form[data-action="chatgpt-daily-usage-schedule"]')?.getAttribute("action")).toBe("/admin/ui/credentials/team/daily-usage");
     // Typed rules and a typed date survive leaving the tab, each as its own draft.
@@ -191,38 +236,29 @@ describe("one connection", () => {
     const limits = await tab("limits");
     expect(limits.querySelector("[data-chatgpt-upstream]")).not.toBeNull();
     expect(limits.querySelector('[aria-labelledby="daily-usage-title"]')).toBeNull();
-    // Disconnect sits in the bound keys' header: it waits until its three live keys move; the
-    // replacement offered is the other ChatGPT connection.
-    const keys = page.querySelector("#credential-keys")!;
-    expect(keys.querySelector('form[data-action="logout-chatgpt"]')?.getAttribute("action")).toBe("/admin/ui/credentials/team/logout");
-    expect(keys.querySelector<HTMLButtonElement>('[data-action="logout-chatgpt"] button')?.disabled).toBe(true);
-    expect(keys.querySelector<HTMLButtonElement>('[data-action="logout-chatgpt"] button')?.dataset.disconnectBlock).toBe("live-keys");
-    expect(keys.querySelector<HTMLElement>("[data-retirement-block]")?.dataset).toMatchObject({ liveKeys: "3", defaultConnections: "1" });
-    expect((await tab("timeline")).querySelector('[data-action="logout-chatgpt"]')).toBeNull();
-    expect([...keys.querySelectorAll<HTMLOptionElement>("#retirement-replacement option[value]:not([value=''])")].map(option => option.value)).toEqual(["spare"]);
+    // Disconnect waits until its three live keys move, and says so beside the action.
+    const disconnect = page.querySelector<HTMLFormElement>('form[data-action="logout-chatgpt"]')!;
+    expect(disconnect.getAttribute("action")).toBe("/admin/ui/credentials/team/logout");
+    expect([disconnect.querySelector("button")?.disabled, disconnect.dataset.disconnectBlock]).toEqual([true, "live-keys"]);
 
-    // 3 影响: one strip, then every bound key (the revoked one included) directly below it.
-    const impact = page.querySelector('[data-retirement="true"]')!;
-    const cell = (name: string) => text(impact.querySelector(`[data-impact="${name}"]`));
-    expect(cell("keys")).toBe("3把有效密钥");
-    expect(cell("accounts")).toBe("3个账号 · 2 成员 · 1 服务账号");
-    expect(cell("defaults")).toBe("Codex新密钥的默认连接 · 更改");
-    expect(impact.querySelector('[data-impact="defaults"] a')?.getAttribute("href")).toBe("/admin?view=credentials#issuance-defaults");
-    expect(impact.querySelector(".connection-xai")).toBeNull();
-    expect(impact.nextElementSibling).toBe(keys);
-    expect([...keys.querySelectorAll("[data-linked-key]")].map(row => row.getAttribute("data-linked-key")).sort())
-      .toEqual(["k-admin", "k-build", "k-old", "k-wang"]);
+    // 3 影响: how many live keys and whose, the services it is the default of, then every bound key, ended ones last.
+    const impact = page.querySelector<HTMLElement>('#credential-keys[data-retirement="true"]')!;
+    expect(impact.dataset).toMatchObject({ boundKeys: "3", boundMembers: "2", boundServices: "1", defaultServices: "codex" });
+    expect(impact.querySelector('.sheet-head a')?.getAttribute("href")).toBe("/admin?view=credentials#issuance-defaults");
+    expect(impact.querySelector("[data-xai-accounts]")).toBeNull();
+    const keys = [...impact.querySelectorAll("[data-linked-key]")].map(row => row.getAttribute("data-linked-key"));
+    expect([...keys].sort()).toEqual(["k-admin", "k-build", "k-old", "k-wang"]);
+    expect(keys.at(-1)).toBe("k-old");
 
     // 4 时间线: this connection's records, ending in the full timeline, read only on its tab.
-    expect(page.querySelector("[aria-labelledby='timeline-title']")).toBeNull();
-    const timeline = (await tab("timeline")).querySelector("[aria-labelledby='timeline-title']")!;
-    // Its creation is the timeline's event; today's requests are one row of two, one failed.
+    expect(page.querySelector("[aria-labelledby='object-timeline']")).toBeNull();
+    const timeline = (await tab("timeline")).querySelector("[aria-labelledby='object-timeline']")!;
+    // Its creation is the timeline's event; today's two requests, one failed, stand in the day's heading.
     expect(timeline.querySelector('[data-action="credential.chatgpt_create"]')?.textContent).toContain("09:00");
-    const requests = timeline.querySelector('[data-record-kind="requests"]')!;
-    expect(text(requests.querySelector(".connection-record-count"))).toBe("2 次请求");
-    expect(text(requests.querySelector(".state-word"))).toBe("1 失败");
+    const requests = timeline.querySelector("[data-day-requests]")!;
+    expect(text(requests)).toBe("2 次 Codex 请求，1 次失败");
     expect(requests.querySelector("a")?.getAttribute("href")).toBe("/admin?view=requests&audit_from=2026-12-21&audit_to=2026-12-21&audit_credential=team");
-    expect(timeline.querySelector(".sheet-head a")?.getAttribute("href")).toBe("/admin?view=timeline&subject=credential%3Ateam");
+    expect(timeline.querySelector(".sheet-foot a")?.getAttribute("href")).toBe("/admin?view=timeline&subject=credential%3Ateam");
   });
 
   it("says a reached daily limit in the list and the head, from the same rule as the refusal", async () => {
@@ -230,7 +266,7 @@ describe("one connection", () => {
     const reached = async () => {
       const list = await render(""), page = await render("&credential=chatgpt%3Ateam&section=usage");
       return { list: [...list.querySelectorAll("[data-daily-limit-reached]")].map(mark => mark.closest("tr")?.getAttribute("data-credential-key")),
-        head: page.querySelector(".object-head [data-daily-limit-reached]") !== null, tab: page.querySelector("[data-daily-usage-state]")?.getAttribute("data-daily-usage-state") };
+        head: page.querySelector(".connection-notes [data-daily-limit-reached]") !== null, tab: page.querySelector("[data-daily-usage-state]")?.getAttribute("data-daily-usage-state") };
     };
     db.sqlite.prepare("UPDATE credentials SET daily_usage_policy = ? WHERE id = 'team'").run(JSON.stringify({ enabled: true, defaultPercent: 10, weekdays: {}, dates: {} }));
     const used = (bps: number) => db.sqlite.prepare(`INSERT INTO codex_daily_usage_observations (credential_id, day, reset_at, window_seconds, low_bps, high_bps, observed_at)
@@ -240,6 +276,37 @@ describe("one connection", () => {
     expect(await reached()).toEqual({ list: [], head: false, tab: "enabled" });
     used(1000);
     expect(await reached()).toEqual({ list: ["chatgpt:team"], head: true, tab: "reached" });
+  });
+
+  it("words a used-up upstream limit as a limit, and only a refusal without one as the provider's", async () => {
+    const { render } = await setup();
+    const tab = async (rateLimit: CodexUsage["rateLimit"]) => {
+      const usage: CodexUsage = { planType: "team", rateLimit, credits: null, spendControl: null, additionalRateLimits: [], rateLimitReachedType: null, resetCreditAvailableCount: null };
+      const page = await render("&credential=chatgpt%3Ateam&section=limits", undefined, { ...unavailableCodexAccountSnapshot(), usage: { status: "available", data: usage } });
+      return [...page.querySelectorAll("[data-upstream-limits] [data-tone]")].map(word => [word.closest("[data-upstream-window]")?.getAttribute("data-upstream-window") ?? null, word.getAttribute("data-tone")]);
+    };
+    const five = { usedPercent: 98, windowSeconds: 18000, resetAfterSeconds: 60, resetsAt: null }, week = { ...five, usedPercent: 40, windowSeconds: 604800 };
+    // The provider stops allowing use while a limit is reached; that is the limit itself.
+    expect(await tab({ allowed: false, limitReached: true, primaryWindow: five, secondaryWindow: week })).toEqual([["primary", "warn"]]);
+    // Without a reported window there is no row to carry it.
+    expect(await tab({ allowed: false, limitReached: true, primaryWindow: null, secondaryWindow: null })).toEqual([[null, "warn"]]);
+    expect(await tab({ allowed: false, limitReached: false, primaryWindow: five, secondaryWindow: null })).toEqual([[null, "bad"]]);
+    expect(await tab({ allowed: true, limitReached: false, primaryWindow: five, secondaryWindow: null })).toEqual([]);
+  });
+
+  it("claims that no key can use a service only while no other connection serves any key", async () => {
+    const { db, render } = await setup();
+    const note = async (key: string, kind: string) => text((await render(`&credential=${encodeURIComponent(key)}`)).querySelector(`[data-connection-note="${kind}"]`));
+    expect(await note("grok:grok-team", "reauth_required")).toContain("任何密钥都不能使用 Grok 和 xAI API");
+    // A retiring connection keeps serving the keys bound to it.
+    seedCredential(db, { id: "grok-old", capability_source: "grok", label: "Grok Old", status: "retiring", at: SEEDED });
+    expect(await note("grok:grok-team", "reauth_required")).toContain("绑定它的 1 把密钥不能使用 Grok 和 xAI API");
+    // Members' personal connections serve Codex beside the team's, so only the bound keys stop.
+    db.sqlite.exec("DELETE FROM credentials WHERE id = 'spare'; UPDATE credentials SET admission_state = 'paused' WHERE id = 'team'");
+    expect(await note("chatgpt:team", "paused")).toContain("绑定它的 3 把密钥不能使用 Codex");
+    // An expired authorization may still be refreshable, so nothing says its keys are stopped.
+    db.sqlite.exec("UPDATE credentials SET admission_state = 'enabled', expires_at = '2026-12-21T11:00:00.000Z' WHERE id = 'team'");
+    expect(await note("chatgpt:team", "expired")).not.toContain("不能使用");
   });
 
   it("keeps the upstream usage tab while paused and says why it holds nothing", async () => {
@@ -256,7 +323,7 @@ describe("one connection", () => {
     const page = (await render("&credential=chatgpt%3Ateam", { kind: "credential_oauth_started", capability_source: "chatgpt", credential_id: "team",
       session_id: "synthetic-session", authorize_url: "https://provider.example.test/login", redirect_uri: "http://localhost/callback" })).querySelector('[data-credential-detail="chatgpt:team"]')!;
     expect(page.querySelector("[data-authorizing]")).not.toBeNull();
-    expect(page.querySelectorAll("[data-page-tab],#credential-keys,[data-connection-facts]")).toHaveLength(0);
+    expect(page.querySelectorAll("[data-page-tab],#credential-keys,[data-connection-evidence],#connection-actions")).toHaveLength(0);
     expect([...page.querySelectorAll<HTMLAnchorElement>("a[href]:not([hidden])")].filter(link => !link.closest("nav")).map(link => link.dataset.action ?? link.getAttribute("href")))
       .toEqual(["https://provider.example.test/login", "oauth-cancel"]);
   });
@@ -264,7 +331,7 @@ describe("one connection", () => {
   it("tells keys to migrate apart by name and account, and chooses none of them beforehand", async () => {
     const { db, render } = await setup();
     db.sqlite.exec("UPDATE api_keys SET name = 'Laptop' WHERE id IN ('k-wang', 'k-admin')");
-    const form = (await render("&credential=chatgpt%3Ateam")).querySelector('form[data-action="credential-migrate"]')!;
+    const form = (await render("&credential=chatgpt%3Ateam&task=migrate-credential")).querySelector('form[data-action="credential-migrate"]')!;
     const choices = [...form.querySelectorAll<HTMLInputElement>("input[data-migration-choice]")];
     const named = (id: string) => { const choice = choices.find(item => item.value === id)!; return [choice.dataset.migrationChoice, text(choice.closest("label"))]; };
     for (const [id, account] of [["k-wang", "wang@example.test"], ["k-admin", "admin@example.test"], ["k-build", "Daily builds"]] as const) {
@@ -272,6 +339,10 @@ describe("one connection", () => {
       if (id !== "k-build") for (const words of named(id)) expect(words).toContain("Laptop");
     }
     expect(choices.filter(choice => choice.checked)).toEqual([]);
+    // Spacing a name that mixes scripts neither drops nor repeats part of it.
+    db.sqlite.exec("UPDATE users SET display_name = '每日build' WHERE id = 'build'; UPDATE api_keys SET name = '发布' WHERE id = 'k-build'");
+    const mixed = await render("&credential=chatgpt%3Ateam&task=migrate-credential");
+    expect(text(mixed.querySelector('input[value="k-build"]')!.closest("label"))).toMatch(/^每日 build 的发布/);
     // 全选 needs script, so without it the control is not shown.
     expect(form.querySelector<HTMLElement>("[data-migration-all]")?.hidden).toBe(true);
   });
@@ -291,41 +362,41 @@ describe("one connection", () => {
     // The administrator's only key bound to team expired a minute ago.
     db.sqlite.prepare("UPDATE api_keys SET expires_at = ? WHERE id = 'k-admin'").run("2026-12-21T11:59:00.000Z");
     const list = await render("");
-    expect(lines(list.querySelector('#credentials-list tr[data-credential-key="chatgpt:team"]')!.children[3])).toEqual(["2 把密钥", "2 个账号"]);
+    expect(["keys", "users"].map(name => text(list.querySelector(`#credentials-list tr[data-credential-key="chatgpt:team"] [data-fact="${name}"]`)))).toEqual(["2", "2"]);
     const page = (await render("&credential=chatgpt%3Ateam")).querySelector('[data-credential-detail="chatgpt:team"]')!;
-    expect(page.querySelector("[data-connection-test-row]")).not.toBeNull();
+    expect(page.querySelector("[data-connection-test-outcome]")).not.toBeNull();
     expect(page.querySelector("button[data-connection-test]")).toBeNull();
-    expect(text(page.querySelector('[data-impact="keys"] strong'))).toBe("2");
-    expect(text(page.querySelector('[data-impact="accounts"]'))).toBe("2个账号 · 1 成员 · 1 服务账号");
+    expect(page.querySelector<HTMLElement>("#credential-keys")?.dataset).toMatchObject({ boundKeys: "2", boundMembers: "1", boundServices: "1" });
   });
 
   it("names the accounts with xAI access for a Grok connection and why its stale test cannot be rerun", async () => {
     const { render } = await setup();
     const document = await render("&credential=grok%3Agrok-team");
     const page = document.querySelector('[data-credential-detail="grok:grok-team"]')!;
-    expect(page.querySelector("[data-credential-status]")?.textContent).toBe("需要重新连接");
-    expect(page.querySelector("[data-credential-status]")?.closest("[data-tone]")?.getAttribute("data-tone")).toBe("bad");
-    expect(page.querySelector('[data-mgmt-actions]')?.getAttribute("data-mgmt-actions")).toContain("reauth");
-    const test = page.querySelector("[data-connection-test-row] [data-connection-test-outcome]");
-    expect([test?.getAttribute("data-connection-test-outcome"), test?.getAttribute("data-connection-test-current")]).toEqual(["denied", "false"]);
+    expect(page.querySelector('[data-connection-note="reauth_required"]')?.textContent).toContain("10:00 UTC");
+    expect(page.querySelector('[data-connection-note="reauth_required"]')?.classList.contains("bad")).toBe(true);
+    expect(page.getAttribute("data-mgmt-actions")).toContain("reauth");
+    // Signing in is the head's action, outside 管理.
+    expect(page.querySelector('.page-head form[data-action="oauth-grok-start"]')?.closest("[popover]")).toBeNull();
+    const evidence = page.querySelector<HTMLElement>("[data-connection-evidence]")!;
+    expect(evidence.dataset).toMatchObject({ connectionTestOutcome: "denied", connectionTestCurrent: "false" });
     // It must be reconnected before the viewer's own key matters.
     expect(page.querySelector("button[data-connection-test]")).toBeNull();
-    expect(page.querySelector("[data-connection-test-row]")?.textContent).toContain("需要重新连接");
-    // Admission and the daily limit are ChatGPT facts: a Grok head has neither.
-    expect(page.querySelector('[data-connection-fact="admission"]')).toBeNull();
-    expect(page.querySelector('[data-connection-fact="daily-limit"]')).toBeNull();
+    expect(evidence.textContent).toContain("恢复后才能再测试");
 
-    const xai = page.querySelector(".connection-xai")!;
-    expect(text(xai)).toContain("1个账号有 xAI 权限");
+    const impact = page.querySelector<HTMLElement>("#credential-keys")!;
+    const xai = impact.querySelector<HTMLElement>("[data-xai-accounts]")!;
+    expect(xai.dataset.xaiAccounts).toBe("1");
+    expect(xai.textContent).toContain("互不隔离");
     expect([...xai.querySelectorAll("a")].map(link => link.getAttribute("href"))).toEqual(["/admin?view=people&person=li&section=access"]);
-    expect(text(page.querySelector('[data-impact="defaults"] strong'))).toBe("xAI API");
+    expect(impact.dataset.defaultServices).toBe("xai");
     // No pause for a Grok connection: admission is a ChatGPT control.
     expect(page.querySelector('[data-action^="chatgpt-"]')).toBeNull();
     // A Grok connection has no daily usage or upstream usage tab; asking for it opens the default tab.
     expect([...page.querySelectorAll<HTMLElement>("[data-page-tab]")].map(link => link.dataset.pageTab)).toEqual(["impact", "timeline"]);
     const usage = (await render("&credential=grok%3Agrok-team&section=usage")).querySelector('[data-page-tab][aria-current="page"]');
     expect(usage?.getAttribute("data-page-tab")).toBe("impact");
-    const timeline = (await render("&credential=grok%3Agrok-team&section=timeline")).querySelector("[aria-labelledby='timeline-title']");
+    const timeline = (await render("&credential=grok%3Agrok-team&section=timeline")).querySelector("[aria-labelledby='object-timeline']");
     expect(timeline?.querySelector('[data-action="credential.reauth_required"]')?.textContent).toContain("10:00");
   });
 });

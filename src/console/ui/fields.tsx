@@ -2,9 +2,7 @@ import { useEnhanced } from "./use-enhanced";
 import { InfoPopover } from "./components/info-popover";
 import { Input } from "./components/input";
 import { Label } from "./components/label";
-import type { FieldControl, InventorySearchControl } from "./models";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "./components/input-group";
-import { Icon } from "./icon";
+import type { FieldControl } from "./models";
 import { useId } from "react";
 import { Field as FieldPrimitive, FieldLabel } from "./components/field";
 
@@ -70,33 +68,5 @@ export function Field({ control }: { readonly control: FieldControl }) {
       />
       {control.error ? <p className="form-error" id={`${id}-error`} role="alert" data-error-code={control.error.code}>{control.error.message}</p> : null}
     </FieldPrimitive>
-  );
-}
-
-
-export function InventorySearchView({ control }: { readonly control: InventorySearchControl }) {
-  return (
-    <form
-      className="inventory-search"
-      method="get"
-      action={control.action}
-      data-dashboard-search="true"
-      role="search"
-      aria-label={control.label}
-    >
-      {control.hidden.map((field) => <input key={field.name} type="hidden" name={field.name} value={field.value} />)}
-      <Label className="sr-only" htmlFor={control.id}>{control.label}</Label>
-      <InputGroup><InputGroupAddon><Icon name="search" /></InputGroupAddon><InputGroupInput
-        id={control.id}
-        type="search"
-        name={control.field}
-        defaultValue={control.value}
-        placeholder={control.label}
-        aria-label={control.label}
-        maxLength={256}
-        autoComplete="off"
-      /><InputGroupAddon align="inline-end"><InputGroupButton type="submit" variant="ghost" size="icon-sm" aria-label={control.label}><Icon name="arrow"/><span className="sr-only">搜索</span></InputGroupButton></InputGroupAddon></InputGroup>
-      {control.clearHref === null ? null : <a className="action-link" data-dashboard-link="true" href={control.clearHref}>清除</a>}
-    </form>
   );
 }

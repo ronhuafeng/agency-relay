@@ -62,7 +62,7 @@ async function loginPage(request: Request, env: Env, now: Date): Promise<Respons
   const action = consoleLoginHref(target);
   const html = consoleDocument({
     title: failure ? `${heading} · Agency Relay` : "登录 · Agency Relay",
-    layout: failure ? undefined : "standalone",
+    layout: "gate",
     main: failure
       ? createElement(LoginRecovery, { heading, message: failure.message, errorCode: failure.code, action, buttonLabel: requiresAdmin ? "处理后重新登录" : "使用飞书继续" })
       : createElement(LoginEntry, { action, returning: target !== "/" }),
@@ -153,6 +153,7 @@ function htmlPage(html: string): Response {
 function logoutPage(): Response {
   const html = consoleDocument({
     title: "退出登录 · Agency Relay",
+    layout: "gate",
     main: createElement(LogoutEntry)
   });
   return htmlPage(html);

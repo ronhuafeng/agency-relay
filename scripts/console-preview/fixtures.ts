@@ -137,7 +137,8 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
         plan_id: "codex.responses", user_id: owner, key_id: `${owner}-key`,
         credential_id: scenario === "long" && index % 3 === 1 ? "preview-alternate" : "preview-codex", usage_observer: "responses",
         status: failed ? "error" : "ok", upstream_status: failed ? null : 200, error_code: failed ? "provider_upstream_transport_error" : null,
-        latency_ms: failed ? null : 350 + index * 80, total_tokens: tokens, created_at: at, response_model: "gpt-5.5",
+        latency_ms: failed ? null : 350 + index * 80, total_tokens: tokens,
+        input_tokens: tokens === null ? null : tokens / 6, output_tokens: tokens === null ? null : tokens * 5 / 6, created_at: at, response_model: "gpt-5.5",
         api_equivalent_usd_ticks: tokens === null ? null : tokens * 50000 });
       db.sqlite.prepare("UPDATE api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)").run(at,`${owner}-key`,at);
     }
@@ -145,8 +146,10 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
     seedLedgers(db.sqlite, now);
     seedCatalog(db.sqlite, now);
     seedMemberSpace(db.sqlite, now);
-    seedRow(db, "usage_daily", { user_id: "member", day: stamp.slice(0,10), plan_id: "grok.responses", response_model: "grok-4.6", requests: 3,
-      ok_requests: 3, total_tokens: 800, token_measurements: 2, provider_cost_usd_ticks: 5944000, cost_measurements: 2, last_seen_at: stamp });
+    seedOlderRecords(db.sqlite, now);
+    seedRow(db, "usage_daily", { user_id: "member", day: stamp.slice(0,10), plan_id: "grok.responses", response_model: "grok-4.6", credential_id: "preview-xai", requests: 3,
+      ok_requests: 3, input_tokens: 700, cached_input_tokens: 240, output_tokens: 100, total_tokens: 800, token_measurements: 2, provider_cost_usd_ticks: 5944000, cost_measurements: 2, last_seen_at: stamp });
+    seedMediaUsage(db, now);
     if (scenario === "long") {
       // Exercise date comparison, admission and a migration destination in the same detail. The connection is
       // paused last: a paused connection accepts no new key binding.
@@ -158,6 +161,21 @@ export async function createPreviewFixture(scenario: Scenario, preferredEmail?: 
   const cookies = new Map<string, string>();
   for (const id of ["admin", "member"]) cookies.set(id, `${CONSOLE_COOKIE}=${await createConsoleSession(env, { id, email: `${id}@example.test`, sessionEpoch: 0 }, now)}`);
   return { env, cookies, close: () => db.close() };
+}
+
+/** Image and video tasks through both xAI services, and a model whose requests recorded no tokens. */
+function seedMediaUsage(db: ReturnType<typeof createTestD1>, now: Date): void {
+  const at = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+  const tasks = (user_id: string, days: number, plan_id: string, capability: string, row: Record<string, number>) => seedRow(db, "media_usage_daily", {
+    user_id, day: at(days).slice(0, 10), plan_id, capability, credential_id: "preview-xai", last_seen_at: at(days), ...row });
+  tasks("member", 5, "grok.images_generations", "image_generation", { started_jobs: 3, completed_jobs: 3, outputs: 3, output_measurements: 3, provider_cost_usd_ticks: 600_000_000, cost_measurements: 3 });
+  tasks("member", 2, "grok.images_generations", "image_generation", { started_jobs: 2, completed_jobs: 2, outputs: 2, output_measurements: 2, provider_cost_usd_ticks: 400_000_000, cost_measurements: 2 });
+  tasks("member", 2, "grok.videos_generations", "video_generation", { started_jobs: 2, completed_jobs: 1, expired_jobs: 1, outputs: 1, output_measurements: 1, video_seconds: 8, duration_measurements: 1, provider_cost_usd_ticks: 800_000_000, cost_measurements: 1 });
+  tasks("member", 0, "grok.videos_generations", "video_generation", { started_jobs: 1, completed_jobs: 1, outputs: 1, output_measurements: 1, video_seconds: 8, duration_measurements: 1, provider_cost_usd_ticks: 800_000_000, cost_measurements: 1 });
+  tasks("member", 1, "grok.images_edits", "image_edit", { started_jobs: 1, completed_jobs: 1, outputs: 1, output_measurements: 1, provider_cost_usd_ticks: 200_000_000, cost_measurements: 1 });
+  tasks("person-01", 4, "xai.images_generations", "image_generation", { started_jobs: 2, completed_jobs: 2, outputs: 2, output_measurements: 2, provider_cost_usd_ticks: 400_000_000, cost_measurements: 2 });
+  seedRow(db, "usage_daily", { user_id: "person-02", day: at(4).slice(0, 10), plan_id: "xai.responses", response_model: "grok-4.6-fast", credential_id: "preview-xai",
+    requests: 2, ok_requests: 2, last_seen_at: at(4) });
 }
 
 /**
@@ -260,5 +278,18 @@ function seedMemberSpace(sqlite: ReturnType<typeof createTestD1>["sqlite"], now:
     const at = (sqlite.prepare("SELECT created_at FROM request_audit WHERE id = ?").get(id) as { created_at: string } | undefined)?.created_at;
     if (at) seedRow(sqlite, "credit_admissions", { attempt_id: id, user_id: "member", key_id: "member-key", surface_grant: "surface:codex",
       period_start: period, plan_id: "codex.responses", credit_charge: 1, admitted_at: at, terminal_confirmed: 1 });
+  }
+}
+
+/** Records from before today: access granted to three accounts in one step, and refusals in this window and in an earlier month. */
+function seedOlderRecords(sqlite: ReturnType<typeof createTestD1>["sqlite"], now: Date): void {
+  const ago = (days: number, minutes = 0) => new Date(now.getTime() - days * 86_400_000 - minutes * 60_000).toISOString();
+  for (const [index, user] of ["person-01", "person-02", "member"].entries()) {
+    seedRow(sqlite, "control_changes", { id: `chg_preview_batch_${index}`, at: ago(6), actor_kind: "console", actor_email: "admin@example.test",
+      actor_user_id: "admin", actor_role: "admin", action: "xai_access.grant", result: "ok",
+      meta: JSON.stringify({ credential_id: "preview-xai", previous_granted: false, granted: true, revision: 1 }), subjects: JSON.stringify([["user", user], ["credential", "preview-xai"]]) });
+  }
+  for (const [days, reason, denials, surface_grant] of [[8, "scope_denied", 4, "surface:grok"], [26, "surface_credit_exhausted", 12, "surface:codex"]] as const) {
+    seedRow(sqlite, "admission_denials", { day: ago(days).slice(0, 10), key_id: "member-key", user_id: "member", surface_grant, credential_id: "", reason, denials, first_at: ago(days), last_at: ago(days) });
   }
 }

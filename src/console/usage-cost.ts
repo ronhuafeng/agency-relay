@@ -1,22 +1,18 @@
 import { planCostBasis } from "../plans/execution-plans";
 import type { UsageSummaryTotals, MediaUsageSummaryTotals } from "../usage/types";
 
-/** The one name of each cost basis wherever Usage shows an amount. */
-export const COST_LABELS = { api_equivalent: "API 费率折算", provider_reported: "上游计量金额" } as const;
+/** What an amount is: tokens valued at the API rate, or the amount the provider metered. The two are never added. */
+export type CostBasis = "api_equivalent" | "provider_reported";
+interface UsageCost { readonly basis: CostBasis; readonly ticks: number; readonly measurements: number }
 
-/** Keep reported amounts and API valuation distinct in all Usage views. */
-export function usageCost(plan: string, row: UsageSummaryTotals | MediaUsageSummaryTotals) {
+/** The one amount a usage row has under its plan's basis; null when the plan has none. */
+export function usageCost(plan: string, row: UsageSummaryTotals | MediaUsageSummaryTotals): UsageCost | null {
   switch (planCostBasis(plan)) {
     case "openai_standard":
-      return "api_equivalent_usd_ticks" in row ? {
-        basis: "api_equivalent" as const, label: COST_LABELS.api_equivalent, ticks: row.api_equivalent_usd_ticks,
-        measurements: row.api_equivalent_measurements,
-        help: "OpenAI Standard · 仅令牌；不是订阅实付金额。缺少计价字段的请求未计入。"
-      } : null;
+      return "api_equivalent_usd_ticks" in row
+        ? { basis: "api_equivalent", ticks: row.api_equivalent_usd_ticks, measurements: row.api_equivalent_measurements } : null;
     case "provider_reported":
-      return { basis: "provider_reported" as const, label: COST_LABELS.provider_reported, ticks: row.provider_cost_usd_ticks,
-        measurements: row.cost_measurements,
-        help: "上游返回的暂定美元金额；含已计量的工具费用，不是结算账单。" };
+      return { basis: "provider_reported", ticks: row.provider_cost_usd_ticks, measurements: row.cost_measurements };
     case "none": return null;
   }
 }

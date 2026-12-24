@@ -1,116 +1,94 @@
-/* Narrow layouts keep the actor and action on the same record. */
-.shell main[data-dashboard-view=requests] [data-dashboard-panel] { display:grid; gap:var(--space-content); min-width:0; container:request-workspace / inline-size; }
-.completion-chart,.request-collection,.request-filters { border-radius:var(--rounded-container); }
-.request-collection>[data-slot=table-container] { border-radius:inherit; }
-.completion-chart { display:grid; gap:var(--space-compact); min-width:0; padding:var(--space-content); background:var(--color-card); border:1px solid var(--color-border); }
-.completion-chart-head { display:grid; gap:var(--space-micro); }
-.completion-chart h2 { margin:0; font:var(--typography-section-title); }
-.completion-chart-note { margin:0; color:var(--color-muted-foreground); font:var(--typography-caption); }
-.completion-chart-frame { display:grid; grid-template-columns:max-content minmax(0,1fr); column-gap:var(--space-related); align-items:start; }
-.completion-chart-y { display:flex; flex-direction:column; justify-content:space-between; height:96px; color:var(--color-muted-foreground); font:var(--typography-caption); text-align:right; font-variant-numeric:tabular-nums; }
-.completion-plot { display:block; width:100%; height:96px; overflow:visible; }
-.completion-grid { stroke:var(--color-line-soft); }
-.completion-interval { fill:var(--color-chart-1); }
-.completion-extent { stroke:var(--color-muted-foreground); stroke-width:1; }
-.completion-median { stroke:var(--color-foreground); stroke-width:2; }
-.completion-chart-x { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:var(--space-related); color:var(--color-muted-foreground); font:var(--typography-caption); text-align:center; }
-.completion-chart-x>div { display:grid; grid-row:span 4; grid-template-rows:subgrid; gap:var(--space-micro); min-width:0; padding-inline:var(--space-micro); font-variant-numeric:tabular-nums; word-break:keep-all; overflow-wrap:anywhere; }
-.completion-chart-x [data-completion-sample=ready]>span:first-child { color:var(--color-foreground); }
-.completion-legend { display:flex; flex-wrap:wrap; gap:var(--space-related) var(--space-content); margin:0; padding:0; color:var(--color-muted-foreground); font:var(--typography-caption); list-style:none; }
-.completion-legend>li { display:flex; align-items:center; gap:var(--space-micro); }
-.completion-interval-sample { width:18px; height:10px; background:var(--color-chart-1); }
-.completion-median-sample { width:18px; height:2px; background:var(--color-foreground); }
-.completion-extent-sample { width:18px; height:1px; background:var(--color-muted-foreground); }
-@container request-workspace (max-width:420px) {
-  .completion-chart { padding:var(--space-compact); gap:var(--space-related); }
-  .completion-chart-y,.completion-plot { height:72px; }
-}
-.request-filters { display:block; padding:var(--space-content); margin:0; max-width:none; width:100%; background:var(--color-card); border:1px solid var(--color-border); }
-.request-filter-content { display:grid; gap:var(--space-content); }
-/* Fields wrap by their own minimum width; the two dates wrap as one pair,
-   stacked only where a pair does not fit, and the applied range follows them. */
-.request-filter-primary,.request-exact-filters { display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--space-compact); }
-.request-filter-primary>[data-slot=field] { flex:2 1 136px; }
-.request-filter-primary>[data-slot=field]:has([name=audit_plan]) { flex:3 1 176px; }
-.request-dates { display:flex; flex-wrap:wrap; flex:4 1 284px; gap:var(--space-compact); min-width:0; }
-.request-dates>[data-slot=field] { flex:1 1 136px; }
-.request-range { display:flex; align-items:center; gap:var(--space-micro); flex-basis:100%; margin:0; }
-.request-exact-filters>[data-slot=field] { flex:1 1 200px; }
-.request-filters [data-slot=field] { min-width:0; gap:var(--space-related); }
-.request-filters [data-slot=field-label] { font:var(--typography-caption); color:var(--color-muted-foreground); }
-.request-filters :is(input,select) { min-width:0; width:100%; }
-/* The native select owns input, focus and the picker. Let its visible value
-   size the same grid cell when a method and path need more than one line. */
-.request-route-choice { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); }
-.request-route-choice [data-slot=native-select-wrapper],.request-route-value { grid-area:1/1; }
-.request-route-choice [data-slot=native-select] { height:100%; }
-.request-route-choice [data-slot=native-select-icon] { z-index:2; }
-.request-route-value { z-index:1; display:block; pointer-events:none; overflow-wrap:anywhere; margin:var(--control-divider); border-radius:var(--rounded-control); padding:var(--space-control) calc(var(--space-wide) + var(--space-related)) var(--space-control) var(--space-compact); background:var(--color-card); color:var(--color-foreground); font:var(--typography-body); }
-@media (max-width:600px) {
-  .request-route-value { font:var(--typography-input-phone); }
-}
-.request-filter-actions { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-related); }
-.request-filter-actions>button[aria-expanded=true] .ui-icon,.request-exact-disclosure[open] .ui-icon { transform:rotate(180deg); }
-.request-exact-disclosure { padding:0; border:0; background:transparent; }
-.request-exact-disclosure>summary { margin:0; }
-.request-exact-filters { padding-top:var(--space-content); border-top:1px solid var(--color-line-soft); }
-/* Page head: what the list holds, beside the period it shows. */
-.request-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-related) var(--space-content); max-width:1128px; }
-.request-page .request-filter-sheet { min-width:0; }
-.request-results { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); }
-.request-results .chip-group { flex:0 1 auto; }
-.request-trend .incident-summary { margin-block:0; }
-.request-trend .daily-viewport { margin-block:var(--space-related) 0; }
-.request-denials-total { font-size:var(--size-metric); line-height:var(--leading-display); font-weight:var(--weight-black); font-variant-numeric:tabular-nums; }
-.request-denials-count { font-weight:var(--typography-label-font-weight); white-space:nowrap; font-variant-numeric:tabular-nums; }
+/* 请求记录 of the organization and 我的请求 of a member: what the page patterns do not hold. */
 
-/* The list: one row per retained request; the selected one is marked and detailed beside it. */
-.request-collection { container:request-list / inline-size; overflow:clip; }
-.request-collection [data-slot=table-container] { border:0; border-radius:0; }
-.request-table { table-layout:fixed; min-width:660px; }
-.request-time-column { width:104px; }
-.request-person-column { width:27%; }
-.request-operation-column { width:auto; }
-.request-result-column { width:136px; }
-.request-latency-column { width:88px; }
-.request-inspect-column { width:64px; }
-.request-table :is(th,td) { padding-inline:var(--space-compact); overflow-wrap:anywhere; }
-.request-table :is(th,td):first-child { padding-inline-start:var(--space-section); }
-.request-table td { padding-block:var(--space-related); vertical-align:top; }
-.request-table .two-line .caption { font:var(--typography-caption); }
-.request-table time { display:grid; gap:var(--space-micro); white-space:nowrap; font-variant-numeric:tabular-nums; }
-.request-table time>span:last-child { color:var(--color-muted-foreground); font:var(--typography-caption); }
-.request-table .state-word { white-space:normal; }
-.request-table .text-link { min-height:24px; }
-.request-table tbody tr[data-state=selected]>td { background:var(--color-accent); }
-.request-table tbody tr[data-state=selected]>td:first-child { box-shadow:inset 3px 0 0 var(--color-primary); }
-.request-collection>[data-request-empty] { margin:0; padding:var(--space-section); color:var(--color-muted-foreground); }
-.request-pagination { display:flex; flex-wrap:wrap; gap:var(--space-content); }
-/* Beside an open record the operation needs the room. */
-@container request-list (max-width:760px) {
-  .request-latency-column { width:80px; }
-  .request-inspect-column { width:52px; }
-}
-@container request-list (max-width:659px) {
-  .request-table,.request-table tbody { display:block; min-width:0; width:100%; }
-  .request-table colgroup { display:none; }
-  .request-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-  .request-table tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-tight) var(--space-compact); padding:var(--space-compact) var(--space-content); border-bottom:1px solid var(--color-line-soft); }
-  .request-table tbody tr>td { border:0; padding:0; min-width:0; background:transparent; }
-  .request-table tbody tr>td:first-child { padding:0; box-shadow:none; }
-  .request-table tbody td:nth-child(1) time { display:flex; gap:var(--space-related); }
-  .request-table tbody td:nth-child(2),.request-table tbody td:nth-child(3) { grid-column:1/-1; }
-  .request-table tbody td:nth-child(6) { grid-column:2; grid-row:1; text-align:end; }
-  .request-table tbody td.number { text-align:end; }
-  .request-table tbody tr[data-state=selected] { background:var(--color-accent); box-shadow:inset 3px 0 0 var(--color-primary); }
-}
+/* The head and the filters are one island; the page's stack spaces them like any other part. */
+.request-filters-root { display:contents; }
+.page-head:has([name=audit_request]) .page-actions { flex:0 1 auto; flex-wrap:nowrap; min-width:0; }
+.page-head form { flex:0 1 260px; min-width:0; }
+.request-query { display:none; }
+/* Before the script runs, 筛选 is a link to the form. */
+.request-query:is([data-state=open],:target:not([data-enhanced])) { display:block; }
+main:has(.request-query[data-state=open],.request-query:target:not([data-enhanced])) .request-applied { display:none; }
+.request-query .sheet-body { gap:var(--space-section); }
+.request-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:var(--space-section) var(--space-page); }
+.request-filter-actions { display:flex; flex-wrap:wrap; gap:var(--space-related); }
+.request-applied { margin-top:calc(-1 * var(--space-compact)); }
+.request-applied [data-slot=button][data-variant] { max-width:100%; font-weight:var(--typography-body-font-weight); }
+.request-applied [data-slot=button]>span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 
-/* The selected record: facts in two columns, the outcome under them, then where to look next. */
-.request-detail { min-width:0; }
-.request-facts>div { display:contents; }
-.request-outcome { padding-top:var(--space-compact); border-top:1px solid var(--color-line-soft); }
-.request-outcome p { margin:0; }
-.request-detail-links>li>.ui-icon { width:16px; height:16px; color:var(--color-muted-foreground); }
-@container console-main (max-width:900px) {
-  .request-page>.request-detail { order:-1; }
+/* The day strip beside one companion: the operations that failed most, or how long the chosen one takes. */
+.request-charts { display:flex; flex-wrap:wrap; gap:var(--stack); }
+.request-trend { flex:1 1 440px; }
+.request-trend:has(.request-days) { display:grid; align-content:space-between; }
+.request-failing { flex:1 1 340px; }
+.request-completion { flex:1 1 440px; }
+.request-days { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); margin:0; padding:0 var(--space-compact) var(--space-compact); list-style:none; }
+.request-days a { display:grid; justify-items:center; align-content:end; gap:var(--space-micro); min-height:124px; color:inherit; text-decoration:none; font-variant-numeric:tabular-nums; }
+.request-days[data-tall] a { min-height:160px; }
+.request-days a:hover .request-bar { opacity:.75; }
+.request-days .sub { text-wrap:nowrap; }
+.request-days p { min-height:var(--space-section); margin:0; text-align:center; }
+.request-bar { display:grid; gap:var(--space-tight); width:var(--space-page); max-width:70%; }
+.request-bar>span { background:color-mix(in srgb,var(--color-muted-foreground) 45%,var(--color-card)); }
+.request-bar>span:first-child { border-radius:3px 3px 0 0; }
+.request-bar>[data-failed] { background:var(--color-destructive); }
+/* A longer strip labels one day in seven, so its bars keep one foot above the labels. */
+.request-days[data-dense] a { position:relative; padding-bottom:var(--space-page); }
+.request-days[data-dense] .sub { position:absolute; bottom:0; }
+.request-days[data-dense] li:last-child .sub { right:0; }
+.request-failing .rows>li { padding-block:var(--space-related); }
+.request-failing .rows a { flex:1; display:flex; align-items:center; justify-content:space-between; gap:var(--space-content); min-height:var(--control-target); min-width:0; color:inherit; text-decoration:none; }
+.request-failing .rows a:hover .link { text-decoration:underline; text-underline-offset:3px; }
+
+.request-completion .sheet-body { padding-top:0; padding-bottom:var(--space-compact); }
+.request-completion-table { width:100%; table-layout:fixed; border-spacing:0; }
+.request-completion-table :is(th,td) { height:36px; padding:0; border:0; vertical-align:middle; text-align:right; white-space:nowrap; font-weight:var(--typography-body-font-weight); font-variant-numeric:tabular-nums; }
+.request-completion-table thead th { width:18%; height:28px; font:var(--typography-caption); color:var(--color-muted-foreground); }
+.request-completion-table :is(th,td):first-child { width:27%; text-align:left; }
+.request-completion-table tbody th { color:inherit; }
+.request-completion-table :is(th,td):nth-child(2) { width:11%; }
+.request-completion-table :is(th,td):nth-child(3) { width:26%; padding-left:var(--space-content); text-align:left; }
+.request-range { display:block; position:relative; height:var(--space-section); }
+.request-range>span { position:absolute; background:var(--color-chart-1); }
+.request-range>[data-mark=tail] { top:9px; height:2px; }
+.request-range>[data-mark=box] { top:4px; height:12px; border-radius:3px; background:color-mix(in srgb,var(--color-chart-1) 40%,var(--color-card)); }
+.request-range>[data-mark=median] { top:1px; width:3px; height:18px; }
+
+/* The lists */
+.request-time .link { font-weight:var(--typography-body-font-weight); font-variant-numeric:tabular-nums; }
+:is(.request-ledger,.member-request-ledger) th[scope=col]:first-child { width:17%; }
+.request-ledger th[scope=col]:is(:nth-child(2),:nth-child(3)) { width:22%; }
+.request-ledger th[scope=col]:nth-child(4) { width:29%; }
+.request-ledger th[scope=col]:nth-child(5) { width:10%; }
+.member-request-ledger th[scope=col]:nth-child(2) { width:24%; }
+.member-request-ledger th[scope=col]:nth-child(3) { width:17%; }
+.member-request-ledger th[scope=col]:nth-child(4) { width:30%; }
+.member-request-ledger th[scope=col]:nth-child(5) { width:12%; }
+.request-refusals th[scope=col]:first-child { width:42%; }
+.request-refusals th[scope=col]:is(:nth-child(2),:nth-child(3)) { width:16%; }
+.request-refusals th[scope=col]:nth-child(4) { width:26%; }
+.request-pagination { display:flex; flex-wrap:wrap; gap:var(--space-related) var(--space-content); }
+.request-lookup { display:flex; gap:var(--space-related); flex:0 1 408px; min-width:0; }
+.request-lookup [data-slot=native-select-wrapper] { flex:0 0 136px; }
+.request-lookup .search { flex:1; min-width:0; }
+
+/* The record */
+.request-identifiers { align-items:baseline; }
+.band:has(>.request-identifiers) { padding-block:var(--space-section); }
+
+@container console-main (min-width:680.02px) {
+  .request-refusals tr>:last-child:last-child { padding-left:calc(2 * var(--space-page)); }
+}
+@container console-main (max-width:680px) {
+  .page-head:has([name=audit_request]) form { flex:1; }
+  .request-lookup { flex-basis:100%; }
+  .request-days { padding-inline:var(--space-micro); }
+  .ledger tr>.request-time:first-child { flex:0 0 auto; order:-1; }
+  .ledger tr>.request-ok,.ledger tr>.request-latency { order:-1; }
+  /* The first line ends after the duration, so that the account and the operation share the next one. */
+  .ledger tr:has(>.request-time:first-child)::after { content:""; order:-1; flex-basis:100%; margin-top:calc(-1 * var(--space-tight)); }
+  .ledger tbody tr>td.request-ok.request-ok { flex:1; text-align:right; word-break:keep-all; }
+  /* A failure states its cause on its own line, so the duration alone ends the first one. */
+  .ledger tbody tr>[data-phone=wide]+td.num.request-latency { flex:1; text-align:right; }
+  .request-ledger tr>:is(.request-account,.request-operation) { flex:1 1 44%; }
+  .member-request-ledger tr>.request-operation { flex:1 1 60%; }
 }

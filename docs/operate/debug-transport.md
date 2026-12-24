@@ -67,10 +67,12 @@ thirty-day family or `authority_changed` for a grant that no longer matches
 current access, and `grant_revoked` for a refresh of a revoked or replaced
 grant. Admission rejections carry the same `reason`. A client that
 reports only "Internal error" can be placed by the last failed step. The member
-sees the latest refusal per client under 诊断 > 最近传输 until that client
+sees the latest refusal per client on the tool's page until that client
 authorizes again, also under a new registration of the same name, or is
-admitted: an ended family or changed authority, which also asks for a reconnect
-on every tab, and a concurrency refusal, which does not. Routine access-token
+admitted. An ended family or changed authority asks for a reconnect in that
+client's row; a client without a remaining grant has such a row only while the
+tool can be connected. A concurrency refusal appears only under 最近一次请求,
+and only while no later transfer is recorded. Routine access-token
 expiry and unknown tokens are not shown. Feishu discovery records
 `initialize` and `tools/list`, including the negotiated protocol version,
 eligible tool counts by identity, the number returned, and whether another

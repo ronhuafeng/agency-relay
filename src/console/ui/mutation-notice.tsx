@@ -2,7 +2,6 @@ import type { DashboardMutationFlash } from "../dashboard-data";
 import { buildClientSetupFiles, ENVIRONMENT_INSTALL, PRODUCT_ACCESS, productAccessLabels } from "../client-setup";
 import { Button } from "./components/button";
 import { DisclosureIsland } from "./islands";
-import { Icon } from "./icon";
 import { capabilitySourceLabel as sourceLabel, surfaceSource } from "../../auth/credential-policy";
 import { accountHref, adminHref, credentialHref } from "./href";
 import { creditPolicyText } from "../format";
@@ -12,7 +11,7 @@ function SetupPackage({result}: {readonly result: SetupResult}) {
   const files = buildClientSetupFiles({token: result.token, scopes: result.grants});
   return <section className="sheet setup-package mutation-flash" data-mutation-flash={result.kind} data-one-time-key="true">
     <div className="panel-head"><h2>配置包已准备好</h2></div>
-    <p className="panel-caption"><a className="text-link" data-dashboard-link="" href={result.kind === "key_replacement_created" && result.return_url ? result.return_url : adminHref("people", {person: result.user_id, key: result.key_id})}>{result.person} <Icon name="arrow" /></a></p>
+    <p className="panel-caption"><a className="link" data-dashboard-link="" href={result.kind === "key_replacement_created" && result.return_url ? result.return_url : adminHref("people", {person: result.user_id, key: result.key_id})}>{result.person}</a></p>
     <p className="panel-caption">新密钥前缀：<code>{result.key_prefix}</code></p>
     <p className="panel-caption">这些文件包含新密钥。离开这个页面后不会再提供。</p>
     {result.kind === "key_replacement_created" ? <p className="panel-caption" data-replacement-overlap={result.old_key_remains_active ? "true" : "false"}>上一个密钥 {result.previous_key_url ? <a data-dashboard-link="" href={result.previous_key_url}><code>{result.previous_key_prefix}</code></a> : <code>{result.previous_key_prefix}</code>} {result.old_key_remains_active ? "在到期或撤销前仍然有效。确认新的安装可用后，再撤销旧密钥。" : "不会因为这次更换恢复有效。请单独验证新密钥的安装。"}</p> : null}

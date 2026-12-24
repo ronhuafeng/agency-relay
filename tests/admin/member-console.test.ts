@@ -19,19 +19,18 @@ describe("role-aware console", () => {
       DROP TABLE user_surface_credit_policies;
       DROP TABLE organization_surface_credit_defaults;
       DROP TABLE credentials;`);
-    const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=keys", {
+    const response = await handleRequest(new Request("https://admin.example.test/admin?area=me&view=keys&task=setup", {
       headers:{Cookie:`__Host-agency-console=${cookie}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     const doc = new JSDOM(await response.text()).window.document;
-    const setup = doc.querySelector('[data-member-view="keys"] #member-client-setup')!;
+    const setup = doc.querySelector('[data-member-view="keys"]')!;
     expect(setup.querySelector('form[data-local-config-sync] input[name="existing_key"]')).not.toBeNull();
-    expect(setup.querySelectorAll('[popover]')).toHaveLength(1);
-    expect(setup.querySelector('[popover]')?.getAttribute('aria-label')).toBe('安装与排错');
-    expect([...setup.querySelectorAll('[popover] a')].map(link=>link.getAttribute('href'))).toEqual(['/admin?area=me&view=requests','/admin?area=me&view=usage']);
+    // Where the first request shows up, whether it was served or refused.
+    expect([...setup.querySelectorAll('.setup-check a')].map(link=>link.getAttribute('href'))).toEqual(['/admin?area=me&view=requests','/admin?area=me&view=timeline']);
     expect(setup.querySelector('[role="alert"]')).toBeNull();
-    expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe('/admin?area=me&view=keys');
+    expect(doc.querySelector('main')?.getAttribute('data-console-read-url')).toBe('/admin?area=me&view=keys&task=setup');
   });
 
   // Personal pages display one-time keys. Wrong: serving them without the framing, script
@@ -92,20 +91,18 @@ describe("role-aware console", () => {
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(response.status).toBe(200);
     const doc = new JSDOM(await response.text()).window.document;
-    const evidence = doc.querySelector('[data-key-detail="selected-key"] .key-task-evidence')!;
-    expect(evidence).not.toBeNull();
+    const evidence = doc.querySelector('[data-key-detail="selected-key"] [data-key-task="codex"]')!;
+    expect(evidence.getAttribute("data-task-success")).toBe("none");
     // Only the failure is recorded for Codex: one dated failure and no success instant.
-    const codexTimes = [...evidence.querySelectorAll<HTMLTimeElement>('[data-key-task="codex"] time')];
-    expect(codexTimes.map(time => [time.dateTime, time.dataset.tone])).toEqual([[at, "bad"]]);
+    expect([...evidence.querySelectorAll("time")].map(time => [time.dateTime, time.closest("[data-tone]")?.getAttribute("data-tone")])).toEqual([[at, "bad"]]);
     const home = await handleRequest(new Request('https://admin.example.test/admin?area=me&view=home', {
       headers:{Cookie:`__Host-agency-console=${cookie}`}
     }), fixture.env, fixture.ctx, fixture.deps);
     expect(home.status).toBe(200);
     const homeDoc = new JSDOM(await home.text()).window.document;
     // The service row states the latest own result: here the failure, never a success.
-    expect(homeDoc.querySelector('[data-surface="codex"]')?.textContent).toContain('最近失败');
-    expect(homeDoc.querySelector('[data-surface="codex"]')?.textContent).not.toContain('最近成功');
-    expect(homeDoc.querySelector('[data-surface="grok"]')?.textContent).not.toContain('最近');
+    expect(homeDoc.querySelector('[data-surface="codex"]')?.getAttribute('data-latest-result')).toBe('failure');
+    expect(homeDoc.querySelector('[data-surface="grok"]')?.hasAttribute('data-latest-result')).toBe(false);
     db.sqlite.exec('DROP TABLE request_audit');
     const unread=await handleRequest(new Request('https://admin.example.test/admin?area=me&view=home',{
       headers:{Cookie:`__Host-agency-console=${cookie}`}
@@ -140,7 +137,7 @@ describe("role-aware console", () => {
     const quota = new JSDOM(await (await open("/admin?area=me&view=usage")).text()).window.document;
     const codex = quota.querySelector('[data-member-quota] [data-surface="codex"]')!;
     expect(codex.getAttribute("data-credit-mode")).toBe("limited");
-    expect(codex.querySelector('[data-credit-remaining]')?.textContent).toContain("0");
+    expect(codex.querySelector('[data-credit-remaining]')).toBeNull();
     expect(codex.textContent).toContain('1 / 1');
     expect(codex.querySelector('[data-credit-detail]')?.getAttribute('data-credit-detail')).toBe('exhausted');
     expect(quota.querySelector('[data-member-quota]')?.closest('section')?.textContent).toContain('2026-07-01');
@@ -190,7 +187,10 @@ describe("role-aware console", () => {
 
     const keys = await open("/admin?area=me&view=keys");
     const keysHtml = await keys.text();
-    expect(keysHtml).toContain('data-member-key-create="true"');
+    // Without a default connection no service can be put on a key, so there is no form to fill.
+    const creation = new JSDOM(keysHtml).window.document;
+    expect(creation.querySelector("#member-key-form")?.getAttribute("data-key-creation")).toBe("no-service");
+    expect(creation.querySelector("[data-member-key-create]")).toBeNull();
     expect(keysHtml).not.toContain("credential_account");
     await fixture.tokenAuthority.save("chatgpt", "shared_default", {
       access_token: "shared_access",
@@ -266,13 +266,17 @@ describe("role-aware console", () => {
     expect(report.status).toBe(200);
     const reportHtml = await report.text();
     const reportDoc = new JSDOM(reportHtml).window.document;
-    expect(reportDoc.querySelectorAll('.usage-record')).toHaveLength(1);
-    expect(reportDoc.querySelector('.usage-metrics')?.textContent).toContain('请求2');
-    expect(reportDoc.querySelector('.usage-metrics')?.textContent).toContain('令牌10');
-    expect(reportDoc.querySelector('.usage-record')?.textContent).toContain('gpt-5');
-    expect(reportDoc.querySelector('.usage-record [data-cost-basis="api_equivalent"]')).not.toBeNull();
+    expect(reportDoc.querySelectorAll('[data-usage-record]')).toHaveLength(1);
+    const total = (metric: string) => reportDoc.querySelector(`[aria-label="范围合计"] [data-metric="${metric}"] strong`)?.textContent;
+    expect([total('requests'), total('tokens')]).toEqual(['2', '10']);
+    expect(reportDoc.querySelector('[data-usage-record]')?.textContent).toContain('gpt-5');
+    expect(reportDoc.querySelector('[data-usage-record] [data-cost-basis="api_equivalent"]')).not.toBeNull();
     expect(reportDoc.querySelector('a[download]')?.getAttribute('href')).toBe('/me/usage?from=2026-06-18&to=2026-06-24');
-    expect(reportDoc.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('搜索模型');
+    // A model's own row narrows the page to it, in place of a search field.
+    const narrow = reportDoc.querySelector('[data-usage-detail] a')?.getAttribute('href');
+    expect(narrow).toBe('/admin?area=me&view=usage&range=7d&q=gpt-5#usage-trends');
+    const narrowed = new JSDOM(await (await open(narrow!)).text()).window.document;
+    expect(narrowed.querySelector('[data-usage-filter] a')?.getAttribute('href')).toBe('/admin?area=me&view=usage&range=7d#usage-trends');
     expect(reportHtml).not.toContain(other.user.id);
     expect(reportHtml).not.toContain('hidden-person@example.com');
   });
@@ -285,14 +289,13 @@ describe("role-aware console", () => {
     const open = (path: string) => handleRequest(new Request(`https://admin.example.test${path}`, {headers: {Cookie: `__Host-agency-console=${cookie}`}}), fixture.env, fixture.ctx, fixture.deps);
     const html = await (await open('/admin?area=me&view=usage')).text();
     const document = new JSDOM(html).window.document;
-    expect(document.querySelectorAll('.usage-record')).toHaveLength(100);
-    expect(document.querySelector('.usage-report [data-usage-truncated]')).not.toBeNull();
-    // The export link is described by the same visible limit note that explains the truncated list.
+    expect(document.querySelectorAll('[data-usage-record]')).toHaveLength(100);
+    expect(document.querySelector('[data-usage-truncated]')).not.toBeNull();
+    // The export link is described by what it holds.
     const scopeId = document.querySelector("a[download]")?.getAttribute("aria-describedby");
     const limitNote = scopeId ? document.getElementById(scopeId) : null;
     expect(limitNote).not.toBeNull();
-    expect(limitNote).toBe(document.querySelector('.usage-report>.caption'));
-    expect(limitNote?.textContent?.trim()).not.toBe("");
+    expect(limitNote?.textContent).toContain("100");
     const exported: unknown = await (await open('/me/usage')).json();
     if (typeof exported !== 'object' || exported === null || !('usage' in exported) || typeof exported.usage !== 'object' || exported.usage === null || !('rows' in exported.usage)) throw new Error('Usage export missing');
     expect(exported.usage.rows).toHaveLength(100);
@@ -318,13 +321,12 @@ describe("role-aware console", () => {
     const nav = changes.querySelector('[role="navigation"][aria-label="控制台页面"]');
     expect(nav?.querySelector('a[href*="view=timeline"]')?.textContent).toBe("时间线");
     expect(nav?.querySelector('a[href*="view=requests"]')?.textContent).toBe("请求记录");
-    expect(changes.querySelectorAll('section[aria-label="记录"] .timeline-row')).toHaveLength(0);
+    expect(changes.querySelectorAll('section[aria-label="记录"] :is([data-record-kind],[data-day-requests])')).toHaveLength(0);
     expect(changes.querySelector('section[aria-label="记录"] [data-empty]')).not.toBeNull();
-    expect((await timeline("&kind_filter=requests")).querySelectorAll('section[aria-label="记录"] .timeline-row').length).toBeGreaterThan(0);
+    expect((await timeline("&kind_filter=requests")).querySelectorAll("[data-day-requests]").length).toBeGreaterThan(0);
     const accounts = await admin(fixture, "https://admin.example.test/admin?view=credentials", { method: "GET" });
-    // New-key defaults stay one section of the connections page, one form per service.
-    const defaults = new JSDOM(await accounts.text()).window.document.querySelector("#issuance-defaults [data-issuance-defaults]");
-    expect([...defaults?.querySelectorAll('form[action^="/admin/ui/credential-defaults/"]') ?? []].map(form => form.getAttribute("action")))
-      .toEqual(["/admin/ui/credential-defaults/codex", "/admin/ui/credential-defaults/grok", "/admin/ui/credential-defaults/xai"]);
+    // New-key defaults stay one section of the connections page, one row per service.
+    const defaults = new JSDOM(await accounts.text()).window.document.querySelector("#issuance-defaults [data-issuance-defaults]")!;
+    expect([...defaults.querySelectorAll<HTMLElement>("[data-default-surface]")].map(row => row.dataset.defaultSurface)).toEqual(["chatgpt", "grok", "xai"]);
   });
 });

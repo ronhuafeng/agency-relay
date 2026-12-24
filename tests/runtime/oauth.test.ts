@@ -430,7 +430,7 @@ it("shows the member the latest refusal for a client until it reconnects",async(
     const access=(state:string,revision:number)=>f.runtime.dispatchFetch("https://api.trustedtunnel.app/admin/runtime-installations/google-stitch/access/member",{method:"PUT",headers:{Authorization:"Bearer synthetic-operator","Content-Type":"application/json"},body:JSON.stringify({state,expectedRevision:revision,expiresAt:null})});
     await access("revoked",1);await access("granted",2);
     expect((await resourceRequest(f,a.tokens.access_token)).status).toBe(401);
-    expect(await rejections()).toEqual([{installation:"google-stitch",client_name:"Synthetic client",rejected_at:expect.any(String),reason:"authority_changed"}]);
+    expect(await rejections()).toEqual([{installation:"google-stitch",client_id:expect.any(String),client_name:"Synthetic client",rejected_at:expect.any(String),reason:"authority_changed"}]);
     const b=await authorizedTokens(f,RESOURCE,"member",a.clientId);
     expect(await rejections()).toEqual([]);
     const inventory=await (await f.runtime.dispatchFetch(`${ISSUER}/runtime/clients`,{headers:{Cookie:f.cookies.get("member")!}})).json() as {consents:{expires_at:string}[]};

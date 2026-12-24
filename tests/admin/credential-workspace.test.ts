@@ -204,7 +204,9 @@ describe("native credential task commit boundary", () => {
     const blocked = await open();
     expect(blocked.querySelector('form[data-action="create-setup-package"]')).toBeNull();
     expect(blocked.querySelector('[data-issuance-blocker="permission"] a')?.getAttribute('href')).toBe('/admin?view=people&person=member&section=access');
-    expect(blocked.querySelector('form[data-local-config-sync]')).not.toBeNull();
+    // The key itself still works, so its files can be written from the saved plaintext.
+    const held = new JSDOM(await (await f.request('/admin?view=people&person=member&key=move&task=configure-held-key')).text()).window.document;
+    expect(held.querySelector('form[data-local-config-sync]')).not.toBeNull();
     const stale = await f.request(replace!.getAttribute('action')!,[['confirm','1'],['return','/admin?view=people&person=member&key=move']]);
     expect(stale.status).toBe(403);
     expect(f.db.sqlite.prepare("SELECT count(*) AS n FROM api_keys WHERE user_id='member'").get()).toEqual({n:2});
@@ -254,9 +256,9 @@ describe("native credential task commit boundary", () => {
     expect(f.audits().filter(row => row.action === "credential.cleanup_retry")).toHaveLength(1);
     // The connection's timeline shows the failed cleanup and the retry that cleared it.
     const timeline = new JSDOM(await (await f.request("/admin?view=timeline&subject=credential:old&window=all")).text()).window.document;
-    const recorded = new Map([...timeline.querySelectorAll<HTMLElement>(".timeline-row[data-action]")].map(row =>
-      [row.dataset.action, row.querySelector<HTMLElement>(".state-word")?.dataset.tone]));
-    // An entry that went through shows no state word; only the failed cleanup does.
+    const recorded = new Map([...timeline.querySelectorAll<HTMLElement>("[data-record-kind][data-action]")].map(row =>
+      [row.dataset.action, row.dataset.tone]));
+    // An entry that went through is a plain sentence; only the failed cleanup is an exception.
     expect([recorded.has("credential.retire"), recorded.get("credential.retire")]).toEqual([true, undefined]);
     expect([recorded.has("credential.disconnect"), recorded.get("credential.disconnect")]).toEqual([true, undefined]);
     expect(recorded.get("credential.cleanup")).toBe("bad");

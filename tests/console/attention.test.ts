@@ -167,6 +167,35 @@ describe("attention", () => {
     ]);
   });
 
+  it("names the one account a refusal concerns, and counts several without naming any", async () => {
+    const { db, env, denial } = setup();
+    for (const id of ["wang", "li"]) seedUser(db, { id, email: `${id}@example.test` });
+    setAllowance(db, 0);
+    denial("k1", "wang", "", "surface_credit_exhausted", 30, "2026-12-21T08:12:00.000Z", "2026-12-21T11:02:00.000Z");
+    const refused = async () => {
+      const item = (await readAttention(env, { role: "admin" }, NOW)).items.find(entry => entry.condition === "denied_today")!;
+      return { object: item.object, ...attentionCopy(item, NOW) };
+    };
+    const one = await refused();
+    expect(one.object).toEqual({ type: "users", ids: ["wang"], label: "wang@example.test" });
+    expect(one.headline).toContain("wang@example.test");
+    expect(one.action?.href).toBe("/admin?view=people&person=wang");
+    denial("k2", "li", "", "surface_credit_exhausted", 11, "2026-12-21T09:00:00.000Z", "2026-12-21T10:00:00.000Z");
+    const two = await refused();
+    expect(two.object).toEqual({ type: "users", ids: ["li", "wang"] });
+    expect(two.headline).not.toContain("@");
+    expect(two.action?.href).toBe("/admin?view=people&kind=denied");
+  });
+
+  it("tells two connections with one name apart, and only those", async () => {
+    const { db, env } = setup();
+    for (const [id, label] of [["conn-aaaaaa", "同名连接"], ["conn-bbbbbb", "同名连接"], ["conn-cccccc", "另一条"]] as const) {
+      seedCredential(db, { id, label, capability_source: "grok", admission_state: "paused" });
+    }
+    const sources = (await readAttention(env, { role: "admin" }, NOW)).items.filter(item => item.object.type === "credential").map(item => attentionCopy(item, NOW).source);
+    expect(sources.map(source => /aaaaaa|bbbbbb|cccccc/.exec(source ?? "")?.[0]).sort()).toEqual(["aaaaaa", "bbbbbb", undefined]);
+  });
+
   it("drops a refused account once what refused it no longer holds, for each account reason", async () => {
     const { db, env, denial } = setup();
     for (const id of ["spent", "closed", "gone"]) seedUser(db, { id });
@@ -288,6 +317,7 @@ describe("attention", () => {
     for (const id of ["wang", "li"]) seedUser(db, { id });
     seedCredential(db, { id: "team", status: "reauth_required" });
     seedCredential(db, { id: "mine", kind: "personal", status: "reauth_required" });
+    db.sqlite.exec("UPDATE credentials SET upstream_email = 'wang.plan@example.test' WHERE id = 'mine'");
     seedPersonalConnection(db, { credential_id: "mine", owner_user_id: "wang" });
     seedCredential(db, { id: "theirs", kind: "personal", status: "reauth_required" });
     seedPersonalConnection(db, { credential_id: "theirs", owner_user_id: "li" });
@@ -300,6 +330,11 @@ describe("attention", () => {
     const { items } = await readAttention(env, { role: "member", userIds: ["wang"] }, NOW);
     expect(of(items)).toEqual(["credential:mine:reauth_required", "service:codex:unavailable", "users:surface_credit_exhausted:denied_today"]);
     expect(items[0]!.impact).toEqual({});
+    // The account the owner signs in with is theirs to read; an administrator's item never carries it.
+    expect(items[0]!.object).toMatchObject({ personal: true, name: "wang.plan@example.test" });
+    const admin = (await readAttention(env, { role: "admin" }, NOW)).items;
+    expect(admin.some(item => item.object.type === "credential")).toBe(true);
+    expect(JSON.stringify(admin)).not.toContain("wang.plan@example.test");
     expect(items[2]).toMatchObject({ object: { ids: ["wang"] }, impact: { denials: 3 } });
     expect(JSON.stringify(items)).not.toMatch(/team|theirs|k_li|"li"/);
   });

@@ -1,4 +1,4 @@
-import { authenticate, expect, openNativeConfirmation, test, expectNoPageOverflow } from "./fixtures";
+import { authenticate, expect, openManagement, openMemberCreate, openNativeConfirmation, test, expectNoPageOverflow } from "./fixtures";
 
 test.describe("xAI connection permission on mobile", () => {
   test.use({viewport: {width: 390, height: 844}, colorScheme: "dark"});
@@ -27,11 +27,11 @@ test.describe("xAI connection permission on mobile", () => {
     await page.locator('[data-page-tab="timeline"]').click();
     await page.getByRole("region",{name:"时间线",exact:true}).getByRole("link",{name:"完整时间线",exact:true}).click();
     await expect(page).toHaveURL(/view=timeline&window=30d&subject=user%3Amember$|view=timeline&subject=user%3Amember&window=30d$/);
-    const record=page.locator('li.timeline-row[data-action="xai_access.revoke"]');
+    const record=page.locator('[data-record-kind][data-action="xai_access.revoke"]');
     await expect(record).toHaveCount(1);
     await record.getByRole("link").click();
     await expect(record).toHaveAttribute("aria-current","true");
-    const involved=page.locator(".timeline-selection");
+    const involved=page.locator("aside#timeline-detail");
     await expect(involved.getByRole("link",{name:"task-old",exact:false})).toHaveCount(1);
     await involved.getByRole("link",{name:"member@example.test",exact:true}).click();
     await expect(page).toHaveURL(/view=people&person=member/);
@@ -44,9 +44,9 @@ test.describe("xAI connection permission on mobile", () => {
     await page.getByRole("region", {name:"我的密钥",exact:true}).getByRole("link", {name:"task-keep",exact:true}).click();
     // The revoked connection no longer offers a client configuration for xAI on this key.
     await expect(page.locator('[data-key-detail="task-keep"] [data-binding-surface="xai"]')).not.toHaveAttribute("data-binding-state", "ready");
-    await expect(page.locator('[data-key-detail="task-keep"] [data-binding-surface="xai"]').getByRole("link", {name:"核对客户端配置"})).toHaveCount(0);
+    await expect(page.locator('main a[href*="client=xai"]')).toHaveCount(0);
     await expect(page.locator('[data-key-detail="task-keep"] [data-replacement-state]')).toHaveAttribute("data-replacement-state", "permission");
-    await expect(page.locator('[data-key-detail="task-keep"]').getByRole("button", {name:"撤销密钥"})).toBeEnabled();
+    await expect((await openManagement(page)).getByRole("button", {name:"撤销密钥"})).toBeEnabled();
     await authenticate(context, worker, "admin");
     await page.goto(url + "&section=access");
     // The origin commits, but the response is lost exactly at the browser boundary.
@@ -138,8 +138,7 @@ test("an organization allowance and an admin grant reach the exact member key an
   await expect(row).toHaveAttribute("data-granted","true");
   await authenticate(context,worker,"other");
   await page.goto(own);
-  const open = page.locator("a[data-member-create-toggle]");
-  if (await open.getAttribute("aria-expanded") !== "true") await open.click();
+  await openMemberCreate(page);
   const form = page.locator("[data-member-key-create]");
   await form.getByRole("textbox",{name:"名称",exact:true}).fill("Selected device");
   await form.getByRole("checkbox",{name:"xAI API",exact:true}).check();

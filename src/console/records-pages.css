@@ -1,24 +1,27 @@
-/* Tool services: the service list; one service's head, its four facts and its page tabs. */
-.tool-list td { vertical-align:top; }
-.tool-list code { overflow-wrap:anywhere; }
-.tool-list td:nth-child(4) { white-space:nowrap; }
-/* Crumb to head 8px, head to the page tabs 24px; the tabs keep their panel 16px below them. */
-.tool-object { display:flex; flex-direction:column; gap:var(--space-content); min-width:0; overflow-wrap:anywhere; }
-.tool-object>.object-crumb { margin-bottom:calc(var(--space-related) - var(--space-content)); }
-.tool-object>.page-tabs { margin-top:var(--space-related); }
-.tool-head-note { margin:0; border-radius:var(--rounded-control); }
-.tool-facts { display:grid; grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)); gap:var(--space-compact) var(--space-page); margin:0; padding-block-start:var(--space-content); border-top:1px solid var(--color-line-soft); }
-.tool-facts>div { display:flex; flex-direction:column; gap:var(--space-micro); min-width:0; }
-.tool-facts dt { color:var(--color-muted-foreground); font:var(--typography-caption); }
-.tool-facts dd { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-micro) var(--space-related); min-width:0; margin:0; }
-.tool-facts dd>code { min-width:0; overflow-wrap:anywhere; }
-.tool-facts dd[data-runtime-snippet] { flex-wrap:nowrap; align-items:flex-start; }
-.tool-facts dd>[data-runtime-copy] { width:var(--control-target); height:var(--control-target); margin-block:calc(var(--space-related) * -1); }
-.tool-facts dd>[role=status]:empty { display:none; }
-@container console-main (max-width:900px) {
-  .tool-object>.page-tabs { margin-top:0; }
-  .tool-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
-}
-@container console-main (max-width:520px) {
-  .tool-facts { grid-template-columns:minmax(0,1fr); }
+/* The timeline and the inbox. */
+
+/* A fact's link in an opened entry stops short of its neighbour. */
+.entry-panel dd a { position:relative; }
+.entry-panel dd a::after { content:""; position:absolute; inset:calc(-1 * var(--space-micro)) 0; }
+.sheet>.sr-only:first-child+.sheet-body { padding-top:var(--space-page); }
+/* A member's records are their own: few name anyone, so a caption follows its sentence. */
+.own-records .log .event>:first-child { flex:0 1 auto; }
+.own-records .log .event>.sub { flex:none; }
+.entry-panel .sheet-head { flex-wrap:nowrap; align-items:flex-start; min-height:0; }
+.entry-panel .sheet-head h2 { padding:0; }
+.entry-panel .pairs { grid-template-columns:minmax(64px,max-content) minmax(0,1fr); column-gap:var(--space-content); }
+.timeline-scope { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-related) var(--space-content); }
+.key-filter { display:flex; align-items:center; gap:var(--space-related); min-width:0; }
+.key-filter [data-slot=native-select-wrapper] { width:160px; }
+/* Inbox: the period's requests beside the latest changes. */
+.inbox-activity .sheet-head { min-height:68px; }
+.inbox-activity .rows>li { padding:0; }
+.inbox-activity .rows a { display:flex; flex:1; align-items:center; justify-content:space-between; gap:var(--space-content); min-height:60px; padding:var(--space-roomy) var(--space-page); color:inherit; text-decoration:none; }
+.inbox-activity .rows a:focus-visible { outline-offset:-3px; }
+.inbox-activity .rows .link { font-variant-numeric:tabular-nums; }
+.inbox-activity .rows a:hover .link { text-decoration:underline; text-underline-offset:3px; }
+@container console-main (max-width:680px) {
+  .sheet>.sr-only:first-child+.sheet-body { padding-top:var(--space-content); }
+  .inbox-activity .rows a { padding-inline:var(--space-content); }
+  .timeline-scope { width:100%; }
 }

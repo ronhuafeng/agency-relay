@@ -1,21 +1,19 @@
 import { personLabel } from "./format";
-import type { UsageTrendsModel } from "./ui/usage-trends";
+import type { UsagePageModel } from "./ui/pages/usage";
 
 import type { ConsoleRead } from "./read-recovery";
-import { type AdminLocation, type DashboardRange, type DashboardViewKey, type PageSection, type RangedDashboardView } from "./admin-location";
-import { readCompletionTime, type CompletionTimeModel } from "./completion-time";
+import { dashboardDocumentTitle, type AdminLocation, type AdminQuery, type DashboardRange, type DashboardViewKey, type PageSection, type RangedDashboardView } from "./admin-location";
+import { recentRequestDays } from "./request-period";
 import { findRequestRecords, readRequestHistory, type RequestHistoryModel } from "./request-history";
-import { readRequestFilterChoices, readRequestSummary, type RequestFilterChoices, type RequestSummary } from "./request-summary";
 import { organizationDomainBinding, type Actor } from "../auth/actor";
 import { readCodexLongAllowance, type CodexLongAllowance, type CodexAccountSnapshot } from "../codex/account";
 import { readDailyUsageSettings, type DailyUsageSettings } from "../codex/daily-usage";
-import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary } from "../usage/queries";
+import { queryUsageCoverage, queryUsageDaily, queryMediaUsageSummary, queryUsageSummary, REQUEST_RETENTION_DAYS } from "../usage/queries";
 import { listCredentials } from "../auth/credentials";
 import { type CapabilitySource } from "../auth/credential-policy";
-import type { MediaUsageSummaryRow, UsageSummaryRow } from "../usage/types";
 import { loadConnectionDetail, loadConnectionList, type ConnectionDetailFacts, type ConnectionListFacts } from "./connections-data";
 import { projectCredential, type AuthManagementProjection } from "./auth-management";
-import { dashboardPeoplePage, dashboardCredentialKeys, readPerson } from "./inventory";
+import { searchPeople, dashboardCredentialKeys, readPerson } from "./inventory";
 import { isSafePublicId } from "./public-id";
 import { listCredentialDefaults, previewCredentialRetirement, type RetirementPreview } from "../auth/credential-defaults";
 
@@ -26,7 +24,6 @@ import { adminHref } from "./ui/href";
 import { loadInbox, type InboxModel } from "./inbox-data";
 import { loadCatalogPage, type CatalogPageModel } from "./catalog-data";
 import { loadTimelinePage, OBJECT_TIMELINE_LIMIT, parseSubject, type TimelinePageModel } from "./timeline-data";
-import type { TimelineDay } from "./timeline-rows";
 import { loadPeople, type PeopleModel } from "./people-data";
 import type { SurfaceId } from "../plans/execution-plans";
 
@@ -126,20 +123,7 @@ interface ConsoleTimelineModel extends ConsolePageModelBase {
   timeline: TimelinePageModel;
 }
 
-interface ConsoleUsageModel extends ConsolePageModelBase {
-  view: "usage";
-  section: PageSection<"usage">;
-  range: DashboardRange;
-  search: string;
-  searchUrl: string;
-  /** The address names an account that does not exist. */
-  personMissing: boolean;
-  trends: UsageTrendsModel;
-  rows: UsageSummaryRow[];
-  mediaRows: MediaUsageSummaryRow[];
-  rowsTruncated: boolean;
-  mediaRowsTruncated: boolean;
-}
+type ConsoleUsageModel = ConsolePageModelBase & UsagePageModel & { view: "usage"; range: DashboardRange };
 
 export interface ConsoleCredentialsModel extends ConsolePageModelBase {
   view: "credentials";
@@ -153,7 +137,7 @@ export interface ConsoleCredentialsModel extends ConsolePageModelBase {
   issuanceDefaults: Array<{ surface_grant: string; credential_id: string | null }> | null;
   retirement: RetirementPreview | null;
   dailyUsage?: { allowance: CodexLongAllowance | null; settings: DailyUsageSettings | null };
-  /** The list's facts beside each connection; null on a detail, a task, or when they could not be read. */
+  /** The list's facts beside each connection; null on a detail, or when they could not be read. */
   connections: ConnectionListFacts | null;
   /** The selected connection's state, impact and timeline. */
   connection: ConnectionDetailFacts | null;
@@ -166,13 +150,10 @@ export interface ConsolePeopleModel extends ConsolePageModelBase, PeopleModel {
 interface ConsoleRequestsModel extends ConsolePageModelBase {
   view: "requests";
   history: RequestHistoryModel;
-  completion: CompletionTimeModel;
-  summary: RequestSummary;
-  choices: RequestFilterChoices;
 }
 
 export type ConsolePageModel =
-  | (ConsolePageModelBase & RuntimeAdminModel & {view:"runtime"; tool: ToolObjectModel | null; tools: ToolListModel | null})
+  | (ConsolePageModelBase & RuntimeAdminModel & {view:"runtime"; task: AdminQuery["task"] | null; tool: ToolObjectModel | null; tools: ToolListModel | null})
   | (ConsolePageModelBase & {view:"search"; results:Awaited<ReturnType<typeof findObjects>>})
   | ConsoleInboxModel
   | ConsoleCatalogModel
@@ -188,27 +169,21 @@ export interface ToolObjectModel {
   /** Accounts whose use of the service is granted and current; null when it could not be read. */
   delegated: number | null;
   /** The latest changes naming the service; null when they could not be read. */
-  timeline: TimelineDay[] | null;
+  timeline: TimelinePageModel | null;
 }
 
-/** What the tool service list shows beside each service; each part is null when it could not be read. */
+/** What the tool service list shows beside each service. */
 export interface ToolListModel {
-  /** Current grants that let their person use the service now, by service. */
+  /** Current grants that let their person use the service now, by service; null when they could not be read. */
   delegated: Readonly<Record<string, number>> | null;
-  /** When a change last named each service. */
-  changed: Readonly<Record<string, string>> | null;
 }
 
 async function readToolList(env: Env, now: Date): Promise<ToolListModel> {
-  const byId = <T,>(rows: readonly {id: string; value: T}[]) => Object.fromEntries(rows.map(row => [row.id, row.value]));
-  const [delegated, changed] = await Promise.all([
-    env.DB.prepare(`SELECT a.installation_id AS id, COUNT(*) AS value FROM runtime_installation_access a JOIN users u ON u.id = a.user_id
+  const delegated = await env.DB.prepare(`SELECT a.installation_id AS id, COUNT(*) AS value FROM runtime_installation_access a JOIN users u ON u.id = a.user_id
       WHERE ${runtimeAccessGrantedSql("a", "u")} GROUP BY a.installation_id`)
-      .bind(now.toISOString(), organizationDomainBinding(env)).all<{id: string; value: number}>().then(result => byId(result.results)).catch(() => null),
-    env.DB.prepare(`SELECT subject_id AS id, MAX(at) AS value FROM control_change_subjects WHERE subject_type = 'tool' GROUP BY subject_id`)
-      .all<{id: string; value: string}>().then(result => byId(result.results)).catch(() => null)
-  ]);
-  return { delegated, changed };
+    .bind(now.toISOString(), organizationDomainBinding(env)).all<{id: string; value: number}>()
+    .then(result => Object.fromEntries(result.results.map(row => [row.id, row.value]))).catch(() => null);
+  return { delegated };
 }
 
 async function readToolObject(env: Env, id: string, now: Date): Promise<ToolObjectModel> {
@@ -216,7 +191,7 @@ async function readToolObject(env: Env, id: string, now: Date): Promise<ToolObje
     env.DB.prepare(`SELECT COUNT(*) AS n FROM runtime_installation_access a JOIN users u ON u.id = a.user_id
       WHERE a.installation_id = ? AND ${runtimeAccessGrantedSql("a", "u")}`)
       .bind(id, now.toISOString(), organizationDomainBinding(env)).first<{ n: number }>().then(row => row?.n ?? 0).catch(() => null),
-    loadTimelinePage(env, { role: "admin" }, { subject: ["tool", id], window: "all", limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now).then(page => page.days).catch(() => null)
+    loadTimelinePage(env, { role: "admin" }, { subject: ["tool", id], window: "all", limit: OBJECT_TIMELINE_LIMIT, ownPage: true }, now).catch(() => null)
   ]);
   return { delegated, timeline };
 }
@@ -224,7 +199,7 @@ async function readToolObject(env: Env, id: string, now: Date): Promise<ToolObje
 export async function loadDashboard(input: ConsoleInput, base: DashboardLoadModel, location: AdminLocation, trace: ConsoleRead): Promise<ConsolePageModel> {
   const view = base.view;
   const {query} = location;
-  const requestedPerson = query.person ?? null, requestedCredential = query.credential ?? null, task = query.task ?? null;
+  const requestedPerson = query.person ?? null, requestedCredential = query.credential ?? null;
   let model: ConsolePageModel;
   switch (view) {
     case "search": {
@@ -236,13 +211,14 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
       break;
     }
     case "catalog": {
-      model = {...base, view, catalog: await loadCatalogPage(input.env, {role: "admin", principal: {id: input.identity.userId ?? "", role: "admin"}}, query, input.now, {
+      const catalog = await loadCatalogPage(input.env, {id: input.identity.userId ?? "", role: "admin"}, query, input.now, {
         page: fields => adminHref("catalog", fields),
         timeline: subject => adminHref("timeline", {subject}),
-        requests: plan => adminHref("requests", {audit_plan: plan}),
+        requests: plan => adminHref("requests", {audit_plan: plan, ...recentRequestDays(30, input.now)}),
         connection: credential => adminHref("credentials", {credential}),
         actions: {test: "/admin/ui/catalog/connection-test", egress: "/admin/ui/catalog/egress", egressTest: "/admin/ui/catalog/egress-test"}
-      })};
+      });
+      model = {...base, view, documentTitle: dashboardDocumentTitle(location, catalog.title ?? undefined), catalog};
       break;
     }
     case "timeline": {
@@ -259,7 +235,8 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
         installation ? readToolObject(input.env, installation, input.now) : null,
         installation ? null : readToolList(input.env, input.now)
       ]);
-      model={...base,view,...runtime,tool,tools};
+      model={...base,view,...runtime,task:query.task??null,tool,tools,
+        documentTitle:dashboardDocumentTitle(location,query.task?undefined:runtime.installations.find(row=>row.id===runtime.selectedId)?.label)};
       break;
     }
     case "usage": {
@@ -278,15 +255,14 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
       ...base,
       view,
       section,
-      searchUrl: base.canonicalUrl,
       search: usageQuery.q ?? "",
+      filters: {person: account && personLabel(account), plan: usageQuery.plan_id ?? null, model: usageQuery.response_model ?? null},
       personMissing: requestedPerson !== null && account === null,
-      trends: {range: base.range.trend, initialMetric: "tokens", daily, baseline, search: usageQuery.q ?? "", scopeLabel: requestedPerson ? "所选账号" : "组织用量", navigationUrl: base.canonicalUrl,
-        filterLabel: [account ? `账号：${personLabel(account)}` : "", usageQuery.plan_id ? `执行计划：${usageQuery.plan_id}` : "", usageQuery.response_model ? `模型：${usageQuery.response_model}（仅 Responses）` : ""].filter(Boolean).join(" · ")},
+      daily,
+      baseline,
       rows: usage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
       mediaRows: mediaUsage.rows.slice(0, LEDGER_DISPLAY_LIMIT),
-      rowsTruncated: usage.rows.length > LEDGER_DISPLAY_LIMIT,
-      mediaRowsTruncated: mediaUsage.rows.length > LEDGER_DISPLAY_LIMIT
+      truncated: usage.rows.length > LEDGER_DISPLAY_LIMIT || mediaUsage.rows.length > LEDGER_DISPLAY_LIMIT
     };
     break;
     }
@@ -302,11 +278,11 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
     const selectedChatGpt = selected?.capability_source === "chatgpt" ? rows.find(row => row.id === selected.id) : undefined;
     // These reads depend only on the selected connection, so its detail waits for the slowest one, not their sum.
     const selectedRow = selected ? rows.find(row => row.id === selected.id) : undefined;
-    const listing = requestedCredential === null && !task;
+    const listing = requestedCredential === null;
     const section: PageSection<"credentials"> = query.section as PageSection<"credentials"> | undefined ?? "impact";
     // The head's facts read on every tab; the bound keys and the timeline only on the tab that shows them.
     const [linkedKeys, issuanceDefaults, retirement, snapshot, connections, connection] = await Promise.all([
-      selected && section === "impact" ? dashboardCredentialKeys(input.env, selected.capability_source, selected.id, Number(query.page ?? 1)) : null,
+      selected && section === "impact" ? dashboardCredentialKeys(input.env, selected.capability_source, selected.id, Number(query.page ?? 1), input.now) : null,
       listing ? readIssuanceDefaults(input.env) : null,
       selected ? readRetirement(input.env, selected.capability_source, selected.id) : null,
       selected?.capability_source === "chatgpt" && selected.projection.admissionState !== "paused" && selected.projection.state !== "authorizing" && input.mutationFlash?.kind !== "credential_admission" ? input.loadCodexAccount(selected.id) : null,
@@ -339,15 +315,8 @@ export async function loadDashboard(input: ConsoleInput, base: DashboardLoadMode
       break;
     }
     case "requests": {
-    // The interval read reports its own failure; a history failure still fails the page.
-    const requests = location.requests!;
-    const [history, completion, summary, choices] = await Promise.all([
-      readRequestHistory(input.env, requests, base.canonicalUrl),
-      readCompletionTime(input.env, requests, input.now),
-      readRequestSummary(input.env, requests, input.now),
-      readRequestFilterChoices(input.env, requests)
-    ]);
-    model = { ...base, view, history, completion, summary, choices };
+    const history = await readRequestHistory(input.env, location.requests!, base.canonicalUrl, input.now);
+    model = { ...base, view, history };
     break;
     }
   }
@@ -370,19 +339,18 @@ async function readRetirement(env: Env, source: CapabilitySource, credentialId: 
   }
 }
 
-/** Project short, independently recoverable result sets. Never imply an empty
- * collection when a provider or the request history could not be read. */
+/** The first matches of each kind, read independently: null is a kind that could not be read, never
+ * an empty one. A query that cannot be a request identifier matches no record. */
 async function findObjects(env: Env, q: string) {
-  const first = <T,>(rows: T[]) => ({rows: rows.slice(0, 5), more: rows.length > 5});
-  const [people, credentialRows, requests] = await Promise.all([
-    dashboardPeoplePage(env,q,1,"everyone",10).then(page=>first(page.rows.map(user=>({
-      id:user.id, title:personLabel(user)
-    })))).catch(()=>null),
-    listCredentials(env).then(rows=>rows.map(row=>({key:`${row.capability_source}:${row.id}`,source:row.capability_source,title:row.label}))).catch(()=>null),
-    isSafePublicId(q) ? findRequestRecords(env,q).then(rows=>first(rows.map(row=>({
-      href:row.href, title:row.service, at:row.at, status:row.status, accepted:row.accepted
-    })))).catch(()=>null) : first([])
+  const first = <T,>(rows: readonly T[]) => ({rows: rows.slice(0, 5), more: rows.length > 5});
+  const [people, credentials, requests] = await Promise.all([
+    searchPeople(env, q, 6).then(first).catch(() => null),
+    listCredentials(env).catch(() => null),
+    isSafePublicId(q) ? findRequestRecords(env, q).then(first).catch(() => null) : first([])
   ]);
-  const credentials = first((credentialRows??[]).filter(item=>item.title.toLowerCase().includes(q.toLowerCase())));
-  return {q,people,credentials,partial:!credentialRows,requests,requestUrl:isSafePublicId(q) ? adminHref("requests",{audit_request:q}) : null};
+  const matching = credentials && first(credentials.filter(row => row.label.toLowerCase().includes(q.toLowerCase()))
+    .map(row => ({key: `${row.capability_source}:${row.id}`, id: row.id, source: row.capability_source, label: row.label})));
+  return {q, people, credentials: matching, requests, retentionDays: REQUEST_RETENTION_DAYS,
+    /** The connection each found request went through; an ID when its name could not be read or it is gone. */
+    connections: Object.fromEntries((credentials ?? []).map(row => [row.id, row.label])) as Readonly<Record<string, string>>};
 }

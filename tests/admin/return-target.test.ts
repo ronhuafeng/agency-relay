@@ -116,16 +116,20 @@ it.each([
 it('decides query state with the destination page grammar', () => {
   // The organization page accepts a task with its object, the member page a client only on its keys page.
   for (const target of ['/admin?view=credentials&task=add-credential', '/admin?view=people&person=member&task=configure-client&key=k',
-    '/admin?area=me&view=keys&key=first&client=grok', '/me/service-accounts/svc_one?view=keys&client=grok',
+    '/admin?area=me&view=keys&key=first&task=setup&client=grok', '/me/service-accounts/svc_one?view=keys&client=grok',
     '/admin?area=me&view=requests&key=first&result=error', '/admin?area=me&view=timeline&kind=denials&window=1d']) expect(consoleReturnTarget(target)).toBe(target);
   for (const target of ['/admin?view=credentials&task=add-person', '/admin?view=people&person=member&task=configure-client', '/admin?view=requests&audit_direction=older',
     '/admin?area=me&view=usage&client=codex', '/admin?area=me&view=requests&client=codex', '/me/service-accounts/svc_one?view=credentials',
     // A field another page accepts is not accepted here: no page reads it.
     '/admin?view=people&range=7d', '/admin?view=catalog&status=ok', '/admin?view=people&tab=defaults&limit=10', '/admin?view=requests&person=member', '/admin?view=people&plan=codex.responses',
     '/admin?view=timeline&person=member',
+    // The catalog shows one list at a time: by origin, one capability, one origin's operations, or what a filter matches.
+    '/admin?view=catalog&by=source&capability=responses', '/admin?view=catalog&capability=responses&source=chatgpt', '/admin?view=catalog&source=chatgpt&q=files',
+    '/admin?view=catalog&capability=responses&state=failed', '/admin?view=catalog&capability=responses&op=codex.responses', '/admin?view=catalog&source=absent', '/admin?view=catalog&by=capability',
     // An unknown page is no destination at all.
     '/admin?view=absent']) expect(consoleReturnTarget(target)).toBeNull();
-  for (const target of ['/admin?view=usage&range=30d&person=member&plan=codex.responses', '/admin?view=timeline&subject=user%3Amember&window=30d', '/admin?view=people&tab=defaults']) expect(consoleReturnTarget(target)).toBe(target);
+  for (const target of ['/admin?view=usage&range=30d&person=member&plan=codex.responses', '/admin?view=timeline&subject=user%3Amember&window=30d', '/admin?view=people&tab=defaults',
+    '/admin?view=catalog&capability=responses&coverage=all', '/admin?view=catalog&source=chatgpt&op=codex.responses', '/admin?view=catalog&q=files&op=codex.responses']) expect(consoleReturnTarget(target)).toBe(target);
 });
 
 // A form's result returns to the page it came from only when that page shows the result's own object.

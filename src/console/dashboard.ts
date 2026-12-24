@@ -1,16 +1,16 @@
-import { requestHistoryFilterOptions } from "./request-history";
+import { REQUEST_OPERATIONS } from "./request-history";
 import { RequestHistoryDateRangeError } from "./request-history-query";
 import { readAttention } from "./attention";
-import { adminLocationSearch, DashboardInputError, dashboardDocumentTitle, dashboardReadView, isRangedView, parseAdminLocation, type AdminLocation } from "./admin-location";
+import { adminLocationSearch, DashboardInputError, dashboardDocumentTitle, dashboardReadView, dashboardViewTitle, isRangedView, parseAdminLocation, type AdminLocation } from "./admin-location";
 import { createElement, Fragment, type ComponentProps } from "react";
 import { DashboardContent, renderDashboardDocument } from "./ui/dashboard-document";
 import { MutationNotice } from "./ui/mutation-notice";
+import { PageHead } from "./ui/page-parts";
 import { loadDashboard, type DashboardMutationFlash, type ConsoleInput } from "./dashboard-data";
 import { base64UrlEncode } from "../crypto";
 import { consoleDocument } from "./console-shell";
-import { PAGE_NOT_FOUND, READ_UNAVAILABLE, ReadError } from "./ui/read-error";
-import { Button } from "./ui/components/button";
-import { RecoveryPage } from "./ui/recovery-page";
+import { PAGE_NOT_FOUND, READ_UNAVAILABLE, ReadError, ReadErrorGate } from "./ui/read-error";
+import { CommandOutcome, RecoveryPage } from "./ui/recovery-page";
 import { consoleLoginHref, consoleLoginTarget, consoleReturnTarget } from "./return-target";
 import { consoleDataRevision, unchangedConsoleRead } from "./console-revision";
 import { RequestFiltersIsland } from "./ui/islands";
@@ -50,8 +50,7 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
           operatorLabel: input.identity.email ?? "已登录的管理员",
           view: recovery.view, nowMs: input.now.getTime(), dataAsOf: input.now.toISOString(), mutationFlash: null
         };
-        const form = createElement("section", {id:"request-history", className:"panel usage-stack request-workspace", "data-request-filter-error":"date-order"},
-          createElement(RequestFiltersIsland, {control:{action:input.url.pathname, query:error.query, ...requestHistoryFilterOptions()}}));
+        const form = createElement(RequestFiltersIsland, {control:{action:input.url.pathname, query:error.query, narrowed:true, operations:REQUEST_OPERATIONS, connections:[], keys:[]}});
         return htmlResponse(renderDashboardDocument(model, nonce, form), 400, nonce, true, input.url.origin);
       } catch (validationError) {
         if (!(validationError instanceof DashboardInputError)) throw validationError;
@@ -114,7 +113,7 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
     const requestId = trace.id;
     const notice = createElement(MutationNotice, {flash: input.mutationFlash, unread: true});
     const recovery = createElement(ReadError, {...READ_UNAVAILABLE, retryUrl: base.canonicalUrl, requestId, heading: "h2"});
-    const response = htmlResponse(renderDashboardDocument(page, nonce, createElement(Fragment, null, notice, recovery)), 503, nonce, true, input.url.origin);
+    const response = htmlResponse(renderDashboardDocument(page, nonce, createElement(Fragment, null, notice, createElement(PageHead, {title: dashboardViewTitle(view)}), recovery)), 503, nonce, true, input.url.origin);
     response.headers.set("x-request-id", requestId);
     return response;
   }
@@ -123,11 +122,8 @@ export async function consoleResponse(input: ConsoleInput, read?: ConsoleRead): 
 /** A finished command whose page the actor may no longer read, or a refused one: its result and the one way on. */
 export function consoleLifecycleOutcome(input: { title: string; message: string; href: string; label: string; cookie?: string; rejected?: { status: number; code?: string } }): Response {
   const nonce = randomNonce();
-  const response = htmlResponse(consoleDocument({ title: `${input.title} · Agency Relay`, nonce,
-    main: createElement("section", { className: "gate", "data-console-terminal-result": input.rejected ? "rejected" : "confirmed", "data-console-next": input.href, role: "status" },
-      createElement("h1", { tabIndex: -1 }, input.title),
-      createElement("p", { className: "lede", "data-error-code": input.rejected?.code }, input.message),
-      createElement(Button, { asChild: true }, createElement("a", { href: input.href }, input.label)))
+  const response = htmlResponse(consoleDocument({ title: `${input.title} · Agency Relay`, layout: "gate", nonce,
+    main: createElement(CommandOutcome, input)
   }), input.rejected?.status ?? 200, nonce);
   if (input.cookie) response.headers.set("Set-Cookie", input.cookie);
   return response;
@@ -138,9 +134,8 @@ export function consoleUnknownOutcome(href: string,description="当前访问条�
   const target = consoleReturnTarget(href);
   const next = target ?? "/";
   const nonce = randomNonce();
-  return htmlResponse(consoleDocument({title:"请重新打开页面 · Agency Relay",nonce,
-    main:createElement("section",{"data-console-terminal-result":"unknown","data-console-next":next},
-      createElement(RecoveryPage,{state:"reopen",description,href:next,actionLabel,outcome:"unknown",brand:false}))
+  return htmlResponse(consoleDocument({title:"请重新打开页面 · Agency Relay",layout:"gate",nonce,
+    main:createElement(RecoveryPage,{state:"reopen",description,href:next,actionLabel,outcome:"unknown",terminal:true})
   }),status,nonce);
 }
 
@@ -202,9 +197,9 @@ async function submittedFrom(request: Request, url: URL, form: Pick<Request, "bo
     ?? (source?.origin === url.origin ? consoleReturnTarget(source.pathname + source.search) : null) ?? "/";
 }
 
-function errorPage(status: number, error: ComponentProps<typeof ReadError>): Response {
+function errorPage(status: number, error: ComponentProps<typeof ReadErrorGate>): Response {
   const nonce = randomNonce();
-  return htmlResponse(consoleDocument({title: `${error.title} · Agency Relay`, nonce, main: createElement(ReadError, error)}), status, nonce);
+  return htmlResponse(consoleDocument({title: `${error.title} · Agency Relay`, layout: "gate", nonce, main: createElement(ReadErrorGate, error)}), status, nonce);
 }
 
 /** One document policy for every console HTML response, organization and personal alike. */

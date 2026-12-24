@@ -42,7 +42,7 @@ async function open(env: Env, search: string, now = NOW) {
 }
 
 const requests = (document: Document) => document.querySelector("section#inbox-requests")!;
-const totals = (document: Document) => [...requests(document).querySelectorAll(".metric-row strong")].map(node => node.textContent);
+const totals = (document: Document) => [...requests(document).querySelectorAll("[data-metric]")].map(node => node.textContent);
 const revision = (document: Document) => document.querySelector("main")?.getAttribute("data-console-revision");
 
 describe("inbox request totals", () => {
@@ -53,12 +53,12 @@ describe("inbox request totals", () => {
     // first-day, today and final are inside; final alone is a failure.
     expect(totals(implicit)).toEqual(["3", "1", "0"]);
     expect(totals(explicit)).toEqual(totals(implicit));
-    expect(requests(implicit).querySelector('.segmented a[aria-current="true"]')?.getAttribute("href")).toBe("/admin?view=inbox&range=7d#inbox-requests");
+    expect(requests(implicit).querySelector('.segment a[aria-current="true"]')?.getAttribute("href")).toBe("/admin?view=inbox&range=7d#inbox-requests");
   });
 
   it("leads each total to exactly the records it counts", async () => {
     const { env } = setup();
-    const links = [...requests(await open(env, "?view=inbox&range=7d")).querySelectorAll<HTMLAnchorElement>('.metric-row a[href*="view=requests"]')];
+    const links = [...requests(await open(env, "?view=inbox&range=7d")).querySelectorAll<HTMLAnchorElement>('a[href*="view=requests"]')];
     const listed = async (href: string) => [...(await open(env, href.slice("/admin".length))).querySelectorAll("[data-request-record]")]
       .map(row => row.getAttribute("data-request-record")).sort();
     const all = links.find(link => !link.href.includes("audit_result"))!.getAttribute("href")!;
@@ -74,7 +74,7 @@ describe("inbox request totals", () => {
     const document = await open(env, "?view=inbox&range=7d");
     expect(failure.fired).toBeGreaterThan(0);
     expect(requests(document).querySelector("[role=alert][data-read-state=unavailable]")).not.toBeNull();
-    expect(requests(document).querySelector(".metric-row")).toBeNull();
+    expect(requests(document).querySelector("[data-metric]")).toBeNull();
     expect(document.querySelector('section[aria-label="待处理"]')).not.toBeNull();
   });
 
@@ -98,8 +98,10 @@ describe("inbox request totals", () => {
     expect(failure.fired).toBeGreaterThan(0);
     const pending = document.querySelector('section[aria-label="待处理"]')!;
     expect(pending.querySelector("[role=alert][data-read-state=unavailable] a")?.getAttribute("href")).toBe("/admin?view=inbox&range=7d");
-    expect(pending.querySelector(".attention-none,.attention-list,[data-checked-scope]")).toBeNull();
-    expect(document.querySelectorAll("[data-read-state=unavailable]")).toHaveLength(1);
+    expect(pending.querySelector("[data-attention],[data-checked-scope]")).toBeNull();
+    expect(document.querySelectorAll("[data-read-state=unavailable],[data-checked-scope]")).toHaveLength(1);
+    // The heading neither counts nor clears what was not read.
+    expect(document.querySelector("h1")?.textContent).toBe("待处理");
     expect(totals(document)).toEqual(["3", "1", "0"]);
     // The page answers 200, so this line is the only trace of the failure.
     expect(log.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([expect.objectContaining({ event: "console_read_degraded", view: "inbox", read: "attention" })]);

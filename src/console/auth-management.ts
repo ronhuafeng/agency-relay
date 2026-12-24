@@ -5,6 +5,7 @@
  * Pure seam: one credential row + optional oauth-started flash
  * → one management state + allowed actions for render and tests.
  */
+import { formatRecentInstant } from "./format";
 import { TOKEN_REFRESH_LEAD_MS, type CapabilitySource, type CredentialStatus } from "../auth/credential-policy";
 
 export const AUTH_MANAGEMENT_STATES = ["absent", "active", "expiring_soon", "expired", "retiring", "reauth_required", "revoked", "authorizing"] as const;
@@ -245,6 +246,22 @@ export function operatorHintForState(state: AuthManagementState): string | null 
     default:
       return null;
   }
+}
+
+/**
+ * How long the stored authorization lasts, for a connection that holds one. The page and the status
+ * push write the same sentence. `renews`: nothing says that the automatic refresh is failing.
+ */
+export function authorizationEvidence(
+  authorization: { readonly state: AuthManagementState; readonly lastRefreshAt: string | null; readonly expiresAt: string | null }, renews: boolean, now: Date
+): string {
+  const { state, lastRefreshAt, expiresAt } = authorization;
+  if (!["active", "expiring_soon", "expired", "retiring"].includes(state)) return "";
+  const refreshed = lastRefreshAt ? `在 ${formatRecentInstant(lastRefreshAt, now)} 刷新` : "";
+  const expiry = expiresAt ? `${state === "expired" ? "已在 " : refreshed ? "" : "在 "}${formatRecentInstant(expiresAt, now)} 到期` : "";
+  const renewal = expiry && renews && (state === "active" || state === "expiring_soon") ? "到期前自动刷新" : "";
+  const clauses = [refreshed, expiry, renewal].filter(Boolean);
+  return clauses.length ? `授权${clauses.join("，")}。` : "";
 }
 
 /** Status text tone classes. Warning is not a failure. */

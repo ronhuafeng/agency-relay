@@ -3,7 +3,7 @@ import type { SubjectType } from "../auth/types";
 import { REQUEST_RETENTION_DAYS } from "../usage/queries";
 import { readTimeline, type TimelineEntry, type TimelineViewer, type Timeline } from "../timeline/timeline";
 import type { TimelineKind, TimelineWindow } from "./timeline-location";
-import { changeValues, describeActor, describeChange, labelSubjects, probeResult, readSubjects, subjectLabel, timelineDays, type SubjectLabels, type SubjectLinks, type TimelineDay } from "./timeline-rows";
+import { changeValues, describeActor, describeChange, describeProbe, labelSubjects, readSubjects, requestRecordsLink, subjectLabel, timelineDays, type SubjectLabels, type SubjectLinks, type TimelineDay } from "./timeline-rows";
 import { formatOperatorInstant } from "./format";
 
 /**
@@ -28,12 +28,11 @@ function timelineWindowSince(window: TimelineWindow, now: Date): string {
   return window === "all" ? "0000-01-01T00:00:00.000Z" : new Date(now.getTime() - WINDOW_DAYS[window] * DAY_MS).toISOString();
 }
 
-interface TimelineSelection {
-  id: string; at: string; title: string; kind: "change" | "probe";
-  facts: Array<[string, string]>;
-  /** Every object the record names, with its page. */
-  objects: Array<{ type: SubjectType; label: string; href: string | null }>;
-}
+interface FactValue { text: string; href?: string | null; tone?: "bad" | "warn"; technical?: true }
+/** One recorded fact; the objects of one kind that a record names are one fact. */
+export interface TimelineFact { label: string; values: FactValue[] }
+
+interface TimelineSelection { id: string; title: string; facts: TimelineFact[] }
 
 export interface TimelinePageModel {
   subject: Subject | null;
@@ -50,20 +49,18 @@ export interface TimelinePageModel {
   retentionDays: number;
 }
 
-/** "全部变更" reads every change ever recorded and nothing else: the other ledgers keep the request window. */
-function kindsFor(kind: TimelineKind | null, window: TimelineWindow): ReadonlySet<TimelineKind> | undefined {
-  if (window === "all") return new Set(["change"]);
-  return kind ? new Set([kind]) : undefined;
-}
-
 export async function loadTimelinePage(env: Env, viewer: TimelineViewer, input: {
   subject?: Subject; kind?: TimelineKind; window?: TimelineWindow; entry?: string; limit?: number;
   /** The subject's own page reads its records without naming it; the timeline page names it. */
   ownPage?: boolean;
+  /** Where one day's requests are listed; the administrator's request list by default. */
+  requestsLink?: (day: string) => { label: string; href: string };
 }, now: Date): Promise<TimelinePageModel> {
   const window = input.window ?? DEFAULT_TIMELINE_WINDOW;
+  // Only changes are kept for all time: the other ledgers keep the request window.
+  const kind = window === "all" ? "change" : input.kind ?? null;
   const timeline = await readTimeline(env, viewer, {
-    subject: input.subject, kinds: kindsFor(input.kind ?? null, window),
+    subject: input.subject, kinds: kind ? new Set([kind]) : undefined,
     // Through now: a change committed in the reading millisecond is shown.
     since: timelineWindowSince(window, now), until: new Date(now.getTime() + 1).toISOString(), limit: input.limit
   });
@@ -75,17 +72,19 @@ export async function loadTimelinePage(env: Env, viewer: TimelineViewer, input: 
     ...(input.subject ? [input.subject] : [])
   ];
   const member = viewer.role === "member";
+  // A member reads their own space, or one service account's: its records do not name it.
+  const scope: Subject | undefined = input.ownPage ? input.subject : member ? ["user", viewer.userIds[0]!] : undefined;
   const { labels, links } = await readSubjects(env, subjects, member);
   return {
     subject: input.subject ?? null,
     subjectLabel: input.subject ? labels.get(`${input.subject[0]}:${input.subject[1]}`) ?? null : null,
-    kind: input.kind ?? null,
+    kind,
     window,
-    days: timelineDays(timeline.entries, { labels, now, member, subject: input.subject, scope: input.ownPage ? input.subject : undefined }),
+    days: timelineDays(timeline.entries, { labels, now, member, scope, requestsLink: input.requestsLink ?? (day => requestRecordsLink(input.subject, day)) }),
     totals: timeline.totals,
     more: timeline.more,
     entry: input.entry ?? null,
-    selection: input.entry ? selection(timeline.entries, input.entry, { labels, links, member, now }) : null,
+    selection: input.entry ? selection(timeline.entries, input.entry, { labels, links, member, scope, now }) : null,
     retentionDays: REQUEST_RETENTION_DAYS
   };
 }
@@ -93,27 +92,36 @@ export async function loadTimelinePage(env: Env, viewer: TimelineViewer, input: 
 const SUBJECT_KIND: Record<SubjectType, string> = {
   user: "账号", api_key: "密钥", credential: "上游连接", upstream: "上游来源", operation: "操作", tool: "工具服务", policy: "组织设置"
 };
-export const subjectKindLabel = (type: SubjectType) => SUBJECT_KIND[type];
 
 function selection(entries: readonly TimelineEntry[], id: string,
-  { labels, links, member, now }: { labels: SubjectLabels; links: SubjectLinks; member: boolean; now: Date }): TimelineSelection | null {
+  { labels, links, member, scope, now }: { labels: SubjectLabels; links: SubjectLinks; member: boolean; scope: Subject | undefined; now: Date }): TimelineSelection | null {
   const entry = entries.find(candidate => (candidate.kind === "change" || candidate.kind === "probe") && candidate.id === id);
-  if (!entry) return null;
-  const object = (subject: Subject) => ({ type: subject[0], label: subjectLabel(labels, subject) ?? subjectKindLabel(subject[0]), href: links.get(`${subject[0]}:${subject[1]}`) ?? null });
-  if (entry.kind === "change") {
-    const title = describeChange(entry, labels);
-    return {
-      id: entry.id, at: entry.at, title, kind: "change",
-      facts: [["时间", formatOperatorInstant(entry.at, "second")], ["发起", describeActor(entry, labels)],
-        ["结果", entry.result === "ok" ? "已生效" : "未生效"], ...changeValues(entry, labels, member), ["记录 ID", entry.id]],
-      objects: entry.subjects.map(object)
-    };
-  }
-  if (entry.kind !== "probe") return null;
-  return {
-    id: entry.id, at: entry.at, title: entry.operation === "L1" ? "出口测试" : "连接测试", kind: "probe",
-    facts: [["时间", formatOperatorInstant(entry.at, "second")], ["发起", subjectLabel(labels, ["user", entry.actor])!],
-      ["出口", entry.egress === "proxy" ? "代理" : "直连"], ["结果", probeResult(entry, now)], ...(entry.status === null ? [] : [["上游状态", String(entry.status)] as [string, string]]), ["记录 ID", entry.id]],
-    objects: entry.operation === "L1" ? [] : [object(["credential", entry.connection])]
+  if (entry?.kind !== "change" && entry?.kind !== "probe") return null;
+  const fact = (label: string, text: string, value: Omit<FactValue, "text"> = {}): TimelineFact => ({ label, values: [{ text, ...value }] });
+  const time = fact("时间", formatOperatorInstant(entry.at, "second")), record = fact("记录 ID", entry.id, { technical: true });
+  /** Every object the record names, by kind, with its page. */
+  const objects = (subjects: readonly Subject[]): TimelineFact[] => {
+    const kinds = new Map<string, FactValue[]>();
+    for (const subject of subjects) {
+      const kind = SUBJECT_KIND[subject[0]], value = { text: subjectLabel(labels, subject) ?? kind, href: links.get(`${subject[0]}:${subject[1]}`) ?? null };
+      kinds.set(kind, [...(kinds.get(kind) ?? []), value]);
+    }
+    return [...kinds].map(([label, values]) => ({ label, values }));
   };
+  if (entry.kind === "change") {
+    const values = changeValues(entry, labels, member);
+    return { id: entry.id, title: describeChange(entry, labels, scope), facts: [
+      ...(entry.result === "ok" ? [] : [fact("结果", "未生效", { tone: "bad" })]),
+      ...values.filter(([label]) => label !== "权限版本").map(([label, text]) => fact(label, text)),
+      fact("发起", describeActor(entry, labels, scope)), time,
+      // A member has no administrator pages to open, and the sentence names what is theirs.
+      ...(member ? [] : objects(entry.subjects)), ...values.filter(([label]) => label === "权限版本").map(([label, text]) => fact(label, text)), record
+    ] };
+  }
+  const { title, tone, reason } = describeProbe(entry, labels, now);
+  return { id: entry.id, title, facts: [
+    ...(reason && tone ? [fact("原因", reason, { tone })] : []), ...(entry.status === null ? [] : [fact("上游状态", String(entry.status))]),
+    fact("出口", entry.egress === "proxy" ? "代理" : "直连"), fact("发起", subjectLabel(labels, ["user", entry.actor])!), time,
+    ...(entry.operation === "L1" ? [] : objects([["credential", entry.connection]])), record
+  ] };
 }

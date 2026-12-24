@@ -20,15 +20,16 @@ it("returns native role/email outcomes to the exact member and bounded list cont
   seedUser(fixture.db, { id: "admin", email: "admin@example.com", role: "admin" });
   seedUser(fixture.db, { id: "target", email: "target@example.com" });
   const token = await consoleCookie(fixture, "admin@example.com");
-  // Role and email are on the account's 账号信息 tab; their results return there.
-  const returnTo = "/admin?view=people&person=target&section=identity&q=target&page=2";
+  // Role and email are in the account's menu, on every tab; their results return to the tab they were opened from.
+  const returnTo = "/admin?view=people&person=target&section=keys&q=target&page=2";
   for (const [action, input] of [["role", { role: "admin" }], ["email", { email: " Next+Work@Example.com " }]] as const) {
     const response = await form(fixture, token, "target", action, { ...input, return: returnTo });
     expect(response.status).toBe(200);
     const doc = new JSDOM(await response.text()).window.document;
     const destination = new URL(doc.querySelector("main")?.getAttribute("data-dashboard-url") ?? "", host);
     expect(destination.searchParams.get("person")).toBe("target");
-    expect(destination.searchParams.get("section")).toBe("identity");
+    expect(destination.searchParams.get("section")).toBe("keys");
+    expect(destination.searchParams.has("task")).toBe(false);
     expect(destination.searchParams.get("q")).toBe("target");
     expect(destination.searchParams.get("page")).toBe("2");
     expect(doc.querySelector(`[data-mutation-flash="user_${action}"]`)).not.toBeNull();
@@ -36,12 +37,14 @@ it("returns native role/email outcomes to the exact member and bounded list cont
   const invalid = await form(fixture, token, "target", "email", { email: "new@other.test", return: returnTo });
   expect(invalid.status).toBe(400);
   const invalidDoc = new JSDOM(await invalid.text()).window.document;
+  // A refused address stays in the task that sent it.
+  expect(new URL(invalidDoc.querySelector("main")?.getAttribute("data-dashboard-url") ?? "", host).searchParams.get("task")).toBe("change-email");
   expect(invalidDoc.querySelector('form[action="/admin/ui/users/target/email"] input[name="email"]')?.getAttribute("value")).toBe("new@other.test");
   expect(invalidDoc.querySelector('form[action="/admin/ui/users/target/email"] [role=alert][data-error-code]')?.getAttribute("data-error-code")).toBe("invalid_email_domain");
   expect(fixture.db.users.get("target")?.email).toBe("next+work@example.com");
   const outside = await form(fixture, token, "target", "role", { role: "user", return: "https://evil.test/admin?view=people&person=target" });
   const outsideDoc = new JSDOM(await outside.text()).window.document;
-  expect(outsideDoc.querySelector("main")?.getAttribute("data-dashboard-url")).toBe("/admin?view=people&person=target&section=identity");
+  expect(outsideDoc.querySelector("main")?.getAttribute("data-dashboard-url")).toBe("/admin?view=people&person=target");
 });
 
 it("finishes self-demotion without loading a forbidden management page", async () => {

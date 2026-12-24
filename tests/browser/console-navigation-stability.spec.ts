@@ -4,18 +4,15 @@ test("one search finds accounts, connections and request records without selecti
   await page.goto("/admin?view=timeline");
   await page.getByRole("button",{name:"快速查找"}).click();
   const form=page.getByRole("search",{name:"跨类型查找"});
-  await form.getByRole("searchbox").fill("member");
-  await form.getByRole("button",{name:"搜索"}).click();
-  await expect(page.locator('main[data-dashboard-view="search"]')).toBeVisible();
-  // Accounts and requests carry the query into their filtered list; the connection list has no
-  // text filter, so its link opens the whole list rather than inventing an unsupported field.
-  for (const [label,view,name] of [["账号","people","q"],["上游连接","credentials",null],["请求记录","requests","audit_request"]] as const) {
-    const link=page.getByRole("link",{name:"查看全部"+label});
-    const url=new URL((await link.getAttribute("href"))!,page.url());
-    if (name) expect(url.searchParams.get(name)).toBe("member");
-    else expect([...url.searchParams.keys()]).toEqual(["view"]);
-    expect(url.searchParams.get("view")).toBe(view);
-  }
+  await form.getByRole("searchbox").fill("no such object");
+  await form.getByRole("searchbox").press("Enter");
+  const results=page.locator('main[data-dashboard-view="search"]');
+  await expect(results).toBeVisible();
+  // Without a match the page leads to each list, unfiltered: the query matched nothing there.
+  for (const [name,view] of [["成员与服务","people"],["上游连接","credentials"],["请求记录","requests"]] as const)
+    await expect(results.getByRole("link",{name,exact:true})).toHaveAttribute("href",`/admin?view=${view}`);
+  await results.getByRole("searchbox").fill("member");
+  await results.getByRole("searchbox").press("Enter");
   await page.getByRole("link",{name:/member@example.test/}).click();
   await expect(page.locator("[data-person-detail]")).toBeVisible();
   expect(new URL(page.url()).searchParams.get("person")).toBe("member");
@@ -24,7 +21,7 @@ test("one search finds accounts, connections and request records without selecti
 for (const width of REVIEW_WIDTHS) test(`ordinary navigation loads a fresh server document at ${width}px`, async ({ page, worker }) => {
   await page.setViewportSize({ width, height: 954 });
   await page.goto("/admin?view=people");
-  await expect(page.locator("#people-create-root [data-slot=collapsible-trigger]")).toHaveCount(2);
+  await expect(page.locator("#people-create-root .page-actions button[aria-controls]")).toHaveCount(2);
   if (width < 1000) await page.locator("label[for=console-navigation-toggle]").click();
   await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "people"; });
 
@@ -59,7 +56,7 @@ for (const width of REVIEW_WIDTHS) test(`ordinary navigation loads a fresh serve
   await page.getByRole("navigation", { name: "控制台页面" }).getByRole("link", { name: "成员与服务", exact: true }).click();
   await page.waitForURL(/view=people/, {waitUntil: "load"});
   await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
-  await expect(page.locator("#people-create-root [data-slot=collapsible-trigger]")).toHaveCount(2);
+  await expect(page.locator("#people-create-root .page-actions button[aria-controls]")).toHaveCount(2);
   await expectAccountRole(page, "管理员");
   expect(worker.requests.every(request => request.method === "GET")).toBe(true);
 });
@@ -70,7 +67,7 @@ test("accepted same-actor role changes replace navigation with current authority
   await page.evaluate(() => { document.documentElement.dataset.navigationProbe = "admin"; });
   await expect(page.locator("[data-console-role]")).toHaveAttribute("data-console-role", "admin");
   worker.setRole("admin", "user");
-  await page.getByRole("navigation", { name: "UTC 时间范围" }).getByRole("link", { name: "30 天", exact: true }).click();
+  await page.getByRole("navigation", { name: "时间范围" }).getByRole("link", { name: "30 天", exact: true }).click();
   await expect(page.locator("[data-console-role]")).toHaveAttribute("data-console-role", "user");
   await expect(page.locator("html")).not.toHaveAttribute("data-navigation-probe");
   await expect(page.locator("[data-console-actor-id]")).toHaveAttribute("data-console-actor-id", "admin");

@@ -61,7 +61,7 @@ function compileCss(name: string) {
 }
 const css = compileCss("console");
 const pageStyles: Record<string, string> = {};
-const paths = Object.fromEntries(["standalone", "requests", "usage"].map(name => {
+const paths = Object.fromEntries(["requests", "usage"].map(name => {
   const sheet = compileCss(name);
   const path = `/admin/console-${hash(sheet)}.css`;
   pageStyles[path] = sheet;

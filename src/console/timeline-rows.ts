@@ -7,9 +7,9 @@ import { UPSTREAMS, type UpstreamId } from "../plans/upstreams";
 import { operationById } from "../catalog/catalog";
 import { runtimeInstallations } from "../runtime/profiles";
 import { serviceLabel } from "./client-setup";
-import { denialReason } from "./denial-reasons";
+import { denialReason, denialTone } from "./denial-reasons";
 import type { CreditPolicyMode } from "./ui/models";
-import { creditPolicyText, formatNumber, formatRecentInstant, personLabel, presentText, spaceMixed, type PersonIdentity } from "./format";
+import { creditPolicyText, formatNumber, formatRecentInstant, personLabel, spaceMixed, type PersonIdentity } from "./format";
 import type { IconName } from "./ui/icon";
 import { adminHref, credentialHref, runtimeAdminHref } from "./ui/href";
 
@@ -141,29 +141,29 @@ function sentence(change: TimelineChange, labels: SubjectLabels, own?: Own): str
   const egress = (value: unknown) => value === "proxy" ? "代理" : value === "direct" ? "直连" : "默认";
   switch (change.action) {
     case "user.create": return `添加成员 ${user()}`;
-    case "user.jit": return `${user()} 首次登录，自动加入组织`;
+    case "user.jit": return `${user()}首次登录，自动加入组织`;
     case "user.enable": return `启用账号 ${user()}`;
     case "user.disable": return `停用账号 ${user()}`;
-    case "user.promote": return `${user()} 设为管理员`;
-    case "user.demote": return `${user()} 改为成员`;
-    case "user.email": return `更改 ${user()} 的邮箱`;
+    case "user.promote": return `${user()}设为管理员`;
+    case "user.demote": return `${user()}改为成员`;
+    case "user.email": return `更改 ${user()}的邮箱`;
     case "user.admin_protect": return `保护管理员 ${user()}`;
     case "user.admin_unprotect": return `取消保护管理员 ${user()}`;
     case "service.create": return `创建服务账号 ${user()}`;
-    case "service.rename": return `服务账号改名为 ${user()}`;
-    case "service.owner.change": return `更改服务账号 ${user()} 的管理人`;
+    case "service.rename": return `服务账号改名为${user()}`;
+    case "service.owner.change": return `更改服务账号 ${user()}的管理人`;
     case "key.create": return `${possessive(user())}${apiKey()}已创建`;
-    case "key.replace.create": return `${user()} 更换${apiKey()}`;
+    case "key.replace.create": return `${user()}更换${apiKey()}`;
     case "key.rename": return `${apiKey()}改名`;
     case "key.revoke": return `撤销${apiKey()}`;
-    case "key.revoke_all": return `撤销 ${user()} 的全部密钥`;
-    case "key.credential_binding.set": return `${apiKey()}的 ${service} 改用 ${credential()}`;
+    case "key.revoke_all": return `撤销 ${user()}的全部密钥`;
+    case "key.credential_binding.set": return `${apiKey()}的 ${service} 改用${credential()}`;
     case "credit_policy.set": return `${possessive(user())} ${service} 额度改为${allowance(meta.mode, meta.monthly_allowance)}`;
     case "credit_policy.delete": return `${possessive(user())} ${service} 额度恢复组织默认`;
     case "credit_default.set": return `${service} 组织默认额度改为${allowance(null, meta.monthly_allowance)}`;
-    case "credential_default.set": return `${service} 新密钥的默认连接改为 ${credential()}`;
-    case "xai_access.grant": return `授予 ${user()} ${credential()} 的 xAI 连接权限`;
-    case "xai_access.revoke": return `收回 ${user()} ${credential()} 的 xAI 连接权限`;
+    case "credential_default.set": return `${service} 新密钥的默认连接改为${credential()}`;
+    case "xai_access.grant": return `授予 ${user()} ${credential()}的 xAI 连接权限`;
+    case "xai_access.revoke": return `收回 ${user()} ${credential()}的 xAI 连接权限`;
     case "credential.reauth_required": return `${credential()}转为需要重新连接`;
     case "credential.refresh_failed": return `${credential()}自动刷新失败`;
     case "credential.refresh_recovered": return `${credential()}自动刷新恢复`;
@@ -174,32 +174,32 @@ function sentence(change: TimelineChange, labels: SubjectLabels, own?: Own): str
     case "credential.chatgpt_import": case "credential.grok_import": return `导入 ${credential()}`;
     case "credential.chatgpt_pause": return `${credential()}暂停接收请求`;
     case "credential.chatgpt_resume": return `${credential()}恢复接收请求`;
-    case "credential.chatgpt_daily_usage": return `更新 ${credential()} 的每日用量设置`;
+    case "credential.chatgpt_daily_usage": return `更新 ${credential()}的每日用量设置`;
     case "credential.retire": return `${credential()}开始退役`;
     case "credential.disconnect": return `断开 ${credential()}`;
     case "credential.force_disconnect": return `强制断开 ${credential()}`;
-    case "credential.cleanup": return `清理 ${credential()} 的旧凭据`;
-    case "credential.cleanup_retry": return `重试清理 ${credential()} 的旧凭据`;
-    case "credential.migrate_bindings": return `把密钥从 ${credential()} 迁走`;
-    case "credential.migrate_defaults": return `把默认连接从 ${credential()} 迁走`;
-    case "personal_codex.connect": return `${user()} 连接个人 ChatGPT`;
-    case "personal_codex.reconnect": return `${user()} 重新授权个人 ChatGPT`;
-    case "personal_codex.disconnect": return `${user()} 断开个人 ChatGPT`;
+    case "credential.cleanup": return `清理 ${credential()}的旧凭据`;
+    case "credential.cleanup_retry": return `重试清理 ${credential()}的旧凭据`;
+    case "credential.migrate_bindings": return `把密钥从${credential()}迁走`;
+    case "credential.migrate_defaults": return `把默认连接从${credential()}迁走`;
+    case "personal_codex.connect": return `${user()}连接个人 ChatGPT`;
+    case "personal_codex.reconnect": return `${user()}重新授权个人 ChatGPT`;
+    case "personal_codex.disconnect": return `${user()}断开个人 ChatGPT`;
     case "egress.set": return `${upstream()}的出口改为${egress(meta.selection)}`;
     case "egress.restore": return `${upstream()}的出口恢复默认（${egress(meta.effective)}）`;
     case "runtime.configure": return `配置 ${tool()}`;
     case "runtime.enable": return `启用 ${tool()}`;
     case "runtime.disable": return `停用 ${tool()}`;
     case "runtime.retire": return `退役 ${tool()}`;
-    case "runtime.path": return `更改 ${tool()} 的地址`;
+    case "runtime.path": return `更改 ${tool()}的地址`;
     case "runtime.rename": return `${tool()}改名`;
-    case "runtime.tools": return `更新 ${tool()} 的工具选择`;
+    case "runtime.tools": return `更新 ${tool()}的工具选择`;
     case "runtime.credential.staged": return `${tool()}提交凭据写入`;
     case "runtime.credential.bound": return `${tool()}凭据写入完成`;
     case "runtime.credential.aborted": return `${tool()}放弃凭据写入`;
     case "runtime.cleanup.completed": return `${tool()}完成凭据清理`;
-    case "runtime.access.granted": return `授予 ${user()} ${tool()} 的使用资格`;
-    case "runtime.access.revoked": return `撤回 ${user()} ${tool()} 的使用资格`;
+    case "runtime.access.granted": return `授予 ${user()} ${tool()}的使用资格`;
+    case "runtime.access.revoked": return `撤回 ${user()} ${tool()}的使用资格`;
     default: throw new Error(`A change record names an action no code writes: ${change.action}.`);
   }
 }
@@ -232,14 +232,23 @@ export function changeValues(change: TimelineChange, labels: SubjectLabels, memb
   }
 }
 
-/** Who made the change, as the reader should see it. On the account's own page, its own changes read as 本人操作. */
-export function describeActor(change: Pick<TimelineChange, "actor" | "action">, labels: SubjectLabels, scope?: Subject): string {
+/** Who made the change, with the role they held. In the account's own space or on its page (`scope`), its own changes read as 本人操作. */
+export function describeActor(change: TimelineChange, labels: SubjectLabels, scope?: Subject): string {
   const { actor } = change;
-  if (actor.kind === "system") return change.action === "credential.refresh_failed" || change.action === "credential.reauth_required" ? "系统 · 自动刷新被上游拒绝" : "系统";
+  const name = rowActor(change, labels, scope);
+  return actor.kind === "console" && actor.role === "admin" && name !== OWN_ACTION ? `${name}（管理员）` : name;
+}
+
+const OWN_ACTION = "本人操作";
+
+/** Who made the change, beside a sentence: the role stays with the opened entry, and a sentence that already names the actor (`title`) does not repeat them. */
+function rowActor(change: TimelineChange, labels: SubjectLabels, scope?: Subject, title = ""): string {
+  const { actor } = change;
+  if (actor.kind === "system") return change.action === "credential.refresh_failed" || change.action === "credential.reauth_required" ? "系统，自动刷新被上游拒绝" : "系统";
   if (actor.kind === "admin_secret") return "运维接口";
-  if (scope?.[0] === "user" && scope[1] === actor.userId) return "本人操作";
+  if (scope?.[0] === "user" && scope[1] === actor.userId) return OWN_ACTION;
   const name = subjectLabel(labels, ["user", actor.userId])!;
-  return actor.role === "admin" ? `${name}（管理员）` : name;
+  return change.subjects.find(([type]) => type === "user")?.[1] === actor.userId && title.includes(name) ? OWN_ACTION : name;
 }
 
 /** Every subject the changes name and every actor, for one label read. */
@@ -248,9 +257,9 @@ export function labelSubjects(changes: readonly TimelineChange[]): Subject[] {
 }
 
 /**
- * Timeline entries as the reader scans them: one row per change or test, one per day for requests
- * and one per reason for refusals, grouped under UTC days, newest first. Pure: the page, object
- * pages and the member records render these rows the same way.
+ * Timeline entries as the reader scans them: a UTC day states its requests in its own heading, and
+ * under it stand its events, one row per change or test and one per reason for refusals, newest
+ * first. Pure: the page, object pages and the member records render these rows the same way.
  */
 export interface TimelineRow {
   key: string;
@@ -262,12 +271,12 @@ export interface TimelineRow {
   icon: IconName;
   kind: "change" | "system" | "probe" | "denials" | "requests";
   title: string;
+  /** Set when the event is an exception: broken or refused by the provider, or a limit reached. */
+  tone: "bad" | "warn" | null;
+  /** Who did it, or whom it concerned. */
   caption: string;
-  status: { tone: "ok" | "bad" | "warn" | "no"; label: string } | null;
-  /** A link beside the row, to the requests it counts. */
+  /** Where the row's sentence leads: the requests it counts. */
   link: { label: string; href: string } | null;
-  /** A day's requests row: its counts, for a row that compares days. */
-  requests?: { total: number; failed: number };
   /** The change, test or member's refusal group this row is, for selecting it. */
   entryId: string | null;
   /** A change's action, as a stable hook; null for every other row. */
@@ -276,128 +285,130 @@ export interface TimelineRow {
   sortAt: string;
 }
 
-export interface TimelineDay { label: string; rows: TimelineRow[] }
+/** A day's requests: one sentence for its heading, and what of each service when there were several. */
+interface DayRequests {
+  at: string;
+  text: string;
+  services: string;
+  /** The records it counts, or null when the request list cannot filter by the object. */
+  link: { label: string; href: string } | null;
+}
+
+export interface TimelineDay { label: string; requests?: DayRequests | null; rows: TimelineRow[] }
 
 interface TimelineRowContext {
   labels: SubjectLabels;
   now: Date;
-  /** A member reads their own records: no connection names, no organization links. */
+  /** A member reads their own records: no connection names, and a refusal of theirs is an exception that opens. */
   member: boolean;
-  /** The object the records are about; none reads everything. */
-  subject?: Subject;
-  /** The object whose own page this is: its rows do not name it. */
+  /** Where one UTC day's requests are listed. */
+  requestsLink: (day: string) => DayRequests["link"];
+  /** The object whose own page or space this is: its rows do not name it. */
   scope?: Subject;
 }
 
 const REQUEST_FILTER: Partial<Record<Subject[0], string>> = { user: "audit_user", api_key: "audit_key", credential: "audit_credential" };
-/** The request list's filter that lists what an object's rows count, or null when it has none. */
-function requestFilter(subject: Subject | undefined): Record<string, string> | null {
-  if (!subject) return {};
-  const field = REQUEST_FILTER[subject[0]];
-  if (field) return { [field]: subject[1] };
-  const plans = plansOf(subject);
-  return plans?.length === 1 ? { audit_plan: plans[0]! } : null;
-}
-
-/** A recorded test's outcome as of now, in the word of the connection-test family. */
-function probeWord(entry: Extract<TimelineEntry, { kind: "probe" }>, now: Date) {
-  const outcome = probeOutcomeAt(entry, now);
-  return { outcome, word: connectionTestWord({ outcome: outcome === "reached" ? "success" : outcome, current: true }) };
-}
-
-/** A recorded test's result with the reason it did not pass. */
-export function probeResult(entry: Extract<TimelineEntry, { kind: "probe" }>, now: Date): string {
-  const { outcome, word } = probeWord(entry, now);
-  return word.tone === "bad" ? `${word.label} · ${PROBE_OUTCOME[outcome] ?? outcome}` : word.label;
+/** The administrator's request list for one day of an object's requests, or null when no filter lists what its days count. */
+export function requestRecordsLink(subject: Subject | undefined, day: string): DayRequests["link"] {
+  const field = subject && REQUEST_FILTER[subject[0]];
+  const plans = subject && !field ? plansOf(subject) : null;
+  const filter = !subject ? {} : field ? { [field]: subject[1] } : plans?.length === 1 ? { audit_plan: plans[0]! } : null;
+  return filter && { label: "在请求记录中查看", href: adminHref("requests", { ...filter, audit_from: day, audit_to: day }) };
 }
 
 const hm = (iso: string) => iso.slice(11, 16);
-const span = (from: string | null, to: string | null) => from && to && hm(from) !== hm(to) ? `${hm(from)} – ${hm(to)}` : hm(to ?? from ?? "");
+/** The UTC times a merged entry covers. */
+export const timeSpan = (from: string, to: string): string => hm(from) === hm(to) ? hm(to) : `${hm(from)} – ${hm(to)}`;
 
-/** A change that did not simply take effect, as a state word beside it; one that did needs none. */
-function changeStatus(entry: Extract<TimelineEntry, { kind: "change" }>): TimelineRow["status"] {
-  if (entry.actor.kind === "system") {
-    return entry.action === "credential.refresh_recovered" ? null : { tone: "bad", label: "状态变化" };
-  }
-  return entry.result === "ok" ? null : { tone: "bad", label: "未生效" };
+/** A change in one sentence. One that did not take effect says so. */
+function changeTitle(change: TimelineChange, labels: SubjectLabels, scope?: Subject): Pick<TimelineRow, "title" | "tone"> {
+  const title = describeChange(change, labels, scope);
+  if (change.result !== "ok") return { title: `${title}，未生效`, tone: "bad" };
+  return { title, tone: change.actor.kind === "system" && change.action !== "credential.refresh_recovered" ? "bad" : null };
 }
 
-function timelineRow(entry: TimelineEntry, context: TimelineRowContext): TimelineRow {
-  const row = rowOf(entry, context);
-  return { ...row, action: entry.kind === "change" ? entry.action : null, title: spaceMixed(row.title), when: formatRecentInstant(row.at, context.now, ""), sortAt: row.sortAt ?? row.at };
+type Probe = Extract<TimelineEntry, { kind: "probe" }>;
+
+/** A connection or origin test in one sentence, with the reason it did not pass. */
+export function describeProbe(probe: Probe, labels: SubjectLabels, now: Date, scope?: Subject): Pick<TimelineRow, "title" | "tone"> & { reason: string | null } {
+  const origin = probe.operation === "L1";
+  const own = !origin && scope?.[0] === "credential" && scope[1] === probe.connection;
+  const target = origin ? UPSTREAMS[probe.upstream as UpstreamId].label : own ? "" : subjectLabel(labels, ["credential", probe.connection])!;
+  const test = spaceMixed(`${target}${origin ? "出口测试" : target.endsWith("连接") ? "测试" : "连接测试"}`);
+  const outcome = probeOutcomeAt(probe, now);
+  const { tone, label } = connectionTestWord({ outcome: outcome === "reached" ? "success" : outcome, current: true });
+  if (tone === "ok") return { title: `${test}通过`, tone: null, reason: null };
+  if (tone === "no") return { title: `${test}进行中`, tone: null, reason: null };
+  return tone === "warn" ? { title: `${test}未通过，${label}`, tone, reason: label } : { title: `${test}未通过`, tone, reason: PROBE_OUTCOME[outcome] ?? outcome };
 }
 
-function rowOf(entry: TimelineEntry, context: TimelineRowContext): Omit<TimelineRow, "when" | "sortAt" | "action"> & { sortAt?: string } {
-  const { labels } = context;
-  const label = (subject: Subject) => subjectLabel(labels, subject)!;
+const serviceNames = (surfaceGrants: readonly string[]) => surfaceGrants.map(serviceName).join("、");
+
+function timelineRow(entry: Exclude<TimelineEntry, { kind: "requests" }>, context: TimelineRowContext): TimelineRow {
+  const { labels, scope } = context;
+  const base = { at: entry.at, time: hm(entry.at), when: formatRecentInstant(entry.at, context.now, ""), sortAt: entry.at, link: null, action: null };
   switch (entry.kind) {
     case "change": {
-      const system = entry.actor.kind === "system";
-      return {
-        key: entry.id, at: entry.at, time: hm(entry.at), icon: system ? "system" : "edit", kind: system ? "system" : "change",
-        title: describeChange(entry, labels, context.scope), caption: describeActor(entry, labels, context.scope), status: changeStatus(entry),
-        link: null, entryId: entry.id
-      };
+      const system = entry.actor.kind === "system", title = changeTitle(entry, labels, scope);
+      return { ...base, ...title, key: entry.id, icon: system ? "system" : "edit", kind: system ? "system" : "change",
+        caption: rowActor(entry, labels, scope, title.title), entryId: entry.id, action: entry.action };
     }
     case "service_impact": {
-      const services = entry.surfaceGrants.map(serviceName).join("、");
+      const services = serviceNames(entry.surfaceGrants);
       const title = entry.action === "credential.refresh_recovered" ? `${services} 的团队连接恢复`
-        : entry.action === "credential.reauth_required" ? `${services} 暂时不可用：团队连接需要管理员重新连接`
-        : entry.action === "credential.refresh_failed" ? `${services} 的团队连接自动刷新失败` : `${services} 的团队连接状态变化`;
-      return {
-        key: entry.id, at: entry.at, time: hm(entry.at), icon: "system", kind: "system", title, caption: "系统",
-        status: entry.action === "credential.refresh_recovered" ? null : { tone: "bad", label: "状态变化" },
-        link: null, entryId: null
-      };
+        : entry.action === "credential.reauth_required" ? `${services} 暂时不可用，团队连接需要管理员重新连接` : `${services} 的团队连接自动刷新失败`;
+      return { ...base, key: entry.id, icon: "system", kind: "system", title: spaceMixed(title), tone: entry.action === "credential.refresh_recovered" ? null : "bad", caption: "", entryId: null };
     }
     case "probe": {
-      const origin = entry.operation === "L1";
-      const own = !origin && context.scope?.[0] === "credential" && context.scope[1] === entry.connection;
-      const target = origin ? UPSTREAMS[entry.upstream as UpstreamId].label : own ? "" : label(["credential", entry.connection]);
-      const { outcome, word: status } = probeWord(entry, context.now);
-      return {
-        key: entry.id, at: entry.at, time: hm(entry.at), icon: "probe", kind: "probe",
-        title: `${target}${origin ? "出口测试" : target.endsWith("连接") ? "测试" : "连接测试"}${status.label === "通过" ? "通过" : outcome === "running" ? "测试中" : "未通过"}`,
-        caption: `${label(["user", entry.actor])} · 经${entry.egress === "proxy" ? "代理" : "直连"}出口`,
-        status: status.tone === "ok" ? null : status, link: null, entryId: entry.id
-      };
+      const { title, tone } = describeProbe(entry, labels, context.now, scope);
+      return { ...base, key: entry.id, icon: "probe", kind: "probe", title, tone,
+        caption: `${subjectLabel(labels, ["user", entry.actor])!}，经${entry.egress === "proxy" ? "代理" : "直连"}出口`, entryId: entry.id };
     }
     case "denials": {
+      const merged = { ...base, sortAt: entry.from, time: timeSpan(entry.from, entry.to), icon: "revoke", kind: "denials" } as const;
+      const count = `至少 ${formatNumber(entry.count)} 次`, reason = denialReason(entry.reason);
+      if (context.member) {
+        const id = `denials:${entry.day}:${entry.reason}`;
+        return { ...merged, key: id, title: spaceMixed(`${count} ${serviceNames(entry.surfaceGrants)} 请求被拒，${reason}`), tone: denialTone(entry.reason), caption: "", entryId: id };
+      }
       // On the connection's, account's or key's own page, the count of itself is not news.
-      const scope = context.scope?.[0];
-      const where = entry.credentialId && !context.member && scope !== "credential" ? label(["credential", entry.credentialId]) : null;
-      const who = context.member || scope === "api_key" ? [] : [...(scope === "user" ? [] : [`${formatNumber(entry.users)} 个账号`]), `${formatNumber(entry.keys)} 把密钥`];
-      return {
-        key: `denials:${entry.day}:${entry.reason}:${entry.credentialId}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "revoke", kind: "denials",
-        title: `至少 ${formatNumber(entry.count)} 次请求被拒 · ${denialReason(entry.reason)}`,
-        caption: [where, who.join("、")].filter(Boolean).join(" · ") || (scope === "api_key" ? "" : `${formatNumber(entry.keys)} 把密钥`),
-        status: null, entryId: null, link: null
-      };
-    }
-    case "requests": {
-      const bySurface = (Object.entries(entry.bySurface) as Array<[SurfaceId, number]>).sort((a, b) => b[1] - a[1]).map(([surface, n]) => `${serviceLabel(surface)} ${formatNumber(n)}`).join(" · ");
-      const filter = context.member ? null : requestFilter(context.subject);
-      return {
-        key: `requests:${entry.day}`, at: entry.at, sortAt: entry.from, time: span(entry.from, entry.to), icon: "requests", kind: "requests",
-        title: `${formatNumber(entry.total)} 次请求，${formatNumber(entry.failed)} 次失败`, caption: presentText(bySurface),
-        status: null, entryId: null, requests: { total: entry.total, failed: entry.failed },
-        link: filter && { label: "在请求记录中查看", href: adminHref("requests", { ...filter, audit_from: entry.day, audit_to: entry.day }) }
-      };
+      const where = entry.credentialId && scope?.[0] !== "credential" ? subjectLabel(labels, ["credential", entry.credentialId])! : null;
+      const keys = `${formatNumber(entry.keys)} 把密钥`;
+      const who = scope?.[0] === "api_key" ? null : scope?.[0] === "user" ? keys : `${formatNumber(entry.users)} 个账号的 ${keys}`;
+      return { ...merged, key: `denials:${entry.day}:${entry.reason}:${entry.credentialId}`, title: `${count}请求被拒，${reason}`, tone: null,
+        caption: [where, who].filter(Boolean).join("，"), entryId: null };
     }
   }
 }
 
-/** Rows grouped under their UTC day, newest day first; today's heading says so. */
+function dayRequests(entry: Extract<TimelineEntry, { kind: "requests" }>, context: TimelineRowContext): DayRequests {
+  const services = (Object.entries(entry.bySurface) as Array<[SurfaceId, number]>).sort((a, b) => b[1] - a[1]);
+  const only = services.length === 1 ? `${serviceLabel(services[0]![0])} ` : "";
+  return {
+    at: entry.at,
+    text: `${formatNumber(entry.total)} 次${only && ` ${only}`}请求${entry.failed ? `，${formatNumber(entry.failed)} 次失败` : ""}`,
+    services: only ? "" : services.map(([surface, n]) => `${serviceLabel(surface)} ${formatNumber(n)} 次`).join("，"),
+    link: context.requestsLink(entry.day)
+  };
+}
+
+/** Entries grouped under their UTC day, newest day first; today's heading says so. */
 export function timelineDays(entries: readonly TimelineEntry[], context: TimelineRowContext): TimelineDay[] {
   const today = context.now.toISOString().slice(0, 10);
-  const days = new Map<string, TimelineRow[]>();
+  const days = new Map<string, TimelineDay>();
   for (const entry of entries) {
-    const row = timelineRow(entry, context);
-    const day = row.at.slice(0, 10);
-    days.set(day, [...(days.get(day) ?? []), row]);
+    const day = entry.at.slice(0, 10);
+    const group = days.get(day) ?? { label: day === today ? `今天 ${day.slice(5)} UTC` : day.slice(0, 4) === today.slice(0, 4) ? day.slice(5) : day, requests: null, rows: [] };
+    days.set(day, entry.kind === "requests" ? { ...group, requests: dayRequests(entry, context) } : { ...group, rows: [...group.rows, timelineRow(entry, context)] });
   }
-  return [...days].sort((a, b) => b[0].localeCompare(a[0])).map(([day, rows]) => ({
-    label: day === today ? `今天 · ${day.slice(5)} UTC` : day.slice(0, 4) === today.slice(0, 4) ? day.slice(5) : day,
-    rows: rows.sort((a, b) => b.sortAt.localeCompare(a.sortAt))
-  }));
+  return [...days].sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([, group]) => ({ ...group, rows: group.rows.sort((a, b) => b.sortAt.localeCompare(a.sortAt)) }));
+}
+
+/** The latest records as one list without day headings, newest first by the time each shows: there a day's requests are a row too. */
+export function recentRows(days: readonly TimelineDay[], now: Date): TimelineRow[] {
+  return days.flatMap(({ label, requests, rows }): TimelineRow[] => requests ? [...rows, {
+    key: `requests:${label}`, at: requests.at, time: hm(requests.at), when: formatRecentInstant(requests.at, now, ""), sortAt: requests.at, icon: "requests", kind: "requests",
+    title: requests.text, tone: null, caption: requests.services, link: requests.link, entryId: null, action: null
+  }] : rows).sort((a, b) => b.at.localeCompare(a.at));
 }

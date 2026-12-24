@@ -1,13 +1,11 @@
-import { test, expect, openMemberCreate, openKeyEditor, expectNoPageOverflow, REVIEW_WIDTHS } from './fixtures';
+import { test, expect, openMemberCreate, openKeyEditor, expectNoPageOverflow, REVIEW_WIDTHS, openManagement } from './fixtures';
 
 // These are controlled foreground-handler checks with real browser layout and
 // route/SQL behavior. They do not claim OS resume or a persisted BFCache entry.
 test('an email draft stays visible for its exact person and regains focus after a successful authority read',async({page,worker})=>{
-  await page.goto('/admin?view=people&person=other&section=identity');
+  await page.goto('/admin?view=people&person=other&task=change-email');
   await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const form=page.locator('form[action="/admin/ui/users/other/email"]');
-  const trigger=page.getByRole('button',{name:'更改登录邮箱',exact:true});
-  await trigger.click();
   const email=form.getByRole('textbox',{name:'新的组织邮箱',exact:true});
   await email.fill('unfinished.other@example.test');
   await expect(form.locator('[data-draft-state]')).toBeVisible();
@@ -15,19 +13,17 @@ test('an email draft stays visible for its exact person and regains focus after 
   await email.focus(); await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange'))); await authority.entered;
   await expect(page.locator('[data-slot=sidebar-wrapper]')).toBeHidden(); authority.release();
   await expect(email).toBeFocused(); await expect(email).toHaveValue('unfinished.other@example.test');
-  await form.getByRole('button',{name:'取消',exact:true}).click();
-  await expect(trigger).toBeFocused(); await expect(page.locator('[data-task-draft-indicator]')).toBeVisible();
   // Opening another task on this person is an in-document transition; the draft survives
   // returning to this exact person, and is never offered for another person.
   await page.locator('[data-person-detail="other"]').getByRole('link',{name:'创建密钥',exact:true}).click();
   await expect(page).toHaveURL(/person=other&section=keys&task=give-access/);
   await expect(page.locator('form[action="/admin/ui/users/member/email"]')).toHaveCount(0);
   await page.goBack();
-  await expect(page).not.toHaveURL(/task=/);
+  await expect(page).toHaveURL(/person=other&task=change-email$/);
   await expect(form).toBeVisible(); await expect(email).toHaveValue('unfinished.other@example.test');
   await form.getByRole('button',{name:'放弃修改',exact:true}).click(); await expect(email).toHaveValue('');
-  await form.getByRole('button',{name:'取消',exact:true}).click();
-  await expect(page.locator('[data-task-draft-indicator]')).toHaveCount(0);
+  await page.getByRole('link',{name:'取消',exact:true}).click();
+  await expect(form).toHaveCount(0); await expect(page).toHaveURL(/person=other$/);
   expect(worker.requests.every(request=>request.method==='GET')).toBe(true);
 });
 
@@ -37,6 +33,7 @@ test('a stopped management wait remains unknown when the next foreground read re
   const target='/admin?view=people&person=other';
   await page.goto(target); await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
   const write=worker.hold({method:'POST',path:'/admin/ui/users/other/status'});
+  await openManagement(page);
   await page.locator('form[data-action="user-status"] button[type=submit]').click();
   await page.getByRole('alertdialog').getByRole('button',{name:'停用账号',exact:true}).click(); await write.entered;
   expect(worker.status('other')).toBe('disabled');
@@ -63,7 +60,7 @@ test('a stopped management wait remains unknown when the next foreground read re
 });
 });
 
-test.describe('member local selection recovery',()=>{
+test.describe('member key recovery',()=>{
   test.use({identity:'member'});
   test('a native one-time result captures its confirmed GET before departure removes the private document',async({page,worker})=>{
     await page.goto('/admin?area=me&view=keys'); await openMemberCreate(page);
@@ -100,15 +97,14 @@ test.describe('member local selection recovery',()=>{
     expect(worker.requests.filter(request=>request.method==='POST').map(request=>request.path)).toEqual(['/me/keys']);
     expect(worker.countKeys()).toBe(2);
   });
-  for(const delegated of [false,true]) test(`session expiry uses the current local key selection (delegated=${delegated})`,async({page,worker})=>{
+  for(const delegated of [false,true]) test(`session expiry returns to the key page that was open (delegated=${delegated})`,async({page,worker})=>{
     const service=delegated?await worker.seedDelegatedService():null;
     const owner=service??'member'; worker.seedSetupOverlap(owner);
     const base=service?`/me/service-accounts/${service}?view=keys`:'/admin?area=me&view=keys';
-    const original=`${base}${delegated?'':`&key=${owner}-setup-old`}#member-key-inventory`;
-    const selected=`${owner}-setup-new`; const target=`${base}&key=${selected}#member-key-inventory`;
-    await page.goto(original); await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
-    await page.locator(`[data-key-id="${selected}"] a[data-member-key-toggle]`).last().click();
-    await expect(page.locator(`[data-member-key-row="${selected}"]`)).toBeVisible();
+    const selected=`${owner}-setup-new`; const target=`${base}&key=${selected}`;
+    await page.goto(base); await expect(page.locator('[data-confirmation-fallback]:not([hidden])')).toHaveCount(0);
+    await page.locator(`[data-key-id="${selected}"] th a`).click();
+    await expect(page.locator(`[data-key-detail="${selected}"]`)).toBeVisible();
     await expect(page).toHaveURL(new URL(target,page.url()).href);
     worker.expireSessions(); worker.loginAs('member');
     await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
@@ -119,8 +115,7 @@ test.describe('member local selection recovery',()=>{
     await recovery.getByRole('link',{name:'重新登录',exact:true}).click();
     await page.getByRole('button',{name:'使用飞书继续'}).click({noWaitAfter:true});
     await expect(page).toHaveURL(new URL(target,page.url()).href);
-    await expect(page.locator(`[data-member-key-row="${selected}"]`)).toBeVisible();
-    await expect(page.locator(`[data-member-key-row="${owner}-setup-old"]`)).toBeHidden();
+    await expect(page.locator('[data-key-detail]')).toHaveAttribute('data-key-detail',selected);
     if(service) await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',service);
     expect(worker.requests.filter(request=>request.method==='POST').map(request=>request.path)).toEqual(['/login']);
   });
@@ -141,14 +136,15 @@ for (const [script, delegated] of [[false, false], [false, true], [true, true]] 
     await detail.getByRole('button',{name:'保存名称',exact:true}).click();
     await expect(page.locator(script ? '[data-recovery-state="login"] [data-console-outcome="rejected"]' : '[data-console-terminal-result="rejected"]')).toBeVisible();
     const login = page.getByRole('link',{name:'重新登录',exact:true});
-    await expect(login).toHaveAttribute('href',`/login?${new URLSearchParams({return:target})}`);
+    await expect(login).toHaveAttribute('href',`/login?${new URLSearchParams({return:script?`${target}&task=rename`:target})}`);
     await expect(page.locator('[data-key-id],[data-console-email],[data-member-nav],[data-one-time-key]')).toHaveCount(0);
     expect(worker.keyMetadata(owner).find(key=>key.id===keyId)?.name).toBe('Workstation');
     worker.loginAs('member');
     await login.click();
     await page.getByRole('button',{name:'使用飞书继续',exact:true}).click({noWaitAfter:true});
-    await expect(page).toHaveURL(target);
-    await expect(page.locator(`[data-member-key-row="${keyId}"]`)).toBeVisible();
+    // The page that was open returns when scripts kept it; a native result returns to the key itself.
+    await expect(page).toHaveURL(script?`${target}&task=rename`:target);
+    await expect(page.locator(`[data-key-detail="${keyId}"]`)).toBeVisible();
     if (service) await expect(page.locator('[data-service-id]')).toHaveAttribute('data-service-id',service);
     expect(worker.requests.filter(request=>request.method==='POST'&&request.path.endsWith('/rename'))).toHaveLength(1);
     expect(worker.keyMetadata(owner).find(key=>key.id===keyId)?.name).toBe('Workstation');

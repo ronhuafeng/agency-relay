@@ -70,26 +70,26 @@ export function SubscriptionAllowanceView({ control: { id, generation } }: { rea
   const passed = allowance?.windows.some(({ resetsInSeconds: wait }) => wait !== null && wait > 0 && elapsed >= wait) ?? false;
   const state = !read ? "pending" : !allowance ? "unread" : passed ? "passed" : "read";
   const again = () => { if (!read) return; reads.delete(key); setRead(null); setRetries(retries + 1); };
-  return <div ref={region} id={`${id}-allowance`} tabIndex={-1} role="group" aria-label="剩余额度" className={state === "read" ? "subscription-allowance" : "subscription-allowance-note"} data-allowance={state}>
-    <p className={state === "read" ? "sr-only" : "caption"} role="status">{state === "read" ? reused ? null : "已读取剩余额度。" : state === "unread" ? "剩余额度暂时无法读取。"
+  return <div ref={region} id={`${id}-allowance`} tabIndex={-1} role="group" aria-label="剩余额度" className="sheet-body plan-allowance" data-allowance={state}>
+    <p className={state === "read" ? "sr-only" : "quiet"} role="status">{state === "read" ? reused ? null : "已读取剩余额度。" : state === "unread" ? "剩余额度暂时无法读取。"
       : state === "passed" ? "已到重置时间，之前读取的剩余额度不再准确。"
       : <><span className="scripted-only">正在读取剩余额度…</span><span className="unscripted-only">剩余额度暂时无法读取。</span><noscript>启用 JavaScript 后可读取剩余额度。</noscript></>}</p>
     {state === "unread" || state === "passed" || (state === "pending" && retries > 0)
-      ? <Button ref={retry} type="button" variant="outline" aria-disabled={state === "pending"} onClick={again}>重新读取</Button> : null}
+      ? <div><Button ref={retry} type="button" variant="outline" aria-disabled={state === "pending"} onClick={again}>重新读取</Button></div> : null}
     {state === "read" && allowance ? <>
       {allowance.state ? <p><StateWord tone="bad" label={allowance.state === "limit_reached" ? "已达限额" : "ChatGPT 不允许此账号使用 Codex"} /></p> : null}
-      {allowance.windows.length ? <ul>{allowance.windows.map((window, index) => {
+      {allowance.windows.length ? <ul className="plan-windows">{allowance.windows.map((window, index) => {
         const length = windowLength(window.seconds);
         const label = `${[window.name === null ? null : limitName(window.name), length].filter(Boolean).join(" · ")}额度剩余`;
         const wait = window.resetsInSeconds === null ? null : duration(Math.max(0, window.resetsInSeconds - elapsed));
         const reset = new Date((window.resetsAt ?? NaN) * 1000);
         const at = Number.isFinite(reset.getTime()) ? reset.toISOString() : null;
         return <li key={`${index}-${label}`}>
-          <span className="subscription-share"><strong>{percent(window.remainingPercent)}</strong>{label}</span>
-          {at ? <time dateTime={at} title={formatOperatorInstant(at)}>{wait ? `${wait}后重置` : `${formatOperatorInstant(at)} 重置`}</time> : wait ? <span className="caption">{wait}后重置</span> : null}
+          <p><span className="figure"><strong>{percent(window.remainingPercent)}</strong></span> <span>{label}</span>
+            {at ? <time className="quiet" dateTime={at} title={formatOperatorInstant(at)}>{wait ? `${wait}后重置` : `${formatOperatorInstant(at)} 重置`}</time> : wait ? <span className="quiet">{wait}后重置</span> : null}</p>
           <Progress value={window.remainingPercent} aria-label={label} />
         </li>;
-      })}</ul> : <p className="caption">ChatGPT 没有报告剩余额度。</p>}
+      })}</ul> : <p className="quiet">ChatGPT 没有报告剩余额度。</p>}
     </> : null}
     {heading && allowance?.plan ? createPortal(` ${planName(allowance.plan)}`, heading) : null}
   </div>;

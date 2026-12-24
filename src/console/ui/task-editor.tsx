@@ -18,6 +18,8 @@ export interface TaskEditorControl {
   readonly fields: readonly FieldControl[];
   readonly hidden: Readonly<Record<string, string>>;
   readonly select?: SelectControl;
+  /** What the fields decide, below them. */
+  readonly hint?: string;
   readonly confirmation?: string;
   readonly confirmationDetails?: string;
   readonly confirmEmail?: boolean;
@@ -28,8 +30,10 @@ export interface TaskEditorControl {
   readonly blocked?: string;
   /** Lifecycle state of the key a replacement keeps; "active" means it stays valid until expiry or revocation. */
   readonly replacedKeyState?: string;
-  readonly draftKind?: "person" | "binding";
+  readonly draftKind?: "person" | "service-name" | "binding" | "runtime-rename";
   readonly draftScope?: string;
+  /** The task is the page's current one: its form stands open as a sheet, and cancelling goes here. */
+  readonly cancelHref?: string;
 }
 /** A task stays mounted while collapsed, so drafts and native forms keep their meaning. */
 export function TaskEditorView({control}: {readonly control: TaskEditorControl}) {
@@ -54,20 +58,25 @@ export function TaskEditorView({control}: {readonly control: TaskEditorControl})
     current.addEventListener("console:restore", () => update(true), {signal:listeners.signal});
     return () => listeners.abort();
   }, [control]);
+  const editor = <form ref={form} id={control.id} className="board-form task-editor-form" method="post" data-action={control.dataAction} data-confirm-credential={control.confirmCredential ? "" : undefined} action={control.action} autoComplete="off" data-dashboard-draft={control.draftKind} data-draft-scope={control.draftScope} data-confirmation={control.confirmation} data-confirmation-details={control.confirmationDetails} data-confirm-email={control.confirmEmail ? "" : undefined} data-replaced-key-state={control.replacedKeyState}>
+      {Object.entries(control.hidden).map(([name,value]) => <input key={name} type="hidden" name={name} value={value}/>)}
+      {control.fields.map(field => <Field key={field.name} control={field}/>)}
+      {control.select ? <SelectView control={control.select}/> : null}
+      {control.hint ? <p className="sub">{control.hint}</p> : null}
+      {control.blocked ? <p className="caption">{control.blocked}</p> : null}
+      {control.confirmation ? <ConfirmationFallback message={control.confirmation} details={control.confirmationDetails}/> : null}
+      <div className="person-form-actions"><Button type="submit" disabled={Boolean(control.blocked)}>{control.submitLabel}</Button>{control.cancelHref ? <Button asChild variant="ghost"><a href={control.cancelHref} data-dashboard-link="" data-task-link="">取消</a></Button>
+        : enhanced ? <Button type="button" variant="ghost" onClick={() => {setOpen(false);trigger.current?.focus({preventScroll:true});}}>取消</Button> : null}</div>
+    </form>;
+  if (control.cancelHref) return <section className="sheet" aria-labelledby={`${control.id}-title`}>
+    <div className="sheet-head"><h2 id={`${control.id}-title`}>{control.label}</h2></div>
+    <div className="sheet-body">{editor}</div>
+  </section>;
   return <details ref={disclosure} className="task-editor" open={open} onToggle={event => {
     setOpen(event.currentTarget.open);
     if (event.currentTarget.open && document.activeElement === trigger.current) form.current?.querySelector<HTMLElement>("input:not([type=hidden]),select")?.focus();
   }}>
     <Button asChild variant="ghost"><summary ref={trigger} role="button" aria-label={control.accessibleLabel ?? control.label} aria-expanded={enhanced ? open : undefined}><Icon name={control.icon ?? "edit"}/>{control.label}{!open && hasDraft ? <span className="caption" data-task-draft-indicator="" role="status">有未保存的修改</span> : null}</summary></Button>
-    <div>
-      <form ref={form} id={control.id} className="board-form task-editor-form" method="post" data-action={control.dataAction} data-confirm-credential={control.confirmCredential ? "" : undefined} action={control.action} autoComplete="off" data-dashboard-draft={control.draftKind} data-draft-scope={control.draftScope} data-confirmation={control.confirmation} data-confirmation-details={control.confirmationDetails} data-confirm-email={control.confirmEmail ? "" : undefined} data-replaced-key-state={control.replacedKeyState}>
-        {Object.entries(control.hidden).map(([name,value]) => <input key={name} type="hidden" name={name} value={value}/>)}
-        {control.fields.map(field => <Field key={field.name} control={field}/>)}
-        {control.select ? <SelectView control={control.select}/> : null}
-        {control.blocked ? <p className="caption">{control.blocked}</p> : null}
-        {control.confirmation ? <ConfirmationFallback message={control.confirmation} details={control.confirmationDetails}/> : null}
-        <div className="person-form-actions"><Button type="submit" disabled={Boolean(control.blocked)}>{control.submitLabel}</Button>{enhanced ? <Button type="button" variant="ghost" onClick={() => {setOpen(false);trigger.current?.focus({preventScroll:true});}}>取消</Button> : null}</div>
-      </form>
-    </div>
+    <div>{editor}</div>
   </details>;
 }

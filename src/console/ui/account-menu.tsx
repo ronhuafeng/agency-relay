@@ -7,7 +7,7 @@ export interface AccountMenuSwitch { readonly href: string; readonly label: stri
 export interface AccountMenuControl { readonly email: string; readonly role: "admin" | "user"; readonly switches?: readonly AccountMenuSwitch[] }
 export function AccountMenuView({control}: {readonly control: AccountMenuControl}) {
   const enhanced = useEnhanced();
-  const identity = <><strong>{control.email}</strong><span className="identity-role">{control.role === "admin" ? "管理员" : "成员"}</span></>;
+  const identity = <><strong>{control.email}</strong><span className="account-role">{control.role === "admin" ? "管理员" : "成员"}</span></>;
   const avatar = <Avatar aria-hidden="true"><AvatarFallback>{control.email.slice(0,1).toUpperCase()}</AvatarFallback></Avatar>;
   const contents = <>{avatar}<span className="account-trigger-identity">{identity}</span></>;
   const trigger = <Button variant="ghost" className="account-menu-trigger" aria-label="账号菜单">{contents}</Button>;

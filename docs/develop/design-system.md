@@ -95,7 +95,9 @@ interaction/accessibility fixes.
 
 Primitives own appearance, state and interaction contracts. Extract a composition
 only after at least two real tasks share the same layout/interaction problem. Pages
-bind business data and operations and may own genuinely unique layout; they do not
+bind business data and operations and may own genuinely unique layout; the patterns they
+share (page head, sheet, ledger, tabs, filters, timeline) live in
+`src/console/patterns.css`. Pages do not
 redefine semantic tokens or reach into primitive internals to repair appearance.
 
 `design.md` keeps rules that apply across pages and non-obvious page decisions with
